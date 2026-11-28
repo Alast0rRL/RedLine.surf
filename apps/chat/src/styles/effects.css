@@ -15,7 +15,14 @@
 .pane--list > .chat-switch,
 .pane--list > .chat-search,
 .pane--list > .pane__scroll { position: relative; z-index: 1; }
-.pane--list .waves { z-index: 0; opacity: 0.5; }
+.pane--list { overflow: hidden; }
+/* в списке чатов волны красные и видны под строками (у остальных экранов — цвет фона) */
+.pane--list .waves { z-index: 0; height: 110px; }
+.pane--list .waves use { fill: var(--rl-color-accent); }
+.pane--list .parallax > .wave-layer--1 { fill-opacity: 0.06; }
+.pane--list .parallax > .wave-layer--2 { fill-opacity: 0.09; }
+.pane--list .parallax > .wave-layer--3 { fill-opacity: 0.12; }
+.pane--list .parallax > .wave-layer--4 { fill-opacity: 0.16; }
 .pane--list .pane__scroll { padding-bottom: calc(var(--chat-safe-bottom) + var(--rl-space-12)); }
 .pane--placeholder { position: relative; overflow: hidden; }
 .pane--placeholder p { position: relative; z-index: 2; }
@@ -168,7 +175,9 @@ dialog[open],
 /* --- Вырезы по бокам в горизонтальном режиме --- */
 .topbar { padding-left: max(var(--rl-space-4), env(safe-area-inset-left, 0px)); padding-right: max(var(--rl-space-2), env(safe-area-inset-right, 0px)); }
 .topbar--room { padding-left: max(var(--rl-space-1), env(safe-area-inset-left, 0px)); }
-.pane--list .topbar { padding-left: max(var(--rl-space-1), env(safe-area-inset-left, 0px)); }
+@media (max-width: 899px) {
+  .pane--list .topbar { padding-left: max(var(--rl-space-1), env(safe-area-inset-left, 0px)); }
+}
 .composer { padding-left: max(var(--rl-space-2), env(safe-area-inset-left, 0px)); padding-right: max(var(--rl-space-2), env(safe-area-inset-right, 0px)); }
 .pane__scroll { padding-left: max(var(--rl-space-2), env(safe-area-inset-left, 0px)); padding-right: max(var(--rl-space-2), env(safe-area-inset-right, 0px)); }
 .settings { padding-left: max(var(--rl-space-4), env(safe-area-inset-left, 0px)); padding-right: max(var(--rl-space-4), env(safe-area-inset-right, 0px)); }
