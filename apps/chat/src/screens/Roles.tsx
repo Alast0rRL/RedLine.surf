@@ -11,6 +11,7 @@ import {
   getAllRoleUsers,
   getRoles,
   setUserRoles,
+  leaveRemovedRoleRooms,
   updateRole,
   type Role,
   type RoleUser,
@@ -351,6 +352,9 @@ export function Roles() {
     setUserSaving(true);
     try {
       await setUserRoles(token, mxidOf(userTarget.user_id), rolesToSave);
+      // снятая роль — человек выходит и из её групп
+      const removed = roles.filter((r) => userTarget.roles.includes(r.id) && !rolesToSave.includes(r.id) && r.rooms.length > 0);
+      if (removed.length) await leaveRemovedRoleRooms(client, mxidOf(userTarget.user_id), removed);
       toast('Роли сохранены', { variant: 'success' });
       setUserTarget(null);
       reload();

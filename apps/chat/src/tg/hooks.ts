@@ -15,17 +15,27 @@ type Ready = { state: 'loading' } | { state: 'ready' } | { state: 'error'; error
 let resumed: Promise<unknown> | null = null;
 // после стирания сессии TG старый «уже подключались» не годится
 onTgWipe(() => { resumed = null; });
+
+/** Подключение к Telegram может повиснуть (сеть оборвалась на полпути) — не крутим загрузку вечно. */
+const CONNECT_TIMEOUT_MS = 30_000;
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = window.setTimeout(() => reject(new Error('Telegram не отвечает. Проверьте интернет и нажмите «Повторить»')), ms);
+    p.then((v) => { window.clearTimeout(t); resolve(v); }, (e) => { window.clearTimeout(t); reject(e); });
+  });
+}
 export function useTgReady(): [Ready, () => void] {
   const [ready, setReady] = useState<Ready>({ state: 'loading' });
   const [attempt, retry] = useReducer((x: number) => x + 1, 0);
   useEffect(() => {
     let alive = true;
     if (!resumed) resumed = resumeTg();
-    resumed.then(
+    withTimeout(resumed, CONNECT_TIMEOUT_MS).then(
       () => alive && setReady({ state: 'ready' }),
       (e) => {
         resumed = null;
-        if (alive) setReady({ state: 'error', error: e instanceof Error && e.message.startsWith('Сессия') ? e.message : tgErrorText(e) });
+        const text = e instanceof Error && (e.message.startsWith('Сессия') || e.message.startsWith('Telegram не отвечает')) ? e.message : tgErrorText(e);
+        if (alive) setReady({ state: 'error', error: text });
       },
     );
     return () => {
@@ -48,7 +58,7 @@ export function useTgDialogs(ready: boolean): { dialogs: TgDialog[] | null; erro
     let alive = true;
     let timer = 0;
     const load = () =>
-      loadDialogs().then(
+      withTimeout(loadDialogs(), CONNECT_TIMEOUT_MS).then(
         (d) => {
           if (!alive) return;
           setDialogs(d);

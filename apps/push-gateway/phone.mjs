@@ -432,11 +432,11 @@ export function createPhoneApi({ dbPath, homeserverUrl, log, mode = 'phone', pre
     const token = result.session.access_token;
     try {
       await hs(`/_matrix/client/v3/profile/${encodeURIComponent(result.session.user_id)}/displayname`, 'PUT', { displayname: body.name }, token);
-      // общая группа игроков: есть — входим, нет — создаём (первый игрок становится её владельцем)
+      // общая группа игроков: есть — входим сразу
       const alias = encodeURIComponent(`#minecraft:${serverName}`);
       const found = await hs(`/_matrix/client/v3/directory/room/${alias}`, 'GET', undefined, token);
       if (found.status === 200) await hs(`/_matrix/client/v3/join/${alias}`, 'POST', {}, token);
-      else await hs('/_matrix/client/v3/createRoom', 'POST', { name: 'Minecraft', room_alias_name: 'minecraft', preset: 'public_chat', visibility: 'private' }, token);
+      // группы ещё нет — её создаст админ (владелец, может исключать); игрок вступит при первом запуске чата
     } catch (e) {
       log('warn', 'mc register: profile/group step failed', { err: String(e?.message).slice(0, 80) });
     } finally {

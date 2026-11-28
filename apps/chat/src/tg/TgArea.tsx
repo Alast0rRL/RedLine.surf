@@ -9,7 +9,7 @@ export function TgArea({ peerId }: { peerId?: number }) {
   const ok = ready.state === 'ready';
   return (
     <>
-      <TgList ready={ok} activeId={peerId} />
+      <TgList ready={ok} activeId={peerId} connectError={ready.state === 'error' ? ready.error : null} onRetry={retry} />
       {peerId !== undefined ? (
         <TgChat key={peerId} peerId={peerId} ready={ok} />
       ) : (

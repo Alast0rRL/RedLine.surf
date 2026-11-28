@@ -89,27 +89,70 @@ export function deleteRole(token: string, id: string): Promise<void> {
   return changed(api('DELETE', encodeURIComponent(id), token)).then(() => undefined);
 }
 
+/** Алиасы групп, в которых человек сейчас состоит (по текущему и альтернативным алиасам). */
+function joinedAliases(client: MatrixClient): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const room of client.getRooms()) {
+    if (room.getMyMembership() !== 'join') continue;
+    const ev = room.currentState.getStateEvents('m.room.canonical_alias', '');
+    const c = ev?.getContent<{ alias?: string; alt_aliases?: string[] }>() ?? {};
+    for (const a of [c.alias, ...(c.alt_aliases ?? [])]) if (a) out.set(a, room.roomId);
+  }
+  return out;
+}
+
+const isNotFound = (e: unknown) => (e as { errcode?: string })?.errcode === 'M_NOT_FOUND' || (e as { httpStatus?: number })?.httpStatus === 404;
+
+/**
+ * Человек с ролью всегда в группах этой роли: вступаем при каждом запуске (вышел — вернёт).
+ * Группы ещё нет — её создаёт админ (он и владелец); у остальных просто не выйдет до его запуска.
+ */
 export async function joinRoleRooms(client: MatrixClient): Promise<void> {
+  const token = client.getAccessToken();
+  if (!token) return;
+  let mine: MyRoles;
   try {
-    const token = client.getAccessToken();
-    if (!token) return;
-    const mine = await getMyRoles(token);
-    const joined = new Set<string>();
-    for (const room of client.getRooms()) {
-      const alias = room.getCanonicalAlias();
-      if (alias) joined.add(alias);
-      for (const event of room.currentState.getStateEvents('m.room.canonical_alias')) {
-        const content = event.getContent<{ alias?: string; alt_aliases?: string[] }>();
-        if (content.alias) joined.add(content.alias);
-        for (const alt of content.alt_aliases ?? []) joined.add(alt);
+    mine = await getMyRoles(token);
+  } catch {
+    return;
+  }
+  const joined = joinedAliases(client);
+  let roleNames: Map<string, string> | null = null;
+  for (const alias of mine.rooms ?? []) {
+    if (!alias || joined.has(alias)) continue;
+    try {
+      await client.joinRoom(alias);
+    } catch (e) {
+      if (!mine.admin || !isNotFound(e)) continue;
+      // группы нет: админ создаёт её; название — имя роли, к которой она привязана
+      try {
+        roleNames ??= new Map((await getRoles(token)).flatMap((r) => r.rooms.map((a) => [a.replace(/^#/, '').split(':')[0], r.name] as const)));
+        const local = alias.replace(/^#/, '').split(':')[0];
+        await client.createRoom({
+          name: roleNames.get(local) ?? local,
+          room_alias_name: local,
+          // вход открыт, но шлюз пускает только людей с этой ролью; в каталог не публикуем
+          preset: 'public_chat' as never,
+          visibility: 'private' as never,
+        });
+      } catch (err) {
+        console.warn('Не удалось создать группу роли', err);
       }
     }
-    for (const alias of mine.rooms ?? []) {
-      if (!alias || joined.has(alias)) continue;
-      try {
-        await client.joinRoom(alias);
-        joined.add(alias);
-      } catch {}
+  }
+}
+
+/** Админ снял роль — убираем человека из её групп (админ владелец групп и может исключать). */
+export async function leaveRemovedRoleRooms(client: MatrixClient, userId: string, removed: Role[]): Promise<void> {
+  const joined = joinedAliases(client);
+  for (const role of removed) {
+    for (const a of role.rooms) {
+      const local = a.replace(/^#/, '').split(':')[0];
+      const roomId = [...joined].find(([alias]) => alias.replace(/^#/, '').split(':')[0] === local)?.[1];
+      if (!roomId) continue;
+      const member = client.getRoom(roomId)?.getMember(userId);
+      if (!member || (member.membership !== 'join' && member.membership !== 'invite')) continue;
+      await client.kick(roomId, userId, 'Роль снята').catch((e) => console.warn('kick failed', e));
     }
-  } catch {}
+  }
 }

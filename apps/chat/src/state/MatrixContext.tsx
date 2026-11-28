@@ -97,6 +97,15 @@ export function MatrixProvider({ children }: { children: ReactNode }) {
       }
       ensurePusher(c).catch(() => console.warn('Не удалось включить уведомления чата'));
       void joinRoleRooms(c).catch(() => undefined);
+      // выданная роль срабатывает без перезапуска: при возврате в приложение, не чаще раза в 10 минут
+      let lastRoleSync = Date.now();
+      const onVisible = () => {
+        if (document.visibilityState !== 'visible' || clientRef.current !== c || Date.now() - lastRoleSync < 600_000) return;
+        lastRoleSync = Date.now();
+        void joinRoleRooms(c).catch(() => undefined);
+      };
+      document.addEventListener('visibilitychange', onVisible);
+      c.once(HttpApiEvent.SessionLoggedOut, () => document.removeEventListener('visibilitychange', onVisible));
       setStatus('ready');
     },
     [],

@@ -9,7 +9,13 @@ import { useTgDialogs } from './hooks';
 import { SideMenu } from '../screens/ChatList';
 
 /** Список чатов Telegram — в той же колонке, что и обычные чаты. */
-export function TgList({ ready, activeId }: { ready: boolean; activeId?: number }) {
+export function TgList({ ready, activeId, connectError, onRetry }: {
+  ready: boolean;
+  activeId?: number;
+  /** ошибка подключения: на телефоне правой панели нет, поэтому показываем её здесь */
+  connectError?: string | null;
+  onRetry?: () => void;
+}) {
   const { dialogs, error } = useTgDialogs(ready);
   const [query, setQuery] = useState('');
   const [sideMenu, setSideMenu] = useState(false);
@@ -49,7 +55,12 @@ export function TgList({ ready, activeId }: { ready: boolean; activeId?: number 
       )}
 
       <div className="pane__scroll">
-        {error && !dialogs ? (
+        {connectError && !dialogs ? (
+          <div className="empty">
+            <p>{connectError}</p>
+            {onRetry && <Button variant="primary" onClick={onRetry}>Повторить</Button>}
+          </div>
+        ) : error && !dialogs ? (
           <div className="empty"><p>{error}</p></div>
         ) : !shown ? (
           <div className="empty"><span className="rl-spinner" /></div>

@@ -88,7 +88,7 @@ export function createContactGuard({ homeserverUrl, roles, serverName, log = () 
     if (ref.startsWith('!')) return ref;
     if (!ref.startsWith('#')) return null;
     const hit = cacheGet(aliasCache, ref, now);
-    if (hit !== undefined) return hit || null;
+    if (hit) return hit;
     let r;
     try {
       r = await fetch(`${base}/_matrix/client/v3/directory/room/${encodeURIComponent(ref)}`, {
@@ -100,7 +100,8 @@ export function createContactGuard({ homeserverUrl, roles, serverName, log = () 
     }
     const data = r.ok ? await r.json().catch(() => null) : null;
     const id = typeof data?.room_id === 'string' ? data.room_id : null;
-    cacheSet(aliasCache, ref, id || '', ROOM_CACHE_TTL_MS, ROOM_CACHE_MAX, now);
+    // «нет такой группы» не кэшируем: её могут создать через минуту, и проверка должна это увидеть
+    if (id) cacheSet(aliasCache, ref, id, ROOM_CACHE_TTL_MS, ROOM_CACHE_MAX, now);
     return id;
   }
 
