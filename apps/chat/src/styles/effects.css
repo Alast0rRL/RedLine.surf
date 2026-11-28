@@ -208,3 +208,18 @@ dialog[open],
   .login__card > :nth-child(-n + 6),
   .splash__content > * { opacity: 1; transform: none; }
 }
+
+/* --- Полоса прокрутки: тонкая капсула без дорожки (фон и волны видны насквозь) --- */
+::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: rgb(var(--rl-red-500-rgb) / 0.35) padding-box;
+}
+::-webkit-scrollbar-thumb:hover { background-color: rgb(var(--rl-red-500-rgb) / 0.55); }
+::-webkit-scrollbar-thumb:active { background-color: rgb(var(--rl-red-500-rgb) / 0.75); }
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: rgb(var(--rl-red-500-rgb) / 0.35) transparent; }
+}
