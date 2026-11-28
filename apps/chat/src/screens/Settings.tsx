@@ -7,7 +7,7 @@ import { findAdminRoom } from '../lib/admin';
 import { isPinUser, PIN_MAX, PIN_MIN, PIN_HINT, pinOk } from '../lib/pin';
 import { formatLogin } from '../lib/login';
 import { NAME_MAX, nameProblem, removeAvatar, setAvatar, setName } from '../lib/profile';
-import { disablePush, enablePush, getPushState, type PushState } from '../lib/push';
+import { disablePush, enablePush, getPushState, sendTestPush, type PushState } from '../lib/push';
 import { switchToPin } from '../lib/switchToPin';
 import { getBoundPhone, normalizePhone } from '../lib/phone';
 import { Avatar, Button, Card, Field, Icon, Modal, toast, type IconName } from '../components/ui';
@@ -17,6 +17,17 @@ import { PhoneSection } from './PhoneSection';
 import { MinecraftSection } from './MinecraftSection';
 import { getRealm } from '../config';
 import { isTgConnected, tgAvailable } from '../tg/client';
+import {
+  getNotifySound,
+  getRingtone,
+  NOTIFY_SOUNDS,
+  previewSound,
+  RINGTONES,
+  setNotifySound,
+  setRingtone,
+} from '../lib/sounds';
+import { getSoundName, MAX_SOUND_SIZE, saveSound } from '../lib/soundStore';
+import '../styles/sounds.css';
 
 const PUSH_TEXT: Record<PushState, string> = {
   unsupported: 'Этот браузер не умеет присылать уведомления. На iPhone сначала добавьте Redline на экран «Домой»',
@@ -113,10 +124,11 @@ function PushRow() {
   const client = useClient();
   const [state, setState] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
+  const [testing, setTesting] = useState(false);
 
   useEffect(() => {
-    getPushState().then(setState);
-  }, []);
+    void getPushState(client).then(setState);
+  }, [client]);
 
   const toggle = async () => {
     setBusy(true);
@@ -130,10 +142,28 @@ function PushRow() {
     }
   };
 
+  const test = async () => {
+    setTesting(true);
+    try {
+      await sendTestPush();
+      toast('Проверочное уведомление отправлено', { variant: 'success' });
+    } catch (e) {
+      console.error(e);
+      toast(friendlyError(e, 'Не удалось отправить проверочное уведомление'), { variant: 'error' });
+    } finally {
+      setTesting(false);
+    }
+  };
+
   const available = state === 'on' || state === 'off';
 
   return (
     <SettingsRow icon="bell" label="Уведомления" note={state && !available ? PUSH_TEXT[state] : undefined}>
+      {state === 'on' && (
+        <Button variant="ghost" size="sm" busy={testing} disabled={testing || busy} onClick={() => void test()}>
+          Проверить
+        </Button>
+      )}
       <button
         type="button"
         role="switch"
@@ -144,6 +174,209 @@ function PushRow() {
         onClick={() => void toggle()}
       />
     </SettingsRow>
+  );
+}
+
+type SoundKind = 'ringtone' | 'notify';
+
+function soundOptions(kind: SoundKind) {
+  return kind === 'ringtone' ? RINGTONES : NOTIFY_SOUNDS;
+}
+
+function currentSoundId(kind: SoundKind): string {
+  return kind === 'ringtone' ? getRingtone() : getNotifySound();
+}
+
+function chooseSound(kind: SoundKind, id: string) {
+  if (kind === 'ringtone') setRingtone(id as ReturnType<typeof getRingtone>);
+  else setNotifySound(id as ReturnType<typeof getNotifySound>);
+}
+
+function soundLabel(kind: SoundKind, id: string): string {
+  const opt = soundOptions(kind).find((o) => o.id === id);
+  const base = opt?.label ?? id;
+  if (id === 'custom') {
+    const name = getSoundName(kind);
+    return name ? `${base}: ${name}` : base;
+  }
+  return base;
+}
+
+function SoundPickerModal({
+  kind,
+  open,
+  onClose,
+}: {
+  kind: SoundKind;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const [selected, setSelected] = useState(() => currentSoundId(kind));
+  const [previewing, setPreviewing] = useState<string | null>(null);
+  const stopRef = useRef<(() => void) | null>(null);
+  const timerRef = useRef<number | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const options = soundOptions(kind);
+  const title = kind === 'ringtone' ? 'Мелодия звонка' : 'Звук уведомлений';
+
+  const stopPreview = () => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    stopRef.current?.();
+    stopRef.current = null;
+    setPreviewing(null);
+  };
+
+  useEffect(() => {
+    if (open) setSelected(currentSoundId(kind));
+    else stopPreview();
+  }, [open, kind]);
+
+  useEffect(() => () => stopPreview(), []);
+
+  const close = () => {
+    stopPreview();
+    onClose();
+  };
+
+  const pick = (id: string) => {
+    chooseSound(kind, id);
+    setSelected(id);
+    close();
+  };
+
+  const onPreview = (e: React.MouseEvent, id: string) => {
+    e.stopPropagation();
+    if (previewing === id) {
+      stopPreview();
+      return;
+    }
+    stopPreview();
+    try {
+      const stop = previewSound(kind, id);
+      stopRef.current = stop;
+      setPreviewing(id);
+      timerRef.current = window.setTimeout(() => {
+        stop();
+        if (stopRef.current === stop) {
+          stopRef.current = null;
+          setPreviewing(null);
+        }
+        timerRef.current = null;
+      }, 3000);
+    } catch (err) {
+      console.error(err);
+      toast('Не удалось воспроизвести звук', { variant: 'error' });
+    }
+  };
+
+  const onFile = async (file: File | undefined) => {
+    if (fileRef.current) fileRef.current.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('audio/')) {
+      toast('Выберите аудиофайл', { variant: 'error' });
+      return;
+    }
+    if (file.size > MAX_SOUND_SIZE) {
+      toast('Файл слишком большой (максимум 3 МБ)', { variant: 'error' });
+      return;
+    }
+    try {
+      await saveSound(kind, file);
+      chooseSound(kind, 'custom');
+      setSelected('custom');
+      close();
+    } catch (err) {
+      console.error(err);
+      toast(friendlyError(err, 'Не удалось сохранить звук'), { variant: 'error' });
+    }
+  };
+
+  return (
+    <Modal open={open} onClose={close} title={title}>
+      <div className="sound-picker" role="radiogroup" aria-label={title}>
+        {options.map((opt) => {
+          const active = selected === opt.id;
+          const isNone = opt.id === 'none';
+          const note = opt.id === 'custom' ? getSoundName(kind) || 'Выбрать аудиофайл' : undefined;
+          return (
+            <div key={opt.id} className={cx('sound-option', active && 'sound-option--active')}>
+              <button
+                type="button"
+                className="sound-option__radio"
+                role="radio"
+                aria-checked={active}
+                aria-label={opt.label}
+                onClick={() => {
+                  if (opt.id === 'custom') fileRef.current?.click();
+                  else pick(opt.id);
+                }}
+              />
+              <button
+                type="button"
+                className="sound-option__body"
+                onClick={() => {
+                  if (opt.id === 'custom') fileRef.current?.click();
+                  else pick(opt.id);
+                }}
+              >
+                <span className="sound-option__label">{opt.label}</span>
+                {note && <span className="sound-option__note">{note}</span>}
+              </button>
+              {!isNone && (
+                <button
+                  type="button"
+                  className="sound-option__preview"
+                  aria-label={previewing === opt.id ? `Остановить: ${opt.label}` : `Прослушать: ${opt.label}`}
+                  aria-pressed={previewing === opt.id}
+                  onClick={(e) => onPreview(e, opt.id)}
+                >
+                  {previewing === opt.id ? '■' : '▶'}
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="audio/*"
+        hidden
+        onChange={(e) => void onFile(e.target.files?.[0])}
+      />
+    </Modal>
+  );
+}
+
+function SoundsGroup() {
+  const [openKind, setOpenKind] = useState<SoundKind | null>(null);
+  const [, refresh] = useState(0);
+
+  const close = () => {
+    setOpenKind(null);
+    refresh((v) => v + 1);
+  };
+
+  return (
+    <SettingsGroup title="Звуки">
+      <SettingsRow
+        icon="bell"
+        label="Мелодия звонка"
+        value={soundLabel('ringtone', getRingtone())}
+        onClick={() => setOpenKind('ringtone')}
+      />
+      <SettingsRow
+        icon="bell"
+        label="Звук уведомлений"
+        value={soundLabel('notify', getNotifySound())}
+        onClick={() => setOpenKind('notify')}
+      />
+      <SoundPickerModal kind="ringtone" open={openKind === 'ringtone'} onClose={close} />
+      <SoundPickerModal kind="notify" open={openKind === 'notify'} onClose={close} />
+    </SettingsGroup>
   );
 }
 
@@ -518,6 +751,8 @@ export function Settings() {
             <SettingsRow icon="send" label="Telegram" value={isTgConnected() ? 'Подключён' : 'Подключить'} onClick={() => navigate.tgConnect()} />
           )}
         </SettingsGroup>
+
+        <SoundsGroup />
 
         <SettingsGroup id="settings-account" title="Аккаунт">
           {pin && getRealm() === 'family' && (

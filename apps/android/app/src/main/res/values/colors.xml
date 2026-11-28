@@ -15,4 +15,11 @@
 -->
 <resources>
     <color name="shortcut_background">#F5F5F5</color>
+    <!-- Цвета статус- и навигационной панели: светлая и тёмная шапка чата -->
+    <color name="colorPrimary">#FFFFFF</color>
+    <color name="colorPrimaryDark">#0A0A0A</color>
+    <color name="navigationColor">#FFFFFF</color>
+    <color name="navigationColorDark">#0A0A0A</color>
+    <color name="navigationDividerColor">#FFFFFF</color>
+    <color name="navigationDividerColorDark">#0A0A0A</color>
 </resources>

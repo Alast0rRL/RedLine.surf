@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { parseLink, type PersonalLink } from '../lib/pin';
 
 export type Route =
@@ -49,11 +50,53 @@ function parse(hash: string): Route {
   return { name: 'list' };
 }
 
+const LIST_ROUTES = new Set<Route['name']>(['list', 'start', 'tg']);
+
+/** Жест «назад» уже анимирует панель сам — переход не нужен. */
+let skipTransition = false;
+export function skipNextRouteTransition(): void {
+  skipTransition = true;
+  // жест не привёл к переходу — следующая навигация снова анимируется
+  window.setTimeout(() => { skipTransition = false; }, 500);
+}
+
+function direction(from: Route, to: Route): 'forward' | 'back' {
+  const fromList = LIST_ROUTES.has(from.name);
+  const toList = LIST_ROUTES.has(to.name);
+  return fromList && !toList ? 'forward' : !fromList && toList ? 'back' : 'forward';
+}
+
+type TransitionDocument = Document & { startViewTransition?: (cb: () => void) => { finished: Promise<void> } };
+
 /** Маршрут в hash — работает системная кнопка «назад» на Android и в PWA. */
 export function useHashRoute(): Route {
   const [route, setRoute] = useState(() => parse(location.hash));
+  const current = useRef(route);
   useEffect(() => {
-    const on = () => setRoute(parse(location.hash));
+    const on = () => {
+      const next = parse(location.hash);
+      if (JSON.stringify(next) === JSON.stringify(current.current)) return;
+      const prev = current.current;
+      // запоминаем сразу: быстрый A→B→A не должен сравниваться со старым маршрутом
+      current.current = next;
+      const apply = () => flushSync(() => setRoute(next));
+      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const doc = document as TransitionDocument;
+      const skip = skipTransition;
+      skipTransition = false;
+      if (skip || reduced || document.hidden || typeof doc.startViewTransition !== 'function') {
+        apply();
+        return;
+      }
+      document.documentElement.dataset.rlRouteDir = direction(prev, next);
+      try {
+        doc.startViewTransition(apply).finished
+          .catch(() => {})
+          .finally(() => { delete document.documentElement.dataset.rlRouteDir; });
+      } catch {
+        apply();
+      }
+    };
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);

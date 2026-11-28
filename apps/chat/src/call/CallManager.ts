@@ -10,6 +10,7 @@ import {
 } from 'livekit-client';
 import { type MatrixClient, type Room as MatrixRoom } from 'matrix-js-sdk';
 import { apiBase } from '../config';
+import { ring, stopRing } from '../lib/sounds';
 import { PARTY, sendSignal, subscribeSignals, type CallSignal, type CallSignalEvent } from './signal';
 
 export type CallPhase = 'idle' | 'outgoing' | 'incoming' | 'connecting' | 'active' | 'reconnecting' | 'ended';
@@ -393,84 +394,16 @@ function sendCallStats(s: Session, reason: string): void {
   }
 }
 
-/* Звук звонка: WebAudio без внешних файлов. */
+/* Звук звонка: настройки и мелодии в lib/sounds. */
 
 type RingMode = 'incoming' | 'outgoing';
-let audio: AudioContext | null = null;
-let ringTimer: number | undefined;
-let oscillators: OscillatorNode[] = [];
-let ringMode: RingMode | null = null;
-
-function audioContext(): AudioContext | null {
-  try {
-    if (!audio) audio = new AudioContext();
-    if (audio.state === 'suspended') void audio.resume().catch(() => undefined);
-    return audio;
-  } catch {
-    return null;
-  }
-}
-
-function tone(ctx: AudioContext, freq: number, start: number, twoTone: boolean): void {
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = 'sine';
-  if (twoTone) {
-    osc.frequency.setValueAtTime(440, start);
-    osc.frequency.setValueAtTime(480, start + 0.5);
-  } else {
-    osc.frequency.setValueAtTime(freq, start);
-  }
-  gain.gain.setValueAtTime(0, start);
-  gain.gain.linearRampToValueAtTime(0.08, start + 0.02);
-  gain.gain.setValueAtTime(0.08, start + 0.95);
-  gain.gain.linearRampToValueAtTime(0, start + 1);
-  osc.connect(gain).connect(ctx.destination);
-  osc.start(start);
-  osc.stop(start + 1);
-  oscillators.push(osc);
-  osc.onended = () => {
-    osc.disconnect();
-    gain.disconnect();
-    oscillators = oscillators.filter((o) => o !== osc);
-  };
-}
-
-function ringBurst(mode: RingMode): void {
-  const ctx = audioContext();
-  if (!ctx) return;
-  const start = ctx.currentTime + 0.01;
-  tone(ctx, 425, start, mode === 'incoming');
-}
-
-function scheduleRing(mode: RingMode): void {
-  ringBurst(mode);
-  // Входящий: 1 с звука / 2 с паузы. Исходящий: 1 с / 4 с.
-  ringTimer = window.setTimeout(() => {
-    if (ringMode === mode) scheduleRing(mode);
-  }, mode === 'incoming' ? 3000 : 5000);
-}
 
 function startRinging(mode: RingMode): void {
-  stopRinging();
-  ringMode = mode;
-  scheduleRing(mode);
+  ring(mode);
 }
 
 function stopRinging(): void {
-  ringMode = null;
-  if (ringTimer !== undefined) {
-    window.clearTimeout(ringTimer);
-    ringTimer = undefined;
-  }
-  for (const osc of oscillators) {
-    try {
-      osc.stop();
-    } catch {
-      /* осциллятор уже остановлен */
-    }
-  }
-  oscillators = [];
+  stopRing();
 }
 
 /* Удержание экрана и системные события. */

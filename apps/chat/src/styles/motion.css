@@ -1,0 +1,44 @@
+/* Переходы между экранами через View Transitions API. */
+
+.pane--list { view-transition-name: rl-list; }
+.pane--room { view-transition-name: rl-room; }
+
+::view-transition-old(root),
+::view-transition-new(root) { animation: none; }
+
+@keyframes rl-pane-in-right { from { transform: translateX(100%); } }
+@keyframes rl-pane-out-right { to { transform: translateX(100%); } }
+@keyframes rl-pane-in-left { from { transform: translateX(-20%); opacity: 0.8; } }
+@keyframes rl-pane-out-left { to { transform: translateX(-20%); opacity: 0.8; } }
+@keyframes rl-room-rise { from { opacity: 0; transform: translateY(12px); } }
+@keyframes rl-room-fade { to { opacity: 0; } }
+
+@media (max-width: 899px) {
+  html[data-rl-route-dir="forward"]::view-transition-new(rl-room) {
+    animation: rl-pane-in-right 380ms var(--rl-ease-out-expo) both;
+  }
+  html[data-rl-route-dir="forward"]::view-transition-old(rl-list) {
+    animation: rl-pane-out-left 380ms var(--rl-ease-out-expo) both;
+  }
+  html[data-rl-route-dir="back"]::view-transition-old(rl-room) {
+    animation: rl-pane-out-right 380ms var(--rl-ease-out-expo) both;
+  }
+  html[data-rl-route-dir="back"]::view-transition-new(rl-list) {
+    animation: rl-pane-in-left 380ms var(--rl-ease-out-expo) both;
+  }
+}
+
+@media (min-width: 900px) {
+  ::view-transition-new(rl-room) {
+    animation: rl-room-rise 220ms var(--rl-ease-out-expo) both;
+  }
+  ::view-transition-old(rl-room) {
+    animation: rl-room-fade 220ms var(--rl-ease-out-expo) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) { animation: none !important; }
+}

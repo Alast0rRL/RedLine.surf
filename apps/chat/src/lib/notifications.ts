@@ -8,6 +8,7 @@ import {
 } from 'matrix-js-sdk';
 import { isMessageLike, previewText } from './events';
 import { isPinUser } from './pin';
+import { playNotifySound } from './sounds';
 import { getPushState } from './push';
 
 /**
@@ -16,6 +17,16 @@ import { getPushState } from './push';
  */
 
 let currentRoomId: string | null = null;
+let lastSoundAt = 0;
+
+/** Звук в открытом приложении; web push из SW не может играть свои звуки — только системные. */
+function maybeSound(room: Room): void {
+  if (!document.hidden && currentRoomId === room.roomId) return;
+  if (Date.now() - lastSoundAt < 1500) return;
+  lastSoundAt = Date.now();
+  playNotifySound();
+}
+
 export function setCurrentRoom(roomId: string | null): void {
   currentRoomId = roomId;
   closeRoomNotifications(roomId);
@@ -34,11 +45,12 @@ document.addEventListener('visibilitychange', () => closeRoomNotifications(curre
 
 async function show(client: MatrixClient, ev: MatrixEvent, room: Room) {
   if (ev.getSender() === client.getUserId() || !isMessageLike(ev)) return;
+  if (!client.getPushActionsForEvent(ev)?.notify) return;
+  maybeSound(room);
   if (!document.hidden && currentRoomId === room.roomId) return;
   if (!document.hidden) return; // во вкладке видно бейдж — системное не нужно
   if (Notification.permission !== 'granted') return;
-  if ((await getPushState()) === 'on') return;
-  if (!client.getPushActionsForEvent(ev)?.notify) return;
+  if ((await getPushState(client)) === 'on') return;
 
   const senderId = ev.getSender()!;
   const memberName = room.getMember(senderId)?.name;

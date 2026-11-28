@@ -2,6 +2,9 @@ import { useSyncExternalStore } from 'react';
 
 export type Theme = 'light' | 'dark';
 
+/** Непрозрачный цвет шапки: он же цвет системного статус-бара. */
+const STATUS_BAR: Record<Theme, string> = { light: '#ffffff', dark: '#0a0a0a' };
+
 const KEY = 'theme';
 const listeners = new Set<() => void>();
 
@@ -27,7 +30,7 @@ function current(): Theme {
 
 function apply(theme: Theme) {
   document.documentElement.dataset.theme = theme;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0a0a0a' : '#ffffff');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', STATUS_BAR[theme]);
   listeners.forEach((l) => l());
 }
 

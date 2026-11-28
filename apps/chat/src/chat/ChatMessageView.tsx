@@ -113,6 +113,7 @@ export interface ChatMessageViewProps {
   m: ChatMessage;
   first: boolean;
   last: boolean;
+  entering?: boolean;
   highlight?: string;
   onMenu(m: ChatMessage, point: MenuPoint): void;
   onReply(m: ChatMessage): void;
@@ -121,7 +122,7 @@ export interface ChatMessageViewProps {
 }
 
 export const ChatMessageView = memo(function ChatMessageView({
-  backend, m, first, last, highlight, onMenu, onReply, onJump, onOpenMedia,
+  backend, m, first, last, entering, highlight, onMenu, onReply, onJump, onOpenMedia,
 }: ChatMessageViewProps) {
   const avatar = useBackendAvatar(backend, m.senderId);
   if (m.service) return <div className="state-notice">{m.service}</div>;
@@ -295,7 +296,7 @@ export const ChatMessageView = memo(function ChatMessageView({
 
   return (
     <div
-      className={`msg${m.own ? ' msg--own' : ''}${first ? ' msg--first' : ''}${last ? ' msg--last' : ''}${botStyled ? ' msg--bot' : ''}`}
+      className={`msg${m.own ? ' msg--own' : ''}${first ? ' msg--first' : ''}${last ? ' msg--last' : ''}${botStyled ? ' msg--bot' : ''}${entering ? ' msg--enter' : ''}`}
       data-evid={m.id}
       data-ts={m.ts}
     >

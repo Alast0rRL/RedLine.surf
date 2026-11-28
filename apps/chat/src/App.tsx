@@ -5,6 +5,8 @@ import { CallOverlay } from './call/CallOverlay';
 import { navigate, useHashRoute } from './hooks/useHashRoute';
 import { useEdgeSwipeBack } from './hooks/useEdgeSwipeBack';
 import { Button, Card, Icon, Modal, RedLines } from './components/ui';
+import { Blobs, Waves } from './components/Waves';
+import { useSmoothWheelSelector } from './hooks/useSmoothWheel';
 import { isPinUser } from './lib/pin';
 import { ThemeToggle } from './components/ThemeToggle';
 import { McRegister } from './screens/McRegister';
@@ -25,6 +27,7 @@ import { TgArea } from './tg/TgArea';
 import { TgConnect } from './tg/TgConnect';
 import { isTgConnected } from './tg/client';
 import { useTgVersion } from './tg/hooks';
+import { PushPrompt } from './components/PushPrompt';
 
 const OFFLINE_DELAY_MS = 5000;
 
@@ -133,6 +136,7 @@ function AppContent() {
   const route = useHashRoute();
   useEdgeSwipeBack();
   useTgVersion();
+  useSmoothWheelSelector('.settings');
 
   // клик по уведомлению: service worker просит открыть комнату
   useEffect(() => {
@@ -178,12 +182,14 @@ function AppContent() {
     if (route.name === 'old-invite') {
       return (
         <main className="screen login">
+          <Blobs className="screen__blobs" />
           <RedLines />
           <ThemeToggle className="screen__theme" />
           <div className="login__glow" aria-hidden="true" />
           <Card solid className="login__card">
             <p className="login__note">Ссылка устарела. Попроси новую</p>
           </Card>
+          <Waves />
         </main>
       );
     }
@@ -197,6 +203,7 @@ function AppContent() {
     const ownName = userId ? client?.getUser(userId)?.displayName : null;
     return (
       <div className="app" data-view="detail">
+        <Blobs className="app__blobs" />
         <AppLines />
         <OfflineBar />
         <Onboarding />
@@ -222,6 +229,7 @@ function AppContent() {
   if ((route.name === 'tg' || route.name === 'tg-chat') && isTgConnected()) {
     return (
       <div className="app" data-view={route.name === 'tg' ? 'list' : 'detail'}>
+        <Blobs className="app__blobs" />
         <AppLines />
         <OfflineBar />
         <TgArea peerId={route.name === 'tg-chat' ? route.peerId : undefined} />
@@ -233,9 +241,11 @@ function AppContent() {
   const view = isList ? 'list' : 'detail';
   return (
     <div className="app" data-view={view}>
+      <Blobs className="app__blobs" />
       <AppLines />
       <OfflineBar />
       <Onboarding />
+      <PushPrompt />
       <ChatList activeRoomId={route.name === 'room' || route.name === 'room-info' || route.name === 'room-media' ? route.roomId : undefined} />
       {route.name === 'room' && <RoomView key={route.roomId} roomId={route.roomId} />}
       {route.name === 'room-info' && <RoomInfo key={route.roomId} roomId={route.roomId} />}
@@ -247,6 +257,7 @@ function AppContent() {
       {route.name === 'tg-connect' && <TgConnect />}
       {isList && (
         <section className="pane pane--room pane--placeholder" aria-hidden="true">
+          <Waves />
           <p>Выберите чат</p>
         </section>
       )}

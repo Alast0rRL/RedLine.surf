@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { skipNextRouteTransition } from './useHashRoute';
 
 const EDGE_PX = 24;
 const LOCK_PX = 10;
@@ -83,6 +84,7 @@ export function useEdgeSwipeBack(): void {
       s.pane.style.transition = 'transform 0.18s ease-out';
       s.pane.style.transform = 'translateX(100%)';
       window.setTimeout(() => {
+        skipNextRouteTransition();
         btn?.click();
         // экран обычно уже заменён; если остался на месте (нет перехода) — вернём на место
         window.setTimeout(() => { if (s.pane.isConnected) reset(s.pane, false); }, 80);

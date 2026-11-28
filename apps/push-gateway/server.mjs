@@ -17,6 +17,9 @@ import { createPhoneApi } from './phone.mjs';
 import { createLoginGuard } from './login-guard.mjs';
 import { createCallApi } from './call.mjs';
 
+// node --test apps/push-gateway загружает package.json main как тест: без запуска шлюза
+function startGateway() {
+
 const env = (name, fallback) => {
   const v = process.env[name] ?? fallback;
   if (v === undefined || v === '') throw new Error(`env ${name} is required`);
@@ -27,6 +30,8 @@ const PORT = Number(process.env.PORT || 8080);
 const APP_ID = env('PUSH_APP_ID', 'surf.redline.chat.web');
 const TTL = Number(process.env.PUSH_TTL || 60 * 60 * 24);
 const MAX_BODY = 64 * 1024;
+const TEST_LIMIT = 5;
+const TEST_WINDOW_MS = 60 * 1000;
 
 // PHONE_ONLY=1 — только вход по номеру (локальные тесты без push-ключей)
 const PUSH_ENABLED = !!(process.env.VAPID_SUBJECT && process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
@@ -49,6 +54,7 @@ const ALLOWED_ENDPOINT_HOSTS = [
   /(^|\.)notify\.windows\.com$/,
   /^push\.api\.chrome\.google\.com$/,
 ];
+const KEY_RE = /^[A-Za-z0-9_-]+$/;
 
 const proxy = process.env.PUSH_PROXY || process.env.HTTPS_PROXY || undefined;
 
@@ -122,10 +128,51 @@ function endpointAllowed(endpoint) {
   }
 }
 
+const testHits = new Map();
+// старые отметки не нужны: без этого map рос бы вместе с числом IP
+function pruneTestHits() {
+  const cutoff = Date.now() - TEST_WINDOW_MS;
+  for (const [ip, list] of testHits) {
+    const fresh = list.filter((t) => t > cutoff);
+    if (fresh.length) testHits.set(ip, fresh);
+    else testHits.delete(ip);
+  }
+}
+setInterval(pruneTestHits, TEST_WINDOW_MS).unref();
+
+function testRateAllowed(ip) {
+  const now = Date.now();
+  const list = (testHits.get(ip) ?? []).filter((t) => t > now - TEST_WINDOW_MS);
+  if (list.length >= TEST_LIMIT) {
+    testHits.set(ip, list);
+    return false;
+  }
+  list.push(now);
+  testHits.set(ip, list);
+  return true;
+}
+
+/** IP из заголовка прокси или с самого соединения. */
+function clientIp(req) {
+  const header = req.headers?.['x-real-ip'];
+  return (typeof header === 'string' && header ? header : req.socket?.remoteAddress) || '';
+}
+
+function validTestBody(b) {
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return false;
+  const { endpoint, p256dh, auth } = b;
+  return typeof endpoint === 'string' && endpoint.length >= 8 && endpoint.length <= 2048 && endpointAllowed(endpoint)
+    && typeof p256dh === 'string' && p256dh.length >= 16 && p256dh.length <= 1024 && KEY_RE.test(p256dh)
+    && typeof auth === 'string' && auth.length >= 8 && auth.length <= 512 && KEY_RE.test(auth);
+}
+
 /** Компактный payload (< 4 КБ). Содержимое шифрованных сообщений сервер не знает — их нет. */
 function buildPayload(n, realm) {
   const content = n.content && typeof n.content === 'object' ? n.content : {};
   const body = typeof content.body === 'string' ? content.body.slice(0, 300) : undefined;
+  // приглашение в звонок: свои сигналы и классические m.call.*
+  const call = (n.type === 'surf.redline.call' && content.action === 'invite')
+    || (typeof n.type === 'string' && /^m\.call\./.test(n.type));
   return JSON.stringify({
     event_id: n.event_id,
     room_id: n.room_id,
@@ -135,6 +182,7 @@ function buildPayload(n, realm) {
     room_name: n.room_name,
     msgtype: typeof content.msgtype === 'string' ? content.msgtype : undefined,
     voice: content['org.matrix.msc3245.voice'] !== undefined || undefined,
+    call: call || undefined,
     body,
     unread: n.counts?.unread,
     prio: n.prio,
@@ -177,6 +225,8 @@ async function notify(notification) {
       }
     }),
   );
+  const rejectedCount = rejected.length;
+  log('info', 'notify', { devices: devices.length, sent: devices.length - rejectedCount, rejected: rejectedCount });
   return rejected;
 }
 
@@ -219,6 +269,31 @@ const server = http.createServer(async (req, res) => {
   if (mcCallApi && (await mcCallApi(req, res, url))) return;
   if (mcGuard && (await mcGuard(req, res, url))) return;
   if (await loginGuard(req, res, url)) return;
+  if (url.pathname === '/api/push/test' || url.pathname === '/mc/api/push/test') {
+    if (req.method !== 'POST') {
+      req.resume();
+      return send(res, 405, { errcode: 'M_UNRECOGNIZED' });
+    }
+    if (!testRateAllowed(clientIp(req))) {
+      req.resume();
+      return send(res, 429, { errcode: 'M_LIMIT_EXCEEDED', error: 'too many requests' });
+    }
+    try {
+      const body = await readJson(req);
+      if (!validTestBody(body)) return send(res, 400, { errcode: 'M_BAD_JSON', error: 'invalid subscription' });
+      if (!PUSH_ENABLED) return send(res, 503, { errcode: 'M_UNKNOWN', error: 'push disabled' });
+      await webpush.sendNotification(
+        { endpoint: body.endpoint, keys: { p256dh: body.p256dh, auth: body.auth } },
+        JSON.stringify({ test: true, body: 'Уведомления работают' }),
+        { TTL: 60, urgency: 'high', topic: 'push-test', proxy },
+      );
+      return send(res, 200, { ok: true });
+    } catch (e) {
+      // адрес и ключи подписки не логируем — только код ошибки
+      if (!e.status) log('error', 'push test failed', { status: e.statusCode });
+      return send(res, e.status || e.statusCode || 502, { errcode: 'M_UNKNOWN', error: 'push test failed' });
+    }
+  }
   if (url.pathname !== '/_matrix/push/v1/notify') return send(res, 404, { errcode: 'M_UNRECOGNIZED' });
   if (req.method !== 'POST') return send(res, 405, { errcode: 'M_UNRECOGNIZED' });
   if (!PUSH_ENABLED) return send(res, 503, { errcode: 'M_UNKNOWN', error: 'push disabled' });
@@ -235,3 +310,7 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, '0.0.0.0', () => log('info', 'push gateway listening', { port: PORT, app_id: APP_ID, proxy: !!proxy }));
 
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => server.close(() => process.exit(0)));
+
+}
+
+if (!process.env.NODE_TEST_CONTEXT) startGateway();

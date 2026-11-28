@@ -16,6 +16,10 @@ self.addEventListener('message', (e) => {
 
 /* ---------- push ---------- */
 interface PushPayload {
+  /** тестовый push из /api/push/test — показываем всегда */
+  test?: boolean;
+  /** приглашение в звонок */
+  call?: boolean;
   /** мир аккаунта: 'mc' — сервер Minecraft, иначе семья */
   realm?: string;
   event_id?: string;
@@ -64,17 +68,42 @@ self.addEventListener('push', (event) => {
       if (typeof p.unread === 'number') {
         await (p.unread > 0 ? nav.setAppBadge?.(p.unread) : nav.clearAppBadge?.())?.catch(() => {});
       }
-      // счётчик обнулился (прочитали на другом устройстве) — убираем уведомления
-      if (!p.event_id) {
+      // тест проверяет доставку: показываем даже когда приложение в фокусе
+      if (p.test === true) {
+        await self.registration.showNotification('Redline', {
+          body: p.body,
+          tag: 'push-test',
+          icon: '/icons/icon-192.png',
+          badge: '/icons/badge-96.png',
+          data: { test: true },
+        });
+        return;
+      }
+      const isCall = p.call === true || (typeof p.type === 'string' && (p.type.startsWith('m.call.') || p.type === 'surf.redline.call'));
+      // push без события — только счётчик (прочитали на другом устройстве): убираем уведомления, своё не показываем
+      if (!p.event_id && !isCall) {
         if (p.unread === 0) (await self.registration.getNotifications()).forEach((n) => n.close());
         return;
       }
-      // приложение открыто и видно — оно само покажет новое
-      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      // приложение открыто и видно — оно само покажет новое; чужие окна не считаем
+      const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const windows = all.filter((w) => w.url.startsWith(self.location.origin));
       if (windows.some((w) => w.visibilityState === 'visible' && w.focused)) return;
 
       const isGroup = p.room_name && p.sender_display_name && p.room_name !== p.sender_display_name;
       const title = (isGroup ? p.room_name : p.sender_display_name || p.room_name) || 'Redline';
+      if (isCall) {
+        await self.registration.showNotification(title, {
+          body: 'Входящий звонок',
+          tag: p.room_id ? `call:${p.room_id}` : 'call',
+          icon: '/icons/icon-192.png',
+          badge: '/icons/badge-96.png',
+          data: { room_id: p.room_id, realm: p.realm === 'mc' ? 'mc' : 'family', call: true },
+          // renotify/requireInteraction/vibrate есть в браузерах, но не все в типах TS
+          ...({ renotify: true, requireInteraction: true, vibrate: [400, 200, 400, 1200] } as object),
+        });
+        return;
+      }
       const preview = isGroup ? `${p.sender_display_name}: ${describe(p)}` : describe(p);
       // несколько сообщений в одну комнату, пока её не открыли: «N новых сообщений» + последнее
       let count = 1;

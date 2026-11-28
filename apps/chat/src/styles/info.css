@@ -98,6 +98,19 @@
   cursor: pointer;
 }
 .side-menu__item:hover, .side-menu__item:focus-visible { background: rgb(var(--chat-tint-rgb) / 0.08); outline: none; }
+.side-menu.is-closing {
+  animation: none;
+  transform: translateX(-100%);
+  transition: transform 0.25s var(--rl-ease-out-expo);
+}
+.side-menu-backdrop.is-closing {
+  animation: none;
+  opacity: 0;
+  transition: opacity 0.25s var(--rl-ease-out-expo);
+}
 @keyframes side-menu-in { from { transform: translateX(-100%); } }
 @keyframes side-menu-fade { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .side-menu, .side-menu-backdrop { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .side-menu, .side-menu-backdrop { animation: none; }
+  .side-menu.is-closing, .side-menu-backdrop.is-closing { transition: none; }
+}

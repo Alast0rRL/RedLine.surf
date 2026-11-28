@@ -13,7 +13,7 @@
   --chat-screen: linear-gradient(rgb(215 215 215 / 0.96), rgb(255 255 255 / 0.92));
   --chat-pane: rgb(243 244 246 / 0.6);
   --chat-tint-rgb: var(--rl-ink-950-rgb);
-  --chat-bar: rgb(255 255 255 / 0.7);
+  --chat-bar: #ffffff;
   --chat-composer: rgb(255 255 255 / 0.92);
   --chat-float: rgb(255 255 255 / 0.85);
   --chat-card: rgb(255 255 255 / 0.78);
@@ -55,7 +55,7 @@
   --chat-screen: linear-gradient(rgb(0 0 0 / 0.85), rgb(5 5 5 / 0.92));
   --chat-pane: rgb(22 22 22 / 0.55);
   --chat-tint-rgb: 255 255 255;
-  --chat-bar: rgb(var(--rl-ink-950-rgb) / 0.75);
+  --chat-bar: #0a0a0a;
   --chat-composer: rgb(var(--rl-ink-950-rgb) / 0.92);
   --chat-float: rgb(18 18 18 / 0.85);
   --chat-card: rgb(18 18 18 / 0.72);
@@ -267,20 +267,6 @@ a { color: inherit; }
   z-index: 3;
   top: calc(var(--chat-safe-top) + var(--rl-space-3));
   right: var(--rl-space-3);
-}
-
-/* iOS с экрана «Домой» всегда пишет часы белым (black-translucent): в светлой теме под ними тёмная полоса */
-@supports (-webkit-touch-callout: none) {
-  @media (display-mode: standalone) {
-    :root:not([data-theme="dark"]) body::before {
-      content: "";
-      position: fixed;
-      inset: 0 0 auto;
-      z-index: var(--rl-z-nav);
-      height: var(--chat-safe-top);
-      background: var(--rl-ink-950);
-    }
-  }
 }
 
 /* ============ Баннеры ============ */

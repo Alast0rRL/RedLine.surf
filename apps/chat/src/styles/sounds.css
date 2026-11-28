@@ -1,0 +1,74 @@
+/* Звуки — только для Settings/PushPrompt, использует --rl-* переменные */
+
+.sound-picker { display: flex; flex-direction: column; gap: 2px; }
+.sound-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--rl-radius-md, 8px);
+  background: transparent;
+  color: var(--rl-color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sound-option:hover { background: var(--rl-color-fill); }
+.sound-option--active { background: var(--rl-color-fill); }
+.sound-option__radio {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--rl-color-text-subtle);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.sound-option--active .sound-option__radio {
+  border-color: var(--rl-color-accent);
+}
+.sound-option--active .sound-option__radio::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--rl-color-accent);
+}
+.sound-option__body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sound-option__label { font-size: var(--rl-text-sm); }
+.sound-option__note { font-size: var(--rl-text-xs); color: var(--rl-color-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sound-option__preview {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--rl-color-border);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--rl-color-text);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  font: inherit;
+  line-height: 1;
+}
+.sound-option__preview:hover { background: var(--rl-color-fill); }
+.sound-option__preview[aria-pressed="true"] {
+  color: var(--rl-color-accent);
+  border-color: var(--rl-color-accent);
+}
+
+.push-prompt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  margin: 8px 12px 0;
+  border-radius: var(--rl-radius-lg, 12px);
+  background: var(--rl-color-fill);
+  color: var(--rl-color-text);
+  font-size: var(--rl-text-sm);
+}
+.push-prompt__text { flex: 1 1 auto; min-width: 0; line-height: var(--rl-leading-normal, 1.4); }
+.push-prompt__actions { display: flex; gap: 8px; flex: none; flex-wrap: wrap; justify-content: flex-end; }

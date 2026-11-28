@@ -8,6 +8,7 @@ import { Button, Field, RedLines } from '../components/ui';
 import { PinInput } from '../components/PinInput';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { REG_NICK_KEY } from './Login';
+import { Blobs, Waves } from '../components/Waves';
 
 /** Регистрация игрока Minecraft: ник — это логин, дальше вход по нику и PIN. Ссылка #/mc — кнопка на сайте сервера. */
 export function McRegister() {
@@ -48,6 +49,7 @@ export function McRegister() {
 
   return (
     <main className="screen login">
+      <Blobs className="screen__blobs" />
       <RedLines />
       <ThemeToggle className="screen__theme" />
       <div className="login__glow" aria-hidden="true" />
@@ -83,6 +85,7 @@ export function McRegister() {
           Уже есть аккаунт? Войти
         </Button>
       </div>
+      <Waves />
     </main>
   );
 }

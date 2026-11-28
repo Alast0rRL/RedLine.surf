@@ -77,6 +77,11 @@ function stateText(ev: MatrixEvent, pin: boolean, me: string): string | null {
   }
 }
 
+/** Человек правда смотрит в чат: вкладка видна и окно в фокусе (открытое за другим окном — не читает). */
+function isLooking(): boolean {
+  return !document.hidden && document.hasFocus();
+}
+
 function markRead(client: MatrixClient, room: Room, last: MatrixEvent, me: string): void {
   if (room.getUnreadNotificationCount(NotificationCountType.Total) > 0) {
     room.setUnreadNotificationCount(NotificationCountType.Total, 0);
@@ -189,7 +194,8 @@ export function useMatrixChat(client: MatrixClient, room: Room): { state: ChatTi
   const lastReadOwnIdx = useMemo(() => {
     for (let i = timeline.events.length - 1; i >= 0; i--) {
       const ev = timeline.events[i];
-      if (ev.getId()?.startsWith('$') && isReadByOthers(room, ev, me)) return i;
+      // только свои: квитанция на чужом (боте, уведомлении о вступлении) не значит, что прочли наше
+      if (ev.getSender() === me && ev.getId()?.startsWith('$') && isReadByOthers(room, ev, me)) return i;
     }
     return -1;
   }, [timeline.events, timeline.version, room, me]);
@@ -259,16 +265,20 @@ export function useMatrixChat(client: MatrixClient, room: Room): { state: ChatTi
 
   useEffect(() => {
     const last = [...timeline.events].reverse().find((ev) => ev.getId()?.startsWith('$'));
-    if (last && !document.hidden) markRead(client, room, last, me);
+    if (last && isLooking()) markRead(client, room, last, me);
   }, [client, room, timeline.events, timeline.version, me]);
 
   useEffect(() => {
     const onVisible = () => {
       const last = room.getLiveTimeline().getEvents().at(-1);
-      if (last && !document.hidden) markRead(client, room, last, me);
+      if (last && isLooking()) markRead(client, room, last, me);
     };
     document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
   }, [client, room, me]);
 
   const loadOlder = useCallback(() => {

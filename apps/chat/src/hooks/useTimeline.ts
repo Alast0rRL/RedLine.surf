@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Direction,
+  KnownMembership,
   MatrixEventEvent,
   RoomEvent,
   type MatrixClient,
@@ -8,6 +9,7 @@ import {
   type Room,
 } from 'matrix-js-sdk';
 import { onOptimistic } from '../lib/optimistic';
+import { isBotUser } from '../bots/registry';
 import { isMessageLike, isStateNotice } from '../lib/events';
 import { getClearedTs, visibleAfterClear } from '../lib/clear';
 import { useThrottledVersion } from './useThrottledVersion';
@@ -67,9 +69,15 @@ export function useTimeline(client: MatrixClient, room: Room) {
   return { events, loadOlder, loadingOlder, canLoadOlder, cleared: clearedHit, version };
 }
 
-/** Прочитал ли кто-то, кроме автора, это сообщение. */
+/**
+ * Прочитал ли это сообщение живой участник, кроме автора.
+ * Не считаются: сам автор, боты (их «прочитано» автоматическое) и те, кто уже вышел.
+ * Неявная квитанция у отправителя события тоже не в счёт — проверяем только своё.
+ */
 export function isReadByOthers(room: Room, ev: MatrixEvent, me: string): boolean {
   const id = ev.getId();
-  if (!id) return false;
-  return room.getUsersReadUpTo(ev).some((u) => u !== me);
+  if (!id || ev.getSender() !== me) return false;
+  return room.getUsersReadUpTo(ev).some(
+    (u) => u !== me && !isBotUser(u) && room.getMember(u)?.membership === KnownMembership.Join,
+  );
 }

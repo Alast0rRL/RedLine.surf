@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type TouchEvent as RTouchEvent } from 'react';
 import type { MatrixClient, Room } from 'matrix-js-sdk';
 import { useClient, useMatrix } from '../state/MatrixContext';
 import { useRoomList, type RoomSummary } from '../hooks/useRoomList';
@@ -19,6 +19,8 @@ import { NewChatModal } from './NewChat';
 import { ConfirmDialog } from './infoParts';
 import { InviteModal, useCanInvite } from '../components/InviteModal';
 import { toggleTheme, useTheme } from '../lib/theme';
+import { Waves } from '../components/Waves';
+import { useSmoothWheel } from '../hooks/useSmoothWheel';
 import '../styles/info.css';
 
 export function roomAvatarMxc(room: Room, isDm: boolean): string | null {
@@ -194,22 +196,96 @@ export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings }: {
   onTgSettings?: () => void;
 }) {
   const theme = useTheme();
-  const item = (fn: () => void) => () => {
-    onClose();
-    fn();
+  const nav = useRef<HTMLElement>(null);
+  const backdrop = useRef<HTMLDivElement>(null);
+  const timer = useRef(0);
+  const [closing, setClosing] = useState(false);
+  const drag = useRef<{ id: number; x: number; y: number; t: number; mode: 'idle' | 'h'; dx: number } | null>(null);
+
+  const close = (dragged: boolean) => {
+    if (closing) return;
+    setClosing(true);
+    if (dragged) {
+      // панель уже едет за пальцем — дотягиваем её до края без прыжка
+      if (nav.current) {
+        nav.current.style.transition = 'transform 0.25s var(--rl-ease-out-expo)';
+        nav.current.style.transform = 'translateX(-100%)';
+      }
+      if (backdrop.current) {
+        backdrop.current.style.transition = 'opacity 0.25s';
+        backdrop.current.style.opacity = '0';
+      }
+    }
+    timer.current = window.setTimeout(onClose, 250);
   };
+  useEffect(() => () => window.clearTimeout(timer.current), []);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close(false);
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    // close меняется при смене closing — слушатель просто переподключается
+  });
+
+  const width = () => nav.current?.getBoundingClientRect().width || window.innerWidth * 0.82;
+  const paint = (dx: number) => {
+    const x = Math.min(0, dx);
+    if (nav.current) nav.current.style.transform = `translateX(${x}px)`;
+    if (backdrop.current) backdrop.current.style.opacity = String(Math.max(0, 1 + x / width()));
+  };
+  const onTouchStart = (e: RTouchEvent) => {
+    if (closing || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    drag.current = { id: t.identifier, x: t.clientX, y: t.clientY, t: e.timeStamp, mode: 'idle', dx: 0 };
+  };
+  const onTouchMove = (e: RTouchEvent) => {
+    const s = drag.current;
+    if (!s) return;
+    const t = Array.from(e.touches).find((x) => x.identifier === s.id);
+    if (!t) return;
+    const dx = t.clientX - s.x;
+    const dy = t.clientY - s.y;
+    if (s.mode === 'idle') {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
+      if (-dx > Math.abs(dy) * 1.2) {
+        s.mode = 'h';
+        if (nav.current) nav.current.style.transition = '';
+      } else {
+        drag.current = null;
+        return;
+      }
+    }
+    if (e.cancelable) e.preventDefault();
+    s.dx = Math.min(0, dx);
+    paint(s.dx);
+  };
+  const onTouchEnd = (e: RTouchEvent) => {
+    const s = drag.current;
+    drag.current = null;
+    if (!s || s.mode !== 'h') return;
+    const t = Array.from(e.changedTouches).find((x) => x.identifier === s.id);
+    const dx = Math.min(0, (t?.clientX ?? s.x + s.dx) - s.x);
+    const speed = -dx / Math.max(1, e.timeStamp - s.t);
+    if (e.type === 'touchend' && (-dx >= width() * 0.35 || (-dx >= 30 && speed >= 0.5))) {
+      close(true);
+      return;
+    }
+    if (nav.current) nav.current.style.transition = 'transform 0.2s ease-out';
+    if (backdrop.current) backdrop.current.style.transition = 'opacity 0.2s';
+    paint(0);
+  };
+  const touch = { onTouchStart, onTouchMove, onTouchEnd, onTouchCancel: onTouchEnd };
+  const item = (fn: () => void) => () => {
+    close(false);
+    fn();
+  };
+
   return (
     <>
-      <div className="side-menu-backdrop" onClick={onClose} />
-      <nav className="side-menu" aria-label="Меню">
+      <div ref={backdrop} className={`side-menu-backdrop${closing ? ' is-closing' : ''}`} onClick={() => close(false)} {...touch} />
+      <nav ref={nav} className={`side-menu${closing ? ' is-closing' : ''}`} aria-label="Меню" {...touch}>
         <div className="side-menu__head">
           <span className="topbar__logo">Redline</span>
-          <Button variant="ghost" icon aria-label="Закрыть меню" onClick={onClose}><Icon name="close" /></Button>
+          <Button variant="ghost" icon aria-label="Закрыть меню" onClick={() => close(false)}><Icon name="close" /></Button>
         </div>
         {onInvite && (
           <button type="button" className="side-menu__item" autoFocus onClick={item(onInvite)}>
@@ -251,6 +327,62 @@ export function ChatList({ activeRoomId }: { activeRoomId?: string }) {
   const canInvite = useCanInvite();
   const [inviting, setInviting] = useState(false);
   const [sideMenu, setSideMenu] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const revealFirst = useRef(true);
+  useSmoothWheel(scrollRef);
+
+  // волна каскада только при первом показе списка
+  useEffect(() => {
+    revealFirst.current = false;
+  }, []);
+
+  // свайп от левого края открывает меню; в комнате тот же жест означает «назад»
+  useEffect(() => {
+    let st: { id: number; x: number; y: number; t: number; mode: 'idle' | 'h' } | null = null;
+    const onStart = (e: TouchEvent) => {
+      st = null;
+      if (e.touches.length !== 1 || !matchMedia('(max-width: 899px)').matches) return;
+      if (document.querySelector('dialog[open], [role="dialog"], [role="menu"], .side-menu')) return;
+      if (!document.querySelector('.app[data-view="list"]')) return;
+      const t = e.touches[0];
+      if (t.clientX > 24) return;
+      st = { id: t.identifier, x: t.clientX, y: t.clientY, t: e.timeStamp, mode: 'idle' };
+    };
+    const onEnd = (e: TouchEvent) => {
+      const s = st;
+      st = null;
+      if (!s || s.mode !== 'h') return;
+      const t = Array.from(e.changedTouches).find((x) => x.identifier === s.id);
+      const dx = (t?.clientX ?? s.x) - s.x;
+      const speed = dx / Math.max(1, e.timeStamp - s.t);
+      if (e.type === 'touchend' && (dx >= 80 || (dx >= 30 && speed >= 0.5))) setSideMenu(true);
+    };
+    const onMove = (e: TouchEvent) => {
+      const s = st;
+      if (!s || s.mode !== 'idle') return;
+      const t = Array.from(e.touches).find((x) => x.identifier === s.id);
+      if (!t) return;
+      const dx = t.clientX - s.x;
+      const dy = t.clientY - s.y;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
+      s.mode = dx > Math.abs(dy) * 1.2 ? 'h' : 'idle';
+      if (s.mode !== 'h') {
+        st = null;
+        return;
+      }
+      if (e.cancelable) e.preventDefault();
+    };
+    document.addEventListener('touchstart', onStart, { passive: true });
+    document.addEventListener('touchmove', onMove, { passive: false });
+    document.addEventListener('touchend', onEnd, { passive: true });
+    document.addEventListener('touchcancel', onEnd, { passive: true });
+    return () => {
+      document.removeEventListener('touchstart', onStart);
+      document.removeEventListener('touchmove', onMove);
+      document.removeEventListener('touchend', onEnd);
+      document.removeEventListener('touchcancel', onEnd);
+    };
+  }, []);
 
   const q = query.trim().toLocaleLowerCase('ru');
   const shown = useMemo(() => (q ? rooms.filter((s) => s.room.name.toLocaleLowerCase('ru').includes(q)) : rooms), [rooms, q]);
@@ -290,6 +422,7 @@ export function ChatList({ activeRoomId }: { activeRoomId?: string }) {
 
   return (
     <section className="pane pane--list" aria-label="Чаты">
+      <Waves subtle />
       <header className="topbar">
         <Button variant="ghost" icon aria-label="Меню" className="topbar__menu" onClick={() => setSideMenu(true)}>
           <Icon name="menu" />
@@ -335,11 +468,11 @@ export function ChatList({ activeRoomId }: { activeRoomId?: string }) {
         </div>
       )}
 
-      <div className="pane__scroll">
+      <div className="pane__scroll" ref={scrollRef}>
         {!q && invites.length > 0 && (
           <>
             <h2 className="list-heading">Приглашения</h2>
-            <ul className="chat-list">
+            <ul className={`chat-list${revealFirst.current ? ' chat-list--reveal' : ''}`}>
               {invites.map((r) => <InviteRow key={r.roomId} client={client} room={r} />)}
             </ul>
           </>
@@ -347,7 +480,7 @@ export function ChatList({ activeRoomId }: { activeRoomId?: string }) {
         {q && shown.length === 0 ? (
           <div className="empty"><p>Ничего не найдено</p></div>
         ) : shown.length > 0 ? (
-          <ul className="chat-list">
+          <ul className={`chat-list${revealFirst.current ? ' chat-list--reveal' : ''}`}>
             {shown.map((s) => <RoomRow key={s.room.roomId} client={client} s={s} active={s.room.roomId === activeRoomId} onMenu={setMenu} />)}
           </ul>
         ) : invites.length === 0 ? (

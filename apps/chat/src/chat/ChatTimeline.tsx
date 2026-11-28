@@ -5,18 +5,22 @@ import { FileGlyph, formatSize } from '../room/FileMessage';
 import { ChatMessageView } from './ChatMessageView';
 import { ChatMediaViewer } from './ChatMediaViewer';
 import { ChatDeleteDialog, ChatForwardDialog, ChatMenu, type MenuPoint } from './ChatMenu';
+import { useSmoothWheel } from '../hooks/useSmoothWheel';
 import type { ChatBackend, ChatMessage, ChatTimelineState, ChatUpload } from './types';
 import '../room/room.css';
 
 const GROUP_GAP_MS = 5 * 60 * 1000;
 const NEAR_BOTTOM_PX = 120;
 
+// Отправляемое сообщение может сменить id на настоящий — запоминаем его по содержимому
+const pendingKey = (m: ChatMessage) => `p:${m.own ? 1 : 0}:${m.ts}:${m.text}:${String(m.media?.ref ?? '')}`;
+
 function Uploads({ uploads }: { uploads: ChatUpload[] }) {
   if (uploads.length === 0) return null;
   return (
     <>
       {uploads.map((u) => (
-        <div key={u.id} className="msg msg--own msg--first msg--last">
+        <div key={u.id} className="msg msg--own msg--first msg--last msg--enter">
           <div className={`bubble bubble--upload${u.kind === 'image' ? ' bubble--media' : ''}`}>
             {u.kind === 'file' && (
               <div className="upload-file"><FileGlyph size={18} /> <span className="upload-file__name">{u.name}</span> <span>{formatSize(u.size)}</span></div>
@@ -64,6 +68,40 @@ export function ChatTimeline({ backend, state, onReply, onEdit, highlight = null
   const stick = useRef(true); // прилипать к низу при новых сообщениях
   const prevHeight = useRef(0);
   const loadingOlderRef = useRef(false);
+  useSmoothWheel(scroller);
+
+  // анимация только для сообщений, появившихся после монтирования ленты
+  const seen = useRef(new Set<string>());
+  const initialized = useRef(false);
+  const [entering, setEntering] = useState<Set<string>>(() => new Set());
+  useEffect(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!initialized.current) {
+      if (!messages.length && state.messages === null) return;
+      initialized.current = true;
+      for (const m of messages) {
+        seen.current.add(m.id);
+        if (m.status === 'sending') seen.current.add(pendingKey(m));
+      }
+      return;
+    }
+    const fresh: string[] = [];
+    for (const m of messages) {
+      const pending = m.status === 'sending' ? pendingKey(m) : null;
+      if (pending && seen.current.has(pending)) {
+        seen.current.add(m.id);
+        continue;
+      }
+      if (seen.current.has(m.id)) continue;
+      seen.current.add(m.id);
+      if (pending) seen.current.add(pending);
+      fresh.push(m.id);
+    }
+    if (!fresh.length) return;
+    setEntering(new Set(fresh));
+    const timer = window.setTimeout(() => setEntering(new Set()), 400);
+    return () => window.clearTimeout(timer);
+  }, [messages, state.messages]);
 
   const [menu, setMenu] = useState<{ m: ChatMessage; point: MenuPoint } | null>(null);
   const [forwarding, setForwarding] = useState<ChatMessage | null>(null);
@@ -306,6 +344,7 @@ export function ChatTimeline({ backend, state, onReply, onEdit, highlight = null
                 m={m}
                 first={!sameAsPrev}
                 last={!sameAsNext}
+                entering={entering.has(m.id)}
                 highlight={highlight && highlight.id === m.id ? highlight.query : undefined}
                 onMenu={openMenu}
                 onReply={onReply}
