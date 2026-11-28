@@ -49,6 +49,8 @@ before(async () => {
       PORT: String(port),
       PHONE_ONLY: '1',
       PHONE_DB: dbFile,
+      ROLES_DB: path.join(dir, 'roles.db'),
+      PLAYERS_DB: path.join(dir, 'players.json'),
       HOMESERVER_INTERNAL_URL: `http://127.0.0.1:${hs.address().port}`,
     },
     stdio: 'ignore',
@@ -63,10 +65,22 @@ before(async () => {
   throw new Error('gateway did not start');
 });
 
-after(() => {
-  gw?.kill();
+after(async () => {
+  if (gw && gw.exitCode === null && gw.signalCode === null) {
+    const exited = new Promise((r) => gw.once('exit', r));
+    gw.kill();
+    await exited;
+  }
   hs?.close();
-  fs.rmSync(dir, { recursive: true, force: true });
+  // Windows держит файл базы ещё несколько миллисекунд после выхода процесса
+  for (let i = 0; i < 10; i++) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+      break;
+    } catch {
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
 });
 
 const PHONE_A = '+7 (900) 111-22-33';

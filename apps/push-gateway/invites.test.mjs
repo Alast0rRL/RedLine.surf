@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createPhoneApi } from './phone.mjs';
+import { createRoles } from './roles.mjs';
 
 const TOKENS = {
   tokAlice: '@alice:fam',
@@ -22,7 +23,7 @@ const PASSWORD = 'c'.repeat(64);
 const proof = (pin, login) => crypto.pbkdf2Sync(pin, 'redline-phone-v1\n' + login, 1000, 32, 'sha256').toString('hex');
 const dbKey = (login) => crypto.createHmac('sha256', PEPPER).update('login:' + login).digest('hex');
 
-let hs, gw, base, dir, dbFile, hsUrl;
+let hs, gw, base, dir, dbFile, hsUrl, roles;
 const registrations = [];
 
 async function call(method, route, body, token, ip) {
@@ -81,7 +82,8 @@ before(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'invites-test-'));
   dbFile = path.join(dir, 'phones.json');
   process.env.PHONE_PEPPER = PEPPER;
-  const fam = createPhoneApi({ dbPath: dbFile, homeserverUrl: hsUrl, log: () => undefined, registrationToken: SECRET, regLimit: 100 });
+  roles = createRoles({ dbPath: path.join(dir, 'roles.db'), serverName: 'redline.surf', phoneAdmins: ['admin'] });
+  const fam = createPhoneApi({ dbPath: dbFile, homeserverUrl: hsUrl, log: () => undefined, registrationToken: SECRET, regLimit: 100, roles, serverName: 'redline.surf' });
   const mc = createPhoneApi({ dbPath: path.join(dir, 'mc.json'), homeserverUrl: hsUrl, log: () => undefined, mode: 'login', prefix: '/mc/api/phone/' });
   gw = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://gateway');
@@ -97,6 +99,7 @@ before(async () => {
 after(() => {
   gw?.close();
   hs?.close();
+  roles?.close();
   fs.rmSync(dir, { recursive: true, force: true });
   delete process.env.PHONE_PEPPER;
 });
@@ -213,6 +216,7 @@ test('register creates guest account, marks code used and binds login+PIN', asyn
   assert.equal(r.json.login, 'guestvip');
   assert.equal(r.json.invitedBy, 'alice');
   assert.ok(r.json.access_token && r.json.user_id && r.json.device_id);
+  assert.deepEqual(roles.rolesOf('@guestvip:redline.surf'), ['family']);
   assert.equal(registrations.length, before + 1);
   assert.equal(db()[`invite:${inv.json.token}`].usedBy, 'guestvip');
   assert.ok(db()[`invite:${inv.json.token}`].usedAt);

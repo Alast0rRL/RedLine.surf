@@ -74,9 +74,9 @@ function decryptBlob(proof, blob) {
 
 /**
  * mode 'phone' — записи по номеру (семья), 'login' — по нику (Minecraft, плюс регистрация игроков).
- * prefix — путь API, registrationToken — секрет регистрации на сервере Minecraft (только здесь, не в браузере).
+ * prefix — путь API, registrationToken — секрет регистрации на основной homeserver (только здесь).
  */
-export function createPhoneApi({ dbPath, homeserverUrl, log, mode = 'phone', prefix = '/api/phone/', registrationToken = '', regLimit = 5, regWindowMs = 60 * 60 * 1000, invitesPrefix }) {
+export function createPhoneApi({ dbPath, homeserverUrl, log, mode = 'phone', prefix = '/api/phone/', registrationToken = '', regLimit = 5, regWindowMs = 60 * 60 * 1000, invitesPrefix, roles = null, familyStore = null, serverName = 'redline.surf' }) {
   const byLogin = mode === 'login';
   const ident = (body) => {
     if (byLogin) return normalizeLogin(body.login);
@@ -119,6 +119,7 @@ export function createPhoneApi({ dbPath, homeserverUrl, log, mode = 'phone', pre
 
   const recordKey = (phone) => crypto.createHmac('sha256', pepper).update(phone).digest('hex');
   const findByUser = (user) => Object.keys(db).find((k) => !k.startsWith('invite:') && db[k].user === user);
+  const hasMxid = (mxid) => !!findByUser(String(mxid).replace(/^@/, '').split(':')[0]);
 
   const invitePath = invitesPrefix ?? (byLogin ? '/mc/api/invites/' : '/api/invites/');
   const inviteKey = (token) => `invite:${token}`;
@@ -247,7 +248,7 @@ export function createPhoneApi({ dbPath, homeserverUrl, log, mode = 'phone', pre
     const oldRec = old ? db[old] : undefined;
     if (old && old !== key) delete db[old];
     const mask = maskOf(phone, body);
-    const keep = { ...pickLinks(db[key]), ...pickLinks(oldRec) };
+    const keep = { ...pickMeta(db[key]), ...pickMeta(oldRec) };
     db[key] = {
       ...keep,
       user,
@@ -263,28 +264,14 @@ export function createPhoneApi({ dbPath, homeserverUrl, log, mode = 'phone', pre
     send(res, 200, { mask });
   }
 
-  /** Связь семья ↔ Minecraft: у записи семьи `mc` (ник) и `mcAllowed`, у записи игрока `family` (логин). */
-  const pickLinks = (rec) => {
+  /** Служебные поля записи (гостевые метки), без старой связки семья↔Minecraft. */
+  const pickMeta = (rec) => {
     const out = {};
-    if (rec?.mc) out.mc = rec.mc;
-    if (rec?.mcAllowed) out.mcAllowed = true;
-    if (rec?.family) out.family = rec.family;
     if (rec?.guest) out.guest = true;
     if (rec?.invitedBy) out.invitedBy = rec.invitedBy;
     if (rec?.inviteName) out.inviteName = rec.inviteName;
     return out;
   };
-  const linkedOf = (rec) =>
-    rec.mc ? { linked: { realm: 'mc', user: rec.mc } } : rec.family ? { linked: { realm: 'family', user: rec.family } } : {};
-  /** Записи другого мира (задаётся из server.mjs: семья видит базу Minecraft). */
-  let peer = null;
-  function unlinkRecord(rec) {
-    if (!rec) return;
-    if (rec.mc && peer) peer.clearFamily(rec.mc, rec.user);
-    if (rec.family && peer) peer.clearMc(rec.family, rec.user);
-    delete rec.mc;
-    delete rec.family;
-  }
 
   /** Блокировки входа по номеру: в памяти, по ключу номера (есть он в базе или нет). */
   const locks = new Map();
@@ -312,8 +299,6 @@ export function createPhoneApi({ dbPath, homeserverUrl, log, mode = 'phone', pre
     lockMap.set(lockKey, next);
     return next.until > now ? 'locked' : null;
   }
-  /** Подбор PIN ника через связку считается отдельно (по тому, кто связывает): вход игрока им не блокируется. */
-  const linkLocks = new Map();
 
   async function login(req, res) {
     if (!ipAllowed(clientIp(req))) {
@@ -359,7 +344,7 @@ export function createPhoneApi({ dbPath, homeserverUrl, log, mode = 'phone', pre
       rec.fails = 0;
       save();
     }
-    send(res, 200, { ...payload, ...linkedOf(rec) });
+    send(res, 200, payload);
   }
 
   async function status(req, res) {
@@ -368,12 +353,8 @@ export function createPhoneApi({ dbPath, homeserverUrl, log, mode = 'phone', pre
     const k = findByUser(user);
     if (req.method === 'GET') {
       const rec = k ? db[k] : null;
-      return send(res, 200, {
-        mask: rec ? rec.mask : null,
-        ...(byLogin ? { family: rec?.family ?? null } : { mc: rec?.mc ?? null, mcAllowed: !!rec?.mcAllowed || admins.has(user) }),
-      });
+      return send(res, 200, { mask: rec ? rec.mask : null });
     }
-    if (k) unlinkRecord(db[k]);
     if (k) {
       delete db[k];
       save();
@@ -438,7 +419,10 @@ export function createPhoneApi({ dbPath, homeserverUrl, log, mode = 'phone', pre
     if (typeof body.proof !== 'string' || !PROOF_RE.test(body.proof)) return send(res, 400, { error: 'Неверный запрос' });
     if (typeof body.key !== 'string' || !KEY_RE.test(body.key)) return send(res, 400, { error: 'Неверный запрос' });
     const rk = recordKey(login);
-    if (db[rk]) return send(res, 409, { error: 'Этот ник уже занят' });
+    // ник не должен пересекаться ни с игроком, ни с логином семьи
+    if (db[rk] || familyStore?.hasUser?.(`@${login}:${serverName}`)) {
+      return send(res, 409, { error: 'Этот ник уже занят' });
+    }
     const result = await createMatrixAccount(login, body.name, body.password);
     if (result.error === 'taken') return send(res, 409, { error: 'Этот ник уже занят' });
     if (result.error) {
@@ -446,11 +430,10 @@ export function createPhoneApi({ dbPath, homeserverUrl, log, mode = 'phone', pre
       return send(res, 502, { error: 'Не удалось зарегистрироваться, попробуйте позже' });
     }
     const token = result.session.access_token;
-    const server = String(result.session.user_id).split(':')[1];
     try {
       await hs(`/_matrix/client/v3/profile/${encodeURIComponent(result.session.user_id)}/displayname`, 'PUT', { displayname: body.name }, token);
       // общая группа игроков: есть — входим, нет — создаём (первый игрок становится её владельцем)
-      const alias = encodeURIComponent(`#minecraft:${server}`);
+      const alias = encodeURIComponent(`#minecraft:${serverName}`);
       const found = await hs(`/_matrix/client/v3/directory/room/${alias}`, 'GET', undefined, token);
       if (found.status === 200) await hs(`/_matrix/client/v3/join/${alias}`, 'POST', {}, token);
       else await hs('/_matrix/client/v3/createRoom', 'POST', { name: 'Minecraft', room_alias_name: 'minecraft', preset: 'public_chat', visibility: 'private' }, token);
@@ -469,6 +452,7 @@ export function createPhoneApi({ dbPath, homeserverUrl, log, mode = 'phone', pre
       createdAt: Date.now(),
     };
     save();
+    try { roles?.setRoles(`@${login}:${serverName}`, ['minecraft']); } catch (e) { log('warn', 'register role set failed', { err: String(e?.message).slice(0, 80) }); }
     log('info', 'mc player registered');
     send(res, 200, { ok: true });
   }
@@ -486,7 +470,6 @@ export function createPhoneApi({ dbPath, homeserverUrl, log, mode = 'phone', pre
     if (!USER_RE.test(target)) return send(res, 400, { error: 'Неверный запрос' });
     const k = findByUser(target);
     if (k) {
-      unlinkRecord(db[k]);
       delete db[k];
       save();
       log('info', 'phone removed by admin');
@@ -494,71 +477,7 @@ export function createPhoneApi({ dbPath, homeserverUrl, log, mode = 'phone', pre
     send(res, 200, { removed: !!k });
   }
 
-  /**
-   * Семья: подключить ник Minecraft к своему аккаунту. Ник доказывается старым proof, дальше запись
-   * игрока переписывается под ключ и PIN семьи (пароль Matrix клиент уже сменил сам).
-   */
-  async function link(req, res) {
-    if (byLogin || !peer) return send(res, 404, { error: 'not found' });
-    const caller = await whoami(req);
-    if (!caller) return send(res, 401, { error: 'Нужен вход' });
-    const fk = findByUser(caller);
-    if (!fk) return send(res, 409, { error: 'Сначала привяжите номер телефона' });
-    const fam = db[fk];
-    if (req.method === 'DELETE') {
-      unlinkRecord(fam);
-      save();
-      log('info', 'mc unlinked');
-      return send(res, 200, { mc: null });
-    }
-    if (!fam.mcAllowed && !admins.has(caller)) return send(res, 403, { error: 'Minecraft вам не открыт' });
-    if (!ipAllowed(clientIp(req))) return send(res, 429, { error: 'Слишком много попыток, попробуйте через 15 минут' });
-    const body = await readBody(req);
-    const login = normalizeLogin(body.login);
-    if (!login) return send(res, 400, { error: 'Ник: латиница, цифры и _, от 3 до 16 символов' });
-    if (typeof body.proof !== 'string' || !PROOF_RE.test(body.proof)) return send(res, 400, { error: 'Неверный запрос' });
-    if (typeof body.key !== 'string' || !KEY_RE.test(body.key)) return send(res, 400, { error: 'Неверный запрос' });
-    // за время await запись могла смениться (перепривязка номера)
-    const fk2 = findByUser(caller);
-    if (!fk2) return send(res, 409, { error: 'Сначала привяжите номер телефона' });
-    const fam2 = db[fk2];
-    const r = peer.relink(login, body.oldProof, body.proof, body.key, caller);
-    if (r === 'locked') return send(res, 429, { error: 'Слишком много попыток, попробуйте через 15 минут' });
-    if (r === 'taken') return send(res, 409, { error: 'Этот ник уже связан с другим человеком' });
-    if (r !== 'ok') return send(res, 401, { error: 'Неверный ник или PIN' });
-    if (fam2.mc && fam2.mc !== login) peer.clearFamily(fam2.mc, caller);
-    fam2.mc = login;
-    save();
-    log('info', 'mc linked');
-    send(res, 200, { mc: login });
-  }
-
-  /** Админ: роли людей (Minecraft открыт или нет) и их ники. */
-  async function roles(req, res) {
-    if (byLogin) return send(res, 404, { error: 'not found' });
-    const caller = await whoami(req);
-    if (!caller) return send(res, 401, { error: 'Нужен вход' });
-    if (!admins.has(caller)) return send(res, 403, { error: 'Нет прав' });
-    if (req.method === 'GET') {
-      return send(res, 200, {
-        users: Object.entries(db)
-          .filter(([k, r]) => !k.startsWith('invite:') && typeof r.user === 'string')
-          .map(([, r]) => ({ user: r.user, mc: r.mc ?? null, mcAllowed: !!r.mcAllowed || admins.has(r.user) })),
-      });
-    }
-    const body = await readBody(req);
-    const target = typeof body.user === 'string' ? body.user.replace(/^@/, '').split(':')[0] : '';
-    if (!USER_RE.test(target) || typeof body.mc !== 'boolean') return send(res, 400, { error: 'Неверный запрос' });
-    const k = findByUser(target);
-    if (!k) return send(res, 404, { error: 'У человека нет входа по номеру' });
-    if (body.mc) db[k].mcAllowed = true;
-    else {
-      delete db[k].mcAllowed;
-      unlinkRecord(db[k]);
-    }
-    save();
-    send(res, 200, { user: target, mc: db[k].mc ?? null, mcAllowed: !!db[k].mcAllowed });
-  }
+  // старые маршруты связки/ролей убраны: роли — в /api/roles/
 
   function guestRows() {
     return Object.entries(db)
@@ -705,6 +624,7 @@ export function createPhoneApi({ dbPath, homeserverUrl, log, mode = 'phone', pre
     rec.usedBy = login;
     rec.usedAt = now;
     save();
+    try { roles?.setRoles(`@${login}:${serverName}`, ['family']); } catch (e) { log('warn', 'invite role set failed', { err: String(e?.message).slice(0, 80) }); }
     log('info', 'guest registered');
     send(res, 200, {
       ok: true,
@@ -795,8 +715,8 @@ export function createPhoneApi({ dbPath, homeserverUrl, log, mode = 'phone', pre
       else if (p === 'bind' && (req.method === 'GET' || req.method === 'DELETE')) await status(req, res);
       else if (p === 'login' && req.method === 'POST') await login(req, res);
       else if (p === 'register' && req.method === 'POST') await register(req, res);
-      else if (p === 'link' && (req.method === 'PUT' || req.method === 'DELETE')) await link(req, res);
-      else if (p === 'roles' && (req.method === 'GET' || req.method === 'PUT')) await roles(req, res);
+      else if (p === 'link') send(res, 404, { error: 'not found' });
+      else if (p === 'roles') send(res, 404, { error: 'not found' });
       else if (p.startsWith('user/') && req.method === 'DELETE') {
         let mxid;
         try {
@@ -813,42 +733,12 @@ export function createPhoneApi({ dbPath, homeserverUrl, log, mode = 'phone', pre
     return true;
   }
 
-  /** Доступ соседнего мира к записям (в одном процессе, по сети не виден). */
   handle.store = {
-    /** Переписать запись игрока под новый ключ и proof, если старый proof верен. */
-    relink(login, oldProof, proof, key, familyUser) {
-      const rec = checkProof(login, oldProof, linkLocks, `${familyUser}\n${login}`);
-      if (rec === 'locked') return 'locked';
-      if (!rec) return 'wrong';
-      if (rec.family && rec.family !== familyUser) return 'taken';
-      const name = rec.mask || login;
-      db[recordKey(login)] = {
-        ...rec,
-        family: familyUser,
-        check: sha256hex('check\n' + proof),
-        blob: encryptBlob(proof, { user: rec.user, key, name }),
-        fails: 0,
-      };
-      save();
-      return 'ok';
-    },
-    clearFamily(login, familyUser) {
-      const k = findByUser(login);
-      if (k && db[k].family === familyUser) {
-        delete db[k].family;
-        save();
-      }
-    },
-    clearMc(familyUser, login) {
-      const k = findByUser(familyUser);
-      if (k && db[k].mc === login) {
-        delete db[k].mc;
-        save();
-      }
-    },
+    users: () => Object.entries(db)
+      .filter(([k, r]) => !k.startsWith('invite:') && typeof r.user === 'string')
+      .map(([, r]) => `@${r.user}:${serverName}`),
+    hasUser: hasMxid,
   };
-  handle.setPeer = (store) => {
-    peer = store;
-  };
+  handle.setRoles = (r) => { roles = r; };
   return handle;
 }

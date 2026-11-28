@@ -6,14 +6,13 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs/promises';
-import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const SERVER = fileURLToPath(new URL('./server.mjs', import.meta.url));
 const PUSH = { endpoint: 'https://fcm.googleapis.com/fcm/send/test', p256dh: 'x'.repeat(88), auth: 'y'.repeat(22) };
 
-let child, port, dbPath, logs = '';
+let child, port, dir, dbPath, logs = '';
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -59,9 +58,17 @@ function post(route, body, ip, raw = false) {
 
 before(async () => {
   port = await freePort();
-  dbPath = path.join(os.tmpdir(), `redline-push-test-${process.pid}-${crypto.randomUUID()}.json`);
-  const env = { ...process.env, PHONE_ONLY: '1', PORT: String(port), PHONE_DB: dbPath };
-  for (const key of ['VAPID_SUBJECT', 'VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'MC_HOMESERVER_INTERNAL_URL', 'NODE_TEST_CONTEXT']) delete env[key];
+  dir = await fs.mkdtemp(path.join(os.tmpdir(), 'redline-push-test-'));
+  dbPath = path.join(dir, 'phones.json');
+  const env = {
+    ...process.env,
+    PHONE_ONLY: '1',
+    PORT: String(port),
+    PHONE_DB: dbPath,
+    ROLES_DB: path.join(dir, 'roles.db'),
+    PLAYERS_DB: path.join(dir, 'players.json'),
+  };
+  for (const key of ['VAPID_SUBJECT', 'VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'NODE_TEST_CONTEXT']) delete env[key];
   child = spawn(process.execPath, [SERVER], { env, cwd: path.dirname(SERVER), stdio: ['ignore', 'pipe', 'pipe'] });
   child.stdout.setEncoding('utf8');
   child.stderr.setEncoding('utf8');
@@ -106,7 +113,7 @@ after(async () => {
     await exited;
     clearTimeout(force);
   }
-  await fs.rm(dbPath, { force: true }).catch(() => {});
+  await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
 });
 
 test('тестовый push: валидация, 413, лимит и выключенный push', async () => {

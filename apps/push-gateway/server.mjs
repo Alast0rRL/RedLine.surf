@@ -16,6 +16,9 @@ import * as webpush from 'web-push';
 import { createPhoneApi } from './phone.mjs';
 import { createLoginGuard } from './login-guard.mjs';
 import { createCallApi } from './call.mjs';
+import { createRoles } from './roles.mjs';
+import { createRolesApi } from './roles-api.mjs';
+import { createContactGuard } from './contact-guard.mjs';
 
 // node --test apps/push-gateway загружает package.json main как тест: без запуска шлюза
 function startGateway() {
@@ -61,38 +64,50 @@ const proxy = process.env.PUSH_PROXY || process.env.HTTPS_PROXY || undefined;
 const log = (level, msg, extra = {}) =>
   console.log(JSON.stringify({ t: new Date().toISOString(), level, msg, ...extra }));
 
+const SERVER_NAME = process.env.SERVER_NAME || 'redline.surf';
 const familyHs = (process.env.HOMESERVER_INTERNAL_URL || 'http://continuwuity:8008').replace(/\/+$/, '');
+
+// хранилища подключаем после создания API: роли нужны обоим API, а списки пользователей — ролям
+const stores = { family: null, players: null };
+const roles = createRoles({
+  dbPath: process.env.ROLES_DB || '/data/roles.db',
+  serverName: SERVER_NAME,
+  playersStore: {
+    hasUser: (id) => !!stores.players?.hasUser(id),
+    users: () => stores.players?.users() ?? [],
+  },
+  familyStore: { users: () => stores.family?.users() ?? [] },
+  log,
+});
 
 const phoneApi = createPhoneApi({
   dbPath: process.env.PHONE_DB || '/data/phones.json',
   homeserverUrl: familyHs,
   log,
   registrationToken: process.env.FAMILY_REGISTRATION_TOKEN || '',
+  roles,
+  serverName: SERVER_NAME,
 });
+stores.family = phoneApi.store;
 
-const loginGuard = createLoginGuard({
-  homeserverUrl: (process.env.HOMESERVER_INTERNAL_URL || 'http://continuwuity:8008').replace(/\/+$/, ''),
+// Игроки на основной homeserver: вход по нику и регистрация, база PLAYERS_DB, префикс /mc/api/phone/
+const mcApi = createPhoneApi({
+  dbPath: process.env.PLAYERS_DB || '/data/players.json',
+  homeserverUrl: familyHs,
   log,
+  mode: 'login',
+  prefix: '/mc/api/phone/',
+  registrationToken: process.env.FAMILY_REGISTRATION_TOKEN || '',
+  roles,
+  familyStore: phoneApi.store,
+  serverName: SERVER_NAME,
 });
+stores.players = mcApi.store;
 
-// Второй сервер чата — Minecraft (своя база). Вход по нику, регистрация игроков; всё по префиксу /mc.
-const MC_HS = (process.env.MC_HOMESERVER_INTERNAL_URL || '').replace(/\/+$/, '');
-const mcApi = MC_HS
-  ? createPhoneApi({
-      dbPath: process.env.MC_LOGIN_DB || '/data/mc-logins.json',
-      homeserverUrl: MC_HS,
-      log,
-      mode: 'login',
-      prefix: '/mc/api/phone/',
-      registrationToken: process.env.MC_REGISTRATION_TOKEN || '',
-    })
-  : null;
-// семья и Minecraft видят записи друг друга только для связки аккаунтов одного человека
-if (mcApi) {
-  phoneApi.setPeer(mcApi.store);
-  mcApi.setPeer(phoneApi.store);
-}
-const mcGuard = MC_HS ? createLoginGuard({ homeserverUrl: MC_HS, log, prefix: '/mc' }) : null;
+const rolesApi = createRolesApi({ roles, homeserverUrl: familyHs, log });
+const contactGuard = createContactGuard({ homeserverUrl: familyHs, roles, serverName: SERVER_NAME, log });
+
+const loginGuard = createLoginGuard({ homeserverUrl: familyHs, log });
 
 // Звонки: без ключей LiveKit маршрут отвечает 503, но шлюз всё равно стартует
 const LIVEKIT_API_KEY = process.env.LIVEKIT_API_KEY || '';
@@ -107,18 +122,6 @@ const callApi = createCallApi({
   livekitUrl: LIVEKIT_URL,
   log,
 });
-const mcCallApi = MC_HS
-  ? createCallApi({
-      homeserverUrl: MC_HS,
-      prefix: '/mc/api/call/',
-      realm: 'mc',
-      apiKey: LIVEKIT_API_KEY,
-      apiSecret: LIVEKIT_API_SECRET,
-      livekitUrl: LIVEKIT_URL,
-      log,
-    })
-  : null;
-
 function endpointAllowed(endpoint) {
   try {
     const u = new URL(endpoint);
@@ -264,10 +267,10 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://gateway');
   if (req.method === 'GET' && url.pathname === '/health') return send(res, 200, { ok: true });
   if (await phoneApi(req, res, url)) return;
-  if (mcApi && (await mcApi(req, res, url))) return;
+  if (await mcApi(req, res, url)) return;
   if (await callApi(req, res, url)) return;
-  if (mcCallApi && (await mcCallApi(req, res, url))) return;
-  if (mcGuard && (await mcGuard(req, res, url))) return;
+  if (await rolesApi(req, res, url)) return;
+  if (await contactGuard(req, res, url)) return;
   if (await loginGuard(req, res, url)) return;
   if (url.pathname === '/api/push/test' || url.pathname === '/mc/api/push/test') {
     if (req.method !== 'POST') {
