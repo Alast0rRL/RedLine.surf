@@ -108,7 +108,7 @@ function pour(track: HTMLElement, from: Tab, to: Tab): void {
       kf(bx - dir * 2, bw - 2, 0.97, 0.84),
       kf(bx, bw, 1, 1),
     ],
-    { duration: 760, easing: 'linear' },
+    { duration: 420, easing: 'linear' },
   );
   // капельки: срываются с хвоста и догоняют основную, по пути сжимаясь
   drops.forEach((d, i) => {
@@ -122,7 +122,7 @@ function pour(track: HTMLElement, from: Tab, to: Tab): void {
         { transform: `translateX(${(startX + endX) / 2}px) scale(${0.9 - i * 0.2})`, opacity: 1, offset: 0.55 },
         { transform: `translateX(${endX}px) scale(0.3)`, opacity: 0, offset: 1 },
       ],
-      { duration: 660 + i * 140, delay: 80 + i * 70, easing: 'linear', fill: 'both' },
+      { duration: 360 + i * 70, delay: 30 + i * 40, easing: 'linear', fill: 'both' },
     );
   });
 }
@@ -146,7 +146,7 @@ function slideList(nav: HTMLElement, from: Tab, to: Tab): void {
       { transform: `translateX(${dir * 36}px)`, opacity: 0 },
       { transform: 'none', opacity: 1 },
     ],
-    { duration: 460, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' },
+    { duration: 280, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' },
   );
 }
 
