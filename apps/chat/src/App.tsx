@@ -199,6 +199,7 @@ function AppContent() {
     return (
       <div className="app" data-view="detail">
         <Blobs className="app__blobs" />
+        <Waves className="app__waves" />
         <AppLines />
         <OfflineBar />
         <Onboarding />
@@ -225,6 +226,7 @@ function AppContent() {
     return (
       <div className="app" data-view={route.name === 'tg' ? 'list' : 'detail'}>
         <Blobs className="app__blobs" />
+        <Waves className="app__waves" />
         <AppLines />
         <OfflineBar />
         <TgArea peerId={route.name === 'tg-chat' ? route.peerId : undefined} />
@@ -237,6 +239,7 @@ function AppContent() {
   return (
     <div className="app" data-view={view}>
       <Blobs className="app__blobs" />
+        <Waves className="app__waves" />
       <AppLines />
       <OfflineBar />
       <Onboarding />
@@ -252,7 +255,6 @@ function AppContent() {
       {route.name === 'tg-connect' && <TgConnect />}
       {isList && (
         <section className="pane pane--room pane--placeholder" aria-hidden="true">
-          <Waves />
           <p>Выберите чат</p>
         </section>
       )}

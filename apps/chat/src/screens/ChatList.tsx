@@ -19,7 +19,6 @@ import { NewChatModal } from './NewChat';
 import { ConfirmDialog } from './infoParts';
 import { InviteModal, useCanInvite } from '../components/InviteModal';
 import { toggleTheme, useTheme } from '../lib/theme';
-import { Waves } from '../components/Waves';
 import { useSmoothWheel } from '../hooks/useSmoothWheel';
 import { useMyAdmin } from '../hooks/useUserRoles';
 import '../styles/info.css';
@@ -428,7 +427,6 @@ export function ChatList({ activeRoomId }: { activeRoomId?: string }) {
 
   return (
     <section className="pane pane--list" aria-label="Чаты">
-      <Waves subtle />
       <header className="topbar">
         <Button variant="ghost" icon aria-label="Меню" className="topbar__menu" onClick={() => setSideMenu(true)}>
           <Icon name="menu" />
