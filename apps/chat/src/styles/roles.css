@@ -1,0 +1,52 @@
+.role-form { display: flex; flex-direction: column; gap: var(--rl-space-3); width: 100%; }
+.role-form__group { display: flex; flex-direction: column; gap: var(--rl-space-2); width: 100%; }
+.role-color-row { display: flex; align-items: flex-start; gap: var(--rl-space-3); width: 100%; }
+.role-color { display: flex; flex: none; flex-direction: column; gap: var(--rl-space-2); }
+.role-color input {
+  width: 3.5rem;
+  height: 2.75rem;
+  padding: 2px;
+  border: 1px solid var(--rl-color-border-strong);
+  border-radius: var(--rl-radius-md);
+  background: var(--rl-color-fill);
+  cursor: pointer;
+}
+.role-color-row .rl-field { flex: 1; min-width: 0; }
+.role-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  max-height: 14rem;
+  overflow-y: auto;
+}
+.role-swatch {
+  display: inline-block;
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--rl-color-border-strong);
+}
+.role-manage {
+  padding: 1px 6px;
+  border-radius: var(--rl-radius-full);
+  background: rgb(var(--rl-red-500-rgb) / 0.12);
+  color: var(--rl-color-accent);
+  font-size: var(--rl-text-xs);
+  font-weight: var(--rl-weight-normal);
+}
+.role-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rl-space-2); }
+.role-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--rl-space-2);
+  padding: 2px 8px;
+  border-radius: var(--rl-radius-full);
+  background: var(--rl-color-fill);
+  color: var(--rl-color-text-muted);
+  font-size: var(--rl-text-xs);
+  overflow-wrap: anywhere;
+}
+.role-tag--room { font-family: var(--rl-font-mono); }
+.person-pick .role-tags { margin-top: 2px; }

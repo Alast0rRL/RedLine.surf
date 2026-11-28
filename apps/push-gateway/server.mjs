@@ -103,6 +103,7 @@ const mcApi = createPhoneApi({
   serverName: SERVER_NAME,
 });
 stores.players = mcApi.store;
+roles.migrate();
 
 const rolesApi = createRolesApi({ roles, homeserverUrl: familyHs, log });
 const contactGuard = createContactGuard({ homeserverUrl: familyHs, roles, serverName: SERVER_NAME, log });

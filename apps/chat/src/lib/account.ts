@@ -9,6 +9,8 @@ interface Failure {
   errcode?: string;
   httpStatus?: number;
   message?: string;
+  error?: string;
+  name?: string;
   session?: string;
   flows?: { stages?: string[] }[];
   data?: {
@@ -176,12 +178,14 @@ export async function changePassword(
  * сетевые сбои и английские ответы сервера заменяем понятной фразой.
  */
 export function friendlyError(e: unknown, fallback: string): string {
-  const err = e as { name?: string; message?: string } | null;
-  const message = err?.message ?? '';
-  if (/[А-Яа-яЁё]/.test(message)) return message;
-  if (message) console.warn('Ошибка:', e);
+  const err = failure(e);
+  const server = err.data?.error || err.error || '';
+  const message = err.message ?? '';
+  const text = server || message;
+  if (/[А-Яа-яЁё]/.test(text)) return text;
+  if (text) console.warn('Ошибка:', e);
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
-  if (offline || err?.name === 'ConnectionError' || /network|fetch|failed to|timeout|ECONN/i.test(message)) {
+  if (offline || err.name === 'ConnectionError' || /network|fetch|failed to|timeout|ECON/i.test(text)) {
     return 'Нет связи. Проверьте интернет и попробуйте ещё раз';
   }
   return fallback;

@@ -9,7 +9,6 @@ import {
   VideoPresets,
 } from 'livekit-client';
 import { type MatrixClient, type Room as MatrixRoom } from 'matrix-js-sdk';
-import { apiBase } from '../config';
 import { ring, stopRing } from '../lib/sounds';
 import { PARTY, sendSignal, subscribeSignals, type CallSignal, type CallSignalEvent } from './signal';
 
@@ -383,7 +382,7 @@ function sendCallStats(s: Session, reason: string): void {
       endedReason: reason.slice(0, 60),
       ua: navigator.userAgent.slice(0, 120),
     };
-    void fetch(`${apiBase()}/api/call/stats`, {
+    void fetch('/api/call/stats', {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -452,7 +451,7 @@ function onPageHide(e: PageTransitionEvent): void {
 
 async function fetchToken(roomId: string, callId: string): Promise<TokenResponse> {
   if (!matrix) throw new Error('Клиент Matrix не подключён');
-  const res = await fetch(`${apiBase()}/api/call/token`, {
+  const res = await fetch('/api/call/token', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${matrix.getAccessToken() ?? ''}`,

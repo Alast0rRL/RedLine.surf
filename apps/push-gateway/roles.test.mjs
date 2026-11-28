@@ -79,3 +79,23 @@ test('своя роль: связи и комнаты меняются с нас
   roles.deleteRole('clan');
   assert.equal(roles.listRoles().some((r) => r.id === 'clan'), false);
 });
+
+test('migration adds family rows for family-store users and minecraft rows for players-store users; invalid mxid rolesOf -> []', () => {
+  const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'roles-migrate-test-'));
+  const r = createRoles({
+    dbPath: path.join(dir2, 'roles.db'),
+    serverName: 'redline.surf',
+    playersStore: { hasUser: (id) => id === '@p1:redline.surf', users: () => ['@p1:redline.surf'] },
+    familyStore: { users: () => ['@f1:redline.surf'] },
+  });
+  try {
+    const famRows = r.dbPath ? r : r; // noop
+    assert.deepEqual(r.rolesOf('@f1:redline.surf'), ['family']);
+    assert.ok(r.rolesOf('@p1:redline.surf').includes('minecraft'));
+    assert.deepEqual(r.rolesOf('not-a-mxid'), []);
+    assert.deepEqual(r.rolesOf('@bad'), []);
+  } finally {
+    r.close();
+    fs.rmSync(dir2, { recursive: true, force: true });
+  }
+});

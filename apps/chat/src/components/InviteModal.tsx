@@ -1,19 +1,24 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { useClient, useMatrix } from '../state/MatrixContext';
+import { useClient } from '../state/MatrixContext';
+import { useMyAdmin } from '../hooks/useUserRoles';
 import { friendlyError } from '../lib/account';
 import { createMemberInvite, formatJoinLink, loadInviteOverview, revokeMemberInvite, type GuestInvite } from '../lib/guestInvites';
 import { Button, Field, Modal, toast } from './ui';
 import { QrCode } from './QrCode';
 
-/** Может ли человек приглашать: только в семье и не гость. */
+/** Может ли человек приглашать: администратор или не гость. */
 export function useCanInvite(): boolean {
   const client = useClient();
-  const { realm } = useMatrix();
+  const admin = useMyAdmin();
   const accessToken = client.getAccessToken();
   const [allowed, setAllowed] = useState(false);
   useEffect(() => {
-    if (realm !== 'family' || !accessToken) {
+    if (!accessToken) {
       setAllowed(false);
+      return;
+    }
+    if (admin) {
+      setAllowed(true);
       return;
     }
     let alive = true;
@@ -23,7 +28,7 @@ export function useCanInvite(): boolean {
     return () => {
       alive = false;
     };
-  }, [realm, accessToken]);
+  }, [admin, accessToken]);
   return allowed;
 }
 

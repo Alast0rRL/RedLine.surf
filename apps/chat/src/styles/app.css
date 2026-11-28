@@ -1008,8 +1008,8 @@ a { color: inherit; }
 .onboarding ol { padding-left: 1.25rem; }
 [tabindex="-1"]:focus { outline: none; }
 
-/* «Семья | Minecraft» — у кого оба мира */
-.realm-switch {
+/* «Чаты | Telegram» — у кого подключён Telegram */
+.chat-switch {
   display: flex;
   gap: var(--rl-space-1);
   padding: var(--rl-space-2) var(--rl-space-3);
@@ -1017,7 +1017,7 @@ a { color: inherit; }
   background: var(--chat-bar);
   flex: none;
 }
-.realm-switch__tab {
+.chat-switch__tab {
   flex: 1;
   display: inline-flex;
   align-items: center;
@@ -1033,21 +1033,10 @@ a { color: inherit; }
   font-weight: var(--rl-weight-semibold);
   cursor: pointer;
 }
-.realm-switch__tab.is-active {
+.chat-switch__tab.is-active {
   color: var(--rl-color-text);
   border-color: rgb(var(--rl-red-500-rgb) / 0.8);
   background: rgb(var(--rl-red-500-rgb) / 0.16);
   cursor: default;
 }
-.realm-switch__badge {
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: var(--rl-color-accent);
-  color: #fff;
-  font-size: 0.75rem;
-  font-weight: var(--rl-weight-black);
-  line-height: 20px;
-}
-@media (hover: hover) { .realm-switch__tab:not(.is-active):hover { color: var(--rl-color-text); } }
+@media (hover: hover) { .chat-switch__tab:not(.is-active):hover { color: var(--rl-color-text); } }

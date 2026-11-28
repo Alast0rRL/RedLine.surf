@@ -43,14 +43,27 @@ function cacheSet(map, key, value, ttlMs, max, now) {
   map.set(key, { value, until: now() + ttlMs });
 }
 
-/** Кто шлёт запрос: GET whoami с токеном из заголовка. Токены в логи не попадают. */
-export function createWhoami({ homeserverUrl, ttlMs = 5 * 60 * 1000, max = 1000, now = Date.now, onUser } = {}) {
+export function extractToken(req, tokenOverride) {
+  if (typeof tokenOverride === 'string' && tokenOverride.length > 0 && tokenOverride.length <= 2048) return tokenOverride;
+  const m = /^Bearer\s+(\S{1,2048})$/.exec(req.headers.authorization ?? '');
+  if (m) return m[1];
+  try {
+    const u = new URL(req.url, 'http://localhost');
+    const q = u.searchParams.get('access_token');
+    if (typeof q === 'string' && q.length > 0 && q.length <= 2048) return q;
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+/** Кто шлёт запрос: GET whoami с токеном из заголовка или access_token. Токены в логи не попадают. */
+export function createWhoami({ homeserverUrl, ttlMs = 60_000, max = 1000, now = Date.now, onUser } = {}) {
   const base = String(homeserverUrl).replace(/\/+$/, '');
   const cache = new Map(); // sha256(token) -> userId | ''
-  return async function whoami(req) {
-    const m = /^Bearer\s+(\S{1,2048})$/.exec(req.headers.authorization ?? '');
-    if (!m) return null;
-    const token = m[1];
+  return async function whoami(req, tokenOverride) {
+    const token = extractToken(req, tokenOverride);
+    if (!token) return null;
     const key = crypto.createHash('sha256').update(token).digest('hex');
     const hit = cacheGet(cache, key, now);
     if (hit !== undefined) return hit || null;

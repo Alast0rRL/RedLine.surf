@@ -1,6 +1,5 @@
 import type { IPusher, MatrixClient } from 'matrix-js-sdk';
-import { apiBase, getConfig, getRealm, otherRealm, type Realm } from '../config';
-import { loadSession } from './session';
+import { getConfig } from '../config';
 
 /** Должен совпадать с PUSH_APP_ID push-шлюза. */
 export const PUSH_APP_ID = 'surf.redline.chat.web';
@@ -55,7 +54,7 @@ export async function getPushState(client?: MatrixClient): Promise<PushState> {
   }
 }
 
-/** Подписка браузера общая для миров: ключ VAPID сменился — пересоздаём. */
+/** Ключ VAPID сменился — пересоздаём подписку браузера. */
 async function ensureSubscription(vapidPublicKey: string): Promise<PushSubscription> {
   const reg = await navigator.serviceWorker.ready;
   let sub = await reg.pushManager.getSubscription();
@@ -79,13 +78,13 @@ export async function enablePush(client: MatrixClient): Promise<PushState> {
   if (permission !== 'granted') return permission === 'denied' ? 'denied' : 'off';
 
   const sub = await ensureSubscription(vapidPublicKey);
-  await registerPusher(client, sub, pushGatewayUrl, getRealm());
+  await registerPusher(client, sub, pushGatewayUrl);
   markChecked();
   return 'on';
 }
 
-/** pusher этого аккаунта на его сервере; realm уходит в push, чтобы по клику открыть нужный мир. */
-async function registerPusher(client: MatrixClient, sub: PushSubscription, pushGatewayUrl: string, realm: Realm): Promise<void> {
+/** pusher этого аккаунта на homeserver. */
+async function registerPusher(client: MatrixClient, sub: PushSubscription, pushGatewayUrl: string): Promise<void> {
   const json = sub.toJSON();
   const p256dh = json.keys?.p256dh;
   const auth = json.keys?.auth;
@@ -98,7 +97,7 @@ async function registerPusher(client: MatrixClient, sub: PushSubscription, pushG
     device_display_name: client.getDeviceId() ?? 'web',
     pushkey: p256dh,
     lang: 'ru',
-    data: { url: pushGatewayUrl, endpoint: json.endpoint, auth, ...(realm === 'mc' ? { realm: 'mc' } : {}) } as never,
+    data: { url: pushGatewayUrl, endpoint: json.endpoint, auth } as never,
     append: false,
   });
 }
@@ -120,7 +119,7 @@ function markChecked(): void {
 }
 
 /** Возврат в приложение: раз в 12 ч перепроверяем pusher, даже если разрешение дали позже. */
-let checkedClient: { client: MatrixClient; realm: Realm } | null = null;
+let checkedClient: { client: MatrixClient } | null = null;
 let visibilityAttached = false;
 
 function attachVisibilityCheck(): void {
@@ -131,16 +130,16 @@ function attachVisibilityCheck(): void {
     if (document.visibilityState !== 'visible' || !saved || !saved.client.getAccessToken()) return;
     if (Date.now() - readChecked() < CHECK_INTERVAL_MS) return;
     markChecked();
-    void ensurePusher(saved.client, saved.realm).catch(() => undefined);
+    void ensurePusher(saved.client).catch(() => undefined);
   });
 }
 
 /**
  * Уведомления уже включены в браузере — тихо создаёт подписку и регистрирует pusher
- * для этого аккаунта (новый логин, второй мир). Без запроса разрешения.
+ * для этого аккаунта. Без запроса разрешения.
  */
-export async function ensurePusher(client: MatrixClient, realm: Realm): Promise<void> {
-  checkedClient = { client, realm };
+export async function ensurePusher(client: MatrixClient): Promise<void> {
+  checkedClient = { client };
   attachVisibilityCheck();
   if (!pushSupported() || Notification.permission !== 'granted') return;
   const { vapidPublicKey, pushGatewayUrl } = getConfig();
@@ -156,7 +155,7 @@ export async function ensurePusher(client: MatrixClient, realm: Realm): Promise<
     const pusher = pusherOf(pushers, p256dh);
     const data = pusher?.data as unknown as { endpoint?: string; auth?: string } | undefined;
     if (!pusher || data?.endpoint !== json.endpoint || data?.auth !== auth) {
-      await registerPusher(client, sub, pushGatewayUrl, realm);
+      await registerPusher(client, sub, pushGatewayUrl);
     }
   } catch (e) {
     console.warn('Не удалось проверить pusher', e);
@@ -172,7 +171,7 @@ export async function sendTestPush(): Promise<void> {
   const p256dh = json?.keys?.p256dh;
   const auth = json?.keys?.auth;
   if (!endpoint || !p256dh || !auth) throw new Error('Нет подписки на уведомления. Включите их заново');
-  const res = await fetch(`${apiBase()}/api/push/test`, {
+  const res = await fetch('/api/push/test', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ endpoint, p256dh, auth }),
@@ -191,7 +190,6 @@ export async function disablePush(client: MatrixClient): Promise<PushState> {
       console.warn('pusher removal failed', e);
     }
   }
-  // подписка общая с другим миром: пока он открыт, отписываем только этот аккаунт
-  if (!loadSession(otherRealm())) await sub?.unsubscribe();
+  await sub?.unsubscribe();
   return getPushState(client);
 }

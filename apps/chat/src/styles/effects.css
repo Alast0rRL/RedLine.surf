@@ -12,7 +12,7 @@
 }
 .waves--subtle { height: 48px; }
 .pane--list > .topbar,
-.pane--list > .realm-switch,
+.pane--list > .chat-switch,
 .pane--list > .chat-search,
 .pane--list > .pane__scroll { position: relative; z-index: 1; }
 .pane--list .waves { z-index: 0; opacity: 0.5; }

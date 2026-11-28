@@ -101,9 +101,14 @@ server {
         proxy_pass http://$push_upstream;
     }
 
-    # контакты: должны проходить через проверку ролей в шлюзе
-    location ~ ^/_matrix/client/(r0|v3)/(createRoom|rooms/[^/]+/(invite|join)|join/[^/]+|knock/[^/]+|user_directory/search)$ {
-        client_max_body_size 64k;
+    # все записи (POST/PUT) client-API идут через шлюз: он проверяет роли на createRoom, invite, join,
+    # членство, правила входа и поиск, остальное пересылает потоком. Caddy шлёт сюда только POST/PUT.
+    # Префикс (не регулярка): регулярка /login выше имеет приоритет. Резервная копия ключей бывает большой.
+    location /_matrix/client/ {
+        client_max_body_size 50m;
+        proxy_request_buffering off;
+        proxy_read_timeout 120s;
+        proxy_send_timeout 120s;
         set $push_upstream push:8080;
         proxy_set_header X-Real-IP $rl_client_ip;
         proxy_set_header X-Forwarded-For "";

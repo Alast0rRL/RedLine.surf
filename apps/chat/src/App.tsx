@@ -10,7 +10,6 @@ import { useSmoothWheelSelector } from './hooks/useSmoothWheel';
 import { isPinUser } from './lib/pin';
 import { ThemeToggle } from './components/ThemeToggle';
 import { McRegister } from './screens/McRegister';
-import { getRealm, setRealm } from './config';
 import { Splash } from './screens/Splash';
 import { Login } from './screens/Login';
 import { PinEntry } from './screens/PinEntry';
@@ -19,7 +18,7 @@ import { ChatList } from './screens/ChatList';
 import { RoomView } from './screens/RoomView';
 import { Settings } from './screens/Settings';
 import { People } from './screens/People';
-import { McPlayers } from './screens/McPlayers';
+import { Roles } from './screens/Roles';
 import { RoomInfo } from './screens/RoomInfo';
 import { RoomMedia } from './screens/RoomMedia';
 import { UserProfile } from './screens/UserProfile';
@@ -132,7 +131,7 @@ function CallHost() {
 }
 
 function AppContent() {
-  const { status, error, progress, client, switchRealm } = useMatrix();
+  const { status, error, progress, client } = useMatrix();
   const route = useHashRoute();
   useEdgeSwipeBack();
   useTgVersion();
@@ -143,14 +142,11 @@ function AppContent() {
     const onMessage = (e: MessageEvent) => {
       if (e.data?.type !== 'open-room' || typeof e.data.roomId !== 'string') return;
       const roomId: string = e.data.roomId;
-      // уведомление из другого мира — сначала переключаемся
-      const r = e.data.realm === 'mc' ? 'mc' : 'family';
-      if (r !== getRealm()) void switchRealm(r).then(() => navigate.room(roomId));
-      else navigate.room(roomId);
+      navigate.room(roomId);
     };
     navigator.serviceWorker?.addEventListener('message', onMessage);
     return () => navigator.serviceWorker?.removeEventListener('message', onMessage);
-  }, [switchRealm]);
+  }, []);
 
   useEffect(() => {
     if (status !== 'ready') return;
@@ -173,7 +169,6 @@ function AppContent() {
   if (status === 'logged-out') {
     if (route.name === 'join') return <JoinFamily code={route.code} />;
     if (route.name === 'personal') {
-      setRealm('family'); // личные ссылки — только для семьи
       return <PinEntry key={route.link.user + route.link.key} link={route.link} />;
     }
     if (route.name === 'mc') return <McRegister />;
@@ -253,7 +248,7 @@ function AppContent() {
       {route.name === 'user' && <UserProfile key={route.userId} userId={route.userId} />}
       {route.name === 'settings' && <Settings />}
       {route.name === 'people' && <People />}
-      {route.name === 'mc-players' && <McPlayers />}
+      {route.name === 'roles' && <Roles />}
       {route.name === 'tg-connect' && <TgConnect />}
       {isList && (
         <section className="pane pane--room pane--placeholder" aria-hidden="true">

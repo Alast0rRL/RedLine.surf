@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type TouchEvent as RTouchEvent } from 'react';
 import type { MatrixClient, Room } from 'matrix-js-sdk';
-import { useClient, useMatrix } from '../state/MatrixContext';
+import { useClient } from '../state/MatrixContext';
 import { useRoomList, type RoomSummary } from '../hooks/useRoomList';
 import { useSecurityState } from '../hooks/useSecurityState';
 import { usePinUnlock } from '../hooks/usePinUnlock';
@@ -9,7 +9,7 @@ import { getClearedTs } from '../lib/clear';
 import { formatListTime, previewText } from '../lib/events';
 import { sweepExpiredInvites } from '../lib/invites';
 import { ThemeToggle } from '../components/ThemeToggle';
-import { RealmSwitch } from '../components/RealmSwitch';
+import { ChatSwitch } from '../components/ChatSwitch';
 import { isPinUser } from '../lib/pin';
 import { isBotUser } from '../bots/registry';
 import { leaveRoom, setRoomMuted, setRoomPinned } from '../lib/rooms';
@@ -21,6 +21,7 @@ import { InviteModal, useCanInvite } from '../components/InviteModal';
 import { toggleTheme, useTheme } from '../lib/theme';
 import { Waves } from '../components/Waves';
 import { useSmoothWheel } from '../hooks/useSmoothWheel';
+import { useMyAdmin } from '../hooks/useUserRoles';
 import '../styles/info.css';
 
 export function roomAvatarMxc(room: Room, isDm: boolean): string | null {
@@ -196,6 +197,7 @@ export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings }: {
   onTgSettings?: () => void;
 }) {
   const theme = useTheme();
+  const admin = useMyAdmin();
   const nav = useRef<HTMLElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
   const timer = useRef(0);
@@ -302,6 +304,11 @@ export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings }: {
             <Icon name="settings" size={20} /> Настройки Telegram
           </button>
         )}
+        {admin && (
+          <button type="button" className="side-menu__item" onClick={item(() => navigate.roles())}>
+            <Icon name="shield" size={20} /> Роли
+          </button>
+        )}
         <button type="button" className="side-menu__item" onClick={item(() => navigate.settings())}>
           <Icon name="settings" size={20} /> Настройки
         </button>
@@ -316,7 +323,6 @@ export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings }: {
 
 export function ChatList({ activeRoomId }: { activeRoomId?: string }) {
   const client = useClient();
-  const { realm } = useMatrix();
   const { rooms, invites, totalUnread } = useRoomList(client);
   const [security, refreshSecurity] = useSecurityState(client);
   usePinUnlock(client, security, refreshSecurity);
@@ -427,11 +433,7 @@ export function ChatList({ activeRoomId }: { activeRoomId?: string }) {
         <Button variant="ghost" icon aria-label="Меню" className="topbar__menu" onClick={() => setSideMenu(true)}>
           <Icon name="menu" />
         </Button>
-        {realm === 'mc' ? (
-          <a className="topbar__logo" href="https://minecraft.redline.surf" aria-label="Сайт сервера">Redline</a>
-        ) : (
-          <span className="topbar__logo">Redline</span>
-        )}
+        <span className="topbar__logo">Redline</span>
         <span className="topbar__actions">
           <ThemeToggle className="topbar__wide" />
           {canInvite && (
@@ -447,7 +449,7 @@ export function ChatList({ activeRoomId }: { activeRoomId?: string }) {
           </Button>
         </span>
       </header>
-      <RealmSwitch />
+      <ChatSwitch />
 
       {rooms.length > 0 && (
         <div className="chat-search" role="search">

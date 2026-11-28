@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { friendlyError } from '../lib/account';
-import { loadConfig, setRealm } from '../config';
+import { loadConfig } from '../config';
 import { checkInviteCode, registerByInvite, type InviteCheck } from '../lib/guestInvites';
 import { bindInvitedLogin, NO_TOKEN, normalizeFamilyLogin } from '../lib/phone';
 import { newPerson, PIN_HINT, pinOk, pinPassword, type PersonalLink } from '../lib/pin';
@@ -58,7 +58,6 @@ export function JoinFamily({ code }: { code: string }) {
     setBusy(true);
     setError(null);
     try {
-      setRealm('family');
       const link: PersonalLink = { ...newPerson(name.trim(), user), token: NO_TOKEN };
       const password = await pinPassword(link, pin);
       const session = await registerByInvite({ code, login: user, name: name.trim(), password });

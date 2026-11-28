@@ -7,12 +7,10 @@ import {
   type SecretStorage,
 } from 'matrix-js-sdk';
 import { clearMediaCache } from './media';
-import { clearSession, loadSession, saveSession, type StoredSession } from './session';
-import { getRealm, otherRealm, type Realm } from '../config';
+import { clearSession, saveSession, type StoredSession } from './session';
 
-/** Хранилища у каждого мира свои: два аккаунта одного человека не делят ключи и кеш. */
-const syncDb = (r: Realm) => (r === 'mc' ? 'rl-sync-mc' : 'rl-sync');
-const cryptoPrefix = (r: Realm) => (r === 'mc' ? 'rl-crypto-mc' : 'rl-crypto');
+const SYNC_DB = 'rl-sync';
+const CRYPTO_PREFIX = 'rl-crypto';
 
 /**
  * Ключи хранилища секретов, которые пользователь ввёл (ключ восстановления)
@@ -66,7 +64,7 @@ export function deviceName(): string {
 }
 
 /** Логин по паролю. `username` — «mari», «@mari:server» или «mari:server». */
-export async function loginWithPassword(baseUrl: string, username: string, password: string, realm: Realm = getRealm()): Promise<StoredSession> {
+export async function loginWithPassword(baseUrl: string, username: string, password: string): Promise<StoredSession> {
   const tmp = createClient({ baseUrl });
   const user = username.trim().replace(/^@/, '');
   const res = await tmp.loginRequest({
@@ -81,17 +79,16 @@ export async function loginWithPassword(baseUrl: string, username: string, passw
     deviceId: res.device_id,
     accessToken: res.access_token,
   };
-  saveSession(session, realm);
+  saveSession(session);
   return session;
 }
 
 /** Создаёт клиент, поднимает хранилища и E2E и запускает синхронизацию. */
 export async function startMatrix(session: StoredSession, retried = false): Promise<MatrixClient> {
   await pendingWipe;
-  const realm = getRealm();
   let store: IndexedDBStore | MemoryStore;
   try {
-    store = new IndexedDBStore({ indexedDB: window.indexedDB, dbName: syncDb(realm), localStorage: window.localStorage });
+    store = new IndexedDBStore({ indexedDB: window.indexedDB, dbName: SYNC_DB, localStorage: window.localStorage });
     await store.startup();
   } catch (e) {
     // приватный режим Firefox и т.п. — работаем без кеша синхронизации
@@ -110,13 +107,13 @@ export async function startMatrix(session: StoredSession, retried = false): Prom
   });
 
   try {
-    await client.initRustCrypto({ cryptoDatabasePrefix: cryptoPrefix(realm) });
+    await client.initRustCrypto({ cryptoDatabasePrefix: CRYPTO_PREFIX });
   } catch (e) {
     if (retried || !isForeignCryptoStore(e)) throw e;
     // Чужие ключи нашему сеансу не нужны: его собственных в браузере всё равно нет
     console.warn('crypto store belongs to another session, wiping it', e);
     client.stopClient();
-    await withTimeout(client.clearStores({ cryptoDatabasePrefix: cryptoPrefix(realm) }), 10_000);
+    await withTimeout(client.clearStores({ cryptoDatabasePrefix: CRYPTO_PREFIX }), 10_000);
     return startMatrix(session, true);
   }
 
@@ -147,25 +144,21 @@ export async function logout(client: MatrixClient | null): Promise<void> {
 /** Локальная очистка — после выхода или если сервер отозвал токен. */
 export function wipeLocalData(client: MatrixClient | null): Promise<void> {
   // сразу, а не в очереди: иначе сотрётся сессия входа, начатого во время очистки
-  const realm = getRealm();
-  clearSession(realm);
-  // подписка браузера одна на оба мира: пока второй мир открыт, она ему нужна
-  const unsubscribe = !loadSession(otherRealm(realm));
+  clearSession();
   secretStorageKeys.clear();
-  const wipe = pendingWipe.then(() => wipeStores(client, realm, unsubscribe));
+  const wipe = pendingWipe.then(() => wipeStores(client));
   pendingWipe = wipe.catch(() => undefined);
   return wipe;
 }
 
-async function wipeStores(client: MatrixClient | null, realm: Realm, unsubscribe: boolean): Promise<void> {
+async function wipeStores(client: MatrixClient | null): Promise<void> {
   await clearMediaCache();
   try {
     // deleteDatabase ждёт закрытия всех соединений: без предела зависнет вход
-    if (client) await withTimeout(client.clearStores({ cryptoDatabasePrefix: cryptoPrefix(realm) }), 10_000);
+    if (client) await withTimeout(client.clearStores({ cryptoDatabasePrefix: CRYPTO_PREFIX }), 10_000);
   } catch (e) {
     console.warn('clearStores failed', e);
   }
-  if (!unsubscribe) return;
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
     const sub = await reg?.pushManager.getSubscription();
@@ -186,18 +179,21 @@ function deleteDb(name: string): Promise<void> {
   });
 }
 
-/** Выход из неактивного мира: его клиент не запущен, поэтому сеанс закрываем по токену и стираем базы по именам. */
-export async function logoutStored(r: Realm): Promise<void> {
-  const s = loadSession(r);
-  clearSession(r);
-  if (s) {
-    await createClient({ baseUrl: s.baseUrl, accessToken: s.accessToken, userId: s.userId, deviceId: s.deviceId })
-      .logout(true)
-      .catch(() => console.warn('Не удалось закрыть сеанс второго мира'));
+/** Очистка следов прежнего второго сервера: семейные данные не трогаем. */
+export async function clearLegacyMcData(): Promise<void> {
+  for (const key of ['rl.realm', 'rl.session.mc', 'rl.link.mc', 'rl.phone.mc']) {
+    try {
+      localStorage.removeItem(key);
+    } catch {}
   }
-  await Promise.all([
-    deleteDb(`matrix-js-sdk:${syncDb(r)}`),
-    deleteDb(`${cryptoPrefix(r)}::matrix-sdk-crypto`),
-    deleteDb(`${cryptoPrefix(r)}::matrix-sdk-crypto-meta`),
+  const names = new Set([
+    'matrix-js-sdk:rl-sync-mc',
+    'rl-crypto-mc::matrix-sdk-crypto',
+    'rl-crypto-mc::matrix-sdk-crypto-meta',
   ]);
+  try {
+    const dbs = await indexedDB.databases?.();
+    for (const db of dbs ?? []) if (db.name?.startsWith('rl-crypto-mc::')) names.add(db.name);
+  } catch {}
+  await Promise.all([...names].map(deleteDb));
 }

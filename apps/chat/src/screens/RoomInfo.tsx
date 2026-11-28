@@ -6,8 +6,11 @@ import { getConfig } from '../config';
 import { squareAvatar } from '../lib/profile';
 import { isRoomMuted, leaveRoom, pluralMembers, roomPower, setRoomMuted } from '../lib/rooms';
 import { Avatar, Button, Card, Field, Icon, Modal, toast } from '../components/ui';
+import { RoleChips } from '../components/RoleChips';
 import { ExtraIcon } from '../components/extraIcons';
 import { parseLogins } from '../lib/login';
+import { useUserRoles } from '../hooks/useUserRoles';
+import type { Role } from '../lib/roles';
 import { checkUsersExist } from './NewChat';
 import { BigAvatar, ConfirmDialog, InfoFrame, memberName, useRoomRefresh } from './infoParts';
 
@@ -90,12 +93,14 @@ function MemberRow({
   client,
   member,
   invited,
+  roles,
   canKick,
   onKick,
 }: {
   client: MatrixClient;
   member: RoomMember;
   invited: boolean;
+  roles: Role[];
   canKick: boolean;
   onKick: () => void;
 }) {
@@ -107,6 +112,7 @@ function MemberRow({
         <Avatar client={client} name={name} seed={member.userId} mxc={member.getMxcAvatarUrl()} size="md" />
         <span className="member-row__name">
           <span>{name}{isMe ? ' (вы)' : ''}</span>
+          <RoleChips roles={roles} max={2} />
           {invited && <span className="member-row__sub">приглашён</span>}
         </span>
       </button>
@@ -123,6 +129,10 @@ export function RoomInfo({ roomId }: { roomId: string }) {
   const client = useClient();
   useRoomRefresh(client);
   const room = client.getRoom(roomId);
+  const memberIds = room
+    ? [...room.getMembersWithMembership(KnownMembership.Join), ...room.getMembersWithMembership(KnownMembership.Invite)].map((m) => m.userId)
+    : [];
+  const memberRoles = useUserRoles(memberIds);
   const fileRef = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
@@ -292,6 +302,7 @@ export function RoomInfo({ roomId }: { roomId: string }) {
               client={client}
               member={m}
               invited={inv}
+              roles={memberRoles[m.userId] ?? []}
               canKick={m.userId !== meId && power.canKickLevel(m.powerLevel)}
               onKick={() => setKickTarget({ id: m.userId, name: memberName(client, m) })}
             />

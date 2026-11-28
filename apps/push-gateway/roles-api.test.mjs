@@ -106,3 +106,18 @@ test('тело запроса: больше 8 КБ — 413', async () => {
   const r = await call('PUT', '/api/roles/user/@mama:redline.surf', big, 'tokAdmin');
   assert.equal(r.status, 413);
 });
+
+test('manager-role non-admin PUT user -> 403', async () => {
+  roles.createRole({ id: 'mgr', name: 'Mgr', color: '#112233', contacts: [], rooms: [], manage: true });
+  roles.setRoles('@dad:redline.surf', ['family', 'mgr']);
+  const r = await call('PUT', '/api/roles/user/@mama:redline.surf', { roles: ['minecraft'] }, 'tokDad');
+  assert.equal(r.status, 403);
+});
+
+test('removing admin from last admin -> 403 (and removing from one of two admins succeeds)', async () => {
+  roles.setRoles('@dad:redline.surf', ['admin', 'family']);
+  const ok = await call('PUT', '/api/roles/user/@dad:redline.surf', { roles: ['family'] }, 'tokAdmin');
+  assert.equal(ok.status, 200);
+  const last = await call('PUT', '/api/roles/user/@admin:redline.surf', { roles: ['family'] }, 'tokAdmin');
+  assert.equal(last.status, 403);
+});

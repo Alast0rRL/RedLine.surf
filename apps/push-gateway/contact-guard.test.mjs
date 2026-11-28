@@ -20,6 +20,7 @@ const FAMILY = ['@mama:redline.surf', '@dad:redline.surf'];
 
 let hs, gw, base, dir, roles, hsUrl;
 let proxyHits = [];
+let dirSearchMode = 'json';
 
 async function call(method, route, body, token, target = base) {
   const headers = { 'content-type': 'application/json' };
@@ -48,6 +49,11 @@ before(async () => {
     }
     proxyHits.push({ method: req.method, path: u.pathname, raw, auth: !!token });
     if (u.pathname.endsWith('/user_directory/search')) {
+      if (dirSearchMode === 'gzip') {
+        const buf = Buffer.from('not-json', 'utf8');
+        res.writeHead(200, { 'content-type': 'application/json', 'content-encoding': 'gzip' });
+        return res.end(buf);
+      }
       return send(200, {
         results: FAMILY.concat(PLAYERS).map((user_id) => ({ user_id, display_name: user_id })),
         limited: true,
@@ -161,4 +167,124 @@ test('ошибка homeserver при whoami — 502 M_UNKNOWN', async () => {
   } finally {
     await new Promise((r) => gw2.close(r));
   }
+});
+
+test('query access_token invite is checked', async () => {
+  proxyHits = [];
+  const r = await fetch(`${base}/_matrix/client/v3/rooms/!abc:redline.surf/invite?access_token=tokFam`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ user_id: '@steve:redline.surf' }),
+  });
+  assert.equal(r.status, 403);
+  assert.equal(proxyHits.length, 0);
+});
+
+test('state member invite forbidden', async () => {
+  proxyHits = [];
+  const r = await call('PUT', '/_matrix/client/v3/rooms/!abc:redline.surf/state/m.room.member/%40steve%3Aredline.surf', { membership: 'invite' }, 'tokFam');
+  assert.equal(r.status, 403);
+  assert.equal(proxyHits.length, 0);
+});
+
+test('state member join self to role room forbidden', async () => {
+  proxyHits = [];
+  const r = await call('PUT', '/_matrix/client/v3/rooms/!mc:redline.surf/state/m.room.member/%40mama%3Aredline.surf', { membership: 'join' }, 'tokFam');
+  assert.equal(r.status, 403);
+  assert.equal(proxyHits.length, 0);
+});
+
+test('createRoom initial_state member -> 403', async () => {
+  proxyHits = [];
+  const r = await call('POST', '/_matrix/client/v3/createRoom', { initial_state: [{ type: 'm.room.member', content: { membership: 'invite' } }] }, 'tokFam');
+  assert.equal(r.status, 403);
+  assert.equal(r.json.error, 'Нельзя создать такую группу');
+  assert.equal(proxyHits.length, 0);
+});
+
+test('createRoom public_chat/visibility public by non-admin -> 403 and by admin -> forwarded', async () => {
+  proxyHits = [];
+  const pub = { preset: 'public_chat', invite: [] };
+  assert.equal((await call('POST', '/_matrix/client/v3/createRoom', pub, 'tokFam')).status, 403);
+  assert.equal((await call('POST', '/_matrix/client/v3/createRoom', { visibility: 'public' }, 'tokFam')).status, 403);
+  assert.equal(proxyHits.length, 0);
+  assert.equal((await call('POST', '/_matrix/client/v3/createRoom', pub, 'tokAdmin')).status, 200);
+  assert.equal(proxyHits.length, 1);
+});
+
+test('join_rules public by non-admin -> 403', async () => {
+  proxyHits = [];
+  const r = await call('PUT', '/_matrix/client/v3/rooms/!abc:redline.surf/state/m.room.join_rules/', { join_rule: 'public' }, 'tokFam');
+  assert.equal(r.status, 403);
+  assert.equal(r.json.error, 'Открывать группы может только админ');
+  assert.equal(proxyHits.length, 0);
+});
+
+test('canonical_alias publish -> 403', async () => {
+  proxyHits = [];
+  const r = await call('PUT', '/_matrix/client/v3/rooms/!abc:redline.surf/state/m.room.canonical_alias/', { alias: '#x:redline.surf' }, 'tokFam');
+  assert.equal(r.status, 403);
+  assert.equal(proxyHits.length, 0);
+});
+
+test('directory room publish POST/PUT -> 403', async () => {
+  proxyHits = [];
+  assert.equal((await call('PUT', '/_matrix/client/v3/directory/room/%23x%3Aredline.surf', { room_id: '!abc:redline.surf' }, 'tokFam')).status, 403);
+  assert.equal((await call('POST', '/_matrix/client/v3/directory/room/%23x%3Aredline.surf', { room_id: '!abc:redline.surf' }, 'tokFam')).status, 403);
+  assert.equal(proxyHits.length, 0);
+});
+
+test('directory/list publish -> 403', async () => {
+  proxyHits = [];
+  const r = await call('PUT', '/_matrix/client/v3/directory/list/room/!abc:redline.surf', { visibility: 'public' }, 'tokFam');
+  assert.equal(r.status, 403);
+  assert.equal(proxyHits.length, 0);
+});
+
+test('double/trailing slash createRoom still checked', async () => {
+  proxyHits = [];
+  const r = await call('POST', '/_matrix/client/v3//createRoom/', { invite: ['@steve:redline.surf'] }, 'tokFam');
+  assert.equal(r.status, 403);
+  assert.equal(proxyHits.length, 0);
+});
+
+test('unguarded PUT streams through with original path/query and identical body', async () => {
+  proxyHits = [];
+  const raw = '{"typing":true}';
+  const r = await fetch(`${base}/_matrix/client/v3/rooms/!abc:redline.surf/typing/%40mama%3Aredline.surf?x=1`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer tokFam' },
+    body: raw,
+  });
+  assert.equal(r.status, 200);
+  assert.equal(proxyHits.length, 1);
+  assert.equal(proxyHits[0].method, 'PUT');
+  assert.equal(proxyHits[0].path, '/_matrix/client/v3/rooms/!abc:redline.surf/typing/%40mama%3Aredline.surf');
+  assert.equal(proxyHits[0].raw, raw);
+});
+
+test('gzip/unparseable directory search -> 200 empty results', async () => {
+  dirSearchMode = 'gzip';
+  proxyHits = [];
+  const r = await call('POST', '/_matrix/client/v3/user_directory/search', { search_term: 'a' }, 'tokFam');
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.json, { results: [], limited: false });
+  dirSearchMode = 'json';
+});
+
+test('login path is not handled by contactGuard (returns false)', async () => {
+  const guard = createContactGuard({ homeserverUrl: hsUrl, roles, serverName: 'redline.surf', log: () => {} });
+  const req = { method: 'POST', url: '/_matrix/client/v3/login', headers: {} };
+  const res = { headersSent: false };
+  const handled = await guard(req, res, new URL(req.url, 'http://localhost'));
+  assert.equal(handled, false);
+});
+
+test('закодированный id комнаты и %2F в сегменте не уводят join мимо проверки', async () => {
+  proxyHits = [];
+  // id целиком в %-кодировке — раскодируется только сам сегмент
+  assert.equal((await call('POST', '/_matrix/client/v3/rooms/%21mc%3Aredline.surf/join', {}, 'tokFam')).status, 403);
+  // %2F внутри сегмента не дробит путь: запрос всё равно попадает под правило join
+  assert.equal((await call('POST', '/_matrix/client/v3/join/%23minecraft%3Aredline.surf%2Fx', {}, 'tokPlayer')).status, 200);
+  assert.equal(proxyHits.length, 1);
 });

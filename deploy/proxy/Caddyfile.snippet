@@ -18,13 +18,17 @@ matrix.redline.surf:8443 {
     request_body {
         max_size 50MB
     }
-    # вход и контакты идут через шлюз chat (перебор PIN и проверка ролей), остальное напрямую
+    # вход и все записи client-API идут через шлюз chat (перебор PIN и проверка ролей),
+    # чтение (GET, в т.ч. long-poll /sync) — напрямую
     @login path_regexp login ^/_matrix/client/(r0|v3)/login$
     handle @login {
         reverse_proxy 127.0.0.1:8090
     }
-    @contacts path_regexp contacts ^/_matrix/client/(r0|v3)/(createRoom|rooms/[^/]+/(invite|join)|join/[^/]+|knock/[^/]+|user_directory/search)$
-    handle @contacts {
+    @clientwrite {
+        method POST PUT
+        path /_matrix/client/*
+    }
+    handle @clientwrite {
         reverse_proxy 127.0.0.1:8090
     }
     handle {

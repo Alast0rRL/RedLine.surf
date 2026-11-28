@@ -6,7 +6,9 @@ import { isPinUser } from '../lib/pin';
 import { formatLogin } from '../lib/login';
 import { isRoomMuted, openDm, setRoomMuted } from '../lib/rooms';
 import { Button, Card, toast } from '../components/ui';
+import { RoleChips } from '../components/RoleChips';
 import { ExtraIcon } from '../components/extraIcons';
+import { useUserRoles } from '../hooks/useUserRoles';
 import { BigAvatar, InfoFrame, useRoomRefresh } from './infoParts';
 
 interface Info {
@@ -16,6 +18,7 @@ interface Info {
 
 export function UserProfile({ userId }: { userId: string }) {
   const client = useClient();
+  const roles = useUserRoles([userId])[userId] ?? [];
   useRoomRefresh(client);
   const me = client.getUserId();
   const own = me === userId;
@@ -67,6 +70,7 @@ export function UserProfile({ userId }: { userId: string }) {
         <div className="info__head" style={{ width: '100%' }}>
           <BigAvatar client={client} name={info.name} seed={userId} mxc={info.mxc} label={`Фото: ${info.name}`} />
           <h1 className="info__name">{info.name}</h1>
+          <RoleChips roles={roles} />
           <p className="info__id">{formatLogin(userId)}</p>
           {own && <p className="info__muted">Это вы</p>}
         </div>

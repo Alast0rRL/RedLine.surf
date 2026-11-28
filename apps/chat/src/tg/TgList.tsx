@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Button, Icon } from '../components/ui';
 import { TgAvatar } from './TgAvatar';
-import { RealmSwitch } from '../components/RealmSwitch';
+import { ChatSwitch } from '../components/ChatSwitch';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { navigate } from '../hooks/useHashRoute';
 import { formatListTime } from '../lib/events';
@@ -35,7 +35,7 @@ export function TgList({ ready, activeId }: { ready: boolean; activeId?: number 
           </Button>
         </span>
       </header>
-      <RealmSwitch />
+      <ChatSwitch />
 
       {dialogs && dialogs.length > 0 && (
         <div className="chat-search" role="search">

@@ -7,7 +7,7 @@ export type Route =
   | { name: 'room'; roomId: string }
   | { name: 'settings' }
   | { name: 'people' }
-  | { name: 'mc-players' }
+  | { name: 'roles' }
   | { name: 'user'; userId: string }
   | { name: 'room-info'; roomId: string }
   | { name: 'room-media'; roomId: string }
@@ -43,7 +43,7 @@ function parse(hash: string): Route {
   if (tg) return { name: 'tg-chat', peerId: Number(tg[1]) };
   if (hash === '#/settings') return { name: 'settings' };
   if (hash === '#/people') return { name: 'people' };
-  if (hash === '#/mc-players') return { name: 'mc-players' };
+  if (hash === '#/roles' || hash === '#/mc-players') return { name: 'roles' };
   if (hash === '#/mc') return { name: 'mc' };
   if (hash === '#/mc/login') return { name: 'mc-login' };
   if (hash === '#/family') return { name: 'family-login' };
@@ -126,8 +126,8 @@ export const navigate = {
     history.pushState({ rlFromList: true }, '', '#/people');
     window.dispatchEvent(new HashChangeEvent('hashchange'));
   },
-  mcPlayers: () => {
-    history.pushState({ rlFromList: true }, '', '#/mc-players');
+  roles: () => {
+    history.pushState({ rlFromList: true }, '', '#/roles');
     window.dispatchEvent(new HashChangeEvent('hashchange'));
   },
   user: (userId: string) => {

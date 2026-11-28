@@ -17,7 +17,7 @@ let updating = false;
 let viewer: string[] = [];
 let resetResume: (() => void) | null = null;
 
-/** владельца сравниваем по полному Matrix-ID: логины в Семье и Minecraft — разные пространства имён */
+/** владельца сравниваем по полному Matrix-ID: пространство имён логинов одно */
 const normUser = (id: string) => id.trim();
 
 function loadOwners(): string[] {
@@ -36,7 +36,7 @@ function saveOwners(ids: string[]): void {
   } catch { /* приватный режим */ }
 }
 
-/** сессия TG доступна только человеку, который её подключил (в любом из его миров) */
+/** сессия TG доступна только человеку, который её подключил */
 function ownersMatch(owners: string[], ids: string[]): boolean {
   return !!owners.length && !!ids.length && owners.some((o) => ids.includes(o));
 }

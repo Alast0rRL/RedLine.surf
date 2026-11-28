@@ -24,6 +24,18 @@
 .member-row__name > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .member-row__sub { font-size: var(--rl-text-xs); color: var(--rl-color-text-muted); }
 
+.role-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rl-space-1, 4px); max-width: 100%; min-width: 0; }
+.info__head .role-chips { justify-content: center; }
+.role-chip {
+  display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%;
+  padding: 2px var(--rl-space-1-5, 0.375rem); border-radius: var(--rl-radius-full);
+  background: rgb(var(--chat-tint-rgb) / 0.08); color: var(--rl-color-text-muted);
+  font-size: var(--rl-text-2xs); font-weight: var(--rl-weight-semibold); line-height: 1.4;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.role-chip__dot { flex: none; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--rl-color-text-subtle); }
+.role-chip--more { background: rgb(var(--chat-tint-rgb) / 0.16); font-variant-numeric: tabular-nums; }
+
 /* поиск */
 .chat-search { position: relative; display: flex; align-items: center; margin: var(--rl-space-2) var(--rl-space-3); }
 .chat-search input {

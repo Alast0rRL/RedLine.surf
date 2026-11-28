@@ -1,6 +1,7 @@
 import { Children, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useClient, useMatrix } from '../state/MatrixContext';
 import { navigate } from '../hooks/useHashRoute';
+import { useMyAdmin } from '../hooks/useUserRoles';
 import { useSecurityState } from '../hooks/useSecurityState';
 import { changePassword, passwordProblem, friendlyError } from '../lib/account';
 import { findAdminRoom } from '../lib/admin';
@@ -14,8 +15,6 @@ import { Avatar, Button, Card, Field, Icon, Modal, toast, type IconName } from '
 import { PinInput } from '../components/PinInput';
 import { setThemeMode, useThemeMode, type ThemeMode } from '../lib/theme';
 import { PhoneSection } from './PhoneSection';
-import { MinecraftSection } from './MinecraftSection';
-import { getRealm } from '../config';
 import { isTgConnected, tgAvailable } from '../tg/client';
 import {
   getNotifySound,
@@ -43,7 +42,7 @@ const THEME_OPTIONS: { mode: ThemeMode; label: string }[] = [
   { mode: 'system', label: 'Авто' },
 ];
 
-type SectionKey = 'phone' | 'mc' | 'pin' | 'password';
+type SectionKey = 'phone' | 'pin' | 'password';
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' ');
 
@@ -382,7 +381,7 @@ function SoundsGroup() {
 
 function AdminGroup() {
   const client = useClient();
-  const { realm } = useMatrix();
+  const admin = useMyAdmin();
   const [adminRoom, setAdminRoom] = useState<string | null>(null);
 
   useEffect(() => {
@@ -399,15 +398,10 @@ function AdminGroup() {
     };
   }, [client]);
 
-  if (!adminRoom) return null;
-  const mc = realm === 'mc';
   return (
     <SettingsGroup title="Администрирование">
-      <SettingsRow
-        icon="shield"
-        label={mc ? 'Игроки' : 'Люди'}
-        onClick={() => (mc ? navigate.mcPlayers() : navigate.people())}
-      />
+      {adminRoom && <SettingsRow icon="shield" label="Люди" onClick={() => navigate.people()} />}
+      {admin && <SettingsRow icon="shield" label="Роли" onClick={() => navigate.roles()} />}
     </SettingsGroup>
   );
 }
@@ -755,12 +749,10 @@ export function Settings() {
         <SoundsGroup />
 
         <SettingsGroup id="settings-account" title="Аккаунт">
-          {pin && getRealm() === 'family' && (
+          {pin && (
             <>
               <SettingsRow icon="key" label="Вход по номеру" expanded={expanded === 'phone'} onClick={() => toggle('phone')} />
               {expanded === 'phone' && <div className="settings-expand"><PhoneSection /></div>}
-              <SettingsRow icon="bot" label="Minecraft" expanded={expanded === 'mc'} onClick={() => toggle('mc')} />
-              {expanded === 'mc' && <div className="settings-expand"><MinecraftSection /></div>}
             </>
           )}
           {!pin && (

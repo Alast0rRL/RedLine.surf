@@ -12,7 +12,6 @@ import { changePassword, checkInvite, registerWithInvite, slugUsername } from '.
 import { loginWithPassword } from './matrix';
 import { getSecurityState, KEY_MISMATCH, setupRecovery, unlockWithRecovery } from './security';
 import { clearSession, type StoredSession } from './session';
-import { getRealm, type Realm } from '../config';
 
 export const PIN_MIN = 4;
 export const PIN_MAX = 6;
@@ -20,17 +19,19 @@ export const PIN_HINT = `От ${PIN_MIN} до ${PIN_MAX} цифр`;
 /** PIN — только цифры, от PIN_MIN до PIN_MAX. */
 export const pinOk = (pin: string) => /^[0-9]+$/.test(pin) && pin.length >= PIN_MIN && pin.length <= PIN_MAX;
 
+export type LinkKind = 'family' | 'player';
+
 export interface PersonalLink {
   user: string;
   key: string;
   token: string;
   name: string;
+  kind?: LinkKind;
 }
 
 export type LinkState = 'create' | 'enter' | 'invalid';
 
-/** Ссылка (ключ) у каждого мира своя: семья — прежний ключ, Minecraft — с суффиксом. */
-const savedLinkKey = (r: Realm) => (r === 'mc' ? 'rl.link.mc' : 'rl.link');
+const savedLinkKey = (kind: LinkKind) => (kind === 'player' ? 'rl.player.link' : 'rl.link');
 /** Логин в личной ссылке: раньше всегда с хвостом `.<12 hex>`, теперь просто `ded`, `ded2`. */
 const USER_RE = /^[a-z0-9][a-z0-9._=-]{0,31}$/;
 /** Старые логины со случайным хвостом: по нему одному видно, что человек входит по PIN. */
@@ -58,11 +59,26 @@ export function rememberPinUsers(users: string[]): void {
   for (const u of users) knownPinUsers.add(u);
 }
 
-const savedLinkUser = new Map<Realm, string | null>();
+function sessionLocalpart(): string | null {
+  try {
+    const raw = localStorage.getItem('rl.session');
+    if (!raw) return null;
+    const s = JSON.parse(raw) as { userId?: unknown } | null;
+    if (typeof s?.userId !== 'string') return null;
+    return s.userId.replace(/^@/, '').split(':')[0] || null;
+  } catch {
+    return null;
+  }
+}
+
+const savedLinkUser = new Map<LinkKind, string | null>();
 function savedUser(): string | null {
-  const r = getRealm();
-  if (!savedLinkUser.has(r)) savedLinkUser.set(r, loadLink(r)?.user ?? null);
-  return savedLinkUser.get(r) ?? null;
+  const local = sessionLocalpart();
+  const users = (['family', 'player'] as const).map((kind) => {
+    if (!savedLinkUser.has(kind)) savedLinkUser.set(kind, loadLink(kind)?.user ?? null);
+    return savedLinkUser.get(kind) ?? null;
+  });
+  return local && users.includes(local) ? local : users.find((u) => !!u) ?? null;
 }
 
 /**
@@ -81,7 +97,8 @@ export function isPersonalLink(value: unknown): value is PersonalLink {
     typeof v?.user === 'string' && USER_RE.test(v.user) &&
     typeof v.key === 'string' && KEY_RE.test(v.key) &&
     typeof v.token === 'string' && TOKEN_RE.test(v.token) &&
-    typeof v.name === 'string' && v.name.length > 0 && v.name.length <= 80
+    typeof v.name === 'string' && v.name.length > 0 && v.name.length <= 80 &&
+    (v.kind === undefined || v.kind === 'family' || v.kind === 'player')
   );
 }
 
@@ -103,29 +120,42 @@ export function parseLink(input: string): PersonalLink | null {
   }
 }
 
-/** iOS-приложение с экрана «Домой» открывается без hash, поэтому ссылку помним на устройстве. */
-export function loadLink(r: Realm = getRealm()): PersonalLink | null {
+function readLink(kind: LinkKind): PersonalLink | null {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(savedLinkKey(r)) ?? 'null');
+    const value: unknown = JSON.parse(localStorage.getItem(savedLinkKey(kind)) ?? 'null');
     return isPersonalLink(value) ? value : null;
   } catch {
     return null;
   }
 }
 
-export function saveLink({ user, key, token, name }: PersonalLink, r: Realm = getRealm()): void {
+/** iOS-приложение с экрана «Домой» открывается без hash, поэтому ссылку помним на устройстве. */
+export function loadLink(kind?: LinkKind): PersonalLink | null {
+  if (kind) return readLink(kind);
+  const family = readLink('family');
+  const player = readLink('player');
+  const local = sessionLocalpart();
+  if (local && family?.user === local) return family;
+  if (local && player?.user === local) return player;
+  return family ?? player;
+}
+
+export function saveLink(link: PersonalLink): void {
+  const kind = link.kind ?? 'family';
+  const { user, key, token, name } = link;
   try {
-    localStorage.setItem(savedLinkKey(r), JSON.stringify({ user, key, token, name }));
-    savedLinkUser.set(r, user);
+    localStorage.setItem(savedLinkKey(kind), JSON.stringify({ user, key, token, name, kind }));
+    savedLinkUser.set(kind, user);
   } catch {
     console.warn('Не удалось запомнить ссылку');
   }
 }
 
-export function forgetLink(r: Realm = getRealm()): void {
+export function forgetLink(): void {
   try {
-    localStorage.removeItem(savedLinkKey(r));
-    savedLinkUser.set(r, null);
+    localStorage.removeItem(savedLinkKey('family'));
+    localStorage.removeItem(savedLinkKey('player'));
+    savedLinkUser.clear();
   } catch {
     console.warn('Не удалось забыть ссылку');
   }
@@ -192,9 +222,9 @@ function isForbidden(e: unknown): boolean {
   return (e as { errcode?: string } | null)?.errcode === 'M_FORBIDDEN';
 }
 
-export async function loginWithPin(baseUrl: string, link: PersonalLink, pin: string, realm: Realm = getRealm()): Promise<PinLogin> {
+export async function loginWithPin(baseUrl: string, link: PersonalLink, pin: string): Promise<PinLogin> {
   try {
-    return await loginWithPinInner(baseUrl, link, pin, realm);
+    return await loginWithPinInner(baseUrl, link, pin);
   } catch (e) {
     // удалённый аккаунт — не неверный PIN
     if (isDeactivated(e)) throw new Error(ACCOUNT_DELETED);
@@ -202,7 +232,7 @@ export async function loginWithPin(baseUrl: string, link: PersonalLink, pin: str
   }
 }
 
-async function loginWithPinInner(baseUrl: string, link: PersonalLink, pin: string, realm: Realm): Promise<PinLogin> {
+async function loginWithPinInner(baseUrl: string, link: PersonalLink, pin: string): Promise<PinLogin> {
   const password = await derive(link, 'pin', pin);
   const state = await linkState(baseUrl, link);
   if (state === 'invalid') throw new Error('Ссылка больше не действует. Попросите новую');
@@ -212,7 +242,7 @@ async function loginWithPinInner(baseUrl: string, link: PersonalLink, pin: strin
   }
 
   try {
-    return { session: await loginWithPassword(baseUrl, link.user, password, realm), created: false, password };
+    return { session: await loginWithPassword(baseUrl, link.user, password), created: false, password };
   } catch (e) {
     if (!isForbidden(e)) throw e;
   }
@@ -221,7 +251,7 @@ async function loginWithPinInner(baseUrl: string, link: PersonalLink, pin: strin
   const temporary = await resetSecret(link);
   let session: StoredSession;
   try {
-    session = await loginWithPassword(baseUrl, link.user, temporary, realm);
+    session = await loginWithPassword(baseUrl, link.user, temporary);
   } catch (e) {
     if (isForbidden(e)) throw new Error('Неверный PIN');
     throw e;
@@ -230,8 +260,7 @@ async function loginWithPinInner(baseUrl: string, link: PersonalLink, pin: strin
   try {
     await changePassword(client, temporary, password, false);
   } catch (e) {
-    await client.logout(true).catch(() => console.warn('Не удалось закрыть временный сеанс'));
-    clearSession(realm);
+    clearSession();
     throw e;
   }
   return { session, created: false, password };

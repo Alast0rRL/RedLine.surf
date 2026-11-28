@@ -79,6 +79,7 @@ export function createRoles({
     allUserRoles: db.prepare('SELECT user_id, role_id FROM user_roles ORDER BY user_id'),
     seenUpsert: db.prepare('INSERT OR IGNORE INTO users_seen (user_id, first_seen) VALUES (?, ?)'),
     seenAll: db.prepare('SELECT user_id FROM users_seen'),
+    adminCount: db.prepare("SELECT COUNT(*) AS n FROM user_roles WHERE role_id = 'admin'"),
   };
 
   const botSet = new Set(botUsers.map((x) => normMxid(x)).filter(Boolean));
@@ -99,6 +100,22 @@ export function createRoles({
   }
   seed();
 
+  function migrate() {
+    if (familyStore?.users) {
+      for (const u of familyStore.users()) {
+        const id = normMxid(u);
+        if (id && !st.hasUserRoles.get(id)) st.insertUserRole.run(id, 'family');
+      }
+    }
+    if (playersStore?.users) {
+      for (const u of playersStore.users()) {
+        const id = normMxid(u);
+        if (id) st.insertUserRole.run(id, 'minecraft');
+      }
+    }
+  }
+  migrate();
+
   function markSeen(userId) {
     const id = normMxid(userId);
     if (id) st.seenUpsert.run(id, Date.now());
@@ -112,11 +129,10 @@ export function createRoles({
   }
 
   function rolesOf(userId) {
-    const id = normMxid(userId);
-    if (!id) return ['family'];
+    if (typeof userId !== 'string' || !USER_RE.test(userId.trim())) return [];
+    const id = userId.trim();
     const rows = st.userRoleRows.all(id);
     if (rows.length > 0) return rows.map((r) => r.role_id);
-    // нет явных ролей: игрок -> minecraft, остальные — старые аккаунты семьи
     return playerHas(id) ? ['minecraft'] : ['family'];
   }
 
@@ -239,10 +255,14 @@ export function createRoles({
     return !!id && botSet.has(id);
   }
 
+  function adminCount() {
+    return st.adminCount.get().n;
+  }
+
   function close() { db.close(); }
 
   return {
     rolesOf, canContact, setRoles, listRoles, createRole, updateRole, deleteRole,
-    allUsers, markSeen, roomsFor, isAdmin, isBot, roleRow, BUILTIN, close, dbPath,
+    allUsers, markSeen, roomsFor, isAdmin, isBot, roleRow, adminCount, migrate, BUILTIN, close, dbPath,
   };
 }

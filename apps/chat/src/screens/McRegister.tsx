@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react';
 import { friendlyError } from '../lib/account';
-import { hasMcRealm, setRealm } from '../config';
 import { normalizeLogin, registerPlayer } from '../lib/phone';
 import { PIN_HINT, pinOk } from '../lib/pin';
 import { useMatrix } from '../state/MatrixContext';
@@ -32,7 +31,6 @@ export function McRegister() {
     setBusy(true);
     setError(null);
     try {
-      setRealm('mc');
       const link = await registerPlayer(nick, pin);
       try { sessionStorage.removeItem(REG_NICK_KEY); } catch { /* приватный режим */ }
       await enterPin(link, pin);
@@ -58,29 +56,25 @@ export function McRegister() {
         <h1 className="login__title">
           Redline <span>Chat</span>
         </h1>
-        {!hasMcRealm() ? (
-          <p className="login__note">Регистрация игроков пока закрыта</p>
-        ) : (
-          <form className="stack" onSubmit={(e) => void submit(e)} noValidate>
-            <Field
-              label="Ник в Minecraft"
-              name="nick"
-              autoComplete="username"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              maxLength={16}
-              hint="Он же будет логином для входа"
-              value={nick}
-              onChange={(e) => setNick(e.target.value)}
-              disabled={busy}
-            />
-            <PinInput label="Придумай PIN" name="pin" hint={PIN_HINT} error={error} value={pin} onChange={(e) => setPin(e.target.value)} disabled={busy} />
-            <Button type="submit" variant="primary" size="lg" block busy={busy} disabled={busy || !nick.trim() || !pinOk(pin)}>
-              Зарегистрироваться
-            </Button>
-          </form>
-        )}
+        <form className="stack" onSubmit={(e) => void submit(e)} noValidate>
+          <Field
+            label="Ник в Minecraft"
+            name="nick"
+            autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            maxLength={16}
+            hint="Он же будет логином для входа"
+            value={nick}
+            onChange={(e) => setNick(e.target.value)}
+            disabled={busy}
+          />
+          <PinInput label="Придумай PIN" name="pin" hint={PIN_HINT} error={error} value={pin} onChange={(e) => setPin(e.target.value)} disabled={busy} />
+          <Button type="submit" variant="primary" size="lg" block busy={busy} disabled={busy || !nick.trim() || !pinOk(pin)}>
+            Зарегистрироваться
+          </Button>
+        </form>
         <Button variant="ghost" size="sm" className="login__link" disabled={busy} onClick={toLogin}>
           Уже есть аккаунт? Войти
         </Button>

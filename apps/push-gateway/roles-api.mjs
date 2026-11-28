@@ -1,5 +1,5 @@
 /**
- * HTTP API ролей: /api/roles/*. Только авторизованные, запись — админ/носители manage.
+ * HTTP API ролей: /api/roles/*. Только авторизованные, запись — админ.
  */
 import { createWhoami, readBody } from './proxy.mjs';
 
@@ -7,6 +7,14 @@ const MAX_BODY = 8 * 1024;
 const WRITE_LIMIT = 30;
 const WRITE_WINDOW_MS = 60 * 1000;
 const MXID_RE = /^@[^:\s]+:[^:\s]+$/;
+
+function decodeParam(raw) {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    throw Object.assign(new Error('Неверный запрос'), { status: 400 });
+  }
+}
 
 export function createRolesApi({ roles, homeserverUrl, log = () => {}, prefix = '/api/roles/', now = Date.now }) {
   const whoami = createWhoami({ homeserverUrl, now, onUser: (id) => roles.markSeen(id) });
@@ -42,11 +50,7 @@ export function createRolesApi({ roles, homeserverUrl, log = () => {}, prefix = 
     return true;
   }
 
-  function canManage(user) {
-    const mine = roles.rolesOf(user);
-    if (mine.includes('admin')) return true;
-    return mine.some((id) => roles.roleRow(id)?.manage);
-  }
+
 
   async function json(req, res) {
     const raw = await readBody(req, MAX_BODY);
@@ -94,14 +98,18 @@ export function createRolesApi({ roles, homeserverUrl, log = () => {}, prefix = 
     }
 
     if (req.method === 'PUT' && p.startsWith('user/')) {
-      if (!canManage(user)) throw Object.assign(new Error('Нет прав'), { status: 403 });
-      const target = decodeURIComponent(p.slice('user/'.length));
+      if (!roles.isAdmin(user)) throw Object.assign(new Error('Нет прав'), { status: 403 });
+      const target = decodeParam(p.slice('user/'.length));
       if (!MXID_RE.test(target)) throw Object.assign(new Error('Неверный запрос'), { status: 400 });
       const body = await json(req, res);
       const next = body.roles;
       if (!Array.isArray(next)) throw Object.assign(new Error('Неверный запрос'), { status: 400 });
-      if (target === user && roles.rolesOf(target).includes('admin') && !next.includes('admin')) {
-        throw Object.assign(new Error('Нельзя снять свою роль админа'), { status: 403 });
+      const targetRoles = roles.rolesOf(target);
+      const hadAdmin = targetRoles.includes('admin');
+      const willHaveAdmin = next.includes('admin');
+      if (hadAdmin && !willHaveAdmin) {
+        if (target === user) throw Object.assign(new Error('Нельзя снять свою роль админа'), { status: 403 });
+        if (roles.adminCount() <= 1) throw Object.assign(new Error('Нельзя снять роль админа с последнего админа'), { status: 403 });
       }
       if (!writeAllowed(user)) throw Object.assign(new Error('Слишком много изменений'), { status: 429 });
       roles.setRoles(target, next);
@@ -118,14 +126,14 @@ export function createRolesApi({ roles, homeserverUrl, log = () => {}, prefix = 
     }
     if (req.method === 'PUT' && p && !p.includes('/')) {
       if (!admin) throw Object.assign(new Error('Нет прав'), { status: 403 });
-      const id = decodeURIComponent(p);
+      const id = decodeParam(p);
       const body = await json(req, res);
       if (!writeAllowed(user)) throw Object.assign(new Error('Слишком много изменений'), { status: 429 });
       return send(res, 200, { role: roles.updateRole(id, body) });
     }
     if (req.method === 'DELETE' && p && !p.includes('/')) {
       if (!admin) throw Object.assign(new Error('Нет прав'), { status: 403 });
-      const id = decodeURIComponent(p);
+      const id = decodeParam(p);
       if (!writeAllowed(user)) throw Object.assign(new Error('Слишком много изменений'), { status: 429 });
       roles.deleteRole(id);
       return send(res, 200, { ok: true });

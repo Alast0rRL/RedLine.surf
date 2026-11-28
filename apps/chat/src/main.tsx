@@ -14,6 +14,7 @@ import '@redline/ui/red-lines.js';
 import './styles/app.css';
 import './styles/effects.css';
 import './styles/motion.css';
+import './styles/roles.css';
 import { toast } from '@redline/ui';
 import { MatrixProvider } from './state/MatrixContext';
 import { App } from './App';
@@ -25,7 +26,7 @@ const updateSW = registerSW({
     // на экранах входа терять нечего — обновляемся сразу, иначе старая версия живёт до закрытия всех вкладок
     let signedIn = true;
     try {
-      signedIn = !!(localStorage.getItem('rl.session') || localStorage.getItem('rl.session.mc'));
+      signedIn = !!localStorage.getItem('rl.session');
     } catch {
       /* хранилище недоступно — спросим */
     }
