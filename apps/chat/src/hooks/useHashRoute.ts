@@ -84,7 +84,9 @@ export function useHashRoute(): Route {
       const doc = document as TransitionDocument;
       const skip = skipTransition;
       skipTransition = false;
-      if (skip || reduced || document.hidden || typeof doc.startViewTransition !== 'function') {
+      // «Чаты ⇄ Telegram» анимирует сам переключатель (жидкая капля), снимок всей панели ему мешает
+      const tabSwitch = LIST_ROUTES.has(prev.name) && LIST_ROUTES.has(next.name);
+      if (skip || tabSwitch || reduced || document.hidden || typeof doc.startViewTransition !== 'function') {
         apply();
         return;
       }
