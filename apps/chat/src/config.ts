@@ -22,11 +22,47 @@ let base: AppConfig | null = null;
 /** Ключи приложения Telegram (my.telegram.org). Нет — вкладки Telegram нет. */
 let telegram: { apiId: number; apiHash: string } | null = null;
 
+const CONFIG_CACHE = 'rl.config';
+
+/**
+ * config.json с повторами: при перезапуске сервера или обрыве связи он на секунды недоступен —
+ * раньше это сразу давало «Не удалось загрузить настройки» до перезагрузки страницы.
+ * Есть сохранённая копия — берём её сразу после первой неудачи, иначе пробуем ещё 5 раз.
+ */
+async function fetchConfig(): Promise<unknown> {
+  let cached: unknown = null;
+  try {
+    const s = localStorage.getItem(CONFIG_CACHE);
+    cached = s ? JSON.parse(s) : null;
+  } catch {
+    cached = null;
+  }
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt < 6; attempt++) {
+    if (attempt > 0) {
+      if (cached) return cached;
+      await new Promise((r) => setTimeout(r, Math.min(8000, 1000 * 2 ** (attempt - 1))));
+    }
+    try {
+      const res = await fetch('/config.json', { cache: 'no-store' });
+      if (!res.ok) throw new Error(`config.json: HTTP ${res.status}`);
+      const raw: unknown = await res.json();
+      try {
+        localStorage.setItem(CONFIG_CACHE, JSON.stringify(raw));
+      } catch {
+        /* без сохранения — не страшно */
+      }
+      return raw;
+    } catch (e) {
+      lastError = e;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('Нет связи с сервером');
+}
+
 export async function loadConfig(): Promise<AppConfig> {
   if (base) return base;
-  const res = await fetch('/config.json', { cache: 'no-store' });
-  if (!res.ok) throw new Error(`config.json: HTTP ${res.status}`);
-  const raw = (await res.json()) as Partial<AppConfig> & { telegram?: { apiId?: number | string; apiHash?: string } };
+  const raw = (await fetchConfig()) as Partial<AppConfig> & { telegram?: { apiId?: number | string; apiHash?: string } };
   if (!raw.homeserverUrl || !raw.serverName) throw new Error('config.json: нужны homeserverUrl и serverName');
   base = {
     homeserverUrl: raw.homeserverUrl.replace(/\/+$/, ''),
