@@ -205,7 +205,7 @@ a { color: inherit; }
 @media (max-width: 899px) { .pane--placeholder { display: none !important; } }
 
 /* ниже всех панелей: сами панели без заливки, чтобы линии шли через весь экран */
-.app__lines { z-index: -1; opacity: var(--chat-lines-opacity); }
+.app__lines { z-index: -1; opacity: var(--chat-lines-opacity); position: fixed; inset: 0 0 auto 0; height: var(--rl-lines-h, 100lvh); }
 /* Подложка чата. Размытие только на ::before: на самом .pane оно сломало бы position: fixed у .lightbox. */
 .pane--chat::before {
   content: "";
@@ -319,7 +319,9 @@ a { color: inherit; }
   text-decoration: none;
   transition: background-color var(--rl-duration-fast) var(--rl-ease-standard);
 }
-.chat-row:hover { background: rgb(var(--chat-tint-rgb) / 0.04); }
+/* наведение — только с мышью: на телефоне :hover «залипал» серым после касания со сдвигом */
+@media (hover: hover) { .chat-row:hover { background: rgb(var(--chat-tint-rgb) / 0.04); } }
+.chat-row { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; user-select: none; }
 .chat-row:active { background: rgb(var(--chat-tint-rgb) / 0.07); }
 .chat-row[aria-current="page"] { background: rgb(var(--rl-red-500-rgb) / 0.12); }
 .chat-row__main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }

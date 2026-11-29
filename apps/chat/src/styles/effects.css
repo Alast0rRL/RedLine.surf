@@ -62,6 +62,9 @@
   background: linear-gradient(transparent, rgb(var(--rl-ink-950-rgb) / 0.07));
 }
 :root[data-theme="dark"] .app > .app__waves { background: linear-gradient(transparent, rgb(255 255 255 / 0.06)); }
+/* в открытом чате волны нет: на телефоне — совсем, на широком экране — только под списком */
+@media (max-width: 899px) { .app[data-view="detail"] > .app__waves { display: none; } }
+@media (min-width: 900px) { .app[data-view="detail"] > .app__waves { width: 24rem; } }
 .app__waves path { fill: #fff; }
 :root[data-theme="dark"] .app__waves path { fill: var(--rl-color-bg); }
 .waves > .wave-layer--1 { fill-opacity: 0.3; animation-delay: -2s; animation-duration: 7s; }

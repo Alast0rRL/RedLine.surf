@@ -78,6 +78,8 @@ export function TgList({ ready, activeId, connectError, onRetry }: {
                     e.preventDefault();
                     navigate.tgChat(d.id);
                   }}
+                  onContextMenu={(e) => e.preventDefault()}
+                  draggable={false}
                 >
                   <TgAvatar peerId={d.id} name={d.name} />
                   <span className="chat-row__main">

@@ -220,15 +220,18 @@ export function ListPager({ tab, chats, tg }: { tab: Tab; chats: ReactNode; tg: 
         const off = i - pc;
         const a = Math.min(1, Math.abs(off));
         const still = a < 0.0005;
-        const tf = still ? '' : `translate3d(${(off * width).toFixed(2)}px,0,0) scale(${(1 - a * 0.06).toFixed(4)})`;
+        // только сдвиг на целые пиксели экрана: масштаб и дробные сдвиги каждый кадр заново растрируют текст — буквы дрожат
+        const dpr = window.devicePixelRatio || 1;
+        const tf = still ? '' : `translate3d(${(Math.round(off * width * dpr) / dpr).toFixed(2)}px,0,0)`;
         part?.content.forEach((c) => {
           c.style.transform = tf;
           c.style.opacity = still ? '' : (1 - a * 0.45).toFixed(3);
         });
         if (part?.actions) part.actions.style.opacity = still ? '' : clamp(1 - a * 2.2, 0, 1).toFixed(3);
         part?.rows.forEach((r, k) => {
-          const x = clamp(lag * width * 0.006 * (1 + k * 0.32), -34, 34);
-          r.style.transform = Math.abs(x) < 0.05 ? '' : `translate3d(${x.toFixed(2)}px,0,0)`;
+          // строки едут вместе со списком: разный сдвиг строк выглядел как дрожь
+          void k;
+          r.style.transform = '';
         });
         pg.style.visibility = a >= 0.999 ? 'hidden' : '';
       });

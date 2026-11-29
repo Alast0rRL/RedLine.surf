@@ -39,6 +39,61 @@ html[data-rl-route-dir] .pane--room { view-transition-name: rl-room; }
   }
 }
 
+/* Чат раскрывается пузырём из строки, по которой нажали (lib/bubbleOpen.ts):
+   круг растёт из точки касания с красной светящейся кромкой, содержимое чата чуть «надувается»
+   и оседает, список уходит вглубь и мягко размывается. Назад — пузырь схлопывается в ту же точку. */
+@keyframes rl-bubble-open {
+  0% {
+    clip-path: circle(18px at var(--rl-tap-x) var(--rl-tap-y));
+    transform: scale(1.12);
+    opacity: 0.6;
+  }
+  18% { opacity: 1; }
+  70% { transform: scale(0.992); }
+  100% {
+    clip-path: circle(var(--rl-bubble-r, 150vmax) at var(--rl-tap-x) var(--rl-tap-y));
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes rl-bubble-glow {
+  0% { filter: drop-shadow(0 0 0 rgb(var(--rl-red-500-rgb) / 0)); }
+  25% { filter: drop-shadow(0 0 14px rgb(var(--rl-red-500-rgb) / 0.75)) drop-shadow(0 0 3px rgb(var(--rl-red-500-rgb) / 0.9)); }
+  75% { filter: drop-shadow(0 0 22px rgb(var(--rl-red-500-rgb) / 0.35)); }
+  100% { filter: drop-shadow(0 0 0 rgb(var(--rl-red-500-rgb) / 0)); }
+}
+@keyframes rl-bubble-recede {
+  to { transform: scale(0.92); filter: blur(3px) brightness(0.9); opacity: 0.55; }
+}
+html[data-rl-bubble][data-rl-route-dir="forward"]::view-transition-new(rl-room) {
+  transform-origin: var(--rl-tap-x) var(--rl-tap-y);
+  animation: rl-bubble-open 640ms cubic-bezier(0.7, 0, 0.18, 1) both;
+}
+html[data-rl-bubble][data-rl-route-dir="forward"]::view-transition-image-pair(rl-room) {
+  animation: rl-bubble-glow 640ms ease-out both;
+}
+html[data-rl-bubble][data-rl-route-dir="back"]::view-transition-old(rl-room) {
+  transform-origin: var(--rl-tap-x) var(--rl-tap-y);
+  animation: rl-bubble-open 460ms cubic-bezier(0.6, 0, 0.3, 1) both reverse;
+}
+html[data-rl-bubble][data-rl-route-dir="back"]::view-transition-image-pair(rl-room) {
+  animation: rl-bubble-glow 460ms ease-in both reverse;
+}
+@media (max-width: 899px) {
+  html[data-rl-bubble][data-rl-route-dir="forward"]::view-transition-old(rl-list) {
+    transform-origin: var(--rl-tap-x) var(--rl-tap-y);
+    animation: rl-bubble-recede 640ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  }
+  html[data-rl-bubble][data-rl-route-dir="back"]::view-transition-new(rl-list) {
+    transform-origin: var(--rl-tap-x) var(--rl-tap-y);
+    animation: rl-bubble-recede 460ms cubic-bezier(0.4, 0, 0.2, 1) both reverse;
+  }
+}
+@media (min-width: 900px) {
+  /* прежний чат гаснет под растущим пузырём */
+  html[data-rl-bubble]::view-transition-old(rl-room) { animation: rl-room-fade 420ms ease both; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
   ::view-transition-old(*),

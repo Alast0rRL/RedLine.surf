@@ -116,6 +116,24 @@ function Onboarding() {
 
 /** Один фон на весь экран: у панелей своих линий нет. */
 function AppLines() {
+  // клавиатура (interactive-widget=resizes-content) уменьшает окно, а наклон и место линий считаются
+  // от высоты — линии прыгали при входе в поиск. Высоту берём наибольшую, сбрасываем при повороте.
+  useEffect(() => {
+    const root = document.documentElement;
+    let w = window.innerWidth;
+    let h = window.innerHeight;
+    const set = () => root.style.setProperty('--rl-lines-h', `${h}px`);
+    set();
+    const on = () => {
+      if (window.innerWidth !== w) {
+        w = window.innerWidth;
+        h = window.innerHeight;
+      } else h = Math.max(h, window.innerHeight);
+      set();
+    };
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
   return <RedLines noIntro speed={0.5} brightness={0.22} className="app__lines" />;
 }
 
