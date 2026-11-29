@@ -7,6 +7,7 @@ import { ExtraIcon } from '../components/extraIcons';
 import { ChatFile, ChatImage, ChatVideo } from './ChatMedia';
 import { ChatVoicePlayer } from './ChatVoicePlayer';
 import { ChatAvatar } from './ChatAvatar';
+import { ChatInlineKeyboard } from './ChatKeyboard';
 import { useBackendAvatar } from './useBackendMedia';
 import type { MenuPoint } from './ChatMenu';
 import type { ChatBackend, ChatMessage } from './types';
@@ -335,6 +336,7 @@ export const ChatMessageView = memo(function ChatMessageView({
           )}
           {body}
         </div>
+        {m.buttons?.length ? <ChatInlineKeyboard backend={backend} m={m} /> : null}
         {m.reactions.length > 0 && (
           <div className="msg-reactions">
             {m.reactions.map((r) => (

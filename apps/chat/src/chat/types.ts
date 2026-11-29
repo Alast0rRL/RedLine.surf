@@ -73,6 +73,43 @@ export interface ChatMessage {
   showAvatar?: boolean;
   /** меню и жесты доступны не для всех событий (например, шифрование) */
   actionable?: boolean;
+  /** инлайн-кнопки бота под сообщением (ряды); нажатие — backend.pressButton */
+  buttons?: ChatButton[][] | null;
+}
+
+/**
+ * Кнопка бота. callback — ответ через backend.pressButton, url — ссылка, copy — в буфер,
+ * text — отправить текст кнопки (reply-клавиатура), unsupported — показываем неактивной.
+ */
+export interface ChatButton {
+  text: string;
+  kind: 'callback' | 'url' | 'copy' | 'text' | 'unsupported';
+  url?: string;
+  copyText?: string;
+  tone?: 'primary' | 'danger' | 'success';
+  /** подсказка для неактивной кнопки */
+  hint?: string;
+}
+
+/** Ответ бота на нажатие: всплывающее уведомление или окно (alert), иногда ссылка. */
+export interface ChatButtonAnswer {
+  text?: string;
+  alert?: boolean;
+  url?: string;
+}
+
+/** Обычная клавиатура бота вместо/над полем ввода. */
+export interface ChatReplyKeyboard {
+  /** сообщение, которое её прислало (чтобы «одноразовая» не всплыла снова) */
+  id: string;
+  rows: ChatButton[][];
+  /** подогнать высоту под кнопки; иначе — высокая, как в Telegram */
+  resize: boolean;
+  /** спрятать после первого нажатия */
+  oneTime: boolean;
+  /** после неё уже был мой ответ: одноразовую показываем свёрнутой */
+  used?: boolean;
+  placeholder?: string;
 }
 
 /** Участник для автодополнения @упоминаний. */
@@ -164,6 +201,8 @@ export interface ChatBackend {
   commands?: ChatCommand[];
   /** true — команда обработана (текст отправлять не надо) */
   onCommand?(command: string): boolean | Promise<boolean>;
+  /** нажатие инлайн-кнопки callback (row/col — в m.buttons); нет метода — кнопки неактивны */
+  pressButton?(m: ChatMessage, row: number, col: number): Promise<ChatButtonAnswer | null>;
 }
 
 /** Состояние ленты, которое отдаёт backend-специфичный хук. */
@@ -183,4 +222,6 @@ export interface ChatTimelineState {
   cleared?: boolean;
   /** догрузить историю, пока сообщение id не окажется в ленте (поиск); false — не нашли */
   reveal?(id: string): Promise<boolean>;
+  /** действующая reply-клавиатура бота (последняя в чате); null — нет или убрана */
+  replyKeyboard?: ChatReplyKeyboard | null;
 }

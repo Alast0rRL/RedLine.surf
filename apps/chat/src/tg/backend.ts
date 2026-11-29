@@ -4,7 +4,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Message, TelegramClient } from '@mtcute/web';
-import type { ChatBackend, ChatForwardTarget, ChatMedia, ChatMessage, ChatTimelineState, ChatUpload } from '../chat/types';
+import type { ChatBackend, ChatButton, ChatForwardTarget, ChatMedia, ChatMessage, ChatReplyKeyboard, ChatTimelineState, ChatUpload } from '../chat/types';
 import type { VoiceRecording } from '../lib/voice/recorder';
 import { getTg, notifyTgRead, tgErrorText } from './client';
 import { loadDialogs, tgAvatar } from './data';
@@ -131,6 +131,82 @@ function mediaOf(m: Message): { media: ChatMedia | null; label: string | null } 
   }
 }
 
+/* ---------------- кнопки ботов ---------------- */
+
+type RawBtn = { text: string; style?: { bgPrimary?: boolean; bgDanger?: boolean; bgSuccess?: boolean }; type: { _: string; url?: string; copyText?: string; requiresPassword?: boolean } };
+
+const UNSUPPORTED_HINT: Record<string, string> = {
+  inlineButtonTypeSwitchInline: 'Инлайн-режим — откройте в Telegram',
+  inlineButtonTypeGame: 'Игры — только в Telegram',
+  inlineButtonTypeBuy: 'Оплата — только в Telegram',
+  inlineButtonTypeWebView: 'Мини-приложение — откройте в Telegram',
+  inlineButtonTypeUserProfile: 'Профиль — откройте в Telegram',
+  inlineButtonTypeDisabled: 'Кнопка неактивна',
+  buttonTypeRequestPhone: 'Отправка контакта — только в Telegram',
+  buttonTypeRequestGeoLocation: 'Отправка геопозиции — только в Telegram',
+  buttonTypeRequestPoll: 'Опросы — только в Telegram',
+  buttonTypeRequestPeer: 'Выбор чата — только в Telegram',
+  buttonTypeSimpleWebView: 'Мини-приложение — откройте в Telegram',
+};
+
+export function toChatButton(b: RawBtn): ChatButton {
+  const t = b.type?._ ?? '';
+  const tone = b.style?.bgDanger ? 'danger' : b.style?.bgSuccess ? 'success' : b.style?.bgPrimary ? 'primary' : undefined;
+  const base = { text: b.text, tone } as const;
+  switch (t) {
+    case 'inlineButtonTypeCallback':
+      return b.type.requiresPassword ? { ...base, kind: 'unsupported', hint: 'Нужен пароль Telegram — откройте в Telegram' } : { ...base, kind: 'callback' };
+    case 'inlineButtonTypeUrl':
+    case 'inlineButtonTypeUrlAuth':
+      return /^https?:\/\//i.test(b.type.url ?? '') ? { ...base, kind: 'url', url: b.type.url } : { ...base, kind: 'unsupported', hint: b.type.url };
+    case 'inlineButtonTypeCopy':
+      return { ...base, kind: 'copy', copyText: b.type.copyText ?? b.text };
+    case 'buttonTypeDefault':
+      return { ...base, kind: 'text' };
+    default:
+      return { ...base, kind: 'unsupported', hint: UNSUPPORTED_HINT[t] ?? 'Не поддерживается в веб-чате' };
+  }
+}
+
+function markupOf(m: Message) {
+  try {
+    return m.markup;
+  } catch {
+    return null;
+  }
+}
+
+function inlineButtons(m: Message): ChatButton[][] | null {
+  const mk = markupOf(m);
+  if (mk?.type !== 'inline' || !mk.buttons.length) return null;
+  return mk.buttons.map((row) => row.map((b) => toChatButton(b as unknown as RawBtn)));
+}
+
+/** Действующая reply-клавиатура: последнее входящее сообщение с keyboard или hide. */
+export function replyKeyboardOf(list: readonly Message[]): ChatReplyKeyboard | null {
+  let answered = false;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const m = list[i];
+    if (m.isOutgoing) {
+      answered = true;
+      continue;
+    }
+    const mk = markupOf(m);
+    if (!mk) continue;
+    if (mk.type === 'reply_hide') return null;
+    if (mk.type !== 'reply') continue;
+    return {
+      id: String(m.id),
+      rows: mk.buttons.map((row) => row.map((b) => toChatButton(b as unknown as RawBtn))),
+      resize: !!mk.resize,
+      oneTime: !!mk.singleUse,
+      used: answered,
+      placeholder: mk.placeholder,
+    };
+  }
+  return null;
+}
+
 export function toChatMessage(m: Message, readOutbox: number): ChatMessage {
   const { media, label } = mediaOf(m);
   const reactions = (m.reactions?.reactions ?? [])
@@ -155,6 +231,7 @@ export function toChatMessage(m: Message, readOutbox: number): ChatMessage {
     service: m.isService ? serviceText(m) : null,
     mentionsMe: m.isMention,
     bot: m.sender.type === 'user' && (m.sender as unknown as { isBot?: boolean }).isBot === true,
+    buttons: inlineButtons(m),
   };
 }
 
@@ -377,6 +454,7 @@ export function useTgChat(peerId: number, ready: boolean): { state: ChatTimeline
   };
 
   const messages = useMemo(() => msgs?.map((m) => toChatMessage(m, readOutbox)) ?? null, [msgs, readOutbox]);
+  const replyKeyboard = useMemo(() => (msgs ? replyKeyboardOf(msgs) : null), [msgs]);
 
   const backend = useMemo(
     () =>
@@ -398,6 +476,7 @@ export function useTgChat(peerId: number, ready: boolean): { state: ChatTimeline
     uploads,
     firstUnreadId,
     typing: Object.values(typing).map((t) => t.name),
+    replyKeyboard,
   };
   return { state, backend, info };
 }
@@ -569,5 +648,22 @@ function makeBackend(
     },
 
     avatarUrl: (senderId) => tgAvatar(Number(senderId)),
+
+    async pressButton(cm, row, col) {
+      const m = find(cm.id);
+      const mk = m ? markupOf(m) : null;
+      const btn = mk?.type === 'inline' ? (mk.buttons[row]?.[col] as unknown as RawBtn | undefined) : undefined;
+      const data = btn?.type?._ === 'inlineButtonTypeCallback' ? (btn.type as unknown as { data?: Uint8Array }).data : undefined;
+      if (!data) throw new Error('Кнопка устарела — бот обновил сообщение');
+      const tg = await getTg();
+      try {
+        const a = await tg.getCallbackAnswer({ chatId: peerId, message: Number(cm.id), data });
+        return { text: a.message || undefined, alert: !!a.alert, url: a.url || undefined };
+      } catch (e) {
+        // бот не ответил вовремя — Telegram так и пишет; кнопка при этом часто сработала
+        if (/BOT_RESPONSE_TIMEOUT|timeout/i.test(String((e as { text?: string }).text ?? (e as Error).message))) return null;
+        throw new Error(tgErrorText(e));
+      }
+    },
   };
 }

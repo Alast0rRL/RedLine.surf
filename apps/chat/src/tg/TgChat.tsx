@@ -40,7 +40,7 @@ export function TgChat({ peerId, ready }: { peerId: number; ready: boolean }) {
       {info && !info.canWrite ? (
         <div className="composer-box"><div className="composer composer--readonly"><span className="composer__readonly">Писать в этот канал могут только администраторы</span></div></div>
       ) : (
-        <ChatComposer key={peerId} backend={backend} context={context} onClearContext={clearContext} />
+        <ChatComposer key={peerId} backend={backend} context={context} onClearContext={clearContext} replyKeyboard={state.replyKeyboard} />
       )}
     </section>
   );
