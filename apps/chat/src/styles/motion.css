@@ -36,6 +36,8 @@ html[data-rl-route-dir] .pane--room { view-transition-name: rl-room; }
 /* линии фона — своим слоем поверх панелей: непрозрачный пузырь иначе прятал бы их до конца перехода */
 html[data-rl-route-dir] .app__lines { view-transition-name: rl-lines; }
 ::view-transition-group(rl-lines) { z-index: 3; }
+/* линии «дышат», и старый снимок не совпадает с новым — показываем только живой, иначе линии двоятся */
+::view-transition-old(rl-lines) { display: none; }
 
 /* браузер по умолчанию плавно меняет размер групп и перекрёстно гасит снимки — это и давало
    мигание списка и мутную двойную картинку. Движение задаём только сами, ниже. */
