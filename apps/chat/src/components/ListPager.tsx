@@ -207,7 +207,9 @@ export function ListPager({ tab, chats, tg }: { tab: Tab; chats: ReactNode; tg: 
         el.classList.add('is-moving');
       }
       const pgs = pages();
-      if (parts.length !== pgs.length) refresh();
+      // React мог пересоздать список посреди жеста (смена маршрута на середине) — новые узлы без сдвига
+      // вставали поверх уезжающих: перемеряем, если что-то из запомненного уже не в документе
+      if (parts.length !== pgs.length || parts.some((pt) => pt.content.some((c) => !c.isConnected) || pt.rows.some((r) => !r.isConnected))) refresh();
       const max = pgs.length - 1;
       const pc = clamp(f.p, -0.05, max + 0.05);
       // строки отстают пропорционально скорости — сглаживаем, чтобы дрожь пальца не трясла список
