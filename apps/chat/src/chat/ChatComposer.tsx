@@ -3,8 +3,7 @@ import { formatDuration } from '../lib/events';
 import { isVoiceRecordingSupported, VoiceRecorder } from '../lib/voice/recorder';
 import { Button, Icon, toast } from '../components/ui';
 import { ChatAvatar } from './ChatAvatar';
-import type { ChatBackend, ChatButton, ChatMentionCandidate, ChatMessage, ChatReplyKeyboard } from './types';
-import { ChatReplyKeyboardView } from './ChatKeyboard';
+import type { ChatBackend, ChatMentionCandidate, ChatMessage } from './types';
 import { spit } from '../lib/spit';
 import '../room/room.css';
 
@@ -32,12 +31,10 @@ async function micPermission(): Promise<PermissionState | 'unknown'> {
 
 export type ComposerContext = { kind: 'reply' | 'edit'; m: ChatMessage } | null;
 
-export function ChatComposer({ backend, context, onClearContext, replyKeyboard }: {
+export function ChatComposer({ backend, context, onClearContext }: {
   backend: ChatBackend;
   context: ComposerContext;
   onClearContext: () => void;
-  /** reply-клавиатура бота (Telegram); нет — обычное поле */
-  replyKeyboard?: ChatReplyKeyboard | null;
 }) {
   const maxLen = backend.maxLength;
   const counterFrom = Math.max(0, maxLen - 200);
@@ -188,18 +185,6 @@ export function ChatComposer({ backend, context, onClearContext, replyKeyboard }
 
   const tooLong = text.length > maxLen;
   const showError = (e: unknown, fallback: string) => toast(errorText(e, fallback), { variant: 'error' });
-
-  // клавиатура бота: по умолчанию открыта, одноразовая после ответа — свёрнута
-  const [kbOverride, setKbOverride] = useState<{ id: string; open: boolean } | null>(null);
-  const kb = replyKeyboard ?? null;
-  const kbOpen = !!kb && (kbOverride?.id === kb.id ? kbOverride.open : !(kb.oneTime && kb.used));
-  const pressKey = (b: ChatButton) => {
-    if (!kb || b.kind !== 'text') return;
-    if (kb.oneTime) setKbOverride({ id: kb.id, open: false });
-    backend.sendText(b.text, replying?.id ?? null).catch((e) => showError(e, 'Не удалось отправить сообщение'));
-    if (replying) onClearContext();
-    window.dispatchEvent(new Event('rl:sent'));
-  };
 
   const submitText = async () => {
     const body = text.trim();
@@ -457,7 +442,6 @@ export function ChatComposer({ backend, context, onClearContext, replyKeyboard }
       {text.length >= counterFrom && !recording && (
         <div className={`composer-count${text.length >= maxLen ? ' is-max' : ''}`} aria-live="polite">{text.length}/{maxLen}</div>
       )}
-      {kb && kbOpen && !recording && !editing && <ChatReplyKeyboardView kb={kb} onPress={pressKey} />}
       <div className={`composer${recording ? ' composer--recording' : ''}`}>
         {recording ? (
           <div className="rec-bar" aria-live="polite">
@@ -488,7 +472,7 @@ export function ChatComposer({ backend, context, onClearContext, replyKeyboard }
               ref={textarea}
               className="composer__input"
               rows={1}
-              placeholder={kb?.placeholder || 'Сообщение'}
+              placeholder="Сообщение"
               value={text}
               maxLength={maxLen}
               onChange={(e) => {
@@ -505,21 +489,6 @@ export function ChatComposer({ backend, context, onClearContext, replyKeyboard }
               enterKeyHint={coarsePointer() ? 'enter' : 'send'}
               aria-label="Сообщение"
             />
-            {kb && !editing && (
-              <Button
-                variant="ghost"
-                icon
-                className={`composer__kb-toggle${kbOpen ? ' is-active' : ''}`}
-                aria-label={kbOpen ? 'Скрыть клавиатуру бота' : 'Показать клавиатуру бота'}
-                aria-pressed={kbOpen}
-                onClick={() => setKbOverride({ id: kb.id, open: !kbOpen })}
-              >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <rect x="2" y="6" width="20" height="12" rx="2" />
-                  <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10" />
-                </svg>
-              </Button>
-            )}
           </>
         )}
 
