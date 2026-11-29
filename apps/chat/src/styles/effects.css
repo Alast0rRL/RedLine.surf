@@ -11,6 +11,18 @@
   pointer-events: none;
 }
 .waves--subtle { height: 48px; }
+.waves { overflow: hidden; }
+/* слой шире экрана на период волны: viewBox 352 из 150 видимых, начало на x=48-160 */
+.waves > .wave-layer {
+  position: absolute;
+  left: -74.667%;
+  width: 234.667%;
+  max-width: none;
+  height: 100%;
+  overflow: visible;
+  will-change: transform;
+  animation: move-forever 25s var(--rl-ease-wave) infinite;
+}
 .pane--list > .topbar,
 .pane--list > .chat-switch,
 .pane--list > .chat-search,
@@ -40,7 +52,7 @@
 .send-fly { position: fixed; z-index: 7; margin: 0; pointer-events: none; animation: none; }
 .pane--placeholder { position: relative; overflow: hidden; }
 .pane--placeholder p { position: relative; z-index: 2; }
-.waves use { fill: var(--chat-bg); }
+.waves path { fill: var(--chat-bg); }
 /* волны оболочки чата — как в hero сайта: на всё окно, над подложками панелей, под их содержимым */
 .app > .app__waves {
   position: fixed;
@@ -50,16 +62,15 @@
   background: linear-gradient(transparent, rgb(var(--rl-ink-950-rgb) / 0.07));
 }
 :root[data-theme="dark"] .app > .app__waves { background: linear-gradient(transparent, rgb(255 255 255 / 0.06)); }
-.app__waves use { fill: #fff; }
-:root[data-theme="dark"] .app__waves use { fill: var(--rl-color-bg); }
-.parallax > use { animation: move-forever 25s var(--rl-ease-wave) infinite; }
-.parallax > .wave-layer--1 { fill-opacity: 0.3; animation-delay: -2s; animation-duration: 7s; }
-.parallax > .wave-layer--2 { fill-opacity: 0.5; animation-delay: -3s; animation-duration: 10s; }
-.parallax > .wave-layer--3 { fill-opacity: 0.7; animation-delay: -4s; animation-duration: 13s; }
-.parallax > .wave-layer--4 { fill-opacity: 1; animation-delay: -5s; animation-duration: 20s; }
+.app__waves path { fill: #fff; }
+:root[data-theme="dark"] .app__waves path { fill: var(--rl-color-bg); }
+.waves > .wave-layer--1 { fill-opacity: 0.3; animation-delay: -2s; animation-duration: 7s; }
+.waves > .wave-layer--2 { fill-opacity: 0.5; animation-delay: -3s; animation-duration: 10s; }
+.waves > .wave-layer--3 { fill-opacity: 0.7; animation-delay: -4s; animation-duration: 13s; }
+.waves > .wave-layer--4 { fill-opacity: 1; animation-delay: -5s; animation-duration: 20s; }
 @keyframes move-forever {
-  0% { transform: translate3d(-90px, 0, 0); }
-  100% { transform: translate3d(85px, 0, 0); }
+  0% { transform: translate3d(-25.568%, 0, 0); }
+  100% { transform: translate3d(24.148%, 0, 0); }
 }
 
 /* --- Плавающие пятна --- */
@@ -209,7 +220,7 @@ dialog[open],
 .timeline__inner { padding-left: max(var(--rl-space-3), env(safe-area-inset-left, 0px)); padding-right: max(var(--rl-space-3), env(safe-area-inset-right, 0px)); }
 
 @media (prefers-reduced-motion: reduce) {
-  .waves use,
+  .waves > .wave-layer,
   .rl-blobs .blob,
   .chat-list--reveal > li,
   .settings > .rl-card,
@@ -244,4 +255,12 @@ dialog[open],
 ::-webkit-scrollbar-thumb:active { background-color: rgb(var(--rl-red-500-rgb) / 0.75); }
 @supports not selector(::-webkit-scrollbar) {
   * { scrollbar-width: thin; scrollbar-color: rgb(var(--rl-red-500-rgb) / 0.35) transparent; }
+}
+
+/* Телефон: размытие под непрозрачной шапкой и под лентой ничего не меняет на глаз,
+   но пересчитывается в каждом кадре поверх плывущих пятен — отсюда рывки при прокрутке. */
+@media (pointer: coarse) {
+  .topbar { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .pane--chat::before { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .rl-blobs .blob { will-change: transform; }
 }
