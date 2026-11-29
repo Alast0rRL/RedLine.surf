@@ -11,6 +11,10 @@
   pointer-events: none;
 }
 .waves--subtle { height: 48px; }
+/* экраны входа прокручиваются сами (.screen — overflow-y:auto): фон к окну, иначе волна и линии
+   уезжают вместе с формой и волна висит посреди экрана серой полосой */
+.screen > .waves,
+.screen > rl-red-lines { position: fixed; }
 .waves { overflow: hidden; }
 /* слой шире экрана на период волны: viewBox 352 из 150 видимых, начало на x=48-160 */
 .waves > .wave-layer {

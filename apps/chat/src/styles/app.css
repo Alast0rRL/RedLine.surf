@@ -65,7 +65,7 @@
   --chat-accent-text: #ff6b7d;
   --chat-meta: rgb(255 255 255 / 0.62);
   --chat-own-meta: rgb(255 255 255 / 0.75);
-  --chat-lines-opacity: 0.22;
+  --chat-lines-opacity: 0.45;
 }
 
 html, body, #root { height: 100%; }
