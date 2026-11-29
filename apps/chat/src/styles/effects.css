@@ -69,10 +69,10 @@
 /* в открытом чате волны нет: на телефоне — совсем, на широком экране — только под списком */
 @media (max-width: 899px) { .app[data-view="detail"] > .app__waves { display: none; } }
 @media (min-width: 900px) { .app[data-view="detail"] > .app__waves { width: 24rem; } }
-.waves > .wave-layer--1 { fill-opacity: 0.03; animation-delay: -2s; animation-duration: 7s; }
-.waves > .wave-layer--2 { fill-opacity: 0.045; animation-delay: -3s; animation-duration: 10s; }
-.waves > .wave-layer--3 { fill-opacity: 0.06; animation-delay: -4s; animation-duration: 13s; }
-.waves > .wave-layer--4 { fill-opacity: 0.08; animation-delay: -5s; animation-duration: 20s; }
+.waves > .wave-layer--1 { fill-opacity: 0.02; animation-delay: -2s; animation-duration: 7s; }
+.waves > .wave-layer--2 { fill-opacity: 0.03; animation-delay: -3s; animation-duration: 10s; }
+.waves > .wave-layer--3 { fill-opacity: 0.04; animation-delay: -4s; animation-duration: 13s; }
+.waves > .wave-layer--4 { fill-opacity: 0.055; animation-delay: -5s; animation-duration: 20s; }
 @keyframes move-forever {
   0% { transform: translate3d(-25.568%, 0, 0); }
   100% { transform: translate3d(24.148%, 0, 0); }
