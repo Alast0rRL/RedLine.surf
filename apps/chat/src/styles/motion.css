@@ -1,7 +1,8 @@
 /* Переходы между экранами через View Transitions API. */
 
-.pane--list { view-transition-name: rl-list; }
-.pane--room { view-transition-name: rl-room; }
+/* имена только на время перехода: иначе панели — отдельные слои и волна не встанет между лентой и полем ввода */
+html[data-rl-route-dir] .pane--list { view-transition-name: rl-list; }
+html[data-rl-route-dir] .pane--room { view-transition-name: rl-room; }
 
 ::view-transition-old(root),
 ::view-transition-new(root) { animation: none; }
