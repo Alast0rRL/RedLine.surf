@@ -1033,7 +1033,9 @@ a { color: inherit; }
   -webkit-backdrop-filter: none;
 }
 .list-pager--multi > .list-pager__page:not(.is-front) .topbar > :not(.topbar__actions),
-.list-pager--multi > .list-pager__page:not(.is-front) .chat-switch { visibility: hidden; }
+.list-pager--multi > .list-pager__page:not(.is-front) .chat-switch,
+/* поиск стоит под переключателем и не едет со списком: виден только поиск передней страницы */
+.list-pager--multi > .list-pager__page:not(.is-front) .chat-search { visibility: hidden; }
 .list-pager.is-moving .pane--list > .chat-search,
 .list-pager.is-moving .pane--list > .pane__scroll { will-change: transform, opacity; transform-origin: 50% 30%; }
 .list-pager.is-moving .chat-list > li { will-change: transform; }
@@ -1080,7 +1082,7 @@ a { color: inherit; }
   background: var(--rl-red-500);
   transform-origin: center;
 }
-.chat-switch__blob--main { background: linear-gradient(180deg, rgb(255 255 255 / 0.18), transparent 55%), var(--rl-red-500); }
+.chat-switch__blob--main { background: var(--rl-red-500); }
 .chat-switch__blob--drop { top: 50%; width: 16px; height: 16px; margin-top: -8px; opacity: 0; }
 .chat-switch__blob--drop + .chat-switch__blob--drop { width: 11px; height: 11px; margin-top: -5.5px; }
 /* мягкое свечение под каплей: ярче, пока она в движении */

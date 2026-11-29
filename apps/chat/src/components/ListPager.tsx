@@ -185,7 +185,7 @@ export function ListPager({ tab, chats, tg }: { tab: Tab; chats: ReactNode; tg: 
       const pages = [...el.querySelectorAll<HTMLElement>(':scope > .list-pager__page')];
       parts = pages.map((pg) => {
         const pane = pg.querySelector<HTMLElement>(':scope > .pane--list');
-        const content = pane ? [...pane.querySelectorAll<HTMLElement>(':scope > .chat-search, :scope > .pane__scroll, :scope > .empty')] : [];
+        const content = pane ? [...pane.querySelectorAll<HTMLElement>(':scope > .pane__scroll, :scope > .empty')] : [];
         const scroll = pane?.querySelector<HTMLElement>(':scope > .pane__scroll');
         const top = scroll?.getBoundingClientRect().top ?? 0;
         const h = window.innerHeight;
@@ -225,7 +225,8 @@ export function ListPager({ tab, chats, tg }: { tab: Tab; chats: ReactNode; tg: 
         const tf = still ? '' : `translate3d(${(Math.round(off * width * dpr) / dpr).toFixed(2)}px,0,0)`;
         part?.content.forEach((c) => {
           c.style.transform = tf;
-          c.style.opacity = still ? '' : (1 - a * 0.45).toFixed(3);
+          // без смены прозрачности: на телефоне она перерисовывала весь список каждый кадр — мерцание
+          c.style.opacity = '';
         });
         if (part?.actions) part.actions.style.opacity = still ? '' : clamp(1 - a * 2.2, 0, 1).toFixed(3);
         part?.rows.forEach((r, k) => {
