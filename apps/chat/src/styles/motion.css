@@ -26,88 +26,77 @@
   }
 }
 
-/* Переходы между экранами через View Transitions API. */
+/* Переходы между экранами через View Transitions API (hooks/useHashRoute.ts).
+   data-rl-route-dir: forward / back — обычный сдвиг панелей; open / close — пузырь из строки (lib/bubbleOpen.ts). */
 
 /* имена только на время перехода: иначе панели — отдельные слои и волна не встанет между лентой и полем ввода */
 html[data-rl-route-dir] .list-pager,
 html[data-rl-route-dir] .app > .pane--list { view-transition-name: rl-list; }
 html[data-rl-route-dir] .pane--room { view-transition-name: rl-room; }
+/* линии фона — своим слоем поверх панелей: непрозрачный пузырь иначе прятал бы их до конца перехода */
+html[data-rl-route-dir] .app__lines { view-transition-name: rl-lines; }
+::view-transition-group(rl-lines) { z-index: 3; }
 
-::view-transition-old(root),
-::view-transition-new(root) { animation: none; }
+/* браузер по умолчанию плавно меняет размер групп и перекрёстно гасит снимки — это и давало
+   мигание списка и мутную двойную картинку. Движение задаём только сами, ниже. */
+::view-transition-group(*) { animation: none; }
+::view-transition-old(*),
+::view-transition-new(*) { animation: none; mix-blend-mode: normal; }
 
 @keyframes rl-pane-in-right { from { transform: translateX(100%); } }
 @keyframes rl-pane-out-right { to { transform: translateX(100%); } }
-@keyframes rl-pane-in-left { from { transform: translateX(-20%); opacity: 0.8; } }
-@keyframes rl-pane-out-left { to { transform: translateX(-20%); opacity: 0.8; } }
-@keyframes rl-room-rise { from { opacity: 0; transform: translateY(12px); } }
-@keyframes rl-room-fade { to { opacity: 0; } }
+@keyframes rl-pane-in-left { from { transform: translateX(-24%); opacity: 0.6; } }
+@keyframes rl-pane-out-left { to { transform: translateX(-24%); opacity: 0.6; } }
+@keyframes rl-rise-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes rl-fade-out { to { opacity: 0; } }
 
+/* --- обычные переходы (без пузыря): телефон — панели едут, широкий экран — чат поднимается --- */
 @media (max-width: 899px) {
-  html[data-rl-route-dir="forward"]::view-transition-new(rl-room) {
-    animation: rl-pane-in-right 380ms var(--rl-ease-out-expo) both;
-  }
-  html[data-rl-route-dir="forward"]::view-transition-old(rl-list) {
-    animation: rl-pane-out-left 380ms var(--rl-ease-out-expo) both;
-  }
-  html[data-rl-route-dir="back"]::view-transition-old(rl-room) {
-    animation: rl-pane-out-right 380ms var(--rl-ease-out-expo) both;
-  }
-  html[data-rl-route-dir="back"]::view-transition-new(rl-list) {
-    animation: rl-pane-in-left 380ms var(--rl-ease-out-expo) both;
-  }
-}
-
-@media (min-width: 900px) {
-  ::view-transition-new(rl-room) {
-    animation: rl-room-rise 220ms var(--rl-ease-out-expo) both;
-  }
-  ::view-transition-old(rl-room) {
-    animation: rl-room-fade 220ms var(--rl-ease-out-expo) both;
-  }
-}
-
-/* Чат раскрывается пузырём из строки, по которой нажали (lib/bubbleOpen.ts):
-   круг растёт из точки касания, содержимое чата чуть «надувается»
-   и оседает, список уходит вглубь и мягко размывается. Назад — пузырь схлопывается в ту же точку. */
-@keyframes rl-bubble-open {
-  0% {
-    clip-path: circle(18px at var(--rl-tap-x) var(--rl-tap-y));
-    transform: scale(1.12);
-    opacity: 0.6;
-  }
-  18% { opacity: 1; }
-  70% { transform: scale(0.992); }
-  100% {
-    clip-path: circle(var(--rl-bubble-r, 150vmax) at var(--rl-tap-x) var(--rl-tap-y));
-    transform: none;
-    opacity: 1;
-  }
-}
-@keyframes rl-bubble-recede {
-  to { transform: scale(0.92); filter: blur(3px) brightness(0.9); opacity: 0.55; }
-}
-html[data-rl-bubble][data-rl-route-dir="forward"]::view-transition-new(rl-room) {
-  transform-origin: var(--rl-tap-x) var(--rl-tap-y);
-  animation: rl-bubble-open 640ms cubic-bezier(0.7, 0, 0.18, 1) both;
-}
-html[data-rl-bubble][data-rl-route-dir="back"]::view-transition-old(rl-room) {
-  transform-origin: var(--rl-tap-x) var(--rl-tap-y);
-  animation: rl-bubble-open 460ms cubic-bezier(0.6, 0, 0.3, 1) both reverse;
-}
-@media (max-width: 899px) {
-  html[data-rl-bubble][data-rl-route-dir="forward"]::view-transition-old(rl-list) {
-    transform-origin: var(--rl-tap-x) var(--rl-tap-y);
-    animation: rl-bubble-recede 640ms cubic-bezier(0.4, 0, 0.2, 1) both;
-  }
-  html[data-rl-bubble][data-rl-route-dir="back"]::view-transition-new(rl-list) {
-    transform-origin: var(--rl-tap-x) var(--rl-tap-y);
-    animation: rl-bubble-recede 460ms cubic-bezier(0.4, 0, 0.2, 1) both reverse;
-  }
+  html[data-rl-route-dir="forward"]::view-transition-new(rl-room) { animation: rl-pane-in-right var(--m-screen) var(--m-out) both; }
+  html[data-rl-route-dir="forward"]::view-transition-old(rl-list) { animation: rl-pane-out-left var(--m-screen) var(--m-out) both; }
+  html[data-rl-route-dir="back"]::view-transition-old(rl-room) { animation: rl-pane-out-right var(--m-screen) var(--m-out) both; }
+  html[data-rl-route-dir="back"]::view-transition-new(rl-list) { animation: rl-pane-in-left var(--m-screen) var(--m-out) both; }
 }
 @media (min-width: 900px) {
-  /* прежний чат гаснет под растущим пузырём */
-  html[data-rl-bubble]::view-transition-old(rl-room) { animation: rl-room-fade 420ms ease both; }
+  html[data-rl-route-dir="forward"]::view-transition-new(rl-room),
+  html[data-rl-route-dir="back"]::view-transition-new(rl-room) { animation: rl-rise-in var(--m-base) var(--m-out) both; }
+  html[data-rl-route-dir="forward"]::view-transition-old(rl-room),
+  html[data-rl-route-dir="back"]::view-transition-old(rl-room) { animation: rl-fade-out var(--m-fast) var(--m-in) both; }
+}
+
+/* --- пузырь: круг растёт из точки касания без «вдоха» в начале и без перелёта;
+       список под ним только темнеет (без размытия и уменьшения) --- */
+@keyframes rl-bubble-grow {
+  from { clip-path: circle(0 at var(--rl-tap-x) var(--rl-tap-y)); }
+  to { clip-path: circle(var(--rl-bubble-r, 150vmax) at var(--rl-tap-x) var(--rl-tap-y)); }
+}
+@keyframes rl-bubble-shrink {
+  from { clip-path: circle(var(--rl-bubble-r, 150vmax) at var(--rl-tap-x) var(--rl-tap-y)); }
+  to { clip-path: circle(0 at var(--rl-tap-x) var(--rl-tap-y)); }
+}
+@keyframes rl-dim-out { to { opacity: 0.45; } }
+@keyframes rl-dim-in { from { opacity: 0.45; } }
+
+html[data-rl-route-dir="open"]::view-transition-new(rl-room) {
+  animation: rl-bubble-grow var(--m-screen) var(--m-out) both;
+}
+/* назад — разгон к точке, короче открытия: уходящее всегда быстрее приходящего */
+html[data-rl-route-dir="close"]::view-transition-old(rl-room) {
+  animation: rl-bubble-shrink calc(var(--m-screen) * 0.75) var(--m-in) both;
+}
+/* новый чат должен лежать над старым, а уходящий пузырь — над списком */
+/* снимок чата прозрачный — без своего фона сквозь пузырь просвечивал бы список */
+html[data-rl-route-dir="open"]::view-transition-new(rl-room),
+html[data-rl-route-dir="close"]::view-transition-old(rl-room) { background: var(--chat-bg); }
+html[data-rl-route-dir="open"]::view-transition-group(rl-room),
+html[data-rl-route-dir="close"]::view-transition-group(rl-room) { z-index: 2; }
+@media (max-width: 899px) {
+  html[data-rl-route-dir="open"]::view-transition-old(rl-list) { animation: rl-dim-out var(--m-screen) var(--m-out) both; }
+  html[data-rl-route-dir="close"]::view-transition-new(rl-list) { animation: rl-dim-in calc(var(--m-screen) * 0.75) var(--m-out) both; }
+}
+@media (min-width: 900px) {
+  /* прежний чат (или «Выберите чат») просто остаётся, пока пузырь его не накроет — чистая шторка */
+  html[data-rl-route-dir="open"]::view-transition-old(rl-room) { animation: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
