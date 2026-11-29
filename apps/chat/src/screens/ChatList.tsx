@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type TouchEvent as RTouchEvent } from 'react';
 import type { MatrixClient, Room } from 'matrix-js-sdk';
+import { createPortal } from 'react-dom';
 import { useClient } from '../state/MatrixContext';
 import { useRoomList, type RoomSummary } from '../hooks/useRoomList';
 import { useSecurityState } from '../hooks/useSecurityState';
@@ -163,7 +164,8 @@ function RowMenu({ menu, onClose, onToggle, onLeave }: { menu: MenuState; onClos
   const W = 208;
   const left = Math.max(8, Math.min(menu.x, window.innerWidth - W - 8));
   const top = Math.max(8, Math.min(menu.y, window.innerHeight - 160));
-  return (
+  // в body: иначе меню живёт внутри пейджера списков (overflow + transform) и его край перекрывается
+  return createPortal(
     <>
       <div className="row-menu-backdrop" onClick={onClose} onContextMenu={(e) => { e.preventDefault(); onClose(); }} />
       <div
@@ -183,7 +185,8 @@ function RowMenu({ menu, onClose, onToggle, onLeave }: { menu: MenuState; onClos
           <Icon name="logout" size={18} /> Покинуть
         </button>
       </div>
-    </>
+    </>,
+    document.body,
   );
 }
 
