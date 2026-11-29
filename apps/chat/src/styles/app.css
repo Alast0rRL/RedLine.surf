@@ -1039,6 +1039,8 @@ a { color: inherit; }
 .list-pager.is-moving .pane__scroll { pointer-events: none; }
 @media (min-width: 900px) {
   .list-pager { border-right: 1px solid var(--rl-color-border-strong); }
+  /* на широком экране список стоит слева и при открытом чате */
+  .app[data-view] .list-pager { display: grid; }
   .list-pager .pane--list { border-right: 0; }
 }
 
