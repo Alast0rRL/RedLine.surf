@@ -1,3 +1,31 @@
+/* Система движения чата — только эти токены, без своих чисел в компонентах.
+   fast   — нажатие, наведение, переключатели
+   base   — меню, листы, всплывающие, мелкие появления
+   screen — смена экранов и крупные блоки
+   out    — всё, что появляется (быстрый старт, мягкая остановка)
+   in     — всё, что уходит (разгон, без торможения в конце)
+   in-out — перемещение из точки в точку
+   Пружина жестов — lib/motion.ts. Анимируем только transform и opacity. */
+:root {
+  --m-fast: 150ms;
+  --m-base: 240ms;
+  --m-screen: 380ms;
+  --m-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --m-in: cubic-bezier(0.4, 0, 1, 1);
+  --m-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+/* «Уменьшить движение» — одно правило на всё приложение */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
+  }
+}
+
 /* Переходы между экранами через View Transitions API. */
 
 /* имена только на время перехода: иначе панели — отдельные слои и волна не встанет между лентой и полем ввода */

@@ -8,7 +8,7 @@ import { useMatrix } from '../state/MatrixContext';
 import { Button, Field, RedLines } from '../components/ui';
 import { PinInput } from '../components/PinInput';
 import { ThemeToggle } from '../components/ThemeToggle';
-import { Blobs, Waves } from '../components/Waves';
+import { Waves } from '../components/Waves';
 
 export function JoinFamily({ code }: { code: string }) {
   const { enterPin } = useMatrix();
@@ -71,10 +71,8 @@ export function JoinFamily({ code }: { code: string }) {
 
   return (
     <main className="screen login">
-      <Blobs className="screen__blobs" />
       <RedLines />
       <ThemeToggle className="screen__theme" />
-      <div className="login__glow" aria-hidden="true" />
       <div className="login__card rl-card rl-card--lg">
         <span className="rl-eyebrow">Семейный чат</span>
         <h1 className="login__title">

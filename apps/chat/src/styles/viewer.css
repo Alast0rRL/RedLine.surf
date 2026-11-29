@@ -8,7 +8,7 @@
   background: rgb(0 0 0 / calc(0.94 * var(--mv-fade, 1)));
   color: #fff;
   overscroll-behavior: contain;
-  animation: rl-fade-in var(--rl-duration-base) var(--rl-ease-standard);
+  animation: rl-fade-in var(--m-base) var(--m-out);
 }
 .mviewer__top {
   position: absolute;
@@ -45,7 +45,7 @@
   -webkit-user-drag: none;
   pointer-events: none;
 }
-.mviewer__stage img.is-settling { transition: transform 0.2s var(--rl-ease-standard, ease); }
+.mviewer__stage img.is-settling { transition: transform var(--m-base) var(--m-out); }
 .mviewer__state {
   flex: 1;
   display: flex;
@@ -62,7 +62,7 @@
   inset: 0;
   z-index: var(--rl-z-overlay);
   background: rgb(0 0 0 / calc(0.5 * var(--sheet-fade, 1)));
-  animation: rl-fade-in var(--rl-duration-base) var(--rl-ease-standard);
+  animation: rl-fade-in var(--m-base) var(--m-out);
 }
 .msg-sheet {
   position: absolute;
@@ -80,11 +80,11 @@
   -webkit-backdrop-filter: blur(18px);
   backdrop-filter: blur(18px);
   box-shadow: 0 -10px 30px rgb(0 0 0 / 0.3);
-  animation: msg-sheet-up 0.22s var(--rl-ease-standard, ease-out);
+  animation: msg-sheet-up var(--m-base) var(--m-out);
   touch-action: pan-y;
 }
 .msg-sheet.is-dragging { animation: none; }
-.msg-sheet.is-settling { transition: transform 0.2s ease; }
+.msg-sheet.is-settling { transition: transform var(--m-base) var(--m-out); }
 @keyframes msg-sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
 .msg-sheet__grip {
   width: 40px;

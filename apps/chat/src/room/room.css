@@ -48,7 +48,7 @@
   width: 32px; height: 32px; border-radius: 50%;
   display: grid; place-items: center;
   background: rgb(128 128 128 / 0.25); color: var(--rl-color-text-muted);
-  opacity: 0; pointer-events: none; transition: background 0.15s, color 0.15s, scale 0.15s;
+  opacity: 0; pointer-events: none; transition: background var(--m-fast) var(--m-out), color var(--m-fast) var(--m-out), scale var(--m-fast) var(--m-out);
 }
 .msg__swipe.is-armed { background: var(--rl-color-accent); color: #fff; scale: 1.12; }
 
@@ -70,7 +70,7 @@
 }
 .msg--own .msg__more { order: -1; }
 @media (hover: hover) {
-  .msg__more { display: block; opacity: 0; transition: opacity var(--rl-duration-fast); }
+  .msg__more { display: block; opacity: 0; transition: opacity var(--m-fast) var(--m-out); }
   .msg:hover .msg__more, .msg__more:focus-visible { opacity: 1; }
 }
 
@@ -259,9 +259,9 @@
   justify-content: center;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 180ms ease;
+  transition: opacity var(--m-fast) var(--m-out);
 }
-.day-float.is-on { opacity: 1; transition-duration: 100ms; }
+.day-float.is-on { opacity: 1; transition-duration: var(--m-fast); }
 .day-float span {
   padding: 1px 12px 2px;
   border-radius: 0 0 12px 12px;

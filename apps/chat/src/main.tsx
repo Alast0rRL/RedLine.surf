@@ -19,7 +19,6 @@ import { toast } from '@redline/ui';
 import { MatrixProvider } from './state/MatrixContext';
 import { App } from './App';
 import { initTheme } from './lib/theme';
-import { startGlow } from './lib/glow';
 import { installBubbleOpen } from './lib/bubbleOpen';
 
 const updateSW = registerSW({
@@ -49,7 +48,6 @@ const updateSW = registerSW({
 });
 
 initTheme();
-startGlow();
 installBubbleOpen();
 
 createRoot(document.getElementById('root')!).render(

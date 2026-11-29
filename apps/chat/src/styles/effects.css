@@ -56,91 +56,27 @@
 .send-fly { position: fixed; z-index: 7; margin: 0; pointer-events: none; animation: none; }
 .pane--placeholder { position: relative; overflow: hidden; }
 .pane--placeholder p { position: relative; z-index: 2; }
-.waves path { fill: var(--chat-bg); }
+/* волна — светлые полупрозрачные слои поверх фона, без своей заливки и серой подложки */
+.waves { color: rgb(255 255 255); }
+:root:not([data-theme="dark"]) .waves { color: rgb(var(--rl-ink-950-rgb)); }
+.waves path { fill: currentColor; }
 /* волны оболочки чата — как в hero сайта: на всё окно, над подложками панелей, под их содержимым */
 .app > .app__waves {
   position: fixed;
   z-index: 0;
   height: 110px;
-  /* серый низ, как у hero сайта: без него белые слои на белом фоне не видны */
-  background: linear-gradient(transparent, rgb(var(--rl-ink-950-rgb) / 0.07));
 }
-:root[data-theme="dark"] .app > .app__waves { background: linear-gradient(transparent, rgb(255 255 255 / 0.06)); }
 /* в открытом чате волны нет: на телефоне — совсем, на широком экране — только под списком */
 @media (max-width: 899px) { .app[data-view="detail"] > .app__waves { display: none; } }
 @media (min-width: 900px) { .app[data-view="detail"] > .app__waves { width: 24rem; } }
-.app__waves path { fill: #fff; }
-:root[data-theme="dark"] .app__waves path { fill: var(--rl-color-bg); }
-.waves > .wave-layer--1 { fill-opacity: 0.3; animation-delay: -2s; animation-duration: 7s; }
-.waves > .wave-layer--2 { fill-opacity: 0.5; animation-delay: -3s; animation-duration: 10s; }
-.waves > .wave-layer--3 { fill-opacity: 0.7; animation-delay: -4s; animation-duration: 13s; }
-.waves > .wave-layer--4 { fill-opacity: 1; animation-delay: -5s; animation-duration: 20s; }
+.waves > .wave-layer--1 { fill-opacity: 0.03; animation-delay: -2s; animation-duration: 7s; }
+.waves > .wave-layer--2 { fill-opacity: 0.045; animation-delay: -3s; animation-duration: 10s; }
+.waves > .wave-layer--3 { fill-opacity: 0.06; animation-delay: -4s; animation-duration: 13s; }
+.waves > .wave-layer--4 { fill-opacity: 0.08; animation-delay: -5s; animation-duration: 20s; }
 @keyframes move-forever {
   0% { transform: translate3d(-25.568%, 0, 0); }
   100% { transform: translate3d(24.148%, 0, 0); }
 }
-
-/* --- Плавающие пятна --- */
-.rl-blobs { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
-.screen > .rl-blobs { z-index: 0; }
-.app > .rl-blobs { z-index: -2; }
-.rl-blobs .blob {
-  position: absolute;
-  width: 600px;
-  height: 600px;
-  opacity: 0.35;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgb(var(--rl-red-500-rgb) / 0.08) 0%, transparent 70%);
-  filter: blur(var(--rl-blur-blob));
-  animation: blob-float 25s ease-in-out infinite alternate;
-}
-.rl-blobs .blob:first-child { top: 6%; left: -12%; }
-.rl-blobs .blob:last-child { right: -14%; bottom: 4%; animation-delay: -12s; }
-@keyframes blob-float {
-  0% { transform: translate(-50px, -50px); }
-  100% { transform: translate(100px, 100px); }
-}
-
-/* --- Свечение за курсором (только мышь) --- */
-#chat-glow-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: var(--rl-z-glow);
-  overflow: hidden;
-  pointer-events: none;
-  mix-blend-mode: screen;
-}
-:root:not([data-theme="dark"]) #chat-glow-overlay { mix-blend-mode: multiply; }
-.chat-glow-dot {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 700px;
-  height: 700px;
-  margin: -350px 0 0 -350px;
-  border-radius: 50%;
-  opacity: 1;
-  transition: opacity 0.3s;
-  will-change: transform;
-  background: radial-gradient(circle, rgb(var(--rl-red-500-rgb) / 0.18) 0%, rgb(var(--rl-red-500-rgb) / 0.05) 40%, transparent 70%);
-}
-.chat-glow-dot__bright {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  opacity: 0;
-  transition: opacity 0.3s;
-  background: radial-gradient(circle, rgb(var(--rl-red-500-rgb) / 0.16) 0%, rgb(var(--rl-red-500-rgb) / 0.04) 40%, transparent 70%);
-}
-body.chat-glow-hovering .chat-glow-dot__bright { opacity: 0.75; }
-body.chat-glow-hidden .chat-glow-dot { opacity: 0; }
-:root:not([data-theme="dark"]) .chat-glow-dot {
-  background: radial-gradient(circle, rgb(var(--rl-red-500-rgb) / 0.07) 0%, rgb(var(--rl-red-500-rgb) / 0.025) 40%, transparent 70%);
-}
-:root:not([data-theme="dark"]) .chat-glow-dot__bright {
-  background: radial-gradient(circle, rgb(var(--rl-red-500-rgb) / 0.08) 0%, rgb(var(--rl-red-500-rgb) / 0.03) 40%, transparent 70%);
-}
-@media (hover: none), (pointer: coarse) { #chat-glow-overlay { display: none; } }
 
 /* --- Каскадное появление --- */
 @keyframes rl-reveal-in {
@@ -151,21 +87,21 @@ body.chat-glow-hidden .chat-glow-dot { opacity: 0; }
 .settings > .settings-group,
 .info > .rl-card,
 .info > .settings-card,
-.login__card > :nth-child(-n + 6),
-.splash__content > *,
-.login__card .stack > * {
-  animation: rl-reveal-in 600ms var(--rl-ease-out-expo) both;
+.splash__content > * {
+  animation: rl-reveal-in var(--m-screen) var(--m-out) both;
 }
-.chat-list--reveal > li:nth-child(1), .login__card > :nth-child(1), .login__card .stack > :nth-child(1) { animation-delay: 0ms; }
-.chat-list--reveal > li:nth-child(2), .login__card > :nth-child(2), .login__card .stack > :nth-child(2),
+/* карточка входа появляется целиком: раньше ехали и форма, и поля внутри неё — сдвиги складывались */
+.login__card { animation: rl-reveal-in var(--m-screen) var(--m-out) both; }
+.chat-list--reveal > li:nth-child(1) { animation-delay: 0ms; }
+.chat-list--reveal > li:nth-child(2),
 .settings > :nth-child(2), .info > :nth-child(2) { animation-delay: 35ms; }
-.chat-list--reveal > li:nth-child(3), .login__card > :nth-child(3), .login__card .stack > :nth-child(3),
+.chat-list--reveal > li:nth-child(3),
 .settings > :nth-child(3), .info > :nth-child(3) { animation-delay: 70ms; }
-.chat-list--reveal > li:nth-child(4), .login__card > :nth-child(4), .login__card .stack > :nth-child(4),
+.chat-list--reveal > li:nth-child(4),
 .settings > :nth-child(4), .info > :nth-child(4) { animation-delay: 105ms; }
-.chat-list--reveal > li:nth-child(5), .login__card > :nth-child(5), .login__card .stack > :nth-child(5),
+.chat-list--reveal > li:nth-child(5),
 .settings > :nth-child(5), .info > :nth-child(5) { animation-delay: 140ms; }
-.chat-list--reveal > li:nth-child(6), .login__card > :nth-child(6), .login__card .stack > :nth-child(6),
+.chat-list--reveal > li:nth-child(6),
 .settings > :nth-child(6), .info > :nth-child(6) { animation-delay: 175ms; }
 .chat-list--reveal > li:nth-child(7) { animation-delay: 210ms; }
 .chat-list--reveal > li:nth-child(8) { animation-delay: 245ms; }
@@ -173,15 +109,9 @@ body.chat-glow-hidden .chat-glow-dot { opacity: 0; }
 .chat-list--reveal > li:nth-child(10) { animation-delay: 315ms; }
 .chat-list--reveal > li:nth-child(11) { animation-delay: 350ms; }
 .chat-list--reveal > li:nth-child(n + 12) { animation-delay: 385ms; }
-/* у сайта шаг 100 мс — у карточек входа сохраняем его */
-.login__card > :nth-child(2) { animation-delay: 100ms; }
-.login__card > :nth-child(3) { animation-delay: 200ms; }
-.login__card > :nth-child(4) { animation-delay: 300ms; }
-.login__card > :nth-child(5) { animation-delay: 400ms; }
-.login__card > :nth-child(6) { animation-delay: 500ms; }
 
 /* --- Новые сообщения --- */
-.msg.msg--enter { animation: rl-msg-in 320ms var(--rl-ease-out-expo) both; transform-origin: bottom left; }
+.msg.msg--enter { animation: rl-msg-in var(--m-base) var(--m-out) both; transform-origin: bottom left; }
 .msg.msg--enter.msg--own { transform-origin: bottom right; }
 @keyframes rl-msg-in {
   from { opacity: 0; transform: translate(-8px, 12px) scale(0.96); }
@@ -200,7 +130,7 @@ body.chat-glow-hidden .chat-glow-dot { opacity: 0; }
 .composer .rl-btn--primary[aria-label="Отправить"]:not(:disabled):active,
 .composer .rl-btn--primary[aria-label="Сохранить"]:not(:disabled):active,
 .composer .rl-btn--primary[aria-label="Отправить голосовое"]:not(:disabled):active {
-  animation: rl-send-pop 220ms var(--rl-ease-out-expo);
+  animation: rl-send-pop var(--m-base) var(--m-out);
 }
 @keyframes rl-send-pop {
   0% { transform: scale(0.9); }
@@ -209,7 +139,7 @@ body.chat-glow-hidden .chat-glow-dot { opacity: 0; }
 }
 dialog[open],
 [role="menu"] {
-  animation: rl-dialog-in var(--rl-duration-slow) var(--rl-ease-out-expo) both;
+  animation: rl-dialog-in var(--m-base) var(--m-out) both;
 }
 @keyframes rl-dialog-in {
   from { opacity: 0; transform: translateY(20px) scale(0.97); }
@@ -228,24 +158,20 @@ dialog[open],
 
 @media (prefers-reduced-motion: reduce) {
   .waves > .wave-layer,
-  .rl-blobs .blob,
   .chat-list--reveal > li,
   .settings > .rl-card,
   .settings > .settings-group,
   .info > .rl-card,
   .info > .settings-card,
-  .login__card > :nth-child(-n + 6),
   .splash__content > *,
-  .login__card .stack > *,
+  .login__card,
   .msg.msg--enter,
   dialog[open],
   [role="menu"],
   .composer .rl-btn--primary:active { animation: none; }
-  #chat-glow-overlay { display: none; }
   .chat-list--reveal > li,
   .settings > .rl-card,
   .info > .rl-card,
-  .login__card > :nth-child(-n + 6),
   .splash__content > * { opacity: 1; transform: none; }
 }
 
@@ -269,5 +195,4 @@ dialog[open],
 @media (pointer: coarse) {
   .topbar { backdrop-filter: none; -webkit-backdrop-filter: none; }
   .pane--chat::before { backdrop-filter: none; -webkit-backdrop-filter: none; }
-  .rl-blobs .blob { will-change: transform; }
 }

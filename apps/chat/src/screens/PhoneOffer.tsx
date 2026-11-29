@@ -39,7 +39,6 @@ export function PhoneOffer({ offer, onClose }: { offer: PhoneOfferData; onClose:
     <div style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'var(--chat-bg)' }}>
       <main className="screen login">
         <RedLines />
-        <div className="login__glow" aria-hidden="true" />
         <div className="login__card rl-card rl-card--lg">
           <span className="rl-eyebrow">Redline Chat</span>
           <h1 className="login__title">Вход по номеру телефона</h1>

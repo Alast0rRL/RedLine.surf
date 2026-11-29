@@ -102,15 +102,6 @@ a { color: inherit; }
     var(--chat-screen),
     var(--chat-bg);
 }
-.login__glow {
-  position: fixed;
-  width: 36rem;
-  height: 36rem;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgb(var(--rl-red-500-rgb) / 0.12) 0%, transparent 70%);
-  filter: blur(var(--rl-blur-blob));
-  pointer-events: none;
-}
 .login__card {
   position: relative;
   z-index: 2;
@@ -317,7 +308,7 @@ a { color: inherit; }
   padding: var(--rl-space-3);
   border-radius: var(--rl-radius-lg);
   text-decoration: none;
-  transition: background-color var(--rl-duration-fast) var(--rl-ease-standard);
+  transition: background-color var(--m-fast) var(--m-out);
 }
 /* наведение — только с мышью: на телефоне :hover «залипал» серым после касания со сдвигом */
 @media (hover: hover) { .chat-row:hover { background: rgb(var(--chat-tint-rgb) / 0.04); } }
@@ -530,7 +521,7 @@ a { color: inherit; }
 .msg-text--html hr { border: 0; border-top: 1px solid rgb(var(--chat-tint-rgb) / 0.12); margin: 0.6em 0; }
 .msg-text--html details { margin: 0.3em 0; }
 .msg-text--html summary { cursor: pointer; color: var(--chat-accent-text); }
-.msg-text--html [data-mx-spoiler] { background: currentColor; border-radius: 4px; transition: background-color var(--rl-duration-fast); }
+.msg-text--html [data-mx-spoiler] { background: currentColor; border-radius: 4px; transition: background-color var(--m-fast) var(--m-out); }
 .msg-text--html [data-mx-spoiler]:hover { background: transparent; }
 
 .msg-reply {
@@ -576,7 +567,7 @@ a { color: inherit; }
   padding: calc(var(--chat-safe-top) + 3.5rem) var(--rl-space-2) calc(var(--chat-safe-bottom) + var(--rl-space-4));
   background: rgb(0 0 0 / 0.95);
   backdrop-filter: blur(6px);
-  animation: rl-fade-in var(--rl-duration-base) var(--rl-ease-standard);
+  animation: rl-fade-in var(--m-base) var(--m-out);
 }
 .lightbox img { max-width: 100%; max-height: 100%; border-radius: var(--rl-radius-sm); object-fit: contain; }
 .lightbox__close { position: absolute; top: calc(var(--chat-safe-top) + var(--rl-space-3)); right: var(--rl-space-3); color: #fff; }
@@ -593,7 +584,7 @@ a { color: inherit; }
   border-radius: 50%;
   background: var(--rl-color-accent);
   color: #fff;
-  transition: scale var(--rl-duration-fast);
+  transition: scale var(--m-fast) var(--m-out);
 }
 .voice__play:active { scale: 0.92; }
 .voice__play .rl-spinner { width: 1rem; height: 1rem; border-color: #fff; border-right-color: transparent; }
@@ -610,7 +601,7 @@ a { color: inherit; }
   cursor: pointer;
   outline-offset: 4px;
 }
-.voice__wave span { flex: 1; min-width: 2px; border-radius: 2px; background: rgb(var(--chat-tint-rgb) / 0.28); transition: background-color 120ms; }
+.voice__wave span { flex: 1; min-width: 2px; border-radius: 2px; background: rgb(var(--chat-tint-rgb) / 0.28); transition: background-color var(--m-fast) var(--m-out); }
 .voice__wave span.is-played { background: var(--rl-red-400); }
 .msg--own .voice__wave span { background: rgb(255 255 255 / 0.4); }
 .msg--own .voice__wave span.is-played { background: #fff; }
@@ -623,7 +614,7 @@ a { color: inherit; }
 .upload-preview { display: block; max-width: 220px; max-height: 260px; border-radius: 15px; opacity: 0.6; }
 .upload-voice { display: flex; align-items: center; gap: 6px; padding: 4px 0; }
 .upload-progress { height: 3px; margin: 6px 4px 2px; border-radius: 2px; background: rgb(255 255 255 / 0.25); overflow: hidden; }
-.upload-progress span { display: block; height: 100%; background: #fff; transition: width 200ms; }
+.upload-progress span { display: block; height: 100%; background: #fff; transition: width var(--m-base) var(--m-out); }
 
 /* ============ Композер ============ */
 .composer {
@@ -649,7 +640,7 @@ a { color: inherit; }
   line-height: 1.45;
   resize: none;
   outline: none;
-  transition: border-color var(--rl-duration-base);
+  transition: border-color var(--m-base) var(--m-out);
 }
 .composer__input:focus { border-color: rgb(var(--rl-red-500-rgb) / 0.6); }
 .composer .rl-btn--icon { --_h: 2.75rem; }
@@ -684,7 +675,7 @@ a { color: inherit; }
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
-  transition: background-color var(--rl-duration-fast), transform 120ms var(--rl-ease-standard);
+  transition: background-color var(--m-fast) var(--m-out), transform var(--m-fast) var(--m-out);
 }
 .mic-btn:hover { background: rgb(var(--rl-red-500-rgb) / 0.2); }
 .mic-btn.is-starting { background: rgb(var(--rl-red-500-rgb) / 0.5); }
@@ -730,7 +721,7 @@ a { color: inherit; }
   border-radius: 50%;
   background: var(--rl-color-accent);
   color: #fff;
-  transition: scale var(--rl-duration-fast) var(--rl-ease-standard);
+  transition: scale var(--m-fast) var(--m-out);
 }
 .profile__badge .rl-spinner { width: 0.875rem; height: 0.875rem; border-color: #fff; border-right-color: transparent; }
 @media (hover: hover) { .profile__avatar:not(:disabled):hover .profile__badge { scale: 1.1; } }
@@ -971,7 +962,7 @@ a { color: inherit; }
   border-radius: var(--rl-radius-full);
   background: var(--rl-color-fill);
   cursor: pointer;
-  transition: background var(--rl-duration-fast) var(--rl-ease-standard);
+  transition: background var(--m-fast) var(--m-out);
 }
 .rl-switch::after {
   content: '';
@@ -982,7 +973,7 @@ a { color: inherit; }
   height: 1.25rem;
   border-radius: 50%;
   background: var(--rl-color-text-muted);
-  transition: transform var(--rl-duration-fast) var(--rl-ease-standard);
+  transition: transform var(--m-fast) var(--m-out);
 }
 .rl-switch[aria-checked='true'] { border-color: var(--rl-color-accent); background: var(--rl-color-accent); }
 .rl-switch[aria-checked='true']::after { transform: translateX(1.125rem); background: #fff; }
@@ -1117,7 +1108,7 @@ a { color: inherit; }
   font-weight: var(--rl-weight-semibold);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: color 0.2s;
+  transition: color var(--m-base) var(--m-out);
 }
 .chat-switch__tab.is-active { cursor: default; }
 /* белые буквы поверх: обрезаны ровно по капле, поэтому «заливаются» по мере её хода */

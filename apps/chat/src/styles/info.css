@@ -90,7 +90,7 @@
 }
 .side-menu-backdrop {
   position: fixed; inset: 0; z-index: var(--rl-z-overlay); background: rgb(0 0 0 / 0.4);
-  animation: side-menu-fade 0.18s ease-out;
+  animation: side-menu-fade var(--m-fast) var(--m-out);
 }
 .side-menu {
   position: fixed; z-index: calc(var(--rl-z-overlay) + 1); top: 0; bottom: 0; left: 0;
@@ -98,7 +98,7 @@
   padding: calc(var(--chat-safe-top, 0px) + var(--rl-space-2)) var(--rl-space-2) var(--rl-space-4);
   background: var(--rl-color-surface, var(--chat-bg)); border-right: 1px solid var(--rl-color-border-strong);
   box-shadow: 8px 0 28px rgb(0 0 0 / 0.35);
-  animation: side-menu-in 0.2s ease-out;
+  animation: side-menu-in var(--m-base) var(--m-out);
 }
 .side-menu__head {
   display: flex; align-items: center; min-height: var(--chat-topbar-h);
@@ -113,12 +113,12 @@
 .side-menu.is-closing {
   animation: none;
   transform: translateX(-100%);
-  transition: transform 0.25s var(--rl-ease-out-expo);
+  transition: transform var(--m-base) var(--m-in);
 }
 .side-menu-backdrop.is-closing {
   animation: none;
   opacity: 0;
-  transition: opacity 0.25s var(--rl-ease-out-expo);
+  transition: opacity var(--m-base) var(--m-in);
 }
 @keyframes side-menu-in { from { transform: translateX(-100%); } }
 @keyframes side-menu-fade { from { opacity: 0; } }

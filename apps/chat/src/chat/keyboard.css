@@ -27,7 +27,7 @@
   text-align: center;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+  transition: background var(--m-fast) var(--m-out), border-color var(--m-fast) var(--m-out), transform var(--m-fast) var(--m-out);
 }
 .kb-btn:hover:not(:disabled) { background: var(--rl-color-fill); border-color: rgb(var(--rl-red-500-rgb) / 0.55); }
 .kb-btn:active:not(:disabled) { transform: scale(0.97); }

@@ -17,7 +17,7 @@
     calc(env(safe-area-inset-left, 0px) + var(--rl-space-4));
   background: #050505;
   color: #fff;
-  animation: call-in var(--rl-duration-base) var(--rl-ease-standard);
+  animation: call-in var(--m-base) var(--m-out);
 }
 
 @keyframes call-in {

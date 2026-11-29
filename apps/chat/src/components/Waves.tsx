@@ -23,13 +23,3 @@ export function Waves({ subtle = false, className = '' }: { subtle?: boolean; cl
     </div>
   );
 }
-
-/** Два размытых красных пятна: под экранами входа и под всей оболочкой чата. */
-export function Blobs({ className = '' }: { className?: string }) {
-  return (
-    <div className={`rl-blobs${className ? ` ${className}` : ''}`} aria-hidden="true">
-      <span className="blob" />
-      <span className="blob" />
-    </div>
-  );
-}

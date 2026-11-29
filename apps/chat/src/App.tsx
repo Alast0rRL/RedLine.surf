@@ -5,7 +5,7 @@ import { CallOverlay } from './call/CallOverlay';
 import { navigate, useHashRoute } from './hooks/useHashRoute';
 import { useEdgeSwipeBack } from './hooks/useEdgeSwipeBack';
 import { Button, Card, Icon, Modal, RedLines } from './components/ui';
-import { Blobs, Waves } from './components/Waves';
+import { Waves } from './components/Waves';
 import { useSmoothWheelSelector } from './hooks/useSmoothWheel';
 import { isPinUser } from './lib/pin';
 import { ThemeToggle } from './components/ThemeToggle';
@@ -196,10 +196,8 @@ function AppContent() {
     if (route.name === 'old-invite') {
       return (
         <main className="screen login">
-          <Blobs className="screen__blobs" />
           <RedLines />
           <ThemeToggle className="screen__theme" />
-          <div className="login__glow" aria-hidden="true" />
           <Card solid className="login__card">
             <p className="login__note">Ссылка устарела. Попроси новую</p>
           </Card>
@@ -217,7 +215,6 @@ function AppContent() {
     const ownName = userId ? client?.getUser(userId)?.displayName : null;
     return (
       <div className="app" data-view="detail">
-        <Blobs className="app__blobs" />
         <Waves className="app__waves" />
         <AppLines />
         <OfflineBar />
@@ -249,7 +246,6 @@ function AppContent() {
   // «Чаты» и Telegram — две страницы одной ленты: обе живут всё время, между ними листаем пальцем
   return (
     <div className="app" data-view={view}>
-      <Blobs className="app__blobs" />
       <Waves className="app__waves" />
       <AppLines />
       <OfflineBar />

@@ -6,7 +6,7 @@ import { useMatrix } from '../state/MatrixContext';
 import { Button, RedLines } from '../components/ui';
 import { PinInput } from '../components/PinInput';
 import { ThemeToggle } from '../components/ThemeToggle';
-import { Blobs, Waves } from '../components/Waves';
+import { Waves } from '../components/Waves';
 
 type ScreenState = 'checking' | 'network-error' | LinkState;
 
@@ -70,10 +70,8 @@ export function PinEntry({ link }: { link: PersonalLink }) {
 
   return (
     <main className="screen login">
-      <Blobs className="screen__blobs" />
       <RedLines />
       <ThemeToggle className="screen__theme" />
-      <div className="login__glow" aria-hidden="true" />
       <div className="login__card rl-card rl-card--lg">
         <span className="rl-eyebrow">Redline Chat</span>
         <h1 className="login__title">
