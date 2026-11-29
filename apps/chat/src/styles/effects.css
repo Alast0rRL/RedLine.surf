@@ -15,48 +15,41 @@
 .pane--list > .chat-switch,
 .pane--list > .chat-search,
 .pane--list > .pane__scroll { position: relative; z-index: 1; }
-.pane--list .pane__scroll { padding-bottom: calc(var(--chat-safe-bottom) + var(--wave-lift, 0px) + 96px); }
-/* поле ввода — над волной и без своей подложки: его фон — тело волны */
-.composer-box { z-index: 6; }
+.pane--list .pane__scroll { padding-bottom: calc(var(--chat-safe-bottom) + var(--rl-space-12)); }
+/* стеклянное поле ввода: волна и пятна под ним просвечивают */
+.composer-box {
+  z-index: 2;
+  border-top: 1px solid rgb(var(--chat-tint-rgb) / 0.08);
+  background: rgb(255 255 255 / 0.82);
+}
+:root[data-theme="dark"] .composer-box { background: rgb(var(--rl-ink-950-rgb) / 0.82); }
+/* размытие — только с мышью: на телефоне оно пересчитывается в каждом кадре плывущей волны */
+@media (hover: hover) and (pointer: fine) {
+  .composer-box {
+    background: rgb(255 255 255 / 0.55);
+    -webkit-backdrop-filter: blur(16px) saturate(1.5);
+    backdrop-filter: blur(16px) saturate(1.5);
+  }
+  :root[data-theme="dark"] .composer-box { background: rgb(var(--rl-ink-950-rgb) / 0.55); }
+}
 .composer-box .composer,
 .composer-box .composer-ctx,
 .composer-box .composer-count { background: transparent; border-top: 0; }
-/* последнее сообщение не прячется под гребнем */
-.timeline__inner { padding-bottom: 84px; }
-.jump-bottom { bottom: 76px; z-index: 6; }
-.settings { padding-bottom: calc(var(--chat-safe-bottom) + 96px); }
 
-/* «плевок» волны при отправке (lib/spit.ts) */
-.spit { position: fixed; inset: 0; z-index: 7; pointer-events: none; }
-.spit__mound, .spit__drop {
-  position: absolute; top: 0; left: 0;
-  border-radius: 50%;
-  background: var(--rl-red-500);
-  opacity: 0;
-}
-.spit__mound { width: 44px; height: 44px; }
-.spit__drop { width: 22px; height: 22px; }
-.spit__drop--tail { width: 10px; height: 10px; }
-/* свой пузырь появляется, когда до него долетает капля */
-.msg.msg--enter.msg--own { animation-delay: 220ms; }
+/* отправка: копия пузыря вылетает из поля ввода на своё место (lib/sendFlight.ts) */
+.send-fly { position: fixed; z-index: 7; margin: 0; pointer-events: none; animation: none; }
 .pane--placeholder { position: relative; overflow: hidden; }
 .pane--placeholder p { position: relative; z-index: 2; }
 .waves use { fill: var(--chat-bg); }
-/* волны оболочки чата — как в hero сайта: на всё окно и ПОВЕРХ списков и ленты (нижние чаты
-   уходят под волну). Поле ввода лежит в волне: она поднята на его высоту (--wave-lift из
-   ChatComposer), под ней сплошное «тело» волны — тень вниз того же цвета. */
+/* волны оболочки чата — как в hero сайта: на всё окно, над подложками панелей, под их содержимым */
 .app > .app__waves {
   position: fixed;
-  bottom: var(--wave-lift, 0px);
-  z-index: 5;
-  height: 96px;
-  transform-origin: bottom;
-  box-shadow: 0 96px 0 0 var(--wave-body), 0 192px 0 0 var(--wave-body);
-  --wave-body: #fff;
+  z-index: 0;
+  height: 110px;
   /* серый низ, как у hero сайта: без него белые слои на белом фоне не видны */
   background: linear-gradient(transparent, rgb(var(--rl-ink-950-rgb) / 0.07));
 }
-:root[data-theme="dark"] .app > .app__waves { background: linear-gradient(transparent, rgb(255 255 255 / 0.06)); --wave-body: var(--rl-color-bg); }
+:root[data-theme="dark"] .app > .app__waves { background: linear-gradient(transparent, rgb(255 255 255 / 0.06)); }
 .app__waves use { fill: #fff; }
 :root[data-theme="dark"] .app__waves use { fill: var(--rl-color-bg); }
 .parallax > use { animation: move-forever 25s var(--rl-ease-wave) infinite; }

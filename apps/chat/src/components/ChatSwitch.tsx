@@ -1,231 +1,152 @@
-import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
-import { navigate, useHashRoute } from '../hooks/useHashRoute';
-import { isTgConnected } from '../tg/client';
-import { useTgVersion } from '../tg/hooks';
+import { useId, useLayoutEffect, useRef } from 'react';
+import { usePager, type PagerFrame } from './ListPager';
 
-type Tab = 'chats' | 'tg';
-const ORDER: Tab[] = ['chats', 'tg'];
-const SWIPE_LOCK_PX = 12;
-const SWIPE_GO_PX = 70;
+const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
+
+type Drop = { x: number; v: number; k: number; c: number; size: number };
 
 /**
- * Свайп влево/вправо по списку чатов — соседняя вкладка, как в Telegram.
- * Список чуть едет за пальцем; вертикальная прокрутка не мешает.
+ * Капля рисуется из положения ленты (ListPager): тянешь пальцем — она перетекает ровно на столько же.
+ * Посередине вытягивается мостиком и тоньшает, у края упирается и сплющивается,
+ * за ней на пружинках тянутся две капельки и сливаются с ней (SVG-фильтр «goo»).
+ * Белый текст — второй слой, обрезанный по капле: буквы «заливаются» там, где она лежит.
  */
-function useTabSwipe(nav: RefObject<HTMLElement | null>, go: RefObject<(dir: 1 | -1) => boolean>, on: boolean) {
-  useEffect(() => {
-    if (!on) return;
-    const pane = nav.current?.closest<HTMLElement>('.pane--list');
-    if (!pane) return;
-    let st: { x: number; y: number; id: number; mode: 'idle' | 'h' } | null = null;
-    const blocked = () => !!document.querySelector('dialog[open], [role="dialog"], [role="menu"], .side-menu');
-    const reset = (animate: boolean) => {
-      pane.style.transition = animate ? 'transform 0.18s ease-out' : '';
-      pane.style.transform = '';
-    };
-    const onStart = (e: TouchEvent) => {
-      st = null;
-      if (e.touches.length !== 1 || blocked()) return;
-      if ((e.target as HTMLElement).closest('input, textarea, [contenteditable="true"]')) return;
-      const t = e.touches[0];
-      // у левого края — системный «назад» Android
-      if (t.clientX < 24) return;
-      st = { x: t.clientX, y: t.clientY, id: t.identifier, mode: 'idle' };
-    };
-    const onMove = (e: TouchEvent) => {
-      if (!st) return;
-      const t = [...e.touches].find((x) => x.identifier === st!.id);
-      if (!t) return;
-      const dx = t.clientX - st.x;
-      const dy = t.clientY - st.y;
-      if (st.mode === 'idle') {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_LOCK_PX) return;
-        if (Math.abs(dx) > Math.abs(dy) * 1.5) {
-          st.mode = 'h';
-          pane.style.transition = '';
-        } else {
-          st = null;
-          return;
-        }
-      }
-      if (e.cancelable) e.preventDefault();
-      pane.style.transform = `translateX(${dx * 0.35}px)`;
-    };
-    const onEnd = (e: TouchEvent) => {
-      const s = st;
-      st = null;
-      if (!s || s.mode !== 'h') return;
-      const t = [...e.changedTouches].find((x) => x.identifier === s.id);
-      const dx = (t?.clientX ?? s.x) - s.x;
-      reset(true);
-      if (e.type === 'touchend' && Math.abs(dx) >= SWIPE_GO_PX) go.current(dx < 0 ? 1 : -1);
-    };
-    pane.addEventListener('touchstart', onStart, { passive: true });
-    pane.addEventListener('touchmove', onMove, { passive: false });
-    pane.addEventListener('touchend', onEnd, { passive: true });
-    pane.addEventListener('touchcancel', onEnd, { passive: true });
-    return () => {
-      pane.removeEventListener('touchstart', onStart);
-      pane.removeEventListener('touchmove', onMove);
-      pane.removeEventListener('touchend', onEnd);
-      pane.removeEventListener('touchcancel', onEnd);
-      reset(false);
-    };
-  }, [nav, go, on]);
-}
-
-/**
- * Вкладка, на которой был переключатель в прошлый раз. Список «Чаты» и список Telegram — разные
- * компоненты, переключатель пересоздаётся при смене вкладки, поэтому откуда плыть, помним здесь.
- */
-let lastTab: Tab | null = null;
-
-const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-/**
- * Жидкое перетекание: капля вытягивается к новой вкладке, истончается, перелетает с пружинкой
- * и садится; за ней тянутся две капельки и сливаются с ней (SVG-фильтр «goo»).
- */
-function pour(track: HTMLElement, from: Tab, to: Tab): void {
-  const main = track.querySelector<HTMLElement>('.chat-switch__blob--main');
+function dropRenderer(track: HTMLElement) {
+  const main = track.querySelector<HTMLElement>('.chat-switch__blob--main')!;
   const drops = [...track.querySelectorAll<HTMLElement>('.chat-switch__blob--drop')];
-  const tabs = [...track.querySelectorAll<HTMLElement>('.chat-switch__tab')];
-  const a = tabs[ORDER.indexOf(from)];
-  const b = tabs[ORDER.indexOf(to)];
-  if (!main || !a || !b) return;
-  const ax = a.offsetLeft, aw = a.offsetWidth, bx = b.offsetLeft, bw = b.offsetWidth;
-  const dir = bx > ax ? 1 : -1;
-  // у каждого отрезка своя кривая: общая кривая сжала бы растяжение в первые кадры
-  const kf = (x: number, w: number, sy: number, offset: number, easing = 'ease-in-out') => ({ transform: `translateX(${x}px) scaleY(${sy})`, width: `${w}px`, offset, easing });
-  const stretchW = aw + Math.abs(bx - ax) * 0.65;
-  main.animate(
-    [
-      kf(ax, aw, 1, 0, 'cubic-bezier(0.5, 0, 0.5, 1)'),
-      // хвост ещё держится за старую вкладку, нос уже тянется к новой — капля вытягивается и тоньшает
-      kf(dir > 0 ? ax : ax + aw - stretchW, stretchW, 0.78, 0.4, 'cubic-bezier(0.3, 0, 0.2, 1)'),
-      // отрывается и перелетает чуть дальше цели
-      kf(bx + dir * 6, bw + 4, 1.08, 0.7, 'ease-in-out'),
-      kf(bx - dir * 2, bw - 2, 0.97, 0.84),
-      kf(bx, bw, 1, 1),
-    ],
-    { duration: 420, easing: 'linear' },
-  );
-  // капельки: срываются с хвоста и догоняют основную, по пути сжимаясь
-  drops.forEach((d, i) => {
-    const size = d.offsetWidth || 14;
-    const startX = (dir > 0 ? ax + aw * 0.55 : ax + aw * 0.45) - size / 2;
-    const endX = bx + bw / 2 - size / 2;
-    d.animate(
-      [
-        { transform: `translateX(${startX}px) scale(0.2)`, opacity: 0, offset: 0, easing: 'ease-out' },
-        { transform: `translateX(${startX + dir * 8}px) scale(1)`, opacity: 1, offset: 0.2 },
-        { transform: `translateX(${(startX + endX) / 2}px) scale(${0.9 - i * 0.2})`, opacity: 1, offset: 0.55 },
-        { transform: `translateX(${endX}px) scale(0.3)`, opacity: 0, offset: 1 },
-      ],
-      { duration: 360 + i * 70, delay: 30 + i * 40, easing: 'linear', fill: 'both' },
-    );
-  });
-}
+  const glow = track.querySelector<HTMLElement>('.chat-switch__glow');
+  const lit = track.querySelector<HTMLElement>('.chat-switch__lit');
+  let geo = { ax: 0, aw: 0, bx: 0, bw: 0, h: 0, top: 0, tw: 0 };
+  const measure = () => {
+    const tabs = track.querySelectorAll<HTMLElement>('.chat-switch__tab');
+    geo = {
+      ax: tabs[0]?.offsetLeft ?? 0,
+      aw: tabs[0]?.offsetWidth ?? 0,
+      bx: tabs[1]?.offsetLeft ?? 0,
+      bw: tabs[1]?.offsetWidth ?? 0,
+      h: main.parentElement?.offsetHeight ?? 34,
+      top: main.parentElement?.offsetTop ?? 3,
+      tw: track.clientWidth,
+    };
+  };
+  measure();
+  const state: Drop[] = drops.map((d, i) => ({ x: NaN, v: 0, k: 120 - i * 40, c: 13 - i * 3, size: d.offsetWidth || 14 }));
+  let dir = 0;
 
-/** Капля стоит под активной вкладкой (без анимации): при загрузке и при смене размера. */
-function place(track: HTMLElement, tab: Tab): void {
-  const main = track.querySelector<HTMLElement>('.chat-switch__blob--main');
-  const el = track.querySelectorAll<HTMLElement>('.chat-switch__tab')[ORDER.indexOf(tab)];
-  if (!main || !el) return;
-  main.style.transform = `translateX(${el.offsetLeft}px)`;
-  main.style.width = `${el.offsetWidth}px`;
-}
-
-/** Список под переключателем въезжает со стороны новой вкладки. */
-function slideList(nav: HTMLElement, from: Tab, to: Tab): void {
-  const list = nav.closest('.pane--list')?.querySelector<HTMLElement>('.pane__scroll');
-  if (!list) return;
-  const dir = ORDER.indexOf(to) > ORDER.indexOf(from) ? 1 : -1;
-  list.animate(
-    [
-      { transform: `translateX(${dir * 36}px)`, opacity: 0 },
-      { transform: 'none', opacity: 1 },
-    ],
-    { duration: 280, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' },
-  );
+  const draw = (f: PagerFrame): boolean => {
+    const { ax, aw, bx, bw, h, top, tw } = geo;
+    if (!aw) return false;
+    const q = clamp(f.p, 0, 1);
+    const over = f.p < 0 ? f.p : f.p > 1 ? f.p - 1 : 0;
+    const ac = ax + aw / 2;
+    const dist = bx + bw / 2 - ac;
+    const bell = Math.sin(Math.PI * q);
+    const speed = Math.min(1, Math.abs(f.v) / 3.5);
+    if (Math.abs(f.v) > 0.05) dir += (Math.sign(f.v) - dir) * Math.min(1, (f.dt || 0.016) * 10);
+    // жидкий мостик: чем ближе к середине и чем быстрее, тем длиннее и тоньше
+    const stretch = dist * bell * (0.34 + 0.16 * speed);
+    let w = aw + (bw - aw) * q + stretch;
+    let center = ac + dist * q + dir * stretch * 0.2;
+    let sy = 1 - 0.2 * bell - 0.1 * speed;
+    if (over) {
+      // упёрлась в край дорожки — сплющилась
+      const o = Math.min(1, Math.abs(over) * 9);
+      w *= 1 - 0.22 * o;
+      sy *= 1 + 0.12 * o;
+      center = clamp(center + Math.sign(over) * w * 0.12 * o, w / 2, tw - w / 2);
+    }
+    const left = center - w / 2;
+    main.style.width = `${w.toFixed(2)}px`;
+    main.style.transform = `translate3d(${left.toFixed(2)}px,0,0) scaleY(${sy.toFixed(4)})`;
+    if (lit) {
+      const inset = top + ((1 - sy) * h) / 2;
+      lit.style.clipPath = `inset(${inset.toFixed(2)}px ${(tw - left - w).toFixed(2)}px ${inset.toFixed(2)}px ${left.toFixed(2)}px round 999px)`;
+    }
+    if (glow) {
+      glow.style.transform = `translate3d(${(center - 40).toFixed(2)}px,0,0) scaleX(${(1 + stretch / 80).toFixed(3)})`;
+      glow.style.opacity = (0.15 + 0.6 * Math.max(speed, bell * 0.6)).toFixed(3);
+    }
+    // капельки догоняют центр на пружинках; отстали — видны, догнали — растворились в капле
+    let busy = false;
+    const dt = f.dt || 0;
+    state.forEach((s, i) => {
+      if (Number.isNaN(s.x) || dt === 0) {
+        if (Number.isNaN(s.x)) s.x = center;
+      } else {
+        const a = -s.k * (s.x - center) - s.c * s.v;
+        s.v += a * dt;
+        s.x += s.v * dt;
+      }
+      const gap = Math.abs(s.x - center);
+      if (gap > 0.3 || Math.abs(s.v) > 1) busy = true;
+      else {
+        s.x = center;
+        s.v = 0;
+      }
+      const sc = clamp(gap / (w * 0.35), 0, 1) * (1 - i * 0.18);
+      drops[i].style.transform = `translate3d(${(s.x - s.size / 2).toFixed(2)}px,0,0) scale(${sc.toFixed(3)})`;
+      drops[i].style.opacity = sc > 0.02 ? '1' : '0';
+    });
+    return busy;
+  };
+  return { draw, measure };
 }
 
 /** «Чаты | Telegram» — переключатель показываем только при подключённом Telegram. */
 export function ChatSwitch() {
-  const route = useHashRoute();
-  useTgVersion();
-  const tg = isTgConnected();
-  const onTg = route.name === 'tg' || route.name === 'tg-chat';
-  const nav = useRef<HTMLElement>(null);
-  const current: Tab = onTg ? 'tg' : 'chats';
-  const go = useRef<(dir: 1 | -1) => boolean>(() => false);
-  go.current = (dir) => {
-    const next = ORDER[ORDER.indexOf(current) + dir];
-    if (!next) return false;
-    if (next === 'tg') navigate.tg();
-    else location.hash = '#/';
-    return true;
-  };
-  useTabSwipe(nav, go, tg);
+  const pager = usePager();
   const track = useRef<HTMLDivElement>(null);
+  const filterId = `rl-goo-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const engine = pager?.engine;
+  const on = !!pager?.multi;
 
-  // капля на месте до первой отрисовки, а если пришли с другой вкладки — перетекаем оттуда
   useLayoutEffect(() => {
     const t = track.current;
-    if (!t) return;
-    place(t, current);
-    const from = lastTab;
-    lastTab = current;
-    if (from && from !== current && !reducedMotion()) {
-      pour(t, from, current);
-      if (nav.current) slideList(nav.current, from, current);
-    }
-  }, [current, tg]);
-
-  useEffect(() => {
-    const t = track.current;
-    if (!t || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => place(t, current));
+    if (!t || !engine) return;
+    const r = dropRenderer(t);
+    const unsub = engine.subscribe(r.draw);
+    const ro = new ResizeObserver(() => {
+      r.measure();
+      r.draw({ p: engine.p, v: 0, dt: 0, moving: false });
+    });
     ro.observe(t);
-    return () => ro.disconnect();
-  }, [current, tg]);
+    return () => {
+      unsub();
+      ro.disconnect();
+    };
+  }, [engine, on]);
 
-  if (!tg) return null;
+  if (!pager || !on) return null;
+  const onTg = pager.tab === 'tg';
+  const labels = (
+    <>
+      <span>Чаты</span>
+      <span>Telegram</span>
+    </>
+  );
   return (
-    <nav ref={nav} className="chat-switch" aria-label="Чаты">
+    <nav className="chat-switch" aria-label="Чаты">
       <div ref={track} className="chat-switch__track">
         <svg className="chat-switch__defs" aria-hidden="true" focusable="false">
-          <filter id="rl-goo">
+          <filter id={filterId}>
             <feGaussianBlur in="SourceGraphic" stdDeviation="5" result="blur" />
             <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -8" result="goo" />
             <feComposite in="SourceGraphic" in2="goo" operator="atop" />
           </filter>
         </svg>
-        <span className="chat-switch__goo" aria-hidden="true">
+        <span className="chat-switch__glow" aria-hidden="true" />
+        <span className="chat-switch__goo" aria-hidden="true" style={{ filter: `url(#${filterId})` }}>
           <span className="chat-switch__blob chat-switch__blob--main" />
           <span className="chat-switch__blob chat-switch__blob--drop" />
           <span className="chat-switch__blob chat-switch__blob--drop" />
         </span>
-        <button
-          type="button"
-          className={`chat-switch__tab${!onTg ? ' is-active' : ''}`}
-          aria-pressed={!onTg}
-          onClick={() => {
-            if (onTg) location.hash = '#/';
-          }}
-        >
+        <button type="button" className={`chat-switch__tab${!onTg ? ' is-active' : ''}`} aria-pressed={!onTg} onClick={() => pager.go('chats')}>
           Чаты
         </button>
-        <button
-          type="button"
-          className={`chat-switch__tab${onTg ? ' is-active' : ''}`}
-          aria-pressed={onTg}
-          onClick={() => {
-            if (!onTg) navigate.tg();
-          }}
-        >
+        <button type="button" className={`chat-switch__tab${onTg ? ' is-active' : ''}`} aria-pressed={onTg} onClick={() => pager.go('tg')}>
           Telegram
         </button>
+        <span className="chat-switch__lit" aria-hidden="true">{labels}</span>
       </div>
     </nav>
   );

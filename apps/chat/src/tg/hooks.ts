@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from 'react';
+import { useEffect, useReducer, useState, useSyncExternalStore } from 'react';
 import { onTgChange, onTgMessage, onTgRead, onTgWipe, resumeTg, tgErrorText } from './client';
 import { loadDialogs, msgPreview, tgAvatar, type TgDialog } from './data';
 
@@ -24,28 +24,45 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
     p.then((v) => { window.clearTimeout(t); resolve(v); }, (e) => { window.clearTimeout(t); reject(e); });
   });
 }
+/**
+ * Одно состояние подключения на всё приложение: список Telegram (в ленте рядом с «Чатами»)
+ * и переписка справа читают его вместе, «Повторить» в любом месте перезапускает для всех.
+ */
+let readyState: Ready = { state: 'loading' };
+let readyRun = 0;
+const readyListeners = new Set<() => void>();
+function setReadyState(r: Ready): void {
+  readyState = r;
+  readyListeners.forEach((f) => f());
+}
+function startTg(): void {
+  const run = ++readyRun;
+  if (!resumed) resumed = resumeTg();
+  withTimeout(resumed, CONNECT_TIMEOUT_MS).then(
+    () => run === readyRun && setReadyState({ state: 'ready' }),
+    (e) => {
+      resumed = null;
+      const text = e instanceof Error && (e.message.startsWith('Сессия') || e.message.startsWith('Telegram не отвечает')) ? e.message : tgErrorText(e);
+      if (run === readyRun) setReadyState({ state: 'error', error: text });
+    },
+  );
+}
+onTgWipe(() => { readyRun++; readyState = { state: 'loading' }; });
+function retryTg(): void {
+  setReadyState({ state: 'loading' });
+  startTg();
+}
+
 export function useTgReady(): [Ready, () => void] {
-  const [ready, setReady] = useState<Ready>({ state: 'loading' });
-  const [attempt, retry] = useReducer((x: number) => x + 1, 0);
+  const ready = useSyncExternalStore(
+    (f) => { readyListeners.add(f); return () => { readyListeners.delete(f); }; },
+    () => readyState,
+  );
   useEffect(() => {
-    let alive = true;
-    if (!resumed) resumed = resumeTg();
-    withTimeout(resumed, CONNECT_TIMEOUT_MS).then(
-      () => alive && setReady({ state: 'ready' }),
-      (e) => {
-        resumed = null;
-        const text = e instanceof Error && (e.message.startsWith('Сессия') || e.message.startsWith('Telegram не отвечает')) ? e.message : tgErrorText(e);
-        if (alive) setReady({ state: 'error', error: text });
-      },
-    );
-    return () => {
-      alive = false;
-    };
-  }, [attempt]);
-  return [ready, () => {
-    setReady({ state: 'loading' });
-    retry();
-  }];
+    // первый подписчик запускает подключение; после стирания сессии — заново
+    if (readyState.state === 'loading' && !resumed) startTg();
+  }, []);
+  return [ready, retryTg];
 }
 
 const DIALOGS_DEBOUNCE_MS = 1200;

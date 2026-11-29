@@ -22,7 +22,8 @@ import { Roles } from './screens/Roles';
 import { RoomInfo } from './screens/RoomInfo';
 import { RoomMedia } from './screens/RoomMedia';
 import { UserProfile } from './screens/UserProfile';
-import { TgArea } from './tg/TgArea';
+import { TgDetail, TgListPage } from './tg/TgArea';
+import { ListPager } from './components/ListPager';
 import { TgConnect } from './tg/TgConnect';
 import { isTgConnected } from './tg/client';
 import { useTgVersion } from './tg/hooks';
@@ -222,41 +223,42 @@ function AppContent() {
     );
   }
 
-  if ((route.name === 'tg' || route.name === 'tg-chat') && isTgConnected()) {
-    return (
-      <div className="app" data-view={route.name === 'tg' ? 'list' : 'detail'}>
-        <Blobs className="app__blobs" />
-        <Waves className="app__waves" />
-        <AppLines />
-        <OfflineBar />
-        <TgArea peerId={route.name === 'tg-chat' ? route.peerId : undefined} />
-      </div>
-    );
-  }
-
-  const isList = route.name === 'list' || route.name === 'start' || route.name === 'tg' || route.name === 'tg-chat';
+  const tgOn = isTgConnected();
+  const onTg = tgOn && (route.name === 'tg' || route.name === 'tg-chat');
+  const isList = route.name === 'list' || route.name === 'start' || route.name === 'tg';
   const view = isList ? 'list' : 'detail';
+  const roomId = route.name === 'room' || route.name === 'room-info' || route.name === 'room-media' ? route.roomId : undefined;
+  // «Чаты» и Telegram — две страницы одной ленты: обе живут всё время, между ними листаем пальцем
   return (
     <div className="app" data-view={view}>
       <Blobs className="app__blobs" />
-        <Waves className="app__waves" />
+      <Waves className="app__waves" />
       <AppLines />
       <OfflineBar />
-      <Onboarding />
-      <PushPrompt />
-      <ChatList activeRoomId={route.name === 'room' || route.name === 'room-info' || route.name === 'room-media' ? route.roomId : undefined} />
-      {route.name === 'room' && <RoomView key={route.roomId} roomId={route.roomId} />}
-      {route.name === 'room-info' && <RoomInfo key={route.roomId} roomId={route.roomId} />}
-      {route.name === 'room-media' && <RoomMedia key={route.roomId} roomId={route.roomId} />}
-      {route.name === 'user' && <UserProfile key={route.userId} userId={route.userId} />}
-      {route.name === 'settings' && <Settings />}
-      {route.name === 'people' && <People />}
-      {route.name === 'roles' && <Roles />}
-      {route.name === 'tg-connect' && <TgConnect />}
-      {isList && (
-        <section className="pane pane--room pane--placeholder" aria-hidden="true">
-          <p>Выберите чат</p>
-        </section>
+      {!onTg && <><Onboarding /><PushPrompt /></>}
+      <ListPager
+        tab={onTg ? 'tg' : 'chats'}
+        chats={<ChatList activeRoomId={roomId} />}
+        tg={tgOn ? <TgListPage activeId={route.name === 'tg-chat' ? route.peerId : undefined} /> : null}
+      />
+      {onTg ? (
+        <TgDetail peerId={route.name === 'tg-chat' ? route.peerId : undefined} />
+      ) : (
+        <>
+          {route.name === 'room' && <RoomView key={route.roomId} roomId={route.roomId} />}
+          {route.name === 'room-info' && <RoomInfo key={route.roomId} roomId={route.roomId} />}
+          {route.name === 'room-media' && <RoomMedia key={route.roomId} roomId={route.roomId} />}
+          {route.name === 'user' && <UserProfile key={route.userId} userId={route.userId} />}
+          {route.name === 'settings' && <Settings />}
+          {route.name === 'people' && <People />}
+          {route.name === 'roles' && <Roles />}
+          {route.name === 'tg-connect' && <TgConnect />}
+          {isList && (
+            <section className="pane pane--room pane--placeholder" aria-hidden="true">
+              <p>Выберите чат</p>
+            </section>
+          )}
+        </>
       )}
     </div>
   );

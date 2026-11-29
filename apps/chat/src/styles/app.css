@@ -1008,8 +1008,41 @@ a { color: inherit; }
 .onboarding ol { padding-left: 1.25rem; }
 [tabindex="-1"]:focus { outline: none; }
 
-/* «Чаты | Telegram» — у кого подключён Telegram. Активная вкладка — красная «капля»,
-   при смене она перетекает как жидкость (ChatSwitch.tsx: pour). */
+/* «Чаты | Telegram» — две страницы одной ленты (components/ListPager.tsx). Страницы лежат друг на
+   друге; едут только поиск и список, шапка и переключатель стоят. Задняя страница сверху, но
+   от её шапки видны только кнопки (они плавно сменяют кнопки передней). */
+.list-pager {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  height: 100dvh;
+  overflow: hidden;
+  touch-action: pan-y;
+}
+.app[data-view="detail"] .list-pager { display: none; }
+.list-pager__page { grid-area: 1 / 1; position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.list-pager__page > .pane--list { flex: 1; }
+.list-pager--multi > .list-pager__page:not(.is-front) { z-index: 1; pointer-events: none; }
+.list-pager--multi > .list-pager__page:not(.is-front) .topbar {
+  background: transparent;
+  border-bottom-color: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.list-pager--multi > .list-pager__page:not(.is-front) .topbar > :not(.topbar__actions),
+.list-pager--multi > .list-pager__page:not(.is-front) .chat-switch { visibility: hidden; }
+.list-pager.is-moving .pane--list > .chat-search,
+.list-pager.is-moving .pane--list > .pane__scroll { will-change: transform, opacity; transform-origin: 50% 30%; }
+.list-pager.is-moving .chat-list > li { will-change: transform; }
+/* пока тянем — никаких наведений и нажатий на строках */
+.list-pager.is-moving .pane__scroll { pointer-events: none; }
+@media (min-width: 900px) {
+  .list-pager { border-right: 1px solid var(--rl-color-border-strong); }
+  .list-pager .pane--list { border-right: 0; }
+}
+
+/* Активная вкладка — красная «капля», она едет вместе с лентой (ChatSwitch.tsx). */
 .chat-switch {
   padding: var(--rl-space-2) var(--rl-space-3);
   border-bottom: 1px solid var(--rl-color-border);
@@ -1024,6 +1057,7 @@ a { color: inherit; }
   background: rgb(var(--chat-tint-rgb) / 0.06);
   box-shadow: inset 0 0 0 1px var(--rl-color-border);
   isolation: isolate;
+  touch-action: pan-y;
 }
 .chat-switch__defs { position: absolute; width: 0; height: 0; }
 /* слой капель: фильтр «слипает» их в одну жидкость; текст вкладок над ним и не размывается */
@@ -1032,7 +1066,6 @@ a { color: inherit; }
   inset: 3px 0;
   z-index: 0;
   pointer-events: none;
-  filter: url(#rl-goo);
 }
 .chat-switch__blob {
   position: absolute;
@@ -1042,11 +1075,24 @@ a { color: inherit; }
   border-radius: 999px;
   background: var(--rl-red-500);
   transform-origin: center;
-  will-change: transform, width;
 }
-.chat-switch__blob--main { box-shadow: 0 6px 18px rgb(var(--rl-red-500-rgb) / 0.35); }
+.chat-switch__blob--main { background: linear-gradient(180deg, rgb(255 255 255 / 0.18), transparent 55%), var(--rl-red-500); }
 .chat-switch__blob--drop { top: 50%; width: 16px; height: 16px; margin-top: -8px; opacity: 0; }
 .chat-switch__blob--drop + .chat-switch__blob--drop { width: 11px; height: 11px; margin-top: -5.5px; }
+/* мягкое свечение под каплей: ярче, пока она в движении */
+.chat-switch__glow {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 80px;
+  height: 44px;
+  margin-top: -18px;
+  z-index: -1;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(closest-side, rgb(var(--rl-red-500-rgb) / 0.55), transparent);
+  opacity: 0.15;
+}
 .chat-switch__tab {
   position: relative;
   z-index: 1;
@@ -1064,8 +1110,20 @@ a { color: inherit; }
   font: inherit;
   font-weight: var(--rl-weight-semibold);
   cursor: pointer;
-  transition: color 0.35s var(--rl-ease-out-expo);
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.2s;
 }
-.chat-switch__tab.is-active { color: #fff; cursor: default; }
-.chat-switch__tab:active:not(.is-active) { transform: scale(0.96); }
+.chat-switch__tab.is-active { cursor: default; }
+/* белые буквы поверх: обрезаны ровно по капле, поэтому «заливаются» по мере её хода */
+.chat-switch__lit {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  padding: 3px;
+  pointer-events: none;
+  color: #fff;
+  font-weight: var(--rl-weight-semibold);
+}
+.chat-switch__lit > span { flex: 1; display: inline-flex; align-items: center; justify-content: center; padding: 0 var(--rl-space-3); }
 @media (hover: hover) { .chat-switch__tab:not(.is-active):hover { color: var(--rl-color-text); } }

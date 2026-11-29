@@ -5,7 +5,7 @@ import { Button, Icon, toast } from '../components/ui';
 import { ChatAvatar } from './ChatAvatar';
 import type { ChatBackend, ChatButton, ChatMentionCandidate, ChatMessage, ChatReplyKeyboard } from './types';
 import { ChatReplyKeyboardView } from './ChatKeyboard';
-import { spit } from '../lib/spit';
+import { markSendOrigin } from '../lib/sendFlight';
 import '../room/room.css';
 
 const CANCEL_DX = 90;
@@ -159,23 +159,15 @@ export function ChatComposer({ backend, context, onClearContext, replyKeyboard }
   };
 
   // уходим из чата: гасим «печатает» и выбрасываем незаконченную запись
-  // поле ввода лежит в волне: волна поднимается ровно на его высоту, а при отправке «выплёвывает» сообщение
+  // отправленный текст вылетает пузырём из поля ввода (lib/sendFlight.ts)
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const root = document.documentElement;
-    const set = () => root.style.setProperty('--wave-lift', `${Math.round(el.getBoundingClientRect().height)}px`);
-    set();
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(set);
-    ro?.observe(el);
-    const onSent = () => { if (box.current) spit(box.current); };
-    window.addEventListener('rl:sent', onSent);
-    return () => {
-      ro?.disconnect();
-      window.removeEventListener('rl:sent', onSent);
-      root.style.removeProperty('--wave-lift');
+    const onSent = () => {
+      const el = box.current;
+      if (el) markSendOrigin(el.querySelector<HTMLElement>('.composer__input') ?? el);
     };
+    window.addEventListener('rl:sent', onSent);
+    return () => window.removeEventListener('rl:sent', onSent);
   }, []);
 
   const backendRef = useRef(backend);

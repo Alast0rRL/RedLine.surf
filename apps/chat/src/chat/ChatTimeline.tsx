@@ -6,6 +6,7 @@ import { ChatMessageView } from './ChatMessageView';
 import { ChatMediaViewer } from './ChatMediaViewer';
 import { ChatDeleteDialog, ChatForwardDialog, ChatMenu, type MenuPoint } from './ChatMenu';
 import { useSmoothWheel } from '../hooks/useSmoothWheel';
+import { flyFromComposer } from '../lib/sendFlight';
 import type { ChatBackend, ChatMessage, ChatTimelineState, ChatUpload } from './types';
 import '../room/room.css';
 
@@ -204,6 +205,14 @@ export function ChatTimeline({ backend, state, onReply, onEdit, highlight = null
     const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
     setFar(dist > el.clientHeight);
   }, [state.firstUnreadId, messages.length]);
+
+  // только что отправленный свой пузырь вылетает из поля ввода
+  useLayoutEffect(() => {
+    const fresh = scroller.current?.querySelectorAll<HTMLElement>('.msg.msg--own.msg--enter:not([data-flown])');
+    if (!fresh?.length) return;
+    fresh.forEach((el) => { el.dataset.flown = '1'; });
+    flyFromComposer(fresh[fresh.length - 1]);
+  });
 
   // своё сообщение — всегда прокручиваем вниз
   useEffect(() => {
