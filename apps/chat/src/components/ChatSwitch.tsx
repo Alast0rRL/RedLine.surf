@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef } from 'react';
 import { usePager, type PagerFrame } from './ListPager';
+import { SPRING } from '../lib/motion';
 
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 
@@ -7,12 +8,14 @@ type Drop = { x: number; v: number; k: number; c: number; size: number };
 
 /**
  * Капля рисуется из положения ленты (ListPager): тянешь пальцем — она перетекает ровно на столько же.
- * Посередине вытягивается мостиком и тоньшает, у края упирается и сплющивается,
- * за ней на пружинках тянутся две капельки и сливаются с ней (SVG-фильтр «goo»).
+ * Собрана из двух кругов-концов и середины: концы только едут, середина растягивается scaleX —
+ * в каждом кадре меняется лишь transform (раньше менялась ширина, это пересчёт раскладки каждый кадр).
+ * Посередине пути капля вытягивается мостиком и чуть тоньшает, у края дорожки сплющивается.
+ * За ней на пружинках (общая пружина жестов, без раскачки) тянутся две капельки и сливаются с ней (SVG «goo»).
  * Белый текст — второй слой, обрезанный по капле: буквы «заливаются» там, где она лежит.
  */
 function dropRenderer(track: HTMLElement) {
-  const main = track.querySelector<HTMLElement>('.chat-switch__blob--main')!;
+  const [capL, mid, capR] = ['l', 'm', 'r'].map((k) => track.querySelector<HTMLElement>(`.chat-switch__blob--${k}`)!);
   const drops = [...track.querySelectorAll<HTMLElement>('.chat-switch__blob--drop')];
   const glow = track.querySelector<HTMLElement>('.chat-switch__glow');
   const lit = track.querySelector<HTMLElement>('.chat-switch__lit');
@@ -24,14 +27,17 @@ function dropRenderer(track: HTMLElement) {
       aw: tabs[0]?.offsetWidth ?? 0,
       bx: tabs[1]?.offsetLeft ?? 0,
       bw: tabs[1]?.offsetWidth ?? 0,
-      h: main.parentElement?.offsetHeight ?? 34,
-      top: main.parentElement?.offsetTop ?? 3,
+      h: capL.offsetHeight || 34,
+      top: capL.parentElement?.offsetTop ?? 3,
       tw: track.clientWidth,
     };
   };
   measure();
-  const state: Drop[] = drops.map((d, i) => ({ x: NaN, v: 0, k: 120 - i * 40, c: 13 - i * 3, size: d.offsetWidth || 14 }));
-  let dir = 0;
+  // капельки — на критическом затухании от общей пружины: догоняют без колебаний
+  const state: Drop[] = drops.map((d, i) => {
+    const k = SPRING.stiffness * (i ? 0.32 : 0.55);
+    return { x: NaN, v: 0, k, c: 2 * Math.sqrt(k), size: d.offsetWidth || 14 };
+  });
 
   const draw = (f: PagerFrame): boolean => {
     const { ax, aw, bx, bw, h, top, tw } = geo;
@@ -42,37 +48,38 @@ function dropRenderer(track: HTMLElement) {
     const dist = bx + bw / 2 - ac;
     const bell = Math.sin(Math.PI * q);
     const speed = Math.min(1, Math.abs(f.v) / 3.5);
-    if (Math.abs(f.v) > 0.05) dir += (Math.sign(f.v) - dir) * Math.min(1, (f.dt || 0.016) * 10);
-    // жидкий мостик: чем ближе к середине и чем быстрее, тем длиннее и тоньше
-    const stretch = dist * bell * (0.34 + 0.16 * speed);
+    // жидкий мостик: длиннее и тоньше к середине пути, но без «сосиски» на всю дорожку
+    const stretch = dist * bell * (0.18 + 0.08 * speed);
     let w = aw + (bw - aw) * q + stretch;
-    let center = ac + dist * q + dir * stretch * 0.2;
-    let sy = 1 - 0.2 * bell - 0.1 * speed;
+    let center = ac + dist * q;
+    let sy = 1 - 0.1 * bell - 0.04 * speed;
     if (over) {
       // упёрлась в край дорожки — сплющилась
       const o = Math.min(1, Math.abs(over) * 9);
-      w *= 1 - 0.22 * o;
-      sy *= 1 + 0.12 * o;
-      center = clamp(center + Math.sign(over) * w * 0.12 * o, w / 2, tw - w / 2);
+      w *= 1 - 0.18 * o;
+      sy *= 1 + 0.1 * o;
+      center = clamp(center + Math.sign(over) * w * 0.1 * o, w / 2, tw - w / 2);
     }
+    w = Math.max(w, h);
     const left = center - w / 2;
-    main.style.width = `${w.toFixed(2)}px`;
-    main.style.transform = `translate3d(${left.toFixed(2)}px,0,0) scaleY(${sy.toFixed(4)})`;
+    const ys = sy.toFixed(4);
+    capL.style.transform = `translate3d(${left.toFixed(2)}px,0,0) scaleY(${ys})`;
+    capR.style.transform = `translate3d(${(left + w - h).toFixed(2)}px,0,0) scaleY(${ys})`;
+    mid.style.transform = `translate3d(${(left + h / 2).toFixed(2)}px,0,0) scale(${(w - h).toFixed(2)},${ys})`;
     if (lit) {
       const inset = top + ((1 - sy) * h) / 2;
       lit.style.clipPath = `inset(${inset.toFixed(2)}px ${(tw - left - w).toFixed(2)}px ${inset.toFixed(2)}px ${left.toFixed(2)}px round 999px)`;
     }
     if (glow) {
       glow.style.transform = `translate3d(${(center - 40).toFixed(2)}px,0,0) scaleX(${(1 + stretch / 80).toFixed(3)})`;
-      glow.style.opacity = (0.15 + 0.6 * Math.max(speed, bell * 0.6)).toFixed(3);
+      glow.style.opacity = (0.15 + 0.5 * Math.max(speed, bell * 0.6)).toFixed(3);
     }
-    // капельки догоняют центр на пружинках; отстали — видны, догнали — растворились в капле
+    // капельки догоняют центр; отстали — видны, догнали — растворились в капле
     let busy = false;
     const dt = f.dt || 0;
     state.forEach((s, i) => {
-      if (Number.isNaN(s.x) || dt === 0) {
-        if (Number.isNaN(s.x)) s.x = center;
-      } else {
+      if (Number.isNaN(s.x)) s.x = center;
+      else if (dt > 0) {
         const a = -s.k * (s.x - center) - s.c * s.v;
         s.v += a * dt;
         s.x += s.v * dt;
@@ -83,9 +90,9 @@ function dropRenderer(track: HTMLElement) {
         s.x = center;
         s.v = 0;
       }
-      const sc = clamp(gap / (w * 0.35), 0, 1) * (1 - i * 0.18);
+      const sc = clamp(gap / (w * 0.3), 0, 1) * (1 - i * 0.18);
       drops[i].style.transform = `translate3d(${(s.x - s.size / 2).toFixed(2)}px,0,0) scale(${sc.toFixed(3)})`;
-      drops[i].style.opacity = sc > 0.02 ? '1' : '0';
+      drops[i].style.opacity = clamp(sc * 4, 0, 1).toFixed(3);
     });
     return busy;
   };
@@ -136,7 +143,9 @@ export function ChatSwitch() {
         </svg>
         <span className="chat-switch__glow" aria-hidden="true" />
         <span className="chat-switch__goo" aria-hidden="true" style={{ filter: `url(#${filterId})` }}>
-          <span className="chat-switch__blob chat-switch__blob--main" />
+          <span className="chat-switch__blob chat-switch__blob--l" />
+          <span className="chat-switch__blob chat-switch__blob--m" />
+          <span className="chat-switch__blob chat-switch__blob--r" />
           <span className="chat-switch__blob chat-switch__blob--drop" />
           <span className="chat-switch__blob chat-switch__blob--drop" />
         </span>

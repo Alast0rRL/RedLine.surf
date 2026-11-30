@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { navigate } from '../hooks/useHashRoute';
+import { SPRING, reducedMotion, springDamping } from '../lib/motion';
 
 export type Tab = 'chats' | 'tg';
 export const TABS: Tab[] = ['chats', 'tg'];
@@ -10,11 +11,10 @@ export type PagerFrame = { p: number; v: number; dt: number; moving: boolean };
 type Listener = (f: PagerFrame) => boolean | void;
 
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
-const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** Пружина с лёгким недодемпфированием: страница и капля садятся с еле заметным «желе». */
-const SPRING_K = 210;
-const SPRING_C = 2 * 0.78 * Math.sqrt(SPRING_K);
+/** Общая пружина жестов (lib/motion.ts): страница и капля садятся с еле заметным «желе». */
+const SPRING_K = SPRING.stiffness;
+const SPRING_C = springDamping();
 
 /**
  * Одна анимация на всё: палец, пружина, клик по вкладке и «назад» двигают одно число p,
@@ -76,13 +76,14 @@ export class PagerEngine {
 
   private kick(): void {
     if (this.raf) return;
-    this.last = performance.now();
     this.raf = requestAnimationFrame(this.tick);
   }
 
   private tick = (now: number): void => {
     this.raf = 0;
-    const dt = Math.min(0.034, Math.max(0.001, (now - this.last) / 1000));
+    // шаг — между метками кадров. Раньше kick() каждый кадр сбрасывал last на performance.now()
+    // (конец прошлого кадра), и шаг пружины прыгал от кадра к кадру — отсюда неровный ход
+    const dt = this.last ? Math.min(0.034, Math.max(0.001, (now - this.last) / 1000)) : 1 / 60;
     this.last = now;
     if (this.mode === 'spring') {
       // полушаги: на 30-герцовом телефоне пружина не разлетается
@@ -99,11 +100,13 @@ export class PagerEngine {
         this.emit(dt, false);
         this.onSettle(this.target);
         if (this.busy) this.kick();
+        else this.last = 0;
         return;
       }
     }
     this.emit(dt, this.mode !== 'idle');
     if (this.mode !== 'idle' || this.busy) this.kick();
+    else this.last = 0;
   };
 
   private emit(dt: number, moving: boolean): void {
