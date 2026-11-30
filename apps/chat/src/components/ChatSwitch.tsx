@@ -35,7 +35,7 @@ function dropRenderer(track: HTMLElement) {
   measure();
   // капельки — на критическом затухании от общей пружины: догоняют без колебаний
   const state: Drop[] = drops.map((d, i) => {
-    const k = SPRING.stiffness * (i ? 0.32 : 0.55);
+    const k = SPRING.stiffness * (i ? 0.75 : 1.2);
     return { x: NaN, v: 0, k, c: 2 * Math.sqrt(k), size: d.offsetWidth || 14 };
   });
 
@@ -85,7 +85,7 @@ function dropRenderer(track: HTMLElement) {
         s.x += s.v * dt;
       }
       const gap = Math.abs(s.x - center);
-      if (gap > 0.3 || Math.abs(s.v) > 1) busy = true;
+      if (gap > 1 || Math.abs(s.v) > 15) busy = true;
       else {
         s.x = center;
         s.v = 0;
