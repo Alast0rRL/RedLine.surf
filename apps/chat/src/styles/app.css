@@ -1152,3 +1152,8 @@ a { color: inherit; }
 }
 .chat-switch__lit > span { flex: 1; display: inline-flex; align-items: center; justify-content: center; padding: 0 var(--rl-space-3); }
 @media (hover: hover) { .chat-switch__tab:not(.is-active):hover { color: var(--rl-color-text); } }
+
+/* «Скачать приложение» (только Android в браузере) */
+.app-download { gap: var(--rl-space-2); text-decoration: none; }
+.login__app { margin-top: var(--rl-space-4); }
+.settings__app { margin-top: var(--rl-space-4); }

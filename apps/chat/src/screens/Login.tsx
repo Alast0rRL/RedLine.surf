@@ -1,3 +1,4 @@
+import { AppDownload } from '../components/AppDownload';
 import { useState, type FormEvent } from 'react';
 import { friendlyError } from '../lib/account';
 import { PIN_HINT, pinOk } from '../lib/pin';
@@ -123,6 +124,7 @@ export function Login({ mode }: { mode: 'family' | 'mc' | 'any' }) {
             </Button>
           )}
         </form>
+        <AppDownload className="login__app" />
       </div>
       <Waves />
     </main>

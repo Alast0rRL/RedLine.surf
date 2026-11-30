@@ -69,6 +69,9 @@ services:
       LIVEKIT_ORIGINS: ${LIVEKIT_ORIGINS:-}
     ports:
       - "127.0.0.1:${CHAT_PORT:-8090}:8080"
+    volumes:
+      # APK для Android (TWA) — в git не хранится; кладётся сюда руками: deploy/downloads/redline.apk
+      - ./downloads:/usr/share/nginx/html/download:ro
     networks: [redline]
 
   site:

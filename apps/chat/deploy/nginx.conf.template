@@ -137,6 +137,16 @@ server {
         try_files $uri =404;
     }
 
+    # «Скачать приложение»: APK с хоста (deploy/downloads), всегда свежий и сразу как файл
+    location /download/ {
+        include /etc/nginx/redline-headers.conf;
+        types { application/vnd.android.package-archive apk; }
+        default_type application/octet-stream;
+        add_header Cache-Control "no-cache" always;
+        add_header Content-Disposition "attachment" always;
+        try_files $uri =404;
+    }
+
     location / {
         include /etc/nginx/redline-headers.conf;
         add_header Cache-Control "no-cache" always;
