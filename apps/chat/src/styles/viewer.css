@@ -135,3 +135,36 @@
 .rmedia__file-meta { font-size: 0.8125rem; color: var(--rl-color-text-muted); }
 .rmedia__more { align-self: center; margin-top: var(--rl-space-3); }
 .rmedia__empty { text-align: center; color: var(--rl-color-text-muted); padding: var(--rl-space-6) 0; }
+
+/* Меню по правой кнопке в просмотре фото */
+.mviewer__ctx-backdrop { position: fixed; inset: 0; z-index: 3; }
+.mviewer__ctx {
+  position: fixed;
+  z-index: 4;
+  min-width: 13rem;
+  padding: var(--rl-space-1);
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: var(--rl-radius-lg);
+  background: #1b1b1b;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+  animation: rl-fade-in var(--m-fast) var(--m-out);
+}
+.mviewer__ctx-item {
+  display: flex;
+  align-items: center;
+  gap: var(--rl-space-3);
+  width: 100%;
+  min-height: 40px;
+  padding: 0 var(--rl-space-3);
+  border: 0;
+  border-radius: var(--rl-radius-md);
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-size: var(--rl-text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.mviewer__ctx-item:hover,
+.mviewer__ctx-item:focus-visible { background: rgb(255 255 255 / 0.08); outline: none; }
+.mviewer__ctx-item svg { color: rgb(255 255 255 / 0.7); }

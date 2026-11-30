@@ -776,6 +776,26 @@ a { color: inherit; }
   overflow-wrap: anywhere;
   user-select: all;
 }
+/* Окно «Пригласить»: свой текст, одна главная кнопка, QR по запросу */
+.invite-sheet__lead { margin: 0; color: var(--rl-color-text-muted); font-size: var(--rl-text-sm); line-height: var(--rl-leading-relaxed); }
+.invite-sheet__text { min-height: 5.5rem; resize: vertical; }
+.invite-sheet__meta { display: flex; justify-content: space-between; gap: var(--rl-space-3); color: var(--rl-color-text-subtle); font-size: var(--rl-text-xs); }
+.invite-sheet__row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--rl-space-2); }
+.invite-sheet__qr { display: flex; flex-direction: column; align-items: center; gap: var(--rl-space-3); }
+.invite-sheet__link {
+  max-width: 100%;
+  padding: var(--rl-space-2) var(--rl-space-3);
+  border-radius: var(--rl-radius-md);
+  background: var(--chat-link-box);
+  color: var(--rl-color-text-muted);
+  font-family: var(--rl-font-mono);
+  font-size: var(--rl-text-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.invite-sheet__note { display: flex; align-items: flex-start; gap: var(--rl-space-2); margin: 0; color: var(--rl-color-text-muted); font-size: var(--rl-text-xs); line-height: var(--rl-leading-relaxed); }
+.invite-sheet__note svg { flex: none; margin-top: 1px; }
 .check-row {
   display: flex;
   align-items: center;

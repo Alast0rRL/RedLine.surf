@@ -139,6 +139,17 @@ test('public check reports validity, label and inviter without secrets', async (
   assert.equal((await check('T000000000000000')).json.valid, false);
 });
 
+test('invite without name and login: invitee fills both; bad login still rejected', async () => {
+  const inv = await create('', '', 'tokBob');
+  assert.equal(inv.status, 200);
+  const c = await check(inv.json.token);
+  assert.equal(c.json.valid, true);
+  assert.equal(c.json.name, '');
+  assert.equal(c.json.login, '');
+  assert.equal((await create('', 'Bad Login', 'tokBob')).status, 400);
+  assert.equal((await call('DELETE', `/api/invites/revoke/${inv.json.token}`, null, 'tokBob')).status, 200);
+});
+
 test('revoke only own invites; admin sees and revokes all; guests cannot manage invites', async () => {
   const guestInvite = await create('Гость', 'guest', 'tokAlice');
   assert.equal((await call('POST', '/api/invites/claim', { token: guestInvite.json.token, user: 'guest' }, 'tokGuest')).status, 200);

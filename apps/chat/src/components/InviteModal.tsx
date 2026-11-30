@@ -1,9 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useClient } from '../state/MatrixContext';
 import { useMyAdmin } from '../hooks/useUserRoles';
 import { friendlyError } from '../lib/account';
 import { createMemberInvite, formatJoinLink, loadInviteOverview, revokeMemberInvite, type GuestInvite } from '../lib/guestInvites';
-import { Button, Field, Modal, toast } from './ui';
+import { Button, Icon, Modal, toast } from './ui';
 import { QrCode } from './QrCode';
 
 /** Может ли человек приглашать: администратор или не гость. */
@@ -32,14 +32,26 @@ export function useCanInvite(): boolean {
   return allowed;
 }
 
+/** Свой текст приглашения — в account data, чтобы был один на всех устройствах человека. */
+const TEXT_DATA_TYPE = 'surf.redline.invite-text';
+const TEXT_MAX = 300;
+const DEFAULT_TEXT = 'Заходи в Redline Chat';
+
+function shortLink(link: string): string {
+  const bare = link.replace(/^https?:\/\//, '');
+  return bare.length > 34 ? `${bare.slice(0, 33)}…` : bare;
+}
+
 export function InviteModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const client = useClient();
   const accessToken = client.getAccessToken();
-  const [name, setName] = useState('');
+  const textId = useId();
+  const [text, setText] = useState('');
+  const [savedText, setSavedText] = useState('');
   const [link, setLink] = useState<string | null>(null);
+  const [showQr, setShowQr] = useState(false);
   const [invites, setInvites] = useState<GuestInvite[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   const refresh = async () => {
     if (!accessToken) return;
@@ -49,7 +61,10 @@ export function InviteModal({ open, onClose }: { open: boolean; onClose: () => v
 
   useEffect(() => {
     if (!open) return;
-    setError(null);
+    const stored = (client.getAccountData(TEXT_DATA_TYPE as never)?.getContent() as { text?: unknown } | undefined)?.text;
+    const initial = typeof stored === 'string' ? stored.slice(0, TEXT_MAX) : '';
+    setText(initial);
+    setSavedText(initial);
     refresh().catch(() => toast('Не удалось загрузить приглашения. Попробуйте ещё раз', { variant: 'error' }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -57,45 +72,91 @@ export function InviteModal({ open, onClose }: { open: boolean; onClose: () => v
   const close = () => {
     if (busy) return;
     onClose();
-    setName('');
     setLink(null);
-    setError(null);
+    setShowQr(false);
   };
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!name.trim() || busy) return;
-    setBusy('create');
-    setError(null);
+  /** Ссылка создаётся при первом действии и живёт, пока окно открыто: повторная отправка — та же ссылка. */
+  const ensureLink = async (): Promise<string | null> => {
+    if (link) return link;
     try {
-      const created = await createMemberInvite(client, name);
-      setLink(formatJoinLink(created.token));
-      setName('');
-      await refresh();
-      toast('Ссылка создана', { variant: 'success' });
+      const created = await createMemberInvite(client);
+      const fresh = formatJoinLink(created.token);
+      setLink(fresh);
+      void refresh().catch(() => undefined);
+      return fresh;
     } catch (e) {
-      setError(friendlyError(e, 'Не удалось создать ссылку. Попробуйте ещё раз'));
+      toast(friendlyError(e, 'Не удалось создать ссылку. Попробуйте ещё раз'), { variant: 'error' });
+      return null;
+    }
+  };
+
+  const rememberText = () => {
+    const value = text.trim();
+    if (value === savedText.trim()) return;
+    setSavedText(value);
+    client.setAccountData(TEXT_DATA_TYPE as never, { text: value } as never).catch(() => undefined);
+  };
+
+  const message = (url: string) => `${text.trim() || DEFAULT_TEXT}\n${url}`;
+
+  const copyMessage = async (url: string, note: string) => {
+    try {
+      await navigator.clipboard.writeText(message(url));
+      toast(note, { variant: 'success' });
+    } catch {
+      toast('Не получилось скопировать. Нажмите «QR-код» и скопируйте ссылку вручную', { variant: 'error' });
+    }
+  };
+
+  const send = async () => {
+    if (busy) return;
+    setBusy('send');
+    rememberText();
+    try {
+      const url = await ensureLink();
+      if (!url) return;
+      if (typeof navigator.share !== 'function') {
+        await copyMessage(url, 'Текст со ссылкой скопирован. Вставьте его в Telegram');
+        return;
+      }
+      try {
+        // всё в text: тогда в мессенджер уходит ровно «текст + ссылка», без подписи от системы
+        await navigator.share({ text: message(url) });
+      } catch (e) {
+        const name = (e as Error).name;
+        if (name === 'AbortError') return;
+        // браузер не дал открыть меню после ожидания сети — отдаём текст через буфер
+        await copyMessage(url, 'Текст со ссылкой скопирован. Вставьте его в Telegram');
+      }
     } finally {
       setBusy(null);
     }
   };
 
-  const copyLink = async () => {
-    if (!link) return;
+  const copy = async () => {
+    if (busy) return;
+    setBusy('copy');
+    rememberText();
     try {
-      await navigator.clipboard.writeText(link);
-      toast('Ссылка скопирована', { variant: 'success' });
-    } catch {
-      toast('Не получилось скопировать. Выделите текст и скопируйте вручную', { variant: 'error' });
+      const url = await ensureLink();
+      if (url) await copyMessage(url, 'Скопировано');
+    } finally {
+      setBusy(null);
     }
   };
 
-  const share = async () => {
-    if (!link || !navigator.share) return;
+  const toggleQr = async () => {
+    if (showQr) {
+      setShowQr(false);
+      return;
+    }
+    if (busy) return;
+    setBusy('qr');
     try {
-      await navigator.share({ title: 'Личная ссылка', text: 'Личная ссылка для входа в Redline Chat', url: link });
-    } catch (e) {
-      if ((e as Error).name !== 'AbortError') console.warn('Не удалось отправить ссылку');
+      if (await ensureLink()) setShowQr(true);
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -103,7 +164,10 @@ export function InviteModal({ open, onClose }: { open: boolean; onClose: () => v
     setBusy(`revoke:${invite.token}`);
     try {
       await revokeMemberInvite(client, invite.token);
-      if (link === formatJoinLink(invite.token)) setLink(null);
+      if (link === formatJoinLink(invite.token)) {
+        setLink(null);
+        setShowQr(false);
+      }
       await refresh();
       toast('Ссылка отозвана', { variant: 'success' });
     } catch (e) {
@@ -113,46 +177,72 @@ export function InviteModal({ open, onClose }: { open: boolean; onClose: () => v
     }
   };
 
-  const show = (invite: GuestInvite) => setLink(formatJoinLink(invite.token));
+  const show = (invite: GuestInvite) => {
+    setLink(formatJoinLink(invite.token));
+    setShowQr(true);
+  };
 
-  const canShare = typeof navigator.share === 'function';
+  const inviteTitle = (invite: GuestInvite) =>
+    invite.label || `Ссылка от ${new Date(invite.createdAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}`;
+
   return (
-    <Modal open={open} onClose={close} title="Пригласить">
+    <Modal open={open} onClose={close} title="Пригласить" className="invite-sheet">
       <div className="stack">
-        <form className="stack" onSubmit={(e) => void submit(e)}>
-          <Field
-            label="Как зовут"
-            name="guestName"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Друг"
-            maxLength={40}
-            disabled={!!busy}
+        <p className="invite-sheet__lead">Логин и PIN человек выберет сам, когда откроет ссылку</p>
+
+        <label className="rl-field" htmlFor={textId}>
+          <span className="rl-field__label-row">
+            <span className="rl-label">Текст приглашения</span>
+          </span>
+          <textarea
+            id={textId}
+            className="rl-input invite-sheet__text"
+            rows={3}
+            maxLength={TEXT_MAX}
+            value={text}
+            placeholder={DEFAULT_TEXT}
+            onChange={(e) => setText(e.target.value)}
+            onBlur={rememberText}
           />
-          <Button type="submit" variant="primary" busy={busy === 'create'} disabled={!name.trim() || !!busy}>
-            Создать ссылку
+          <span className="invite-sheet__meta">
+            <span>Ссылка добавится в конце сама</span>
+            <span>{text.length}/{TEXT_MAX}</span>
+          </span>
+        </label>
+
+        <Button variant="primary" busy={busy === 'send'} disabled={!!busy && busy !== 'send'} onClick={() => void send()}>
+          <Icon name="send" size={18} /> Отправить
+        </Button>
+        <div className="invite-sheet__row">
+          <Button variant="secondary" busy={busy === 'copy'} disabled={!!busy && busy !== 'copy'} onClick={() => void copy()}>
+            <Icon name="copy" size={18} /> Копировать
           </Button>
-        </form>
-        {error && <p className="rl-hint rl-hint--error" role="alert">{error}</p>}
-        {link && (
-          <div className="stack">
+          <Button variant="secondary" busy={busy === 'qr'} disabled={!!busy && busy !== 'qr'} onClick={() => void toggleQr()} aria-expanded={showQr}>
+            {showQr ? 'Скрыть QR' : 'QR-код'}
+          </Button>
+        </div>
+
+        {showQr && link && (
+          <div className="invite-sheet__qr">
             <QrCode value={link} />
-            <code className="invite-link">{link}</code>
-            <p>Это личная ссылка: она нужна и для нового телефона. Не пересылайте её другим.</p>
-            <Button variant="secondary" onClick={() => void copyLink()}>Скопировать</Button>
-            {canShare && <Button variant="primary" onClick={() => void share()}>Отправить</Button>}
+            <code className="invite-sheet__link" title={link}>{shortLink(link)}</code>
           </div>
         )}
-        <div className="stack">
-          <p className="settings-group__title">Мои приглашения</p>
-          {invites.length ? (
+
+        <p className="invite-sheet__note">
+          <Icon name="lock" size={16} /> По ссылке можно зарегистрироваться один раз. Отправляйте её только тому, кого зовёте.
+        </p>
+
+        {invites.length > 0 && (
+          <div className="stack">
+            <p className="settings-group__title">Мои приглашения</p>
             <ul className="people-list">
               {invites.map((invite) => (
                 <li className="people-row" key={invite.token}>
                   <span className="people-row__main">
-                    <span className="people-row__name">{invite.label || 'Без подписи'}</span>
+                    <span className="people-row__name">{inviteTitle(invite)}</span>
                     <span className="people-row__meta">
-                      {new Date(invite.createdAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}
+                      до {new Date(invite.expiresAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}
                     </span>
                   </span>
                   <span className="people-row__actions">
@@ -170,10 +260,8 @@ export function InviteModal({ open, onClose }: { open: boolean; onClose: () => v
                 </li>
               ))}
             </ul>
-          ) : (
-            <p className="rl-hint">Активных приглашений нет</p>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </Modal>
   );

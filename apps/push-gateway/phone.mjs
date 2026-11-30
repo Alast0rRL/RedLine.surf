@@ -523,7 +523,8 @@ export function createPhoneApi({ dbPath, homeserverUrl, log, mode = 'phone', pre
     const body = await readBody(req);
     const label = typeof body.name === 'string' ? body.name.trim() : '';
     const user = typeof body.user === 'string' ? body.user : '';
-    if (!label || label.length > 80 || !USER_RE.test(user)) return send(res, 400, { error: 'Неверный запрос' });
+    // имя и логин — только подсказка экрану регистрации; без них приглашённый заполняет их сам
+    if (label.length > 80 || (user && !USER_RE.test(user))) return send(res, 400, { error: 'Неверный запрос' });
     if (pruneInvites()) save();
     const now = Date.now();
     const mine = inviteRecords().filter(([, r]) => r.invitedBy === me.user);

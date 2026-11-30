@@ -6,6 +6,7 @@ import { useBackClose } from '../hooks/useBackClose';
 import { focusForInput } from '../lib/modality';
 import { EASE, exitThen, glide, glideMs } from '../lib/motion';
 import { ChatAvatar } from './ChatAvatar';
+import { canCopyImage, copyImage } from '../lib/imageClipboard';
 import type { ChatBackend, ChatMessage } from './types';
 import '../room/room.css';
 import '../styles/viewer.css';
@@ -62,6 +63,22 @@ function useMenuItems({ backend, m, onReply, onEdit, onForward, onDelete }: Menu
     });
   }
   const media = m.media;
+  if (media && (media.kind === 'image' || media.kind === 'sticker') && canCopyImage()) {
+    items.push({
+      key: 'copy-image',
+      label: 'Копировать картинку',
+      icon: <Icon name="copy" size={22} />,
+      run: () => {
+        copyImage(backend.mediaUrl(media)).then(
+          () => toast('Картинка скопирована'),
+          (e) => {
+            console.warn('copy image failed', e);
+            toast('Не удалось скопировать картинку', { variant: 'error' });
+          },
+        );
+      },
+    });
+  }
   if (media && media.kind !== 'voice' && media.kind !== 'audio') {
     items.push({
       key: 'save',

@@ -86,11 +86,18 @@ function revokeToken(token: string, inviteToken: string): Promise<{ ok: boolean 
   return api('DELETE', `revoke/${encodeURIComponent(inviteToken)}`, undefined, token);
 }
 
-export async function createMemberInvite(client: MatrixClient, nameInput: string): Promise<MemberLink> {
+/**
+ * Без имени — ссылка «для кого угодно»: имя и логин приглашённый выберет сам при регистрации,
+ * логин заранее не бронируем.
+ */
+export async function createMemberInvite(client: MatrixClient, nameInput = ''): Promise<MemberLink> {
   const token = client.getAccessToken();
   if (!token) throw new Error('Нет связи с сервером');
   const name = nameInput.trim().slice(0, 40);
-  if (!name) throw new Error('Введите имя');
+  if (!name) {
+    const issued = await createToken(token, '', '');
+    return { token: issued.token, user: '', name: '' };
+  }
   const [mine, adminLinks] = await Promise.all([loadMemberLinks(client), loadLinks(client).catch(() => [])]);
   const user = await freeUsername(client, name, [...mine, ...adminLinks]);
   const issued = await createToken(token, name, user);

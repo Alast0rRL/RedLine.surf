@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { useBackClose } from '../hooks/useBackClose';
 import { Button, Icon, toast } from '../components/ui';
 import { useBackendMedia } from './useBackendMedia';
+import { ViewerContextMenu } from '../components/ViewerContextMenu';
+import { canCopyImage, copyImage } from '../lib/imageClipboard';
 import type { ChatBackend, ChatMedia, ChatMessage } from './types';
 import '../styles/viewer.css';
 
@@ -33,6 +35,8 @@ export function ChatMediaViewer({
   const [fade, setFade] = useState(1);
   const dismiss = useBackClose(onClose);
   const item = items[index];
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
 
   const go = useCallback(
     (d: number) => setIndex((i) => clamp(i + d, 0, items.length - 1)),
@@ -68,6 +72,17 @@ export function ChatMediaViewer({
     }
   };
 
+  const copyPicture = async () => {
+    if (!item?.media) return;
+    try {
+      await copyImage(backend.mediaUrl(item.media));
+      toast('Картинка скопирована', { variant: 'success' });
+    } catch (e) {
+      console.warn('copy image failed', e);
+      toast('Не удалось скопировать картинку. Сохраните её', { variant: 'error' });
+    }
+  };
+
   if (!item?.media) return null;
   return createPortal(
     // порталы пропускают события вверх по дереву React — не даём сообщению принять их за долгое нажатие
@@ -82,7 +97,11 @@ export function ChatMediaViewer({
       onPointerUp={(e) => e.stopPropagation()}
       onPointerCancel={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
-      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setMenu({ x: e.clientX, y: e.clientY });
+      }}
       onTouchStart={(e) => e.stopPropagation()}
     >
       <div className="mviewer__top">
@@ -103,6 +122,17 @@ export function ChatMediaViewer({
         canPrev={index > 0}
         canNext={index < items.length - 1}
       />
+      {menu && (
+        <ViewerContextMenu
+          x={menu.x}
+          y={menu.y}
+          onClose={closeMenu}
+          items={[
+            ...(item.media.kind === 'image' && canCopyImage() ? [{ label: 'Копировать картинку', icon: 'copy' as const, onSelect: () => void copyPicture() }] : []),
+            { label: 'Сохранить', icon: 'download' as const, onSelect: () => void save() },
+          ]}
+        />
+      )}
     </div>,
     document.body,
   );

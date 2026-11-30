@@ -6,6 +6,8 @@ import { useMediaUrl } from '../hooks/useMediaUrl';
 import { useBackClose } from '../hooks/useBackClose';
 import { useClient } from '../state/MatrixContext';
 import { Button, Icon, toast } from './ui';
+import { ViewerContextMenu } from './ViewerContextMenu';
+import { canCopyImage, copyImage } from '../lib/imageClipboard';
 import '../styles/viewer.css';
 
 const MAX_SCALE = 6;
@@ -34,6 +36,8 @@ export function MediaViewer({
   const [fade, setFade] = useState(1);
   const dismiss = useBackClose(onClose);
   const item = items[index];
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
 
   const go = useCallback(
     (d: number) => setIndex((i) => clamp(i + d, 0, items.length - 1)),
@@ -62,6 +66,17 @@ export function MediaViewer({
     }
   };
 
+  const copyPicture = async () => {
+    if (!item) return;
+    try {
+      await copyImage(getMediaUrl(client, item.src));
+      toast('Картинка скопирована', { variant: 'success' });
+    } catch (e) {
+      console.warn('copy image failed', e);
+      toast('Не удалось скопировать картинку. Сохраните её', { variant: 'error' });
+    }
+  };
+
   if (!item) return null;
   return createPortal(
     // порталы пропускают события вверх по дереву React — не даём сообщению принять их за долгое нажатие
@@ -76,7 +91,11 @@ export function MediaViewer({
       onPointerUp={(e) => e.stopPropagation()}
       onPointerCancel={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
-      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setMenu({ x: e.clientX, y: e.clientY });
+      }}
       onTouchStart={(e) => e.stopPropagation()}
     >
       <div className="mviewer__top">
@@ -95,6 +114,17 @@ export function MediaViewer({
         canPrev={index > 0}
         canNext={index < items.length - 1}
       />
+      {menu && (
+        <ViewerContextMenu
+          x={menu.x}
+          y={menu.y}
+          onClose={closeMenu}
+          items={[
+            ...(item.kind === 'image' && canCopyImage() ? [{ label: 'Копировать картинку', icon: 'copy' as const, onSelect: () => void copyPicture() }] : []),
+            { label: 'Сохранить', icon: 'download' as const, onSelect: () => void save() },
+          ]}
+        />
+      )}
     </div>,
     document.body,
   );
