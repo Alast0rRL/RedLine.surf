@@ -57,12 +57,14 @@
 }
 
 /* Меню сообщения как нижняя шторка (телефоны) */
+@property --sheet-fade { syntax: '<number>'; inherits: true; initial-value: 1; }
 .msg-sheet-backdrop {
   position: fixed;
   inset: 0;
   z-index: var(--rl-z-overlay);
   background: rgb(0 0 0 / calc(0.5 * var(--sheet-fade, 1)));
-  animation: rl-fade-in var(--m-base) var(--m-out);
+  /* затемнение — отдельно от шторки: прозрачность фона гасила бы и её саму */
+  animation: msg-sheet-dim var(--m-base) var(--m-out) both;
 }
 .msg-sheet {
   position: absolute;
@@ -83,9 +85,9 @@
   animation: msg-sheet-up var(--m-base) var(--m-out);
   touch-action: pan-y;
 }
-.msg-sheet.is-dragging { animation: none; }
-.msg-sheet.is-settling { transition: transform var(--m-base) var(--m-out); }
+/* палец и доводка — ChatMenu.tsx (glide), здесь только въезд */
 @keyframes msg-sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes msg-sheet-dim { from { --sheet-fade: 0; } }
 .msg-sheet__grip {
   width: 40px;
   height: 4px;
@@ -105,7 +107,7 @@
 }
 .msg-sheet .msg-menu__item svg { flex: none; opacity: 0.8; }
 @media (prefers-reduced-motion: reduce) {
-  .msg-sheet { animation: none; }
+  .msg-sheet, .msg-sheet-backdrop { animation: none; }
 }
 
 /* Фото и файлы комнаты */

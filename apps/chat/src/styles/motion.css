@@ -9,6 +9,7 @@
 :root {
   --m-fast: 150ms;
   --m-base: 240ms;
+  --m-pop: 180ms;
   --m-screen: 380ms;
   --m-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --m-in: cubic-bezier(0.4, 0, 1, 1);
@@ -106,3 +107,6 @@ html[data-rl-route-dir="close"]::view-transition-group(rl-room) { z-index: 2; }
   ::view-transition-old(*),
   ::view-transition-new(*) { animation: none !important; }
 }
+
+/* меню и поповеры: появляются у точки нажатия, уходят через exitThen() (lib/motion.ts) */
+@keyframes rl-pop-in { from { opacity: 0; transform: scale(0.96); } }

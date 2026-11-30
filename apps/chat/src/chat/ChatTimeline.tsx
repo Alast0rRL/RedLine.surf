@@ -6,7 +6,8 @@ import { ChatMessageView } from './ChatMessageView';
 import { ChatMediaViewer } from './ChatMediaViewer';
 import { ChatDeleteDialog, ChatForwardDialog, ChatMenu, type MenuPoint } from './ChatMenu';
 import { useSmoothWheel } from '../hooks/useSmoothWheel';
-import { flyFromComposer } from '../lib/sendFlight';
+import { flyFromComposer, holdFlightTarget } from '../lib/sendFlight';
+import { reducedMotion } from '../lib/motion';
 import type { ChatBackend, ChatMessage, ChatTimelineState, ChatUpload } from './types';
 import '../room/room.css';
 
@@ -99,9 +100,15 @@ export function ChatTimeline({ backend, state, onReply, onEdit, highlight = null
       fresh.push(m.id);
     }
     if (!fresh.length) return;
-    setEntering(new Set(fresh));
-    const timer = window.setTimeout(() => setEntering(new Set()), 400);
-    return () => window.clearTimeout(timer);
+    // копим: второе сообщение подряд не должно обрывать анимацию первого
+    setEntering((prev) => new Set([...prev, ...fresh]));
+    window.setTimeout(() => {
+      setEntering((prev) => {
+        const next = new Set(prev);
+        fresh.forEach((id) => next.delete(id));
+        return next;
+      });
+    }, 300);
   }, [messages, state.messages]);
 
   const [menu, setMenu] = useState<{ m: ChatMessage; point: MenuPoint } | null>(null);
@@ -157,6 +164,34 @@ export function ChatTimeline({ backend, state, onReply, onEdit, highlight = null
   }, [messages.length, state.loadingOlder]);
 
   // переход к результату поиска; если сообщение ещё не загружено — просим backend догрузить историю
+  /**
+   * Один путь к сообщению — и из поиска, и по цитате: прокрутить к нему и подсветить.
+   * Рядом — плавно; далеко — сразу (плавная прокрутка через сотни сообщений тянется и дёргается).
+   */
+  const jumpTo = (id: string, smooth: boolean): boolean => {
+    const el = scroller.current;
+    const node = el?.querySelector<HTMLElement>(`[data-evid="${CSS.escape(id)}"]`);
+    if (!el || !node) return false;
+    stick.current = false;
+    unreadScrolled.current = true;
+    const r = node.getBoundingClientRect();
+    const c = el.getBoundingClientRect();
+    const delta = r.top + r.height / 2 - (c.top + c.height / 2);
+    const near = Math.abs(delta) < el.clientHeight * 2;
+    el.scrollTo({ top: el.scrollTop + delta, behavior: smooth && near && !reducedMotion() ? 'smooth' : 'auto' });
+    prevHeight.current = el.scrollHeight;
+    node.classList.remove('msg--flash');
+    void node.offsetWidth;
+    node.classList.add('msg--flash');
+    window.setTimeout(() => node.classList.remove('msg--flash'), 1300);
+    return true;
+  };
+  /** Нет в ленте — догрузить историю до него и прыгнуть. */
+  const jumpOrReveal = (id: string) => {
+    if (jumpTo(id, true) || !state.reveal) return;
+    void state.reveal(id).then(() => requestAnimationFrame(() => jumpTo(id, false)));
+  };
+
   const jumpedNonce = useRef<string | null>(null);
   const revealTried = useRef<string | null>(null);
   useLayoutEffect(() => {
@@ -166,17 +201,8 @@ export function ChatTimeline({ backend, state, onReply, onEdit, highlight = null
     if (jumpedNonce.current === key) return;
     let alive = true;
     const jump = () => {
-      const node = el.querySelector<HTMLElement>(`[data-evid="${CSS.escape(highlight.id)}"]`);
-      if (!node) return false;
+      if (!jumpTo(highlight.id, false)) return false;
       jumpedNonce.current = key;
-      stick.current = false;
-      unreadScrolled.current = true;
-      node.scrollIntoView({ block: 'center' });
-      prevHeight.current = el.scrollHeight;
-      node.classList.remove('msg--flash');
-      void node.offsetWidth;
-      node.classList.add('msg--flash');
-      window.setTimeout(() => node.classList.remove('msg--flash'), 1600);
       return true;
     };
     if (jump()) return;
@@ -209,9 +235,14 @@ export function ChatTimeline({ backend, state, onReply, onEdit, highlight = null
   // только что отправленный свой пузырь вылетает из поля ввода
   useLayoutEffect(() => {
     const fresh = scroller.current?.querySelectorAll<HTMLElement>('.msg.msg--own.msg--enter:not([data-flown])');
-    if (!fresh?.length) return;
-    fresh.forEach((el) => { el.dataset.flown = '1'; });
-    flyFromComposer(fresh[fresh.length - 1]);
+    if (fresh?.length) {
+      fresh.forEach((el) => { el.dataset.flown = '1'; });
+      flyFromComposer(fresh[fresh.length - 1]);
+    }
+  });
+  // пока копия летит, настоящий пузырь скрыт — и тогда, когда React пересоздал его с новым id
+  useLayoutEffect(() => {
+    if (scroller.current) holdFlightTarget(scroller.current);
   });
 
   // своё сообщение — всегда прокручиваем вниз
@@ -357,24 +388,7 @@ export function ChatTimeline({ backend, state, onReply, onEdit, highlight = null
                 highlight={highlight && highlight.id === m.id ? highlight.query : undefined}
                 onMenu={openMenu}
                 onReply={onReply}
-                onJump={(id) => {
-                  const el = scroller.current;
-                  const node = el?.querySelector<HTMLElement>(`[data-evid="${CSS.escape(id)}"]`);
-                  if (!node && state.reveal) {
-                    void state.reveal(id).then(() => {
-                      const fresh = scroller.current?.querySelector<HTMLElement>(`[data-evid="${CSS.escape(id)}"]`);
-                      fresh?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-                    });
-                    return;
-                  }
-                  if (!node) return;
-                  stick.current = false;
-                  node.scrollIntoView({ block: 'center', behavior: 'smooth' });
-                  node.classList.remove('msg--flash');
-                  void node.offsetWidth;
-                  node.classList.add('msg--flash');
-                  window.setTimeout(() => node.classList.remove('msg--flash'), 1600);
-                }}
+                onJump={jumpOrReveal}
                 onOpenMedia={openMedia}
               />
             </Fragment>

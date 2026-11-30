@@ -105,45 +105,25 @@
 .settings > :nth-child(6), .info > :nth-child(6) { animation-delay: 175ms; }
 .chat-list--reveal > li:nth-child(7) { animation-delay: 210ms; }
 .chat-list--reveal > li:nth-child(8) { animation-delay: 245ms; }
-.chat-list--reveal > li:nth-child(9) { animation-delay: 280ms; }
-.chat-list--reveal > li:nth-child(10) { animation-delay: 315ms; }
-.chat-list--reveal > li:nth-child(11) { animation-delay: 350ms; }
-.chat-list--reveal > li:nth-child(n + 12) { animation-delay: 385ms; }
+/* дальше девятой строки волна не тянется: хвост в полсекунды выглядел как торможение */
+.chat-list--reveal > li:nth-child(n + 9) { animation-delay: 280ms; }
 
 /* --- Новые сообщения --- */
-.msg.msg--enter { animation: rl-msg-in var(--m-base) var(--m-out) both; transform-origin: bottom left; }
+.msg.msg--enter { animation: rl-msg-in 200ms var(--m-out) both; transform-origin: bottom left; }
 .msg.msg--enter.msg--own { transform-origin: bottom right; }
 @keyframes rl-msg-in {
-  from { opacity: 0; transform: translate(-8px, 12px) scale(0.96); }
+  from { opacity: 0; transform: translateY(8px) scale(0.97); }
 }
 .msg.msg--enter.msg--own { animation-name: rl-msg-in-own; }
 @keyframes rl-msg-in-own {
-  from { opacity: 0; transform: translate(8px, 12px) scale(0.96); }
+  from { opacity: 0; transform: translateY(8px) scale(0.97); }
 }
 
-/* --- Кнопка отправки, диалоги и меню --- */
-.composer .rl-btn--primary[aria-label="Отправить"]:active,
-.composer .rl-btn--primary[aria-label="Сохранить"]:active,
-.composer .rl-btn--primary[aria-label="Отправить голосовое"]:active {
-  transform: scale(0.9);
-}
-.composer .rl-btn--primary[aria-label="Отправить"]:not(:disabled):active,
-.composer .rl-btn--primary[aria-label="Сохранить"]:not(:disabled):active,
-.composer .rl-btn--primary[aria-label="Отправить голосовое"]:not(:disabled):active {
-  animation: rl-send-pop var(--m-base) var(--m-out);
-}
-@keyframes rl-send-pop {
-  0% { transform: scale(0.9); }
-  60% { transform: scale(1.08); }
-  100% { transform: none; }
-}
-dialog[open],
-[role="menu"] {
-  animation: rl-dialog-in var(--m-base) var(--m-out) both;
-}
-@keyframes rl-dialog-in {
-  from { opacity: 0; transform: translateY(20px) scale(0.97); }
-}
+/* --- Кнопка отправки: одно нажатие — вдавилась под пальцем, отпустили — вернулась.
+   Раньше поверх :active ещё играли transform и анимация «отскока» — три нажатия перебивали друг друга.
+   Механизм один — свойство scale с переходом у всех .rl-btn (redline-ui); кнопке отправки — чуть глубже. */
+.composer .rl-btn--primary:not(:disabled):active { scale: 0.9; }
+/* диалоги (rl-modal) появляются и уходят сами (redline-ui), меню — свои правила выше */
 
 /* --- Вырезы по бокам в горизонтальном режиме --- */
 .topbar { padding-left: max(var(--rl-space-4), env(safe-area-inset-left, 0px)); padding-right: max(var(--rl-space-2), env(safe-area-inset-right, 0px)); }
@@ -165,10 +145,7 @@ dialog[open],
   .info > .settings-card,
   .splash__content > *,
   .login__card,
-  .msg.msg--enter,
-  dialog[open],
-  [role="menu"],
-  .composer .rl-btn--primary:active { animation: none; }
+  .msg.msg--enter { animation: none; }
   .chat-list--reveal > li,
   .settings > .rl-card,
   .info > .rl-card,

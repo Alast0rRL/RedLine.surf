@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type TouchEvent as RTouchEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type TouchEvent as RTouchEvent } from 'react';
 import type { MatrixClient, Room } from 'matrix-js-sdk';
 import { createPortal } from 'react-dom';
 import { useClient } from '../state/MatrixContext';
@@ -22,6 +22,7 @@ import { InviteModal, useCanInvite } from '../components/InviteModal';
 import { toggleTheme, useTheme } from '../lib/theme';
 import { useSmoothWheel } from '../hooks/useSmoothWheel';
 import { useMyAdmin } from '../hooks/useUserRoles';
+import { EASE, exitThen, glide, glideMs } from '../lib/motion';
 import '../styles/info.css';
 
 export function roomAvatarMxc(room: Room, isDm: boolean): string | null {
@@ -164,24 +165,35 @@ function RowMenu({ menu, onClose, onToggle, onLeave }: { menu: MenuState; onClos
   const W = 208;
   const left = Math.max(8, Math.min(menu.x, window.innerWidth - W - 8));
   const top = Math.max(8, Math.min(menu.y, window.innerHeight - 160));
+  const ref = useRef<HTMLDivElement>(null);
+  const back = useRef<HTMLDivElement>(null);
+  // уход — короткое исчезание (motion.ts); действие — после него, оно же снимает меню
+  const leave = (after?: () => void) => {
+    exitThen(back.current, () => {}, { opacity: '0' });
+    exitThen(ref.current, () => {
+      after?.();
+      onClose();
+    });
+  };
   // в body: иначе меню живёт внутри пейджера списков (overflow + transform) и его край перекрывается
   return createPortal(
     <>
-      <div className="row-menu-backdrop" onClick={onClose} onContextMenu={(e) => { e.preventDefault(); onClose(); }} />
+      <div ref={back} className="row-menu-backdrop" onClick={() => leave()} onContextMenu={(e) => { e.preventDefault(); leave(); }} />
       <div
+        ref={ref}
         className="row-menu"
         role="menu"
         aria-label={`Действия: ${menu.s.room.name}`}
         style={{ left, top }}
-        onKeyDown={(e) => e.key === 'Escape' && onClose()}
+        onKeyDown={(e) => e.key === 'Escape' && leave()}
       >
-        <button type="button" role="menuitem" autoFocus onClick={() => onToggle('pin')}>
+        <button type="button" role="menuitem" autoFocus onClick={() => leave(() => onToggle('pin'))}>
           <ExtraIcon name="pin" /> {menu.s.pinned ? 'Открепить' : 'Закрепить'}
         </button>
-        <button type="button" role="menuitem" onClick={() => onToggle('mute')}>
+        <button type="button" role="menuitem" onClick={() => leave(() => onToggle('mute'))}>
           <ExtraIcon name="bellOff" /> {menu.s.muted ? 'Включить звук' : 'Без звука'}
         </button>
-        <button type="button" role="menuitem" className="is-danger" onClick={onLeave}>
+        <button type="button" role="menuitem" className="is-danger" onClick={() => leave(onLeave)}>
           <Icon name="logout" size={18} /> Покинуть
         </button>
       </div>
@@ -191,8 +203,13 @@ function RowMenu({ menu, onClose, onToggle, onLeave }: { menu: MenuState; onClos
 }
 
 /** Меню слева на телефоне: всё, что на компьютере стоит в шапке. */
-export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings }: {
+/** Волна строк списка уже была в этой сессии. */
+let listRevealed = false;
+
+export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings, follow }: {
   onClose: () => void;
+  /** Открыто свайпом от края: панель ведёт этот палец (touch.identifier и откуда он начал). */
+  follow?: { id: number; x0: number } | null;
   onInvite?: (() => void) | null;
   onNewChat?: () => void;
   /** Вкладка Telegram: подключение и выход из аккаунта TG */
@@ -202,44 +219,92 @@ export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings }: {
   const admin = useMyAdmin();
   const nav = useRef<HTMLElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
-  const timer = useRef(0);
-  const [closing, setClosing] = useState(false);
-  const drag = useRef<{ id: number; x: number; y: number; t: number; mode: 'idle' | 'h'; dx: number } | null>(null);
-
-  const close = (dragged: boolean) => {
-    if (closing) return;
-    setClosing(true);
-    if (dragged) {
-      // панель уже едет за пальцем — дотягиваем её до края без прыжка
-      if (nav.current) {
-        nav.current.style.transition = 'transform 0.25s var(--rl-ease-out-expo)';
-        nav.current.style.transform = 'translateX(-100%)';
-      }
-      if (backdrop.current) {
-        backdrop.current.style.transition = 'opacity 0.25s';
-        backdrop.current.style.opacity = '0';
-      }
-    }
-    timer.current = window.setTimeout(onClose, 250);
-  };
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close(false);
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-    // close меняется при смене closing — слушатель просто переподключается
-  });
+  const leaving = useRef(false);
+  const drag = useRef<{ id: number; x: number; y: number; t: number; mode: 'idle' | 'h'; dx: number; v: number } | null>(null);
 
   const width = () => nav.current?.getBoundingClientRect().width || window.innerWidth * 0.82;
-  const paint = (dx: number) => {
-    const x = Math.min(0, dx);
-    if (nav.current) nav.current.style.transform = `translateX(${x}px)`;
-    if (backdrop.current) backdrop.current.style.opacity = String(Math.max(0, 1 + x / width()));
+  /** Положение панели: 0 — открыта, -width — за краем. Пишем прямо в стиль, без перерисовки React. */
+  const paint = (x: number) => {
+    const w = width();
+    const cx = Math.max(-w, Math.min(0, x));
+    const el = nav.current;
+    if (el) {
+      el.getAnimations().forEach((a) => a.cancel());
+      el.style.animation = 'none';
+      el.style.transition = 'none';
+      el.style.transform = `translateX(${cx}px)`;
+    }
+    const bd = backdrop.current;
+    if (bd) {
+      bd.getAnimations().forEach((a) => a.cancel());
+      bd.style.animation = 'none';
+      bd.style.transition = 'none';
+      bd.style.opacity = String(1 + cx / w);
+    }
   };
+  /** Отпустили или нажали: одна доводка — открыть или закрыть за край, со скоростью пальца. */
+  const settle = (open: boolean, v = 0) => {
+    const el = nav.current;
+    const now = el ? new DOMMatrix(getComputedStyle(el).transform).m41 : 0;
+    const ms = glideMs(open ? now : width() + now, v);
+    if (open) {
+      void glide(el, { transform: 'translateX(0px)' }, { ms });
+      void glide(backdrop.current, { opacity: '1' }, { ms });
+      return;
+    }
+    if (leaving.current) return;
+    leaving.current = true;
+    if (backdrop.current) backdrop.current.style.pointerEvents = 'none';
+    const easing = v ? EASE.out : EASE.in;
+    void glide(backdrop.current, { opacity: '0' }, { ms, easing });
+    void glide(el, { transform: 'translateX(-100%)' }, { ms, easing }).then(onClose);
+  };
+  const close = () => settle(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  // открыли свайпом от края: панель сразу едет за тем же пальцем, отпустили — та же доводка
+  useLayoutEffect(() => {
+    if (!follow) return;
+    let last = { x: follow.x0, t: performance.now() };
+    let v = 0;
+    paint(-width());
+    const find = (list: TouchList) => Array.from(list).find((t) => t.identifier === follow.id);
+    const onMove = (e: TouchEvent) => {
+      const t = find(e.touches);
+      if (!t) return;
+      if (e.cancelable) e.preventDefault();
+      v = 0.6 * v + 0.4 * ((t.clientX - last.x) / Math.max(1, e.timeStamp - last.t));
+      last = { x: t.clientX, t: e.timeStamp };
+      paint(t.clientX - follow.x0 - width());
+    };
+    const off = () => {
+      document.removeEventListener('touchmove', onMove);
+      document.removeEventListener('touchend', onEnd);
+      document.removeEventListener('touchcancel', onEnd);
+    };
+    const onEnd = (e: TouchEvent) => {
+      const t = find(e.changedTouches);
+      if (!t) return;
+      off();
+      const dx = t.clientX - follow.x0;
+      settle(e.type === 'touchend' && (dx >= width() * 0.35 || (dx >= 30 && v >= 0.4)), Math.abs(v));
+    };
+    document.addEventListener('touchmove', onMove, { passive: false });
+    document.addEventListener('touchend', onEnd, { passive: true });
+    document.addEventListener('touchcancel', onEnd, { passive: true });
+    return off;
+    // жест один на всё время жизни меню
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const onTouchStart = (e: RTouchEvent) => {
-    if (closing || e.touches.length !== 1) return;
+    if (leaving.current || e.touches.length !== 1) return;
     const t = e.touches[0];
-    drag.current = { id: t.identifier, x: t.clientX, y: t.clientY, t: e.timeStamp, mode: 'idle', dx: 0 };
+    drag.current = { id: t.identifier, x: t.clientX, y: t.clientY, t: e.timeStamp, mode: 'idle', dx: 0, v: 0 };
   };
   const onTouchMove = (e: RTouchEvent) => {
     const s = drag.current;
@@ -250,46 +315,39 @@ export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings }: {
     const dy = t.clientY - s.y;
     if (s.mode === 'idle') {
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
-      if (-dx > Math.abs(dy) * 1.2) {
-        s.mode = 'h';
-        if (nav.current) nav.current.style.transition = '';
-      } else {
+      if (-dx > Math.abs(dy) * 1.2) s.mode = 'h';
+      else {
         drag.current = null;
         return;
       }
     }
     if (e.cancelable) e.preventDefault();
+    const prev = s.dx;
     s.dx = Math.min(0, dx);
+    s.v = 0.6 * s.v + 0.4 * ((s.dx - prev) / Math.max(1, e.timeStamp - s.t));
+    s.t = e.timeStamp;
     paint(s.dx);
   };
   const onTouchEnd = (e: RTouchEvent) => {
     const s = drag.current;
     drag.current = null;
     if (!s || s.mode !== 'h') return;
-    const t = Array.from(e.changedTouches).find((x) => x.identifier === s.id);
-    const dx = Math.min(0, (t?.clientX ?? s.x + s.dx) - s.x);
-    const speed = -dx / Math.max(1, e.timeStamp - s.t);
-    if (e.type === 'touchend' && (-dx >= width() * 0.35 || (-dx >= 30 && speed >= 0.5))) {
-      close(true);
-      return;
-    }
-    if (nav.current) nav.current.style.transition = 'transform 0.2s ease-out';
-    if (backdrop.current) backdrop.current.style.transition = 'opacity 0.2s';
-    paint(0);
+    const shut = e.type === 'touchend' && (-s.dx >= width() * 0.35 || (-s.dx >= 30 && -s.v >= 0.4));
+    settle(!shut, Math.abs(s.v));
   };
   const touch = { onTouchStart, onTouchMove, onTouchEnd, onTouchCancel: onTouchEnd };
   const item = (fn: () => void) => () => {
-    close(false);
+    close();
     fn();
   };
 
   return (
     <>
-      <div ref={backdrop} className={`side-menu-backdrop${closing ? ' is-closing' : ''}`} onClick={() => close(false)} {...touch} />
-      <nav ref={nav} className={`side-menu${closing ? ' is-closing' : ''}`} aria-label="Меню" {...touch}>
+      <div ref={backdrop} className="side-menu-backdrop" onClick={close} {...touch} />
+      <nav ref={nav} className="side-menu" aria-label="Меню" {...touch}>
         <div className="side-menu__head">
           <span className="topbar__logo">Redline</span>
-          <Button variant="ghost" icon aria-label="Закрыть меню" onClick={() => close(false)}><Icon name="close" /></Button>
+          <Button variant="ghost" icon aria-label="Закрыть меню" onClick={close}><Icon name="close" /></Button>
         </div>
         {onInvite && (
           <button type="button" className="side-menu__item" autoFocus onClick={item(onInvite)}>
@@ -334,15 +392,13 @@ export function ChatList({ activeRoomId }: { activeRoomId?: string }) {
   const [leaving, setLeaving] = useState<Room | null>(null);
   const canInvite = useCanInvite();
   const [inviting, setInviting] = useState(false);
-  const [sideMenu, setSideMenu] = useState(false);
+  const [sideMenu, setSideMenu] = useState<false | true | { id: number; x0: number }>(false);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const revealFirst = useRef(true);
+  // волна строк — один раз за сессию и когда строки уже есть: раньше она шла при каждом монтировании
+  // списка (возврат из чата) и обрывалась на полпути, если список перерисовывался раньше её конца
+  const [reveal, setReveal] = useState(() => !listRevealed);
   useSmoothWheel(scrollRef);
 
-  // волна каскада только при первом показе списка
-  useEffect(() => {
-    revealFirst.current = false;
-  }, []);
 
   // свайп от левого края открывает меню; в комнате тот же жест означает «назад»
   useEffect(() => {
@@ -356,14 +412,8 @@ export function ChatList({ activeRoomId }: { activeRoomId?: string }) {
       if (t.clientX > 24) return;
       st = { id: t.identifier, x: t.clientX, y: t.clientY, t: e.timeStamp, mode: 'idle' };
     };
-    const onEnd = (e: TouchEvent) => {
-      const s = st;
+    const onEnd = () => {
       st = null;
-      if (!s || s.mode !== 'h') return;
-      const t = Array.from(e.changedTouches).find((x) => x.identifier === s.id);
-      const dx = (t?.clientX ?? s.x) - s.x;
-      const speed = dx / Math.max(1, e.timeStamp - s.t);
-      if (e.type === 'touchend' && (dx >= 80 || (dx >= 30 && speed >= 0.5))) setSideMenu(true);
     };
     const onMove = (e: TouchEvent) => {
       const s = st;
@@ -373,12 +423,11 @@ export function ChatList({ activeRoomId }: { activeRoomId?: string }) {
       const dx = t.clientX - s.x;
       const dy = t.clientY - s.y;
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
-      s.mode = dx > Math.abs(dy) * 1.2 ? 'h' : 'idle';
-      if (s.mode !== 'h') {
-        st = null;
-        return;
-      }
+      st = null;
+      if (dx <= Math.abs(dy) * 1.2) return;
       if (e.cancelable) e.preventDefault();
+      // дальше панель ведёт сама SideMenu, тем же пальцем — без прыжка на отпускании
+      setSideMenu({ id: s.id, x0: s.x });
     };
     document.addEventListener('touchstart', onStart, { passive: true });
     document.addEventListener('touchmove', onMove, { passive: false });
@@ -394,6 +443,13 @@ export function ChatList({ activeRoomId }: { activeRoomId?: string }) {
 
   const q = query.trim().toLocaleLowerCase('ru');
   const shown = useMemo(() => (q ? rooms.filter((s) => s.room.name.toLocaleLowerCase('ru').includes(q)) : rooms), [rooms, q]);
+  const hasRows = shown.length > 0 || invites.length > 0;
+  useEffect(() => {
+    if (!reveal || !hasRows) return;
+    listRevealed = true;
+    const t = window.setTimeout(() => setReveal(false), 800);
+    return () => window.clearTimeout(t);
+  }, [reveal, hasRows]);
 
   // список меняется сразу (оптимистично), запрос идёт в фоне; при ошибке значение откатывается
   const toggle = (kind: 'pin' | 'mute') => {
@@ -475,7 +531,7 @@ export function ChatList({ activeRoomId }: { activeRoomId?: string }) {
         {!q && invites.length > 0 && (
           <>
             <h2 className="list-heading">Приглашения</h2>
-            <ul className={`chat-list${revealFirst.current ? ' chat-list--reveal' : ''}`}>
+            <ul className={`chat-list${reveal ? ' chat-list--reveal' : ''}`}>
               {invites.map((r) => <InviteRow key={r.roomId} client={client} room={r} />)}
             </ul>
           </>
@@ -483,7 +539,7 @@ export function ChatList({ activeRoomId }: { activeRoomId?: string }) {
         {q && shown.length === 0 ? (
           <div className="empty"><p>Ничего не найдено</p></div>
         ) : shown.length > 0 ? (
-          <ul className={`chat-list${revealFirst.current ? ' chat-list--reveal' : ''}`}>
+          <ul className={`chat-list${reveal ? ' chat-list--reveal' : ''}`}>
             {shown.map((s) => <RoomRow key={s.room.roomId} client={client} s={s} active={s.room.roomId === activeRoomId} onMenu={setMenu} />)}
           </ul>
         ) : invites.length === 0 ? (
@@ -518,6 +574,7 @@ export function ChatList({ activeRoomId }: { activeRoomId?: string }) {
       {sideMenu && (
         <SideMenu
           onClose={() => setSideMenu(false)}
+          follow={typeof sideMenu === 'object' ? sideMenu : null}
           onInvite={canInvite ? () => setInviting(true) : null}
           onNewChat={() => setNewChat(true)}
         />
