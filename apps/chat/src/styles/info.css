@@ -108,6 +108,7 @@
   padding-left: var(--rl-space-2); margin-bottom: var(--rl-space-2);
 }
 .side-menu__item {
+  text-decoration: none;
   display: flex; align-items: center; gap: var(--rl-space-3); padding: var(--rl-space-3);
   border: 0; background: none; color: inherit; font: inherit; text-align: left; border-radius: var(--rl-radius-md);
   cursor: pointer;
