@@ -3,8 +3,8 @@ import { RoomStateEvent } from 'matrix-js-sdk';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { friendlyError } from '../lib/account';
 import { deleteUser, findAdminRoom, listUsers, resetPassword, resetPin } from '../lib/admin';
-import { createInvite, loadInvites, loadLinks, removeLink, revokeInvite, type Invite } from '../lib/invites';
-import { formatLink, isPinUser, type PersonalLink } from '../lib/pin';
+import { createInvite, loadInvites, loadLinks, LoginChoiceError, removeLink, revokeInvite, type Invite } from '../lib/invites';
+import { baseUsername, formatLink, isPinUser, type PersonalLink } from '../lib/pin';
 import { isBotUser } from '../bots/registry';
 import { navigate } from '../hooks/useHashRoute';
 import { useClient } from '../state/MatrixContext';
@@ -38,6 +38,7 @@ function Frame({ children }: { children: ReactNode }) {
 
 export function People() {
   const client = useClient();
+  const serverName = client.getDomain() ?? 'redline.surf';
   const [adminRoom, setAdminRoom] = useState<string | null | undefined>(undefined);
   const [invites, setInvites] = useState<Invite[]>([]);
   const [links, setLinks] = useState<PersonalLink[]>([]);
@@ -47,6 +48,7 @@ export function People() {
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
   const [label, setLabel] = useState('');
+  const [login, setLogin] = useState('');
   const [action, setAction] = useState<string | null>(null);
   const [shownLink, setShownLink] = useState<string | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<Invite | null>(null);
@@ -199,12 +201,16 @@ export function People() {
     if (!adminRoom || !label.trim()) return;
     setAction('create');
     try {
-      const { link } = await createInvite(client, adminRoom, label.trim());
+      const { link } = await createInvite(client, adminRoom, label.trim(), login.trim() || undefined);
       setShownLink(formatLink(link));
       setLabel('');
+      setLogin('');
       reload();
-    } catch {
-      toast('Не удалось создать ссылку. Проверьте интернет и попробуйте ещё раз', { variant: 'error' });
+    } catch (err) {
+      toast(
+        err instanceof LoginChoiceError ? err.message : 'Не удалось создать ссылку. Проверьте интернет и попробуйте ещё раз',
+        { variant: 'error' },
+      );
     } finally {
       setAction(null);
     }
@@ -373,6 +379,19 @@ export function People() {
                 maxLength={40}
                 disabled={!!action}
                 required
+              />
+              <Field
+                label={`Логин (до @${serverName})`}
+                name="login"
+                value={login}
+                onChange={(e) => setLogin(e.target.value.toLowerCase().replace(/\s+/g, ''))}
+                placeholder={label.trim() ? baseUsername(label) : 'mama'}
+                maxLength={32}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                hint="Можно не заполнять: подберём из имени. Поменять логин после входа нельзя"
+                disabled={!!action}
               />
               <Button type="submit" variant="primary" busy={action === 'create'} disabled={!label.trim() || !!action}>
                 Создать ссылку

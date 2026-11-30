@@ -23,6 +23,15 @@ export type Route =
   | { name: 'tg-connect' }
   | { name: 'tg-chat'; peerId: number };
 
+/** Битый `%` в адресе не должен ронять приложение: берём часть как есть. */
+function decode(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
+
 function parse(hash: string): Route {
   const join = hash.match(/^#\/join\/([A-Za-z0-9_-]{16,64})$/);
   if (join) return { name: 'join', code: join[1] };
@@ -31,13 +40,13 @@ function parse(hash: string): Route {
   if (/^#?\/?invite\//.test(hash.trim())) return { name: 'old-invite' };
   if (!hash || hash === '#' || hash === '#/') return { name: 'start' };
   const info = hash.match(/^#\/room\/([^/]+)\/info$/);
-  if (info) return { name: 'room-info', roomId: decodeURIComponent(info[1]) };
+  if (info) return { name: 'room-info', roomId: decode(info[1]) };
   const media = hash.match(/^#\/room\/([^/]+)\/media$/);
-  if (media) return { name: 'room-media', roomId: decodeURIComponent(media[1]) };
+  if (media) return { name: 'room-media', roomId: decode(media[1]) };
   const u = hash.match(/^#\/user\/([^/]+)$/);
-  if (u) return { name: 'user', userId: decodeURIComponent(u[1]) };
+  if (u) return { name: 'user', userId: decode(u[1]) };
   const m = hash.match(/^#\/room\/(.+)$/);
-  if (m) return { name: 'room', roomId: decodeURIComponent(m[1]) };
+  if (m) return { name: 'room', roomId: decode(m[1]) };
   if (hash === '#/tg') return { name: 'tg' };
   if (hash === '#/tg/connect') return { name: 'tg-connect' };
   const tg = hash.match(/^#\/tg\/(-?\d+)$/);

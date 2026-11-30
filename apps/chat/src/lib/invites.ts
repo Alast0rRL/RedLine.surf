@@ -121,14 +121,43 @@ async function doRevokeInvite(client: MatrixClient, adminRoom: string, token: st
   if (!body.trim().startsWith('Token revoked successfully.')) throw new Error('Не удалось отозвать приглашение. Попробуйте ещё раз');
 }
 
-async function doCreateInvite(client: MatrixClient, adminRoom: string, name: string): Promise<CreatedInvite> {
+/** Ошибка выбранного логина: её текст можно показать админу как есть. */
+export class LoginChoiceError extends Error {}
+
+const LOGIN_RE = /^[a-z0-9][a-z0-9._=-]{0,31}$/;
+
+/** Логин, который админ ввёл сам: только проверка, без подбора цифр. */
+async function chosenUsername(client: MatrixClient, wanted: string, links: { user: string }[]): Promise<string> {
+  const user = wanted.trim().replace(/^@/, '').replace(/:.*$/, '').toLowerCase();
+  if (!LOGIN_RE.test(user)) {
+    throw new LoginChoiceError('Логин: латинские буквы, цифры, точка, дефис или _, до 32 знаков, начинается с буквы или цифры');
+  }
+  if (links.some((l) => l.user === user)) throw new LoginChoiceError(`Логин «${user}» уже отдан в другой ссылке`);
+  let free: boolean;
+  try {
+    free = await client.isUsernameAvailable(user);
+  } catch (e) {
+    const code = (e as { errcode?: string }).errcode;
+    if (code === 'M_USER_IN_USE') free = false;
+    else if (code === 'M_EXCLUSIVE' || code === 'M_INVALID_USERNAME') throw new LoginChoiceError(`Логин «${user}» использовать нельзя`);
+    else throw new Error('Не удалось проверить, свободен ли логин. Попробуйте ещё раз');
+  }
+  if (!free) throw new LoginChoiceError(`Логин «${user}» уже занят`);
+  return user;
+}
+
+async function doCreateInvite(client: MatrixClient, adminRoom: string, name: string, wanted?: string): Promise<CreatedInvite> {
+  // Выбранный логин проверяем до выпуска токена, чтобы не плодить отозванные
+  if (wanted?.trim()) await chosenUsername(client, wanted, await loadLinks(client));
   const { body } = await runAdminCommand(client, adminRoom, '!admin token issue --once');
   const match = /New registration token issued:\s*`([A-Za-z0-9]{16})`/.exec(body);
   if (!match) throw new Error('Не удалось создать приглашение. Попробуйте ещё раз');
   const invite: Invite = { token: match[1], createdAt: Date.now(), label: name };
   try {
     const [currentInvites, currentLinks] = await Promise.all([readMetadata(client), loadLinks(client)]);
-    const user = await freeUsername(client, name, currentLinks);
+    const user = wanted?.trim()
+      ? await chosenUsername(client, wanted, currentLinks)
+      : await freeUsername(client, name, currentLinks);
     const link: PersonalLink = { ...newPerson(name, user), token: invite.token };
     await saveMetadata(client, [...currentInvites.filter((i) => i.token !== invite.token), invite]);
     await saveLinks(client, [...currentLinks.filter((l) => l.token !== link.token && l.user !== link.user), link]);
@@ -196,8 +225,8 @@ export function loadInvites(client: MatrixClient, adminRoom: string): Promise<In
   return serialized(() => doLoadInvites(client, adminRoom));
 }
 
-export function createInvite(client: MatrixClient, adminRoom: string, name: string): Promise<CreatedInvite> {
-  return serialized(() => doCreateInvite(client, adminRoom, name));
+export function createInvite(client: MatrixClient, adminRoom: string, name: string, login?: string): Promise<CreatedInvite> {
+  return serialized(() => doCreateInvite(client, adminRoom, name, login));
 }
 
 export function revokeInvite(client: MatrixClient, adminRoom: string, token: string): Promise<void> {
