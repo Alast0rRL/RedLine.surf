@@ -78,8 +78,12 @@ function dropRenderer(track: HTMLElement) {
     let busy = false;
     const dt = f.dt || 0;
     state.forEach((s, i) => {
-      if (Number.isNaN(s.x)) s.x = center;
-      else if (dt > 0) {
+      // dt = 0 — мгновенная установка (первый показ, jump после перезагрузки, ресайз): анимации
+      // следом не будет, и отставшая капелька так и висела бы над чужой вкладкой
+      if (Number.isNaN(s.x) || dt <= 0) {
+        s.x = center;
+        s.v = 0;
+      } else {
         const a = -s.k * (s.x - center) - s.c * s.v;
         s.v += a * dt;
         s.x += s.v * dt;
