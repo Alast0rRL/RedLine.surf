@@ -1,13 +1,22 @@
+import { useRef } from 'react';
 import { Button } from './ui';
 import { toggleTheme, useTheme } from '../lib/theme';
 
 export function ThemeToggle({ className }: { className?: string }) {
   const theme = useTheme();
+  // значок анимируется только после смены темы, а не при каждом монтировании списка
+  const shown = useRef(theme);
+  const swapped = useRef(false);
+  if (shown.current !== theme) {
+    shown.current = theme;
+    swapped.current = true;
+  }
+  const cls = `theme-toggle${swapped.current ? ' theme-toggle--swap' : ''}`;
   const label = theme === 'dark' ? 'Светлая тема' : 'Тёмная тема';
   return (
     <Button
       icon
-      className={className ? `theme-toggle ${className}` : 'theme-toggle'}
+      className={className ? `${cls} ${className}` : cls}
       aria-label={label}
       title={label}
       onClick={toggleTheme}

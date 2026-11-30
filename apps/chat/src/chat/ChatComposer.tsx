@@ -456,7 +456,7 @@ export function ChatComposer({ backend, context, onClearContext, replyKeyboard }
             <span className="rec-bar__dot" />
             <span className="rec-bar__time">{formatDuration(elapsed)}</span>
             <span className="rec-bar__levels" aria-hidden="true">
-              {levels.map((l, i) => <span key={i} style={{ height: `${Math.max(10, l * 100)}%` }} />)}
+              {levels.map((l, i) => <span key={i} style={{ transform: `scaleY(${Math.max(0.1, l).toFixed(3)})` }} />)}
             </span>
             {rec.locked ? (
               <Button variant="ghost" size="sm" onClick={() => void finish(false)} aria-label="Удалить запись">

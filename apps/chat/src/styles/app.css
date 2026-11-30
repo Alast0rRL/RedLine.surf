@@ -253,6 +253,9 @@ a { color: inherit; }
 }
 .theme-toggle > svg { width: 1.25rem; height: 1.25rem; }
 .theme-toggle__sun { color: var(--rl-yellow-500); }
+/* смена темы: новый значок доворачивается на место (только после нажатия, не при каждом показе) */
+.theme-toggle--swap > svg { animation: theme-icon-in var(--m-base) var(--m-out) both; }
+@keyframes theme-icon-in { from { opacity: 0; transform: rotate(-90deg) scale(0.6); } }
 .screen__theme.rl-btn {
   position: fixed;
   z-index: 3;
@@ -614,7 +617,8 @@ a { color: inherit; }
 .upload-preview { display: block; max-width: 220px; max-height: 260px; border-radius: 15px; opacity: 0.6; }
 .upload-voice { display: flex; align-items: center; gap: 6px; padding: 4px 0; }
 .upload-progress { height: 3px; margin: 6px 4px 2px; border-radius: 2px; background: rgb(255 255 255 / 0.25); overflow: hidden; }
-.upload-progress span { display: block; height: 100%; background: #fff; transition: width var(--m-base) var(--m-out); }
+/* полоса растёт scaleX: ширина пересчитывала раскладку пузыря на каждый процент */
+.upload-progress span { display: block; height: 100%; background: #fff; transform-origin: left center; transition: transform var(--m-base) var(--m-out); }
 
 /* ============ Композер ============ */
 .composer {
@@ -657,7 +661,8 @@ a { color: inherit; }
 .rec-bar__dot { width: 10px; height: 10px; flex: none; border-radius: 50%; background: var(--rl-red-500); animation: rec-pulse 1s ease-in-out infinite; }
 .rec-bar__time { font-family: var(--rl-font-mono); font-size: var(--rl-text-sm); min-width: 2.6rem; }
 .rec-bar__levels { display: flex; align-items: center; gap: 2px; height: 1.5rem; flex: 1; min-width: 0; justify-content: flex-end; overflow: hidden; }
-.rec-bar__levels span { width: 3px; flex: none; border-radius: 2px; background: var(--rl-red-400); }
+/* уровень записи — scaleY от полной высоты: высота меняла раскладку строки каждый кадр */
+.rec-bar__levels span { width: 3px; height: 100%; flex: none; border-radius: 2px; background: var(--rl-red-400); transform-origin: center; transition: transform 90ms linear; }
 .rec-bar__hint { display: inline-flex; align-items: center; gap: 4px; flex: none; color: var(--rl-color-text-muted); font-size: var(--rl-text-xs); white-space: nowrap; }
 @keyframes rec-pulse { 50% { opacity: 0.25; } }
 
@@ -897,11 +902,10 @@ a { color: inherit; }
 
 /* скелетон списка «Люди» */
 .people-skeleton { display: flex; flex-direction: column; gap: var(--rl-space-3); }
-.skeleton-line { display: block; width: 100%; height: 0.875rem; border-radius: var(--rl-radius-md); background: linear-gradient(90deg, var(--rl-color-skeleton-a), var(--rl-color-skeleton-b), var(--rl-color-skeleton-a)); background-size: 200% 100%; animation: skeleton-shimmer 1.4s linear infinite; }
+/* скелет один — .rl-skeleton (redline-ui); здесь только размеры строк */
+.skeleton-line { display: block; width: 100%; height: 0.875rem; border-radius: var(--rl-radius-md); }
 .skeleton-line--title { width: 40%; height: 1rem; }
 .skeleton-line--short { width: 65%; }
-@keyframes skeleton-shimmer { to { background-position: -200% 0; } }
-@media (prefers-reduced-motion: reduce) { .skeleton-line { animation: none; } }
 
 /* Компактные настройки: группы строк в одну колонку */
 .settings-group { padding: 0 var(--rl-space-4); }
@@ -947,7 +951,7 @@ a { color: inherit; }
   text-align: right;
   overflow-wrap: anywhere;
 }
-.settings-row__chevron { display: grid; place-items: center; flex: none; color: var(--rl-color-text-subtle); transform: rotate(180deg); }
+.settings-row__chevron { display: grid; place-items: center; flex: none; color: var(--rl-color-text-subtle); transform: rotate(180deg); transition: transform var(--m-base) var(--m-out); }
 .settings-row__chevron--open { transform: rotate(90deg); }
 .settings-row > .segmented { flex: none; }
 .segmented--compact { gap: 2px; padding: 2px; }

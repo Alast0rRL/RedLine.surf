@@ -15,11 +15,11 @@ import './styles/app.css';
 import './styles/effects.css';
 import './styles/motion.css';
 import './styles/roles.css';
-import { toast } from '@redline/ui';
 import { MatrixProvider } from './state/MatrixContext';
 import { App } from './App';
 import { initTheme } from './lib/theme';
 import { installBubbleOpen } from './lib/bubbleOpen';
+import { showUpdateCard } from './lib/updateCard';
 
 const updateSW = registerSW({
   onNeedRefresh() {
@@ -31,8 +31,7 @@ const updateSW = registerSW({
       /* хранилище недоступно — спросим */
     }
     if (!signedIn) return void updateSW(true);
-    toast('Доступно обновление — нажмите, чтобы перезапустить', { duration: 0 });
-    document.querySelector('.rl-toaster')?.addEventListener('click', () => void updateSW(true), { once: true });
+    showUpdateCard(() => void updateSW(true));
   },
   onRegisteredSW(_url, registration) {
     if (!registration) return;

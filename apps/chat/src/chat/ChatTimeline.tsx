@@ -39,7 +39,7 @@ function Uploads({ uploads }: { uploads: ChatUpload[] }) {
               </div>
             ) : (
               <div className="upload-progress" role="progressbar" aria-valuenow={Math.round(u.progress * 100)} aria-valuemin={0} aria-valuemax={100}>
-                <span style={{ width: `${Math.max(4, u.progress * 100)}%` }} />
+                <span style={{ transform: `scaleX(${Math.max(0.04, u.progress).toFixed(3)})` }} />
               </div>
             )}
           </div>

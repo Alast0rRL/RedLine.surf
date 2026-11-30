@@ -337,9 +337,9 @@ export function People() {
         <div className="people-skeleton" aria-busy="true" aria-label="Загружаем список">
           {[0, 1, 2].map((i) => (
             <Card solid className="settings-card" key={i}>
-              <span className="skeleton-line skeleton-line--title" />
-              <span className="skeleton-line" />
-              <span className="skeleton-line skeleton-line--short" />
+              <span className="rl-skeleton skeleton-line skeleton-line--title" />
+              <span className="rl-skeleton skeleton-line" />
+              <span className="rl-skeleton skeleton-line skeleton-line--short" />
             </Card>
           ))}
         </div>
