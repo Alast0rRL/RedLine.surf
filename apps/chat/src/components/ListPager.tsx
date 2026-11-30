@@ -13,6 +13,8 @@ type Listener = (f: PagerFrame) => boolean | void;
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 
 /** Общая пружина жестов (lib/motion.ts): страница и капля садятся с еле заметным «желе». */
+/** Предел скорости броска, страниц/с. */
+const MAX_FLING = 4;
 const SPRING_K = SPRING.stiffness;
 const SPRING_C = springDamping();
 
@@ -67,6 +69,8 @@ export class PagerEngine {
   /** Отпустили палец: куда долетит по инерции — туда и садимся. */
   release(v: number): void {
     const max = this.count - 1;
+    // бросок сильнее этого пружина не догоняет: лента и капля перелетали за край и замирали там
+    v = clamp(v, -MAX_FLING, MAX_FLING);
     let t = Math.round(clamp(this.p + v * 0.18, 0, max));
     // резкий бросок решает, даже если палец прошёл меньше половины
     if (Math.abs(v) > 0.55) t = clamp(v > 0 ? Math.ceil(this.p - 0.02) : Math.floor(this.p + 0.02), 0, max);
@@ -312,7 +316,8 @@ export function ListPager({ tab, chats, tg }: { tab: Tab; chats: ReactNode; tg: 
       // резинка за краями
       if (p < 0) p = -rubber(-p);
       else if (p > max) p = max + rubber(p - max);
-      const dtm = Math.max(1, e.timeStamp - st.t);
+      // события пальца приходят и через 1 мс — скорость по такому шагу улетала в десятки страниц/с
+      const dtm = Math.max(8, e.timeStamp - st.t);
       const inst = ((dir * (t.clientX - st.lx)) / st.scale) * (1000 / dtm);
       st.v = st.v * 0.6 + inst * 0.4;
       st.lx = t.clientX;

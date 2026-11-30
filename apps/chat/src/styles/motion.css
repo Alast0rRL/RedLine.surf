@@ -93,6 +93,11 @@ html[data-rl-route-dir="open"]::view-transition-new(rl-room),
 html[data-rl-route-dir="close"]::view-transition-old(rl-room) { background: var(--chat-bg); }
 html[data-rl-route-dir="open"]::view-transition-group(rl-room),
 html[data-rl-route-dir="close"]::view-transition-group(rl-room) { z-index: 2; }
+
+/* закрытие на широком экране: новый снимок (заглушка «Выберите чат») по умолчанию лежит поверх старого,
+   и её текст просвечивал сквозь схлопывающийся пузырь — старый снимок поднимаем наверх */
+html[data-rl-route-dir="close"]::view-transition-old(rl-room) { z-index: 1; }
+
 @media (max-width: 899px) {
   html[data-rl-route-dir="open"]::view-transition-old(rl-list) { animation: rl-dim-out var(--m-screen) var(--m-out) both; }
   html[data-rl-route-dir="close"]::view-transition-new(rl-list) { animation: rl-dim-in calc(var(--m-screen) * 0.75) var(--m-out) both; }
