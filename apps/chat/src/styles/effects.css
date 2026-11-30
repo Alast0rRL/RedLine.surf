@@ -87,7 +87,7 @@
 .settings > .settings-group,
 .info > .rl-card,
 .info > .settings-card,
-.splash__content > * {
+.splash__content > :not(.rl-spinner) {
   animation: rl-reveal-in var(--m-screen) var(--m-out) both;
 }
 /* карточка входа появляется целиком: раньше ехали и форма, и поля внутри неё — сдвиги складывались */
