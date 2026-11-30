@@ -15,7 +15,7 @@ import { isPinUser } from '../lib/pin';
 import { isBotUser } from '../bots/registry';
 import { leaveRoom, setRoomMuted, setRoomPinned } from '../lib/rooms';
 import { Avatar, Button, Icon, toast } from '../components/ui';
-import { APK_URL, shouldOfferApk } from '../components/AppDownload';
+import { APK_URL, shouldOfferApkInMenu } from '../components/AppDownload';
 import { ExtraIcon } from '../components/extraIcons';
 import { NewChatModal } from './NewChat';
 import { ConfirmDialog } from './infoParts';
@@ -377,8 +377,8 @@ export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings, follow }:
           <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={20} />
           {theme === 'dark' ? 'Светлая тема' : 'Тёмная тема'}
         </button>
-        {/* только Android в браузере: в самом приложении и на компьютере пункта нет */}
-        {shouldOfferApk() && (
+        {/* меню есть только в телефонной раскладке; в самом приложении и на iPhone пункта нет */}
+        {shouldOfferApkInMenu() && (
           <a className="side-menu__item" href={APK_URL} download="Redline.apk" onClick={close}>
             <Icon name="download" size={20} /> Скачать приложение
           </a>

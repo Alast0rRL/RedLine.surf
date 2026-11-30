@@ -10,8 +10,23 @@ export const APK_URL = '/download/redline.apk';
 export function shouldOfferApk(): boolean {
   if (typeof navigator === 'undefined') return false;
   if (!/Android/i.test(navigator.userAgent)) return false;
-  if (document.referrer.startsWith('android-app://')) return false;
-  return !window.matchMedia?.('(display-mode: standalone)').matches;
+  return !isInstalledApp();
+}
+
+/** Уже внутри приложения: APK (TWA) или установленный PWA. */
+export function isInstalledApp(): boolean {
+  if (document.referrer.startsWith('android-app://')) return true;
+  return !!window.matchMedia?.('(display-mode: standalone)').matches;
+}
+
+/**
+ * Для бокового меню: оно и так есть только в телефонной раскладке, поэтому прячем пункт
+ * лишь там, где APK бесполезен — внутри приложения и на iPhone/iPad.
+ */
+export function shouldOfferApkInMenu(): boolean {
+  if (typeof navigator === 'undefined' || isInstalledApp()) return false;
+  const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  return !ios;
 }
 
 export function AppDownload({ className }: { className?: string }) {
