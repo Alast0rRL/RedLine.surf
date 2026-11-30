@@ -377,7 +377,7 @@ export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings, follow }:
           <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={20} />
           {theme === 'dark' ? 'Светлая тема' : 'Тёмная тема'}
         </button>
-        {/* меню есть только в телефонной раскладке; в самом приложении и на iPhone пункта нет */}
+        {/* меню есть только в телефонной раскладке; на iPhone APK не поставить — там пункта нет */}
         {shouldOfferApkInMenu() && (
           <a className="side-menu__item" href={APK_URL} download="Redline.apk" onClick={close}>
             <Icon name="download" size={20} /> Скачать приложение

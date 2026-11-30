@@ -20,11 +20,11 @@ export function isInstalledApp(): boolean {
 }
 
 /**
- * Для бокового меню: оно и так есть только в телефонной раскладке, поэтому прячем пункт
- * лишь там, где APK бесполезен — внутри приложения и на iPhone/iPad.
+ * Для бокового меню: оно и так есть только в телефонной раскладке. Показываем и внутри
+ * приложения — оттуда APK скачивают, чтобы переслать родным. Прячем только на iPhone/iPad.
  */
 export function shouldOfferApkInMenu(): boolean {
-  if (typeof navigator === 'undefined' || isInstalledApp()) return false;
+  if (typeof navigator === 'undefined') return false;
   const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   return !ios;
 }
