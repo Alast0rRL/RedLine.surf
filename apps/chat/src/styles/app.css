@@ -1073,10 +1073,10 @@ a { color: inherit; }
   background: var(--rl-red-500);
   transform-origin: center;
 }
-/* капля = два круга-конца + середина шириной 1px, растянутая scaleX (ChatSwitch.tsx) */
+/* капля = два круга-конца + середина 100px, растянутая scaleX (1px при масштабе 125% округляется до 0.8px и середина выходит короче) (ChatSwitch.tsx) */
 .chat-switch__blob--l,
 .chat-switch__blob--r { aspect-ratio: 1; width: auto; }
-.chat-switch__blob--m { width: 1px; border-radius: 0; transform-origin: 0 50%; }
+.chat-switch__blob--m { width: 100px; border-radius: 0; transform-origin: 0 50%; }
 .chat-switch__blob--l, .chat-switch__blob--m, .chat-switch__blob--r { will-change: transform; }
 .chat-switch__blob--drop { top: 50%; width: 16px; height: 16px; margin-top: -8px; opacity: 0; }
 .chat-switch__blob--drop + .chat-switch__blob--drop { width: 11px; height: 11px; margin-top: -5.5px; }

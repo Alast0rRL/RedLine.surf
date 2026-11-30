@@ -65,7 +65,7 @@ function dropRenderer(track: HTMLElement) {
     const ys = sy.toFixed(4);
     capL.style.transform = `translate3d(${left.toFixed(2)}px,0,0) scaleY(${ys})`;
     capR.style.transform = `translate3d(${(left + w - h).toFixed(2)}px,0,0) scaleY(${ys})`;
-    mid.style.transform = `translate3d(${(left + h / 2).toFixed(2)}px,0,0) scale(${(w - h).toFixed(2)},${ys})`;
+    mid.style.transform = `translate3d(${(left + h / 2).toFixed(2)}px,0,0) scale(${((w - h) / 100).toFixed(4)},${ys})`;
     if (lit) {
       const inset = top + ((1 - sy) * h) / 2;
       lit.style.clipPath = `inset(${inset.toFixed(2)}px ${(tw - left - w).toFixed(2)}px ${inset.toFixed(2)}px ${left.toFixed(2)}px round 999px)`;
