@@ -53,50 +53,48 @@ html:not(.dark) .glow-dot { background: radial-gradient(circle, rgb(var(--rl-red
 html:not(.dark) .glow-dot__bright { background: radial-gradient(circle, rgb(var(--rl-red-500-rgb) / .1) 0%, rgb(var(--rl-red-500-rgb) / .04) 40%, transparent 70%); }
 @media (hover: none), (pointer: coarse) { #glow-overlay { display: none; } }
 
-/* --- Схема чата --- */
-.chat-map { position: relative; width: 100%; max-width: 26rem; aspect-ratio: 10 / 9; margin: 0 auto; }
-.chat-node { position: absolute; display: flex; flex-direction: column; align-items: center; gap: .75rem; transform: translate(-50%, -50%); text-align: center; }
-.chat-node--mc { left: 17.5%; top: 25%; }
-.chat-node--discord { left: 82.5%; top: 25%; }
-.chat-node--main { left: 50%; top: 72.2%; }
-.chat-node__circle {
-  display: grid;
-  place-items: center;
-  width: 5.5rem;
-  height: 5.5rem;
-  border-radius: 9999px;
-  background: #fff;
-  border: 1px solid rgb(var(--rl-red-500-rgb) / .15);
-  box-shadow: var(--rl-shadow-xl);
+/* --- Секции: общий заголовок --- */
+@layer components {
+  .section-eyebrow { @apply mb-4 text-xs font-black uppercase tracking-[0.3em] text-redline-red; }
+  .section-title { @apply text-4xl md:text-6xl font-black uppercase tracking-tighter leading-[0.95]; }
+
+  .btn-primary { @apply inline-flex items-center justify-center px-7 py-4 rounded-2xl bg-redline-red text-white font-black text-sm uppercase tracking-widest shadow-xl hover:brightness-110 hover:-translate-y-0.5 transition-all duration-300; }
+  .btn-ghost { @apply inline-flex items-center justify-center px-7 py-4 rounded-2xl border border-gray-300 dark:border-white/15 font-black text-sm uppercase tracking-widest hover:border-redline-red hover:text-redline-red transition-all duration-300; }
+
+  /* Технологии: крупный блок (карта, чат) и плитка */
+  .tech-block { @apply grid lg:grid-cols-12 gap-10 lg:gap-16 items-center py-10 md:py-16 border-t border-gray-200 dark:border-white/10; }
+  .tech-media { @apply relative block overflow-hidden rounded-3xl aspect-video shadow-2xl ring-1 ring-black/5 dark:ring-white/10; }
+  .tech-num { @apply mb-3 font-mono text-sm font-bold text-redline-red; }
+  .tech-title { @apply text-3xl md:text-5xl font-black uppercase tracking-tighter leading-[0.95] mb-6; }
+  .tech-lead { @apply text-lg text-gray-600 dark:text-gray-300 leading-relaxed; }
+  .tech-list { @apply mt-6 space-y-3 text-gray-500 dark:text-gray-400 leading-relaxed; }
+  .tech-list li { @apply relative pl-6; }
+  .tech-list li::before { content: ""; @apply absolute left-0 top-[0.6em] w-2 h-2 bg-redline-red; }
+  .tech-list b { @apply font-bold text-gray-900 dark:text-gray-100; }
+  .tech-chip { @apply inline-flex items-center px-3 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-widest; }
+  .tech-tile { @apply relative p-8 md:p-10 rounded-3xl bg-gray-50 dark:bg-white/[0.03] border border-gray-200 dark:border-white/10 hover:border-redline-red/60 transition-colors duration-300; }
+  .tech-tile .tech-icon { @apply grid place-items-center w-14 h-14 rounded-2xl bg-white dark:bg-white/5 border border-gray-200 dark:border-white/10 text-redline-red; }
+  #start .tech-tile, #admin .tech-tile { @apply bg-white dark:bg-white/[0.03]; }
+
+  /* Лента общего чата (иллюстрация) */
+  .chat-feed { @apply rounded-3xl overflow-hidden bg-gray-50 dark:bg-white/[0.03] border border-gray-200 dark:border-white/10 shadow-2xl; }
+  .chat-feed__head { @apply flex items-center justify-between gap-3 flex-wrap px-6 py-4 border-b border-gray-200 dark:border-white/10 text-gray-500 dark:text-gray-400; }
+  .chat-feed__list { @apply p-4 md:p-6 space-y-2; }
+  .chat-msg { @apply flex gap-4 p-3 rounded-2xl; }
+  .chat-msg--soon { @apply border border-dashed border-redline-red/40; }
+  .chat-msg__avatar { @apply w-10 h-10 shrink-0 rounded-lg; image-rendering: pixelated; }
+  .tag { @apply not-italic inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider; }
+  .tag--mc { @apply bg-green-600/15 text-green-700 dark:text-green-400; }
+  .tag--discord { background: rgb(88 101 242 / .15); color: #5865F2; }
+  .dark .tag--discord { color: #8b95ff; }
+  .tag--rl { @apply bg-redline-red/10 text-redline-red; }
+
+  .gallery-arrow { @apply grid place-items-center w-12 h-12 rounded-full border border-gray-300 dark:border-white/15 hover:border-redline-red hover:text-redline-red active:scale-95 transition; }
 }
-.dark .chat-node__circle { background: var(--rl-ink-900); border-color: rgb(255 255 255 / .1); }
-.chat-node__circle--main {
-  width: 7.5rem;
-  height: 7.5rem;
-  color: #fff;
-  background: rgb(var(--rl-red-500-rgb));
-  border-color: transparent;
-  box-shadow: 0 20px 50px rgb(var(--rl-red-500-rgb) / .35);
-}
-.chat-node__label { font-size: .75rem; font-weight: 900; text-transform: uppercase; letter-spacing: .08em; color: var(--rl-gray-500); }
-.dark .chat-node__label { color: var(--rl-gray-400); }
-.chat-soon { font-size: 9px; font-weight: 900; text-transform: uppercase; letter-spacing: .18em; }
-.chat-spark { transform-box: view-box; transform-origin: 0 0; }
-.chat-spark--mc { animation: chat-spark-mc 3s linear infinite; }
-.chat-spark--discord { animation: chat-spark-discord 3s linear infinite .7s; }
-@keyframes chat-spark-mc {
-  0% { transform: translate(200px, 260px); opacity: 0; }
-  12% { opacity: 1; }
-  85% { opacity: 1; }
-  100% { transform: translate(70px, 90px); opacity: 0; }
-}
-@keyframes chat-spark-discord {
-  0% { transform: translate(200px, 260px); opacity: 0; }
-  12% { opacity: 1; }
-  85% { opacity: 1; }
-  100% { transform: translate(330px, 90px); opacity: 0; }
-}
-@media (prefers-reduced-motion: reduce) { .chat-spark { display: none; } }
+
+/* Сообщения в ленте появляются по очереди, когда блок доехал */
+.js .reveal .chat-msg { opacity: 0; transform: translateY(8px); transition: opacity .5s var(--rl-ease-out-expo), transform .5s var(--rl-ease-out-expo); transition-delay: calc(300ms + var(--i, 0) * 350ms); }
+.js .reveal.active .chat-msg { opacity: 1; transform: none; }
 
 /* --- Фон hero --- */
 .hero-background { background: linear-gradient(#e9e9e9, #fafafa); }
@@ -113,8 +111,8 @@ html:not(.dark) .glow-dot__bright { background: radial-gradient(circle, rgb(var(
 /* --- Появление блоков при прокрутке. Без JS (нет класса .js) всё видно сразу --- */
 .js .reveal {
   opacity: 0;
-  transform: translateY(30px);
-  transition: opacity var(--rl-duration-reveal) var(--rl-ease-out-expo), transform var(--rl-duration-reveal) var(--rl-ease-out-expo);
+  transform: translateY(16px);
+  transition: opacity .6s var(--rl-ease-out-expo), transform .6s var(--rl-ease-out-expo);
   transition-delay: var(--reveal-delay, 0ms);
 }
 .js .reveal.active { opacity: 1; transform: none; }
@@ -145,6 +143,6 @@ dialog.rl-dialog[open] { animation: dialog-in var(--rl-duration-slow) var(--rl-e
 @media (prefers-reduced-motion: reduce) {
   #glow-overlay { display: none; }
   .blob, .parallax > use, .skeleton { animation: none; }
-  .js .reveal { opacity: 1; transform: none; transition: none; }
+  .js .reveal, .js .reveal .chat-msg { opacity: 1; transform: none; transition: none; }
   dialog.rl-dialog[open] { animation: none; }
 }

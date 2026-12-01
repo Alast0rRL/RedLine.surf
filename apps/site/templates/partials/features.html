@@ -1,21 +1,133 @@
-{% set features = [
-    ('🛡️', 'Защита вещей', 'Инвентарь не исчезает по таймеру и не горит в лаве. Игра без лишнего стресса.'),
-    ('💎', 'Отсутствие вайпов', 'Мир существует вечно. Твои постройки станут частью истории сервера.'),
-    ('🎙️', 'Голосовой чат', 'Живое общение с игроками прямо в Minecraft. Слышно, с какой стороны идёт голос.'),
-    ('🗺️', 'Живая 3D карта', 'Весь мир в браузере: смотри, где поселения игроков, и планируй вылазки.'),
-    ('⚔️', 'Головы игроков', 'Уникальные трофеи после каждой PvP победы. Собери свою коллекцию.'),
-    ('⏳', 'Безопасность баз', 'Забудь о гриферстве. Мы откатим любые разрушения в один клик.'),
+{# Технологии Redline: две главные (карта и чат) крупно, остальные плиткой #}
+{% set feed = [
+    ('Alast0r_RL', 'mc', 'Кто на спавн? Открыл новый рынок у реки'),
+    ('Necr0manthre', 'discord', 'Через 10 минут буду, сейчас с работы'),
+    ('German', 'mc', 'Я уже тут, жду у фонтана'),
 ] %}
-<section id="features" class="py-32 bg-white dark:bg-dark-bg relative z-10 text-center">
+{% set tiles = [
+    ('items', 'Вещи после смерти не пропадают',
+     'Свой плагин, написанный под Redline. Всё, что выпало из тебя при смерти, не исчезает через 5 минут и не горит в лаве или огне. Вернуться за вещами можно спокойно, без гонки с таймером.',
+     'Обычный дроп при этом живёт по ванильным правилам: выброшенный мусор сгорает и пропадает, мир не захламляется.'),
+    ('rollback', 'Откат грифа в 2 клика',
+     'Сервер записывает каждый поставленный и сломанный блок: кто, что и когда. Если базу разломали, пишешь админу.',
+     'Он находит разрушения по журналу и откатывает их парой кликов: постройка возвращается как была, а гриферу остаётся бан.'),
+    ('voice', 'Голосовой чат',
+     'Говоришь в игре, и тебя слышат игроки рядом: вблизи громче, вдали тише, и понятно, с какой стороны голос. Встретить соседа в шахте и услышать его раньше, чем увидеть, — отдельное удовольствие.',
+     'Для друзей есть группы: в группе слышно друг друга на любом расстоянии. Работает через мод на клиенте.'),
+    ('head', 'Головы игроков',
+     'Убил игрока — с него падает голова с его скином. Настоящий трофей: её можно поставить на стену, на пьедестал или над входом в базу.',
+     'Собери коллекцию голов всех, кого победил в PvP.'),
+] %}
+<section id="features" class="relative z-10 py-16 md:py-32 bg-white dark:bg-dark-bg">
     <div class="container mx-auto px-6">
-        <h2 class="text-4xl font-black uppercase italic tracking-tighter mb-16 reveal">Технологии Redline</h2>
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {% for icon, title, text in features %}
-            <div class="reveal p-10 rounded-[40px] bg-gray-50 dark:bg-white/[0.03] backdrop-blur-md border border-gray-100 dark:border-white/5 hover:border-redline-red/50 hover:-translate-y-1 transition-all duration-500 text-left" style="--reveal-delay: {{ (loop.index0 % 3) * 100 }}ms">
-                <div class="text-4xl mb-6" aria-hidden="true">{{ icon }}</div>
-                <h3 class="text-xl font-black mb-4 uppercase text-redline-red">{{ title }}</h3>
-                <p class="text-gray-500 dark:text-gray-400 text-sm leading-relaxed">{{ text }}</p>
+        <header class="reveal mb-16 md:mb-24 max-w-3xl">
+            <p class="section-eyebrow">Технологии Redline</p>
+            <h2 class="section-title">Не просто ванилла</h2>
+            <p class="mt-6 text-lg md:text-xl text-gray-500 dark:text-gray-400 leading-relaxed">Выживание остаётся честным, а всё, что обычно бесит, мы починили. Главное — карта мира и общий чат.</p>
+        </header>
+
+        <!-- 01. Карта -->
+        <article id="map" class="tech-block scroll-mt-28">
+            <a href="{{ site.map_url }}" target="_blank" rel="noopener" class="reveal tech-media group lg:col-span-7" aria-label="Открыть 3D-карту в новой вкладке">
+                <img src="/static/map.jpg" width="1200" height="675" loading="lazy" alt="Карта мира сервера Redline" class="w-full h-full object-cover transition duration-700 group-hover:scale-105">
+                <span class="absolute inset-0 bg-gradient-to-t from-black/70 via-black/0 to-black/0"></span>
+                <span class="absolute left-5 bottom-5 right-5 flex items-center justify-between gap-4">
+                    <span class="tech-chip bg-black/50 text-white backdrop-blur-md">BlueMap · 3D</span>
+                    <span class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white text-black text-xs font-black uppercase tracking-widest translate-y-1 opacity-90 group-hover:translate-y-0 group-hover:opacity-100 transition">Открыть
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M7 17L17 7M8 7h9v9"/></svg>
+                    </span>
+                </span>
+            </a>
+
+            <div class="reveal lg:col-span-5" style="--reveal-delay: 100ms">
+                <p class="tech-num">01</p>
+                <h3 class="tech-title">Живая <span class="whitespace-nowrap">3D-карта</span></h3>
+                <p class="tech-lead">Весь мир сервера в 3D прямо в браузере — таким, каким его построили игроки. Крути камеру, приближайся к постройке до отдельного блока, ищи поселения и свободную землю под новую базу.</p>
+                <ul class="tech-list">
+                    <li><b>Три режима:</b> объёмный вид, план сверху и свободный полёт над миром.</li>
+                    <li><b>Обновляется сама.</b> Поставил блок в игре — скоро он появится на карте.</li>
+                    <li><b>Ссылка на точку.</b> Положение камеры хранится в адресе: скинь другу ссылку, и он увидит то же место.</li>
+                    <li><b>Работает с телефона.</b> Ничего ставить не нужно.</li>
+                </ul>
+                <a href="{{ site.map_url }}" target="_blank" rel="noopener" class="btn-primary mt-8">Открыть карту</a>
             </div>
+        </article>
+
+        <!-- 02. Единый чат -->
+        <article id="chat" class="tech-block scroll-mt-28">
+            <div class="reveal lg:col-span-5">
+                <p class="tech-num">02</p>
+                <h3 class="tech-title">Единый чат игры и Discord</h3>
+                <p class="tech-lead">Чат Minecraft и наш Discord — одна лента. Пишешь в игре, и сообщение появляется в канале Discord. Отвечают из Discord, и ответ видно в игре. Можно договориться с теми, кто на сервере, даже не запуская Minecraft.</p>
+                <ul class="tech-list">
+                    <li><b>Redline Чат</b> — наш собственный мессенджер. Работает в России без VPN, в браузере или как приложение на телефоне.</li>
+                    <li><b>Вход по нику</b> из Minecraft и PIN-коду. Без номера телефона и почты.</li>
+                    <li><b>Всё как в мессенджере:</b> личные сообщения, фото, видео, реакции и push-уведомления.</li>
+                </ul>
+                <div class="mt-8 flex flex-wrap gap-3">
+                    <a href="https://chat.redline.surf/#/mc" target="_blank" rel="noopener" class="btn-primary">Открыть Redline Чат</a>
+                    <a href="{{ site.discord }}" target="_blank" rel="noopener" class="btn-ghost">Наш Discord</a>
+                </div>
+            </div>
+
+            <div class="reveal lg:col-span-7" style="--reveal-delay: 100ms">
+                <div class="chat-feed" role="img" aria-label="Пример общей ленты: сообщения из Minecraft и Discord идут вперемешку">
+                    <div class="chat-feed__head">
+                        <span class="font-mono text-sm"># общий-чат</span>
+                        <span class="flex gap-1.5" aria-hidden="true"><i class="tag tag--mc">Minecraft</i><i class="tag tag--discord">Discord</i><i class="tag tag--rl">Redline Чат</i></span>
+                    </div>
+                    <ul class="chat-feed__list" aria-hidden="true">
+                        {% for nick, src, text in feed %}
+                        <li class="chat-msg" style="--i: {{ loop.index0 }}">
+                            <img src="https://mc-heads.net/avatar/{{ nick }}/64" width="40" height="40" loading="lazy" alt="" class="chat-msg__avatar">
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2 mb-1">
+                                    <span class="font-black text-sm">{{ nick }}</span>
+                                    <i class="tag tag--{{ src }}">{{ 'Minecraft' if src == 'mc' else 'Discord' }}</i>
+                                </div>
+                                <p class="text-sm text-gray-600 dark:text-gray-300">{{ text }}</p>
+                            </div>
+                        </li>
+                        {% endfor %}
+                        <li class="chat-msg chat-msg--soon" style="--i: 3">
+                            <span class="chat-msg__avatar grid place-items-center bg-redline-red text-white text-xs font-black">RL</span>
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2 mb-1">
+                                    <span class="font-black text-sm">Redline Чат</span>
+                                    <i class="tag tag--rl">скоро</i>
+                                </div>
+                                <p class="text-sm text-gray-500 dark:text-gray-400">Скоро подключится к этой же ленте: пиши откуда удобно — тебя увидят все.</p>
+                            </div>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </article>
+
+        <!-- 03–06. Остальное -->
+        <div class="grid md:grid-cols-2 gap-6 mt-8 md:mt-12">
+            {% for icon, title, lead, more in tiles %}
+            <article class="reveal tech-tile" style="--reveal-delay: {{ (loop.index0 % 2) * 100 }}ms">
+                <div class="flex items-start justify-between gap-4 mb-6">
+                    <span class="tech-icon" aria-hidden="true">
+                        <svg viewBox="0 0 16 16" shape-rendering="crispEdges" class="w-8 h-8">
+                        {% if icon == 'items' %}
+                            <path fill="#8B5E34" d="M1 5h14v10H1z"/><path fill="#6B4F2A" d="M1 9h14v1H1z"/><path fill="#B8862F" d="M1 5h14v1H1zM1 14h14v1H1z"/><path fill="#d4d4d4" d="M7 8h2v3H7z"/><path fill="#5BC0EB" d="M3 1h2v3H3zM11 2h2v2h-2z"/><path fill="#E0C044" d="M7 0h2v3H7z"/>
+                        {% elif icon == 'rollback' %}
+                            <path fill="currentColor" d="M3 2h2v2H3zM1 4h6v2H1zM3 6h2v1H3zM7 2h5v2H7zM12 4h2v2h-2zM14 6h1v5h-1zM12 11h2v2h-2zM5 13h7v2H5zM3 11h2v2H3zM1 8h2v3H1z"/><path fill="currentColor" d="M8 6h2v4H8zM10 9h2v2h-2z" opacity=".6"/>
+                        {% elif icon == 'voice' %}
+                            <path fill="currentColor" d="M2 6h3v4H2zM5 4h2v8H5zM7 2h2v12H7z"/><path fill="currentColor" d="M11 6h1v4h-1zM13 4h1v8h-1z" opacity=".6"/>
+                        {% else %}
+                            <path fill="#3B2A1A" d="M2 1h12v5H2z"/><path fill="#C68E63" d="M2 6h12v9H2zM2 4h2v2H2zM12 4h2v2h-2z"/><path fill="#fff" d="M4 8h2v2H4zM10 8h2v2h-2z"/><path fill="#3C5BA8" d="M5 8h1v2H5zM11 8h1v2h-1z"/><path fill="#8A4F38" d="M6 12h4v1H6z"/>
+                        {% endif %}
+                        </svg>
+                    </span>
+                    <span class="tech-num !mb-0">0{{ loop.index + 2 }}</span>
+                </div>
+                <h3 class="text-2xl md:text-3xl font-black uppercase tracking-tight leading-none mb-4">{{ title }}</h3>
+                <p class="text-gray-600 dark:text-gray-300 leading-relaxed">{{ lead }}</p>
+                <p class="mt-3 text-sm text-gray-500 dark:text-gray-400 leading-relaxed">{{ more }}</p>
+            </article>
             {% endfor %}
         </div>
     </div>
