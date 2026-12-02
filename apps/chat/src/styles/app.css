@@ -1169,3 +1169,10 @@ a { color: inherit; }
 .app-download { gap: var(--rl-space-2); text-decoration: none; }
 .login__app { margin-top: var(--rl-space-4); }
 .settings__app { margin-top: var(--rl-space-4); }
+
+/* Заголовок страницы (Настройки, Люди, Роли): крупный и на одной линии с карточками,
+   а не мелкая строка, прилипшая к краю панели, когда кнопки «Назад» нет */
+.topbar.topbar--page .topbar__name { font-size: var(--rl-text-xl); font-weight: 700; letter-spacing: -0.01em; }
+@media (min-width: 900px) {
+  .topbar.topbar--page { padding-left: max(var(--rl-space-4), calc((100% - 40rem) / 2)); }
+}

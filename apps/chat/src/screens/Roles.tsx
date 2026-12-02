@@ -374,7 +374,7 @@ export function Roles() {
   if (!admin || !token) {
     return (
       <section className="pane pane--room" aria-label="Роли">
-        <header className="topbar topbar--room">
+        <header className="topbar topbar--room topbar--page">
           <Button variant="ghost" icon aria-label="Назад" onClick={() => navigate.backToSettings()}>
             <Icon name="back" />
           </Button>
@@ -391,7 +391,7 @@ export function Roles() {
 
   return (
     <section className="pane pane--room" aria-label="Роли">
-      <header className="topbar topbar--room">
+      <header className="topbar topbar--room topbar--page">
         <Button variant="ghost" icon aria-label="Назад" onClick={() => navigate.backToSettings()}>
           <Icon name="back" />
         </Button>

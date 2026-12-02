@@ -33,7 +33,7 @@ function loginText(user: string, info: LoginInfo | undefined): string {
 function Frame({ children }: { children: ReactNode }) {
   return (
     <section className="pane pane--room" aria-label="Люди">
-      <header className="topbar topbar--room">
+      <header className="topbar topbar--room topbar--page">
         <Button variant="ghost" icon aria-label="Назад" onClick={() => navigate.backToSettings()}>
           <Icon name="back" />
         </Button>

@@ -732,7 +732,7 @@ export function Settings() {
 
   return (
     <section className="pane pane--room" aria-label="Настройки">
-      <header className="topbar topbar--room">
+      <header className="topbar topbar--room topbar--page">
         <Button variant="ghost" icon aria-label="Назад" className="topbar__back" onClick={() => navigate.list()}><Icon name="back" /></Button>
         <span className="topbar__title"><span className="topbar__name">Настройки</span></span>
       </header>
