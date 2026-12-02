@@ -324,7 +324,7 @@
   to { transform: rotate(-45deg) scaleX(1); }
 }
 
-/* Заставка: точки → кольцо → линия → занавес. Красные линии с ровным мягким свечением. */
+/* Заставка: дуги → кольцо → линия → занавес. Красные линии с ровным мягким свечением. */
 .splash-morph {
   position: absolute;
   inset: 0;
@@ -342,9 +342,6 @@
   stroke: var(--rl-color-accent);
   stroke-width: 3;
   stroke-linecap: round;
-}
-.rl-saber__dot {
-  fill: var(--rl-color-accent);
 }
 .splash-curtain {
   position: absolute;
