@@ -2,7 +2,12 @@
 # поэтому новое приложение ставится поверх старого). Пароль ключа спросит apksigner.
 $ErrorActionPreference = 'Stop'
 $env:JAVA_HOME = Join-Path $env:LOCALAPPDATA 'Programs\jdk-17.0.21.1+2'
-$env:ANDROID_HOME = Join-Path $env:LOCALAPPDATA 'Android\Sdk'
+# SDK ставился из приложения Claude, поэтому Windows держит его в папке пакета Claude, а не в обычном LocalAppData
+$env:ANDROID_HOME = @(
+    (Join-Path $env:LOCALAPPDATA 'Android\Sdk'),
+    'C:\Users\Hunter\AppData\Local\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\Android\Sdk'
+) | Where-Object { Test-Path (Join-Path $_ 'build-tools\35.0.0') } | Select-Object -First 1
+if (-not $env:ANDROID_HOME) { throw 'Не найден Android SDK (build-tools 35.0.0)' }
 # прокси Happ для загрузки зависимостей; через GRADLE_OPTS, т.к. PowerShell 5.1 ломает аргументы -Dx.y=z
 $env:GRADLE_OPTS = '-Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=10809 -Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=10809'
 $java = Join-Path $env:JAVA_HOME 'bin\java.exe'
