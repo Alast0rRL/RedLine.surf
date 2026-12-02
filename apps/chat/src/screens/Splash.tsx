@@ -252,8 +252,8 @@ const toD = (p: Pt[]) =>
  * Две красные дуги на одной окружности, напротив друг друга.
  * intro: дуги вырастают из ничего и разгоняются, вместе замыкая кольцо;
  * spin:  кольцо крутится, пока идёт загрузка;
- * exit:  кольцо докручивается до диагонали и в момент остановки распрямляется в одну линию (обе дуги
- *        ложатся друг на друга), линия вытягивается через весь экран; дальше её подхватывает занавес.
+ * exit:  кольцо тормозит до диагонали, вторая дуга догоняет первую и ложится на неё, эта одна дуга
+ *        разгибается в линию и вытягивается через весь экран; дальше её подхватывает занавес.
  */
 function MorphLines({ center, mode, onIntroDone, onExitDone }: {
   center: { x: number; y: number };
@@ -291,7 +291,6 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
       const c: Pt = [center.x, center.y];
       const m = modeRef.current;
       const t = Math.max(0, now - startRef.current);
-      const u: Pt = [Math.SQRT1_2, -Math.SQRT1_2]; // диагональ снизу-слева → вверх-вправо
       const TAIL = 150; // градусов у каждой дуги в кольце
 
       let tail = TAIL;
@@ -327,26 +326,30 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
         }
         const { from, to } = exitFromRef.current;
         const q = clamp01(t / UNWIND_MS);
-        const ang = from + (to - from) * (1 - (1 - q) * (1 - q));
+        const ang = from + (to - from) * (1 - (1 - q) * (1 - q)); // дуга A тормозит до диагонали
         angleRef.current = ang;
-        // круг держится круглым почти до конца докрутки и складывается в линию за последние ~35% (~200 мс)
-        const uq = clamp01((q - 0.65) / 0.35);
+        // B догоняет A по кругу и ложится на неё — остаётся одна дуга (две наложенные)
+        const merge = (() => {
+          const z = clamp01(q / 0.6);
+          return z * z * (3 - 2 * z);
+        })();
+        // затем эта одна дуга разгибается в прямую, как лук, — никакого «глаза» и овала
+        const uq = clamp01((q - 0.5) / 0.5);
         const unbend = uq * uq * (3 - 2 * uq);
         const arcLen = (RING_R * TAIL * Math.PI) / 180;
         const full = Math.hypot(w, h) * 2.4;
         const g = clamp01((t - UNWIND_MS * 0.85) / (EXIT_MS - UNWIND_MS * 0.85));
         const L = arcLen * Math.exp(Math.log(full / arcLen) * g * g * (3 - 2 * g));
         const k = (((TAIL * Math.PI) / 180) * (1 - unbend)) / L;
-        const ar = (ang * Math.PI) / 180;
-        const tau: Pt = [u[0] * Math.cos(ar) - u[1] * Math.sin(ar), u[0] * Math.sin(ar) + u[1] * Math.cos(ar)];
         const strand = (midDeg: number): Pt[] => {
           const mr = (midDeg * Math.PI) / 180;
           const e: Pt = [Math.cos(mr), Math.sin(mr)];
           const rr = RING_R * (1 - unbend);
+          const tau: Pt = [-e[1], e[0]]; // по ходу вращения
           return curvePts([c[0] + e[0] * rr, c[1] + e[1] * rr], tau, [-e[0], -e[1]], L, k);
         };
         a = strand(225 + ang);
-        b = strand(45 + ang);
+        b = strand(225 + ang - 180 * (1 - merge));
         if (t >= EXIT_MS && doneRef.current !== 'exit') {
           doneRef.current = 'exit';
           cbs.current.onExitDone();
