@@ -78,7 +78,7 @@ function RoomScreen({ client, room, encrypted }: { client: MatrixClient; room: R
       {searching ? (
         <RoomSearch client={client} room={room} onClose={closeSearch} onTarget={setSearchTarget} />
       ) : (
-        <header className="topbar topbar--room topbar--notch" style={{ '--notch-side': canCall ? '8.5rem' : '3.25rem' } as CSSProperties}>
+        <header className={`topbar topbar--room topbar--notch${canCall ? ' topbar--calls' : ''}`} style={{ '--notch-side': canCall ? '8.5rem' : '3.25rem' } as CSSProperties}>
           <Button variant="ghost" icon aria-label="Назад к чатам" className="topbar__back" onClick={() => navigate.list()}>
             <Icon name="back" />
           </Button>

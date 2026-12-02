@@ -11,7 +11,7 @@
   flex-direction: column;
   align-items: center;
   gap: var(--rl-space-4);
-  padding: calc(env(safe-area-inset-top, 0px) + var(--rl-space-5))
+  padding: calc(var(--safe-top, env(safe-area-inset-top, 0px)) + var(--rl-space-5))
     calc(env(safe-area-inset-right, 0px) + var(--rl-space-4))
     calc(env(safe-area-inset-bottom, 0px) + var(--rl-space-6))
     calc(env(safe-area-inset-left, 0px) + var(--rl-space-4));
@@ -51,7 +51,7 @@
 
 .call__local {
   position: absolute;
-  top: calc(env(safe-area-inset-top, 0px) + 5.5rem);
+  top: calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 5.5rem);
   right: calc(env(safe-area-inset-right, 0px) + var(--rl-space-4));
   width: clamp(5.5rem, 22vw, 9rem);
   aspect-ratio: 3 / 4;
@@ -164,7 +164,7 @@
 
 @media (min-width: 900px) {
   .call__local {
-    top: calc(env(safe-area-inset-top, 0px) + var(--rl-space-6));
+    top: calc(var(--safe-top, env(safe-area-inset-top, 0px)) + var(--rl-space-6));
     width: 12rem;
   }
 

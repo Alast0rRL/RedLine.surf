@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
 import { useMatrix } from './state/MatrixContext';
 import { attach as attachCall, detach as detachCall } from './call/CallManager';
 import { CallOverlay } from './call/CallOverlay';
@@ -11,7 +11,7 @@ import { useNativeEvents } from './hooks/useNativeEvents';
 import { isPinUser } from './lib/pin';
 import { ThemeToggle } from './components/ThemeToggle';
 import { McRegister } from './screens/McRegister';
-import { Splash } from './screens/Splash';
+import { SplashOverlay } from './screens/Splash';
 import { Login } from './screens/Login';
 import { PinEntry } from './screens/PinEntry';
 import { JoinFamily } from './screens/JoinFamily';
@@ -152,6 +152,26 @@ function CallHost() {
 
 function AppContent() {
   const { status, error, progress, client } = useMatrix();
+  const [splashMounted, setSplashMounted] = useState(true);
+  const [splashReady, setSplashReady] = useState(false);
+
+  // Показываем оверлей на boot/starting/fatal; на ready/logged-out запускаем выход.
+  useEffect(() => {
+    if (status === 'boot' || status === 'starting') {
+      setSplashMounted(true);
+      setSplashReady(false);
+      return;
+    }
+    if (status === 'fatal') {
+      setSplashMounted(true);
+      setSplashReady(false);
+      return;
+    }
+    if (status === 'ready' || status === 'logged-out') {
+      setSplashMounted(true);
+      setSplashReady(true);
+    }
+  }, [status]);
   const route = useHashRoute();
   useEdgeSwipeBack();
   useTgVersion();
@@ -185,18 +205,21 @@ function AppContent() {
     }
   }, [status, route, client]);
 
-  if (status === 'boot') return <Splash />;
-  if (status === 'fatal') return <Splash error={error} />;
+  const splashText = status === 'starting' ? (progress ?? 'Синхронизация…') : undefined;
+  const splashError = status === 'fatal' ? error : null;
+  // fatal держит сплэш без выхода; ready/logged-out — играем выход поверх целевого экрана.
+  const splashShouldExit = splashReady && status !== 'fatal';
+
+  let loggedOutScreen: ReactElement | null = null;
   if (status === 'logged-out') {
-    if (route.name === 'join') return <JoinFamily code={route.code} />;
-    if (route.name === 'personal') {
-      return <PinEntry key={route.link.user + route.link.key} link={route.link} />;
-    }
-    if (route.name === 'mc') return <McRegister />;
-    if (route.name === 'mc-login') return <Login mode="mc" />;
-    if (route.name === 'family-login') return <Login mode="family" />;
-    if (route.name === 'old-invite') {
-      return (
+    if (route.name === 'join') loggedOutScreen = <JoinFamily code={route.code} />;
+    else if (route.name === 'personal') {
+      loggedOutScreen = <PinEntry key={route.link.user + route.link.key} link={route.link} />;
+    } else if (route.name === 'mc') loggedOutScreen = <McRegister />;
+    else if (route.name === 'mc-login') loggedOutScreen = <Login mode="mc" />;
+    else if (route.name === 'family-login') loggedOutScreen = <Login mode="family" />;
+    else if (route.name === 'old-invite') {
+      loggedOutScreen = (
         <main className="screen login">
           <RedLines />
           <ThemeToggle className="screen__theme" />
@@ -206,16 +229,17 @@ function AppContent() {
           <Waves />
         </main>
       );
-    }
-    return <Login mode="any" />;
+    } else loggedOutScreen = <Login mode="any" />;
   }
-  if (status === 'starting') return <Splash text={progress ?? 'Синхронизация…'} />;
-  if (route.name === 'old-invite') return null;
 
-  if (route.name === 'personal') {
+  const showReadyApp = status === 'ready' && route.name !== 'old-invite';
+  const showPersonalReady = showReadyApp && route.name === 'personal';
+
+  let readyApp: ReactElement | null = null;
+  if (showPersonalReady) {
     const userId = client?.getUserId();
     const ownName = userId ? client?.getUser(userId)?.displayName : null;
-    return (
+    readyApp = (
       <div className="app" data-view="detail">
         <Waves className="app__waves" />
         <AppLines />
@@ -238,45 +262,62 @@ function AppContent() {
         </section>
       </div>
     );
+  } else if (showReadyApp) {
+    const tgOn = isTgConnected();
+    const onTg = tgOn && (route.name === 'tg' || route.name === 'tg-chat');
+    const isList = route.name === 'list' || route.name === 'start' || route.name === 'tg';
+    const view = isList ? 'list' : 'detail';
+    const roomId = route.name === 'room' || route.name === 'room-info' || route.name === 'room-media' ? route.roomId : undefined;
+    // «Чаты» и Telegram — две страницы одной ленты: обе живут всё время, между ними листаем пальцем
+    readyApp = (
+      <div className="app" data-view={view}>
+        <Waves className="app__waves" />
+        <AppLines />
+        <OfflineBar />
+        {!onTg && <><Onboarding /><PushPrompt /></>}
+        <ListPager
+          tab={onTg ? 'tg' : 'chats'}
+          chats={<ChatList activeRoomId={roomId} />}
+          tg={tgOn ? <TgListPage activeId={route.name === 'tg-chat' ? route.peerId : undefined} /> : null}
+        />
+        {onTg ? (
+          <TgDetail peerId={route.name === 'tg-chat' ? route.peerId : undefined} />
+        ) : (
+          <>
+            {route.name === 'room' && <RoomView key={route.roomId} roomId={route.roomId} />}
+            {route.name === 'room-info' && <RoomInfo key={route.roomId} roomId={route.roomId} />}
+            {route.name === 'room-media' && <RoomMedia key={route.roomId} roomId={route.roomId} />}
+            {route.name === 'user' && <UserProfile key={route.userId} userId={route.userId} />}
+            {route.name === 'settings' && <Settings />}
+            {route.name === 'people' && <People />}
+            {route.name === 'roles' && <Roles />}
+            {route.name === 'tg-connect' && <TgConnect />}
+            {isList && (
+              <section className="pane pane--room pane--placeholder" aria-hidden="true">
+                <p>Выберите чат</p>
+              </section>
+            )}
+          </>
+        )}
+      </div>
+    );
   }
 
-  const tgOn = isTgConnected();
-  const onTg = tgOn && (route.name === 'tg' || route.name === 'tg-chat');
-  const isList = route.name === 'list' || route.name === 'start' || route.name === 'tg';
-  const view = isList ? 'list' : 'detail';
-  const roomId = route.name === 'room' || route.name === 'room-info' || route.name === 'room-media' ? route.roomId : undefined;
-  // «Чаты» и Telegram — две страницы одной ленты: обе живут всё время, между ними листаем пальцем
+  // Под оверлеем рендерим целевой экран, чтобы затвор открывал реальное приложение/логин.
+  const beneath = status === 'logged-out' ? loggedOutScreen : readyApp;
+
   return (
-    <div className="app" data-view={view}>
-      <Waves className="app__waves" />
-      <AppLines />
-      <OfflineBar />
-      {!onTg && <><Onboarding /><PushPrompt /></>}
-      <ListPager
-        tab={onTg ? 'tg' : 'chats'}
-        chats={<ChatList activeRoomId={roomId} />}
-        tg={tgOn ? <TgListPage activeId={route.name === 'tg-chat' ? route.peerId : undefined} /> : null}
-      />
-      {onTg ? (
-        <TgDetail peerId={route.name === 'tg-chat' ? route.peerId : undefined} />
-      ) : (
-        <>
-          {route.name === 'room' && <RoomView key={route.roomId} roomId={route.roomId} />}
-          {route.name === 'room-info' && <RoomInfo key={route.roomId} roomId={route.roomId} />}
-          {route.name === 'room-media' && <RoomMedia key={route.roomId} roomId={route.roomId} />}
-          {route.name === 'user' && <UserProfile key={route.userId} userId={route.userId} />}
-          {route.name === 'settings' && <Settings />}
-          {route.name === 'people' && <People />}
-          {route.name === 'roles' && <Roles />}
-          {route.name === 'tg-connect' && <TgConnect />}
-          {isList && (
-            <section className="pane pane--room pane--placeholder" aria-hidden="true">
-              <p>Выберите чат</p>
-            </section>
-          )}
-        </>
+    <>
+      {beneath}
+      {splashMounted && (
+        <SplashOverlay
+          text={splashText}
+          error={splashError}
+          ready={splashShouldExit}
+          onExited={() => setSplashMounted(false)}
+        />
       )}
-    </div>
+    </>
   );
 }
 

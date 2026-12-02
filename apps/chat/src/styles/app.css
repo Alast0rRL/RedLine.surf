@@ -26,7 +26,9 @@
   --chat-lines-opacity: 0.35;
   --chat-pane-blur: 8px;
   --chat-topbar-h: 3.5rem;
-  --chat-safe-top: env(safe-area-inset-top, 0px);
+  /* верхний отступ — максимум из safe-area (браузер) и вставки от нативной оболочки */
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--native-inset-top, 0px));
+  --chat-safe-top: var(--safe-top);
   --chat-safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
@@ -69,6 +71,8 @@
 }
 
 html, body, #root { height: 100%; }
+/* без двойного тапа-зума; у просмотрщика картинок свой touch-action: none */
+html, body { touch-action: manipulation; }
 body {
   overflow: hidden;
   overscroll-behavior: none;
@@ -151,19 +155,7 @@ a { color: inherit; }
   text-transform: none;
 }
 
-/* загрузка — на фоне самого чата, без серой подложки экранов входа */
-.splash { --chat-screen: linear-gradient(transparent, transparent); }
-.splash__content { position: relative; z-index: 2; display: grid; justify-items: center; gap: var(--rl-space-6); }
-.splash__logo {
-  font-family: var(--rl-font-display);
-  font-weight: var(--rl-weight-black);
-  font-size: var(--rl-text-5xl);
-  color: var(--rl-color-accent);
-  text-transform: uppercase;
-  letter-spacing: var(--rl-tracking-tighter);
-}
-.splash__text { margin: 0; color: var(--rl-color-text-muted); font-size: var(--rl-text-sm); }
-.splash__error { max-width: 22rem; margin: 0; color: var(--rl-danger-500); text-align: center; }
+/* сплэш — см. styles/splash.css */
 
 /* ============ Оболочка ============ */
 .app {
@@ -1221,6 +1213,8 @@ a { color: inherit; }
 /* Шапка чата — тоже капля-вырез: аватар и название свисают от верхнего края, «Назад», звонки и
    поиск остаются на прозрачной полосе по бокам */
 .topbar.topbar--notch {
+  --notch-bg: var(--rl-color-surface);
+  --notch-r: 18px;
   position: relative;
   background: transparent;
   border-bottom: 0;
@@ -1228,9 +1222,10 @@ a { color: inherit; }
   -webkit-backdrop-filter: none;
 }
 .topbar--notch .topbar__open {
-  --notch-bg: var(--rl-color-surface);
-  --notch-r: 18px;
   /* по центру шапки; ширина — чтобы не налезть на кнопки с обеих сторон (--notch-side из RoomView) */
+  display: flex;
+  align-items: center;
+  gap: 10px;
   position: absolute;
   top: 0;
   left: 50%;
@@ -1245,6 +1240,41 @@ a { color: inherit; }
 .topbar--notch .topbar__open:hover { background: var(--notch-bg); }
 /* кнопки справа прижаты к краю: капля из потока вынута */
 .topbar--notch .topbar__open + * { margin-left: auto; }
+
+/* С звонками кнопок справа больше, чем слева: каплю не центрируем жёстко, а тянем флексом,
+   оставляя вокруг неё место под «плечи», чтобы они не касались соседних кнопок */
+.topbar--notch.topbar--calls { gap: var(--rl-space-1); }
+.topbar--notch.topbar--calls .topbar__open {
+  position: relative;
+  top: auto;
+  left: auto;
+  transform: none;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: none;
+  margin: 0 var(--notch-r);
+  padding: 8px 12px 10px;
+}
+.topbar--notch.topbar--calls .topbar__open + * { margin-left: 0; }
+
+/* Круглые иконочные кнопки в шапке комнаты — в одной строке с аватаркой капли:
+   шапка уже добавила safe-top, капля сверху ещё 8px, поэтому 40px-кнопку сдвигаем на 4px */
+.topbar--notch .rl-btn--icon {
+  flex: none;
+  align-self: flex-start;
+  width: 2.5rem;
+  min-width: 2.5rem;
+  height: 2.5rem;
+  --_h: 2.5rem;
+  margin-top: 4px;
+  border: 1px solid var(--rl-color-border);
+  border-radius: 50%;
+  background: var(--notch-bg);
+  color: var(--rl-color-text);
+  box-shadow: 0 1px 0 var(--rl-color-border), 0 6px 12px rgb(0 0 0 / 0.05);
+}
+.topbar--notch .rl-btn--icon:hover { background: var(--notch-bg); color: var(--rl-color-text); }
+.topbar--notch .rl-btn--icon:active { scale: 0.94; }
 .topbar--notch .topbar__open:hover .topbar__name { color: var(--rl-color-accent); }
 .topbar--notch .topbar__open::before,
 .topbar--notch .topbar__open::after {
