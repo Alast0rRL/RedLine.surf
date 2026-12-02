@@ -146,9 +146,29 @@ async function chosenUsername(client: MatrixClient, wanted: string, links: { use
   return user;
 }
 
+/**
+ * Ссылки, которые больше ничего не держат: приглашение отозвано или истекло (токена нет среди
+ * ждущих), а аккаунт по ней так и не создан. Их логин снова свободен — убираем из списка.
+ */
+async function pruneStaleLinks(client: MatrixClient, links: PersonalLink[], liveTokens: Set<string>): Promise<PersonalLink[]> {
+  const orphans = links.filter((l) => !liveTokens.has(l.token));
+  if (!orphans.length) return links;
+  const stale = new Set<string>();
+  await Promise.all(orphans.map(async (l) => {
+    // занят логин — человек уже зашёл, ссылка ему нужна для входа
+    if (await client.isUsernameAvailable(l.user).catch(() => false)) stale.add(l.token + l.user);
+  }));
+  if (!stale.size) return links;
+  const kept = links.filter((l) => !stale.has(l.token + l.user));
+  await saveLinks(client, kept);
+  return kept;
+}
+
 async function doCreateInvite(client: MatrixClient, adminRoom: string, name: string, wanted?: string): Promise<CreatedInvite> {
   // Выбранный логин проверяем до выпуска токена, чтобы не плодить отозванные
-  if (wanted?.trim()) await chosenUsername(client, wanted, await loadLinks(client));
+  const liveTokens = new Set((await readMetadata(client)).map((i) => i.token));
+  const links = await pruneStaleLinks(client, await loadLinks(client), liveTokens);
+  if (wanted?.trim()) await chosenUsername(client, wanted, links);
   const { body } = await runAdminCommand(client, adminRoom, '!admin token issue --once');
   const match = /New registration token issued:\s*`([A-Za-z0-9]{16})`/.exec(body);
   if (!match) throw new Error('Не удалось создать приглашение. Попробуйте ещё раз');
@@ -217,6 +237,11 @@ async function doLoadInvites(client: MatrixClient, adminRoom: string): Promise<I
   } catch {
     console.warn('Не удалось обновить метаданные приглашений');
   }
+  try {
+    await pruneStaleLinks(client, await loadLinks(client), new Set(live.map((i) => i.token)));
+  } catch {
+    console.warn('Не удалось убрать старые ссылки');
+  }
   return live.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
 }
 
@@ -229,8 +254,19 @@ export function createInvite(client: MatrixClient, adminRoom: string, name: stri
   return serialized(() => doCreateInvite(client, adminRoom, name, login));
 }
 
+/** Отзыв приглашения: токен, его подпись и личная ссылка, по которой ещё никто не зашёл. */
 export function revokeInvite(client: MatrixClient, adminRoom: string, token: string): Promise<void> {
-  return serialized(() => doRevokeInvite(client, adminRoom, token));
+  return serialized(async () => {
+    await doRevokeInvite(client, adminRoom, token);
+    try {
+      const invites = await readMetadata(client);
+      const rest = invites.filter((i) => i.token !== token);
+      if (rest.length !== invites.length) await saveMetadata(client, rest);
+      await pruneStaleLinks(client, await loadLinks(client), new Set(rest.map((i) => i.token)));
+    } catch {
+      console.warn('Не удалось убрать отозванную ссылку');
+    }
+  });
 }
 
 /** Забыть человека: его личная ссылка и ещё не использованный токен регистрации. */
