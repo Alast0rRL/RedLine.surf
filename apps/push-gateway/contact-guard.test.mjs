@@ -45,7 +45,8 @@ before(async () => {
     }
     if (u.pathname.startsWith('/_matrix/client/v3/directory/room/')) {
       const alias = decodeURIComponent(u.pathname.slice('/_matrix/client/v3/directory/room/'.length));
-      return send(200, { room_id: alias.includes('minecraft') ? '!mc:redline.surf' : '!other:redline.surf' });
+      const id = alias.includes('minecraft') ? '!mc:redline.surf' : alias.includes('bugs') ? '!bugs:redline.surf' : '!other:redline.surf';
+      return send(200, { room_id: id });
     }
     proxyHits.push({ method: req.method, path: u.pathname, raw, auth: !!token });
     if (u.pathname.endsWith('/user_directory/search')) {
@@ -192,6 +193,26 @@ test('state member join self to role room forbidden', async () => {
   const r = await call('PUT', '/_matrix/client/v3/rooms/!mc:redline.surf/state/m.room.member/%40mama%3Aredline.surf', { membership: 'join' }, 'tokFam');
   assert.equal(r.status, 403);
   assert.equal(proxyHits.length, 0);
+});
+
+test('room shared by several roles: anyone with one of them may join', async () => {
+  const fam = roles.roleRow('family');
+  const mc = roles.roleRow('minecraft');
+  roles.updateRole('family', { rooms: [...fam.rooms, 'bugs'] });
+  roles.updateRole('minecraft', { rooms: [...mc.rooms, 'bugs'] });
+  try {
+    proxyHits = [];
+    const fam1 = await call('PUT', '/_matrix/client/v3/rooms/!bugs:redline.surf/state/m.room.member/%40mama%3Aredline.surf', { membership: 'join' }, 'tokFam');
+    assert.equal(fam1.status, 200);
+    const pl = await call('PUT', '/_matrix/client/v3/rooms/!bugs:redline.surf/state/m.room.member/%40steve%3Aredline.surf', { membership: 'join' }, 'tokPlayer');
+    assert.equal(pl.status, 200);
+    // чисто ролевая комната minecraft для семьи по-прежнему закрыта
+    const famMc = await call('PUT', '/_matrix/client/v3/rooms/!mc:redline.surf/state/m.room.member/%40mama%3Aredline.surf', { membership: 'join' }, 'tokFam');
+    assert.equal(famMc.status, 403);
+  } finally {
+    roles.updateRole('family', { rooms: fam.rooms });
+    roles.updateRole('minecraft', { rooms: mc.rooms });
+  }
 });
 
 test('createRoom initial_state member -> 403', async () => {

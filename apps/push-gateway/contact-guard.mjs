@@ -116,6 +116,19 @@ export function createContactGuard({ homeserverUrl, roles, serverName, log = () 
     return out;
   }
 
+  /**
+   * Ролевая комната закрыта для requester, если она числится за ролями и ни одной из них у него нет.
+   * Одна комната может быть у нескольких ролей (общий чат «Баги» — семья и игроки).
+   */
+  async function roleRoomClosed(roomId, requester, token) {
+    const refs = roleRoomRefs();
+    const ids = await Promise.all(refs.map((rr) => resolveRoomId(rr.alias, token)));
+    const owners = refs.filter((rr, i) => ids[i] && ids[i] === roomId).map((rr) => rr.roleId);
+    if (owners.length === 0) return false;
+    const mine = roles.rolesOf(requester);
+    return !owners.some((r) => mine.includes(r));
+  }
+
   async function identify(req) {
     const token = extractToken(req);
     if (!token) return null;
@@ -130,15 +143,8 @@ export function createContactGuard({ homeserverUrl, roles, serverName, log = () 
     if (!roomId || typeof roomId !== 'string' || !roomId.startsWith('!')) {
       return up.passthrough(req, res, log, 'contact upstream error');
     }
-    const refs = roleRoomRefs();
-    const ids = await Promise.all(refs.map((rr) => resolveRoomId(rr.alias, token))); 
-    const mine = roles.rolesOf(requester);
-    if (mine.includes('admin')) return up.passthrough(req, res, log, 'contact upstream error');
-    for (let i = 0; i < refs.length; i++) {
-      if (ids[i] && ids[i] === roomId && !mine.includes(refs[i].roleId)) { 
-        return deny(res, 'join', 'role room');
-      }
-    }
+    if (roles.rolesOf(requester).includes('admin')) return up.passthrough(req, res, log, 'contact upstream error');
+    if (await roleRoomClosed(roomId, requester, token)) return deny(res, 'join', 'role room');
     return up.passthrough(req, res, log, 'contact upstream error');
   }
 
@@ -232,12 +238,7 @@ export function createContactGuard({ homeserverUrl, roles, serverName, log = () 
       let joinedRoomId = roomRef;
       if (joinedRoomId && joinedRoomId.startsWith('#')) joinedRoomId = await resolveRoomId(joinedRoomId, token);
       if (joinedRoomId && joinedRoomId.startsWith('!')) {
-        const refs = roleRoomRefs();
-        const ids = await Promise.all(refs.map((rr) => resolveRoomId(rr.alias, token)));
-        const mine = roles.rolesOf(requester);
-        for (let i = 0; i < refs.length; i++) {
-          if (ids[i] && ids[i] === joinedRoomId && !mine.includes(refs[i].roleId)) return deny(res, 'member_join', 'role room');
-        }
+        if (await roleRoomClosed(joinedRoomId, requester, token)) return deny(res, 'member_join', 'role room');
       }
     }
     forward(req, res, raw);
