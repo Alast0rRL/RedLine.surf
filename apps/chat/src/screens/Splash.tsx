@@ -61,7 +61,7 @@ export function SplashOverlay({ text, error, ready, onExited }: SplashOverlayPro
     }
 
     setPhase('exit-lines');
-    fallbackRef.current = window.setTimeout(finish, 1800);
+    fallbackRef.current = window.setTimeout(finish, 3200);
   }, [ready, error, phase, reduceMotion, finish, measureRing]);
 
   useEffect(() => () => {
@@ -126,7 +126,12 @@ export function SplashOverlay({ text, error, ready, onExited }: SplashOverlayPro
         />
       )}
 
-      {shutter ? (
+      {shutter && !reduceMotion ? (
+        <Curtain center={ringCenter} onDone={finish}>
+          {content}
+          <Waves />
+        </Curtain>
+      ) : shutter ? (
         <>
           <div className="splash-panel splash-panel--tl" onAnimationEnd={onShutterEnd}>
             {content}
@@ -260,6 +265,8 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
 }) {
   const pathA = useRef<SVGPathElement | null>(null);
   const pathB = useRef<SVGPathElement | null>(null);
+  const coreA = useRef<SVGPathElement | null>(null);
+  const coreB = useRef<SVGPathElement | null>(null);
   const dotA = useRef<SVGCircleElement | null>(null);
   const dotB = useRef<SVGCircleElement | null>(null);
   const modeRef = useRef(mode);
@@ -376,10 +383,10 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
         }
       }
 
-      pathA.current?.setAttribute('d', toD(a));
-      pathB.current?.setAttribute('d', toD(b));
-      if (pathA.current) pathA.current.style.opacity = String(lineO);
-      if (pathB.current) pathB.current.style.opacity = String(lineO);
+      for (const [el, pts] of [[pathA, a], [pathB, b], [coreA, a], [coreB, b]] as const) {
+        el.current?.setAttribute('d', toD(pts));
+        if (el.current) el.current.style.opacity = String(lineO);
+      }
       setDot(dotA.current, headA, dotR, dotO);
       setDot(dotB.current, headB, dotR, dotO);
       raf = requestAnimationFrame(frame);
@@ -390,11 +397,85 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
 
   return (
     <svg className="splash-morph" aria-hidden="true" focusable="false">
-      <path ref={pathA} className="splash-morph__line" />
-      <path ref={pathB} className="splash-morph__line" />
-      <circle ref={dotA} className="splash-morph__dot" r="0" />
-      <circle ref={dotB} className="splash-morph__dot" r="0" />
+      <path ref={pathA} className="rl-saber" />
+      <path ref={pathB} className="rl-saber" />
+      <path ref={coreA} className="rl-saber__core" />
+      <path ref={coreB} className="rl-saber__core" />
+      <circle ref={dotA} className="rl-saber__dot" r="0" />
+      <circle ref={dotB} className="rl-saber__dot" r="0" />
     </svg>
+  );
+}
+
+const CURTAIN_MS = 1250;
+const CURTAIN_GAP = 26; // «привычное» расстояние между линиями, px
+
+/**
+ * Занавес после заставки: экран режется ровно по линии, в которую свернулось кольцо (45° через центр кольца).
+ * Половины вместе со своими светящимися краями сначала расходятся на привычное расстояние — приоткрывают
+ * приложение узкой щелью, чуть задерживаются, — затем разъезжаются полностью.
+ */
+function Curtain({ center, onDone, children }: {
+  center: { x: number; y: number } | null;
+  onDone: () => void;
+  children: React.ReactNode;
+}) {
+  const sideA = useRef<HTMLDivElement | null>(null);
+  const sideB = useRef<HTMLDivElement | null>(null);
+  const done = useRef(onDone);
+  done.current = onDone;
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const c: Pt = center ? [center.x, center.y] : [w / 2, h / 2];
+  const D = Math.hypot(w, h) * 2;
+  const u: Pt = [Math.SQRT1_2, -Math.SQRT1_2];
+  const n: Pt = [Math.SQRT1_2, Math.SQRT1_2];
+  const p1: Pt = [c[0] - u[0] * D, c[1] - u[1] * D];
+  const p2: Pt = [c[0] + u[0] * D, c[1] + u[1] * D];
+  const poly = (sgn: 1 | -1) => {
+    const q = (p: Pt) => `${p[0] + sgn * n[0] * D}px ${p[1] + sgn * n[1] * D}px`;
+    return `polygon(${p1[0]}px ${p1[1]}px, ${p2[0]}px ${p2[1]}px, ${q(p2)}, ${q(p1)})`;
+  };
+  const edge = `M${p1[0]},${p1[1]} L${p2[0]},${p2[1]}`;
+
+  useEffect(() => {
+    const start = performance.now();
+    const far = Math.hypot(window.innerWidth, window.innerHeight);
+    const smooth = (x: number) => {
+      const q = clamp01(x);
+      return q * q * (3 - 2 * q);
+    };
+    let raf = 0;
+    const frame = (now: number) => {
+      const x = clamp01((now - start) / CURTAIN_MS);
+      const peek = smooth(x / 0.3) * (CURTAIN_GAP / 2);
+      const q = clamp01((x - 0.5) / 0.5);
+      const open = q * q * q * far * 1.1; // разгон, как у тяжёлой шторы
+      const off = peek + open;
+      if (sideA.current) sideA.current.style.transform = `translate(${-n[0] * off}px, ${-n[1] * off}px)`;
+      if (sideB.current) sideB.current.style.transform = `translate(${n[0] * off}px, ${n[1] * off}px)`;
+      if (x >= 1) {
+        done.current();
+        return;
+      }
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  return (
+    <>
+      {([[-1, sideA], [1, sideB]] as const).map(([sgn, ref]) => (
+        <div key={sgn} ref={ref} className="splash-curtain" aria-hidden={sgn === 1 ? true : undefined}>
+          <div className="splash-panel" style={{ clipPath: poly(sgn) }}>{children}</div>
+          <svg className="splash-morph" aria-hidden="true" focusable="false">
+            <path className="rl-saber" d={edge} />
+            <path className="rl-saber__core" d={edge} />
+          </svg>
+        </div>
+      ))}
+    </>
   );
 }
 
