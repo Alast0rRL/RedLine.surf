@@ -21,7 +21,43 @@ import { initTheme } from './lib/theme';
 import { installBubbleOpen } from './lib/bubbleOpen';
 import { showUpdateCard } from './lib/updateCard';
 
-const updateSW = registerSW({
+let swRegistration: ServiceWorkerRegistration | undefined;
+
+/**
+ * Переход на новую версию. Раньше шло через updateSW(true) из workbox-window: он шлёт команду
+ * «тому» ждущему воркеру, которого увидел первым. Если за это время вышла ещё одна версия, тот
+ * воркер уже выброшен, команда уходит в пустоту, перезагрузки нет — вечное «Обновляем…».
+ * Теперь: берём свежего ждущего воркера у регистрации, будим его, перезагружаемся по смене
+ * контроллера, а через 6 секунд — в любом случае.
+ */
+async function applyUpdate(): Promise<void> {
+  let reloaded = false;
+  const reload = () => {
+    if (reloaded) return;
+    reloaded = true;
+    window.location.reload();
+  };
+  navigator.serviceWorker?.addEventListener('controllerchange', reload, { once: true });
+  window.setTimeout(reload, 6000);
+  const reg = swRegistration ?? (await navigator.serviceWorker?.getRegistration().catch(() => undefined));
+  if (!reg) return reload();
+  await reg.update().catch(() => {});
+  const installing = reg.installing;
+  if (installing && !reg.waiting) {
+    await new Promise<void>((resolve) => {
+      const done = () => {
+        if (installing.state === 'installed' || installing.state === 'redundant' || installing.state === 'activated') resolve();
+      };
+      installing.addEventListener('statechange', done);
+      window.setTimeout(resolve, 5000);
+    });
+  }
+  const waiting = reg.waiting;
+  if (!waiting) return reload();
+  waiting.postMessage({ type: 'SKIP_WAITING' });
+}
+
+registerSW({
   onNeedRefresh() {
     // на экранах входа терять нечего — обновляемся сразу, иначе старая версия живёт до закрытия всех вкладок
     let signedIn = true;
@@ -30,11 +66,12 @@ const updateSW = registerSW({
     } catch {
       /* хранилище недоступно — спросим */
     }
-    if (!signedIn) return void updateSW(true);
-    showUpdateCard(() => void updateSW(true));
+    if (!signedIn) return void applyUpdate();
+    showUpdateCard(() => void applyUpdate());
   },
   onRegisteredSW(_url, registration) {
     if (!registration) return;
+    swRegistration = registration;
     // приложение на телефоне неделями живёт в фоне без перезагрузки — проверяем sw.js при каждом возврате
     let lastCheck = Date.now();
     document.addEventListener('visibilitychange', () => {
