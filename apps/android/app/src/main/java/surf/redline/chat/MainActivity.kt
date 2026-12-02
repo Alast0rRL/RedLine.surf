@@ -47,6 +47,17 @@ class MainActivity : ComponentActivity() {
     private lateinit var web: WebView
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var pendingPermission: PermissionRequest? = null
+    /** Высота статус-бара в CSS-пикселях: страница рисуется под ним и сама отступает. */
+    private var insetTopCss = 0
+
+    private val pickMedia = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { uris ->
+        fileCallback?.onReceiveValue(uris.toTypedArray())
+        fileCallback = null
+    }
+    private val pickOneMedia = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        fileCallback?.onReceiveValue(uri?.let { arrayOf(it) })
+        fileCallback = null
+    }
 
     private val pickFiles = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         fileCallback?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(r.resultCode, r.data))
@@ -82,8 +93,11 @@ class MainActivity : ComponentActivity() {
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
             web.setPadding(0, 0, 0, 0)
-            (web.layoutParams as FrameLayout.LayoutParams).setMargins(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            // сверху страница уходит под статус-бар (цвет шапки совпадает сам), снизу — над навигацией и клавиатурой
+            (web.layoutParams as FrameLayout.LayoutParams).setMargins(bars.left, 0, bars.right, maxOf(bars.bottom, ime.bottom))
             web.requestLayout()
+            insetTopCss = (bars.top / resources.displayMetrics.density).toInt()
+            pushInsets()
             WindowInsetsCompat.CONSUMED
         }
 
@@ -99,6 +113,9 @@ class MainActivity : ComponentActivity() {
             setSupportMultipleWindows(false)
             javaScriptCanOpenWindowsAutomatically = false
             textZoom = 100
+            setSupportZoom(false)
+            builtInZoomControls = false
+            displayZoomControls = false
             userAgentString = "$userAgentString RedlineApp/${BuildConfig.VERSION_NAME} (Android)"
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
@@ -228,6 +245,11 @@ class MainActivity : ComponentActivity() {
 
     // ---------- внутреннее ----------
 
+    private fun pushInsets() {
+        web.evaluateJavascript(
+            "document.documentElement.style.setProperty('--native-inset-top','${insetTopCss}px')", null)
+    }
+
     private fun isOurs(uri: Uri) = uri.scheme == "https" && uri.host == BuildConfig.APP_HOST
 
     private fun has(perm: String) = ContextCompat.checkSelfPermission(this, perm) == PackageManager.PERMISSION_GRANTED
@@ -263,6 +285,10 @@ class MainActivity : ComponentActivity() {
             Web.pageStarted()
         }
 
+        override fun onPageFinished(view: WebView, url: String?) {
+            pushInsets()
+        }
+
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
             // движок страницы упал или выгружен системой — пересоздаём экран, а не падаем целиком
             Web.detach(view)
@@ -291,6 +317,21 @@ class MainActivity : ComponentActivity() {
         override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
             fileCallback?.onReceiveValue(null)
             fileCallback = callback
+            // только фото/видео — системная галерея с выбором нескольких, как в мессенджерах
+            val accept = params.acceptTypes.flatMap { it.split(',') }.map { it.trim() }.filter { it.isNotEmpty() }
+            val visual = accept.isNotEmpty() && accept.all { it.startsWith("image/") || it.startsWith("video/") }
+            if (visual) {
+                val images = accept.all { it.startsWith("image/") }
+                val videos = accept.all { it.startsWith("video/") }
+                val type = when {
+                    images -> ActivityResultContracts.PickVisualMedia.ImageOnly
+                    videos -> ActivityResultContracts.PickVisualMedia.VideoOnly
+                    else -> ActivityResultContracts.PickVisualMedia.ImageAndVideo
+                }
+                val req = androidx.activity.result.PickVisualMediaRequest.Builder().setMediaType(type).build()
+                if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) pickMedia.launch(req) else pickOneMedia.launch(req)
+                return true
+            }
             return try {
                 pickFiles.launch(params.createIntent().apply {
                     if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
