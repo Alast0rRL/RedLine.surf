@@ -1,23 +1,28 @@
-# Сборка и подпись release APK ключом redline-chat.jks (тем же, что у прежнего TWA —
+﻿# Сборка и подпись release APK ключом redline-chat.jks (тем же, что у прежнего TWA —
 # поэтому новое приложение ставится поверх старого). Пароль ключа спросит apksigner.
 $ErrorActionPreference = 'Stop'
 $env:JAVA_HOME = Join-Path $env:LOCALAPPDATA 'Programs\jdk-17.0.21.1+2'
+$env:ANDROID_HOME = Join-Path $env:LOCALAPPDATA 'Android\Sdk'
+# прокси Happ для загрузки зависимостей; через GRADLE_OPTS, т.к. PowerShell 5.1 ломает аргументы -Dx.y=z
+$env:GRADLE_OPTS = '-Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=10809 -Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=10809'
 $java = Join-Path $env:JAVA_HOME 'bin\java.exe'
-$tools = Join-Path $env:LOCALAPPDATA 'Android\Sdk\build-tools\35.0.0'
+$tools = Join-Path $env:ANDROID_HOME 'build-tools\35.0.0'
 $signer = Join-Path $PSScriptRoot 'tools\apksigner.jar'
 $ks = Join-Path $env:USERPROFILE 'keys\redline-chat.jks'
-$proxy = '-Dhttps.proxyHost=127.0.0.1', '-Dhttps.proxyPort=10809', '-Dhttp.proxyHost=127.0.0.1', '-Dhttp.proxyPort=10809'
 
 Push-Location $PSScriptRoot
 try {
-    & .\gradlew.bat --no-daemon @proxy assembleRelease
+    & .\gradlew.bat --no-daemon assembleRelease
     if ($LASTEXITCODE -ne 0) { throw 'Сборка не удалась' }
 } finally { Pop-Location }
 
 $unsigned = Join-Path $PSScriptRoot 'app\build\outputs\apk\release\app-release-unsigned.apk'
 $aligned = Join-Path $PSScriptRoot 'app-release-aligned.apk'
 $out = Join-Path $PSScriptRoot 'Redline.apk'
-foreach ($p in $java, $signer, $ks, $unsigned) { '{0}  {1}' -f (Test-Path -LiteralPath $p), $p }
+foreach ($f in $java, $signer, $ks, $unsigned) { '{0}  {1}' -f (Test-Path -LiteralPath $f), $f }
 & (Join-Path $tools 'zipalign.exe') -f -p 4 $unsigned $aligned
+if ($LASTEXITCODE -ne 0) { throw 'zipalign не удался' }
 & $java -jar $signer sign --ks $ks --ks-key-alias redline --out $out $aligned
-if ($LASTEXITCODE -eq 0) { & $java -jar $signer verify --print-certs $out | Select-String 'SHA-256' }
+if ($LASTEXITCODE -ne 0) { throw 'Подпись не удалась' }
+& $java -jar $signer verify --print-certs $out | Select-String 'SHA-256'
+"Готово: $out"
