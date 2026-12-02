@@ -217,6 +217,25 @@ export async function adminSetPin(token: string, link: PersonalLink, pin: string
   await api('POST', 'admin-pin', await body('family'), token);
 }
 
+export interface LoginInfo {
+  via: 'phone' | 'login' | 'none';
+  mask?: string;
+  player?: boolean;
+}
+
+/** Как входит каждый человек (для админа): маска номера или логин; ключ — логин без @сервера. */
+export async function adminLogins(token: string): Promise<Map<string, LoginInfo>> {
+  type Row = { user: string; via: LoginInfo['via']; mask?: string };
+  const [family, players] = await Promise.all([
+    api<{ logins: Row[] }>('GET', 'logins', undefined, token).catch(() => ({ logins: [] as Row[] })),
+    api<{ logins: Row[] }>('GET', 'logins', undefined, token, 'player').catch(() => ({ logins: [] as Row[] })),
+  ]);
+  const out = new Map<string, LoginInfo>();
+  for (const r of players.logins) out.set(r.user, { via: r.via, mask: r.mask, player: true });
+  for (const r of family.logins) if (!out.has(r.user) || out.get(r.user)!.via === 'none') out.set(r.user, { via: r.via, mask: r.mask });
+  return out;
+}
+
 /** Проверка PIN: заходим с выведенным паролем и сразу закрываем этот лишний сеанс. */
 export async function verifyPin(link: PersonalLink, pin: string): Promise<void> {
   await checkPassword(link.user, await pinPassword(link, pin), 'Неверный PIN');

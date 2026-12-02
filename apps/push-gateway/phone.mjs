@@ -516,6 +516,24 @@ export function createPhoneApi({ dbPath, homeserverUrl, log, mode = 'phone', pre
     send(res, 200, { updated: true });
   }
 
+  /**
+   * Как каждый входит — для админа. Номер в базе не хранится, отдаём только маску.
+   * via: 'phone' — по номеру, 'login' — по логину (нику), 'none' — входа по PIN не настроено.
+   */
+  async function adminLogins(req, res) {
+    const caller = await whoami(req);
+    if (!caller) return send(res, 401, { error: 'Нужен вход' });
+    if (!admins.has(caller)) return send(res, 403, { error: 'Нет прав' });
+    const logins = Object.entries(db)
+      .filter(([k, r]) => !k.startsWith('invite:') && r && typeof r.user === 'string')
+      .map(([, r]) => {
+        if (!r.check) return { user: r.user, via: 'none' };
+        if (!byLogin && typeof r.mask === 'string' && r.mask.startsWith('+')) return { user: r.user, via: 'phone', mask: r.mask };
+        return { user: r.user, via: 'login', mask: byLogin ? (r.mask || r.user) : r.user };
+      });
+    send(res, 200, { logins });
+  }
+
   // старые маршруты связки/ролей убраны: роли — в /api/roles/
 
   function guestRows() {
@@ -756,6 +774,7 @@ export function createPhoneApi({ dbPath, homeserverUrl, log, mode = 'phone', pre
       else if (p === 'login' && req.method === 'POST') await login(req, res);
       else if (p === 'register' && req.method === 'POST') await register(req, res);
       else if (p === 'admin-pin' && req.method === 'POST') await adminPin(req, res);
+      else if (p === 'logins' && req.method === 'GET') await adminLogins(req, res);
       else if (p === 'link') send(res, 404, { error: 'not found' });
       else if (p === 'roles') send(res, 404, { error: 'not found' });
       else if (p.startsWith('user/') && req.method === 'DELETE') {

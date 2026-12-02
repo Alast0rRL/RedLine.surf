@@ -10,7 +10,7 @@ import { navigate } from '../hooks/useHashRoute';
 import { useClient } from '../state/MatrixContext';
 import { Avatar, Button, Card, Field, Icon, Modal, toast } from '../components/ui';
 import { QrCode } from '../components/QrCode';
-import { adminUnbindPhone, NO_TOKEN } from '../lib/phone';
+import { adminLogins, adminUnbindPhone, NO_TOKEN, type LoginInfo } from '../lib/phone';
 import { PinInput } from '../components/PinInput';
 import { loadGuests, promoteGuest, type GuestInfo } from '../lib/guestInvites';
 import { getFamilyRoomId, isInFamily, setInFamily } from '../lib/family';
@@ -21,6 +21,13 @@ const LOAD_TIMEOUT_MS = 15_000;
 interface Person {
   id: string;
   name: string;
+}
+
+/** Строка «как входит»: номер (маска) или логин; без записи — вход по логину и PIN ещё не настроен. */
+function loginText(user: string, info: LoginInfo | undefined): string {
+  if (info?.via === 'phone') return `Вход: номер ${info.mask ?? ''} · логин ${user}`;
+  if (info?.via === 'login') return `Вход: ${info.player ? 'ник' : 'логин'} ${info.mask ?? user}`;
+  return `Логин ${user} · вход по PIN не настроен`;
 }
 
 function Frame({ children }: { children: ReactNode }) {
@@ -45,6 +52,7 @@ export function People() {
   const [links, setLinks] = useState<PersonalLink[]>([]);
   const [people, setPeople] = useState<Person[]>([]);
   const [guests, setGuests] = useState<Map<string, GuestInfo>>(new Map());
+  const [logins, setLogins] = useState<Map<string, LoginInfo>>(new Map());
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
@@ -81,11 +89,13 @@ export function People() {
             setAdminRoom(null);
             return;
           }
-          const [liveInvites, ids, storedLinks, guestList] = await Promise.all([
+          const token = client.getAccessToken();
+          const [liveInvites, ids, storedLinks, guestList, loginMap] = await Promise.all([
             loadInvites(client, room),
             listUsers(client, room),
             loadLinks(client),
-            client.getAccessToken() ? loadGuests(client.getAccessToken()!).catch(() => []) : Promise.resolve([]),
+            token ? loadGuests(token).catch(() => []) : Promise.resolve([]),
+            token ? adminLogins(token).catch(() => new Map<string, LoginInfo>()) : Promise.resolve(new Map<string, LoginInfo>()),
           ]);
           // Удалённых сервер оставляет в списке, но стирает им профиль: пустой профиль — человека нет
           const me = client.getUserId();
@@ -104,6 +114,7 @@ export function People() {
           setLinks(storedLinks);
           setPeople(users);
           setGuests(new Map(guestList.map((g) => [g.user, g])));
+          setLogins(loginMap);
           setError(null);
         } catch (e) {
           console.warn('Не удалось загрузить раздел «Люди»', e);
@@ -428,7 +439,6 @@ export function People() {
               {people.map((person) => {
                 const self = person.id === client.getUserId();
                 const bot = isBotUser(person.id);
-                const pinUser = isPinUser(person.id);
                 const admin = /^@(admin|conduit):/.test(person.id);
                 const pinLink = links.find((l) => l.user === localOf(person.id));
                 const guest = guests.get(localOf(person.id));
@@ -442,7 +452,7 @@ export function People() {
                         {self && <span className="person-tag">вы</span>}
                         {bot && <span className="bot-tag">бот</span>}
                       </span>
-                      {!pinUser && <span className="people-row__meta">{person.id}</span>}
+                      {!bot && <span className="people-row__meta">{loginText(localOf(person.id), logins.get(localOf(person.id)))}</span>}
                       {guest && <span className="people-row__meta">гость · пригласил {inviter || guest.invitedBy || guest.inviteName}</span>}
                     </span>
                     {!bot && family && (

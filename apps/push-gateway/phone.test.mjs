@@ -190,3 +190,15 @@ test('admin sets a new PIN: login by login and new PIN, old phone record gone; p
   const oldPhone = await call('POST', '/api/phone/login', { phone, proof: proof('111111', phone) }, null, '10.9.9.2');
   assert.equal(oldPhone.status, 401);
 });
+
+test('admin sees how each person logs in: phone mask or login', async () => {
+  const phone = '79007778899';
+  assert.equal((await call('PUT', '/api/phone/bind', { phone, proof: proof('5555', phone), key: KEY_A }, 'tokA')).status, 200);
+  assert.equal((await call('GET', '/api/phone/logins', null, 'tokA')).status, 403);
+  const r = await call('GET', '/api/phone/logins', null, 'tokAdmin');
+  assert.equal(r.status, 200);
+  const a = r.json.logins.find((l) => l.user === 'alice.0123456789ab');
+  assert.deepEqual(a, { user: 'alice.0123456789ab', via: 'phone', mask: '+7 *** ***-**-99' });
+  const b = r.json.logins.find((l) => l.user === 'bob.0123456789cd');
+  assert.deepEqual(b, { user: 'bob.0123456789cd', via: 'login', mask: 'bob.0123456789cd' });
+});
