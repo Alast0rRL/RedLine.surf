@@ -85,6 +85,7 @@
 .chat-list--reveal > li,
 .settings > .rl-card,
 .settings > .settings-group,
+.settings-tiles > .rl-card,
 .info > .rl-card,
 .info > .settings-card,
 .splash__content > :not(.rl-spinner) {

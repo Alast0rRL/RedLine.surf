@@ -736,9 +736,10 @@ export function Settings() {
         <Button variant="ghost" icon aria-label="Назад" className="topbar__back" onClick={() => navigate.list()}><Icon name="back" /></Button>
         <span className="topbar__title"><span className="topbar__name">Настройки</span></span>
       </header>
-      <div className="settings">
+      <div className="settings settings--wide">
         <ProfileSection fallbackName={name} />
 
+        <div className="settings-tiles">
         <SettingsGroup title="Общие">
           <PushRow />
           <ThemeRow />
@@ -781,6 +782,7 @@ export function Settings() {
             </>
           )}
         </Card>
+        </div>
         <AppDownload className="settings__app" />
         <p className="settings__version">Redline Chat · {__APP_VERSION__}</p>
       </div>

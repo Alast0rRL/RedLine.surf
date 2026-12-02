@@ -1170,9 +1170,49 @@ a { color: inherit; }
 .login__app { margin-top: var(--rl-space-4); }
 .settings__app { margin-top: var(--rl-space-4); }
 
-/* Заголовок страницы (Настройки, Люди, Роли): крупный и на одной линии с карточками,
-   а не мелкая строка, прилипшая к краю панели, когда кнопки «Назад» нет */
-.topbar.topbar--page .topbar__name { font-size: var(--rl-text-xl); font-weight: 700; letter-spacing: -0.01em; }
-@media (min-width: 900px) {
-  .topbar.topbar--page { padding-left: max(var(--rl-space-4), calc((100% - 40rem) / 2)); }
+/* Заголовок страницы (Настройки, Люди, Роли) — капля по центру шапки, как активная вкладка
+   «Чаты | Telegram»: красная капля в светлой дорожке, под ней мягкое свечение */
+.topbar.topbar--page { position: relative; }
+.topbar--page .topbar__title {
+  position: absolute;
+  top: calc(var(--chat-safe-top) + (100% - var(--chat-safe-top)) / 2);
+  left: 50%;
+  transform: translate(-50%, -50%);
+  flex: none;
+  max-width: calc(100% - 7rem);
+  padding: 3px;
+  border-radius: 999px;
+  background: rgb(var(--chat-tint-rgb) / 0.06);
+  box-shadow: inset 0 0 0 1px var(--rl-color-border);
+}
+.topbar--page .topbar__title::before {
+  content: '';
+  position: absolute;
+  inset: 20% 10% -30%;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(var(--rl-red-500-rgb) / 0.45), transparent);
+  pointer-events: none;
+}
+.topbar--page .topbar__name {
+  display: block;
+  padding: 7px 22px;
+  border-radius: 999px;
+  background: var(--rl-red-500);
+  color: #fff;
+  font-size: var(--rl-text-sm);
+  font-weight: var(--rl-weight-semibold);
+  line-height: 1.25;
+}
+
+/* Настройки на широком экране: профиль во всю ширину, группы плитками в 2–3 колонки */
+.settings.settings--wide { --settings-side: max(var(--rl-space-4), calc((100% - 68rem) / 2)); container-type: inline-size; }
+.settings-tiles { display: flex; flex-direction: column; gap: var(--rl-space-3); width: 100%; }
+@container (min-width: 50rem) {
+  .settings-tiles { display: block; columns: 2; column-gap: var(--rl-space-4); }
+  .settings-tiles > * { break-inside: avoid; margin-bottom: var(--rl-space-4); width: 100%; }
+  .settings--wide > .profile-card { padding: var(--rl-space-5) var(--rl-space-6); }
+}
+@container (min-width: 76rem) {
+  .settings-tiles { columns: 3; }
 }
