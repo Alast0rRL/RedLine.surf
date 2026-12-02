@@ -192,7 +192,7 @@ type MorphMode = 'intro' | 'spin' | 'exit';
 
 const RING_R = 22;
 const SPIN_DEG_PER_MS = 0.36; // один оборот ~1 с
-const INTRO_MS = 1200;
+const INTRO_MS = 1300;
 const EXIT_MS = 700;
 
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
@@ -241,6 +241,26 @@ function bentArc(c: Pt, r: number, midDeg: number, sweepDeg: number, bend: numbe
   const cb: Pt = [mid[0] - e[0] * R, mid[1] - e[1] * R];
   const span = (sweepDeg * bend) / 2;
   return arcPts(cb, R, midDeg - span, midDeg + span);
+}
+
+/**
+ * Кривая длины len с серединой mid, касательной tau (единичный вектор, направление пути) и кривизной k,
+ * изогнутая в сторону nu (единичная нормаль). k≈0 — прямой отрезок.
+ */
+function curvePts(mid: Pt, tau: Pt, nu: Pt, len: number, k: number): Pt[] {
+  const theta = Math.min(len * k, Math.PI * 1.95);
+  if (theta < 1e-3) {
+    const h = len / 2;
+    return linePts([mid[0] - tau[0] * h, mid[1] - tau[1] * h], [mid[0] + tau[0] * h, mid[1] + tau[1] * h]);
+  }
+  const R = len / theta;
+  const cc: Pt = [mid[0] + nu[0] * R, mid[1] + nu[1] * R];
+  const rx = mid[0] - cc[0];
+  const ry = mid[1] - cc[1];
+  const alpha = (Math.atan2(ry, rx) * 180) / Math.PI;
+  const sigma = rx * tau[1] - ry * tau[0] >= 0 ? 1 : -1;
+  const half = ((theta / 2) * 180) / Math.PI;
+  return arcPts(cc, R, alpha - sigma * half, alpha + sigma * half);
 }
 
 const toD = (p: Pt[]) =>
@@ -292,17 +312,9 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
       const u: Pt = [Math.SQRT1_2, -Math.SQRT1_2];
       const n: Pt = [Math.SQRT1_2, Math.SQRT1_2];
       const off = Math.min(w, h) * 0.28;
-      const seg = (shift: number): Pt[] => {
-        const o: Pt = [w / 2 + n[0] * shift, h / 2 + n[1] * shift];
-        return linePts([o[0] - u[0] * len, o[1] - u[1] * len], [o[0] + u[0] * len, o[1] + u[1] * len]);
-      };
 
-      // фазы intro: 0–50% — прямые подъезжают, 50–100% — изгиб; вращение набирается вместе с изгибом
-      const ip = t / INTRO_MS;
-      const bendIn = m === 'intro' ? easeInOut(clamp01((ip - 0.5) / 0.5)) : 1;
       if (m === 'spin') angleRef.current += dt * SPIN_DEG_PER_MS;
-      else if (m === 'intro') angleRef.current += dt * SPIN_DEG_PER_MS * bendIn * bendIn;
-      else {
+      else if (m === 'exit') {
         // выход: докручиваем кольцо вперёд до угла, где распрямлённые отрезки лягут по диагонали
         if (!exitFromRef.current) {
           const from = angleRef.current;
@@ -325,14 +337,33 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
       let a: Pt[];
       let b: Pt[];
       if (m === 'intro') {
-        if (ip < 0.5) {
-          const p = easeInOut(clamp01(ip / 0.5));
-          const [sa, sb] = arc(0);
-          a = seg(-off).map((pt, i) => lerp(pt, sa[i], p));
-          b = seg(off).map((pt, i) => lerp(pt, sb[i], p));
-        } else {
-          [a, b] = arc(bendIn);
-        }
+        // Одно непрерывное движение: каждая линия скользит вдоль себя (A — к верху-справа, B — к низу-слева),
+        // на ходу укорачивается, сближается с кольцом и закручивается. В конце её скорость равна скорости
+        // вращения кольца, поэтому кольцо просто продолжает движение линий.
+        const x = clamp01(t / INTRO_MS);
+        const g = 1 - (1 - x) ** 3; // длина: быстро в начале, мягко в конце
+        const near = easeInOut(x); // сближение
+        const bend = (() => {
+          const q = clamp01((x - 0.3) / 0.7);
+          return q * q * (3 - 2 * q);
+        })();
+        const vEnd = (RING_R * SPIN_DEG_PER_MS * Math.PI) / 180; // px/мс на кольце
+        const slide = len * 0.6 * (1 - x) ** 3 + vEnd * INTRO_MS * (1 - x);
+        const arcLen = (RING_R * 150 * Math.PI) / 180;
+        const L = len * 2 + (arcLen - len * 2) * g;
+        const k = bend / RING_R;
+        const strand = (midDeg: number, shift: number, dir: 1 | -1): Pt[] => {
+          const mr = (midDeg * Math.PI) / 180;
+          const mf: Pt = [c[0] + RING_R * Math.cos(mr), c[1] + RING_R * Math.sin(mr)];
+          const nu: Pt = [-Math.cos(mr), -Math.sin(mr)];
+          const o: Pt = [w / 2 + n[0] * shift, h / 2 + n[1] * shift];
+          const dn = (o[0] - mf[0]) * n[0] + (o[1] - mf[1]) * n[1];
+          const back = (1 - near) * dn;
+          const mid: Pt = [mf[0] + n[0] * back - u[0] * slide * dir, mf[1] + n[1] * back - u[1] * slide * dir];
+          return curvePts(mid, u, nu, L, k);
+        };
+        a = strand(225, -off, 1);
+        b = strand(45, off, -1);
         if (t >= INTRO_MS && doneRef.current !== 'intro') {
           doneRef.current = 'intro';
           cbs.current.onIntroDone();
