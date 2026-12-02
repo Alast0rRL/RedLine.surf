@@ -198,7 +198,8 @@ type MorphMode = 'intro' | 'spin' | 'exit';
 const RING_R = 22;
 const SPIN_DEG_PER_MS = 0.36; // один оборот ~1 с
 const INTRO_MS = 1100;
-const EXIT_MS = 800;
+const EXIT_MS = 900;
+const UNWIND_MS = 560; // докрутка кольца до диагонали
 
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 
@@ -220,6 +221,29 @@ function arcPts(c: Pt, r: number, from: number, to: number): Pt[] {
   return out;
 }
 
+/**
+ * Кривая длины len с серединой mid, касательной tau (единичный вектор, направление пути) и кривизной k,
+ * изогнутая в сторону nu (единичная нормаль). k≈0 — прямой отрезок.
+ */
+function curvePts(mid: Pt, tau: Pt, nu: Pt, len: number, k: number): Pt[] {
+  const theta = Math.min(len * k, Math.PI * 1.95);
+  if (theta < 1e-3) {
+    const h = len / 2;
+    return Array.from({ length: 7 }, (_, i): Pt => {
+      const f = (i / 6) * 2 - 1;
+      return [mid[0] + tau[0] * h * f, mid[1] + tau[1] * h * f];
+    });
+  }
+  const R = len / theta;
+  const cc: Pt = [mid[0] + nu[0] * R, mid[1] + nu[1] * R];
+  const rx = mid[0] - cc[0];
+  const ry = mid[1] - cc[1];
+  const alpha = (Math.atan2(ry, rx) * 180) / Math.PI;
+  const sigma = rx * tau[1] - ry * tau[0] >= 0 ? 1 : -1;
+  const half = ((theta / 2) * 180) / Math.PI;
+  return arcPts(cc, R, alpha - sigma * half, alpha + sigma * half);
+}
+
 const toD = (p: Pt[]) =>
   `M${p[0][0]},${p[0][1]} C${p[1][0]},${p[1][1]} ${p[2][0]},${p[2][1]} ${p[3][0]},${p[3][1]} ` +
   `C${p[4][0]},${p[4][1]} ${p[5][0]},${p[5][1]} ${p[6][0]},${p[6][1]}`;
@@ -228,8 +252,8 @@ const toD = (p: Pt[]) =>
  * Две красные дуги на одной окружности, напротив друг друга.
  * intro: дуги вырастают из ничего и разгоняются, вместе замыкая кольцо;
  * spin:  кольцо крутится, пока идёт загрузка;
- * exit:  вращение гаснет, кольцо сплющивается поперёк диагонали в одну линию (обе дуги ложатся друг на друга)
- *        и вытягивается через весь экран — без поворота линии; дальше её подхватывает занавес.
+ * exit:  кольцо докручивается до диагонали и в момент остановки распрямляется в одну линию (обе дуги
+ *        ложатся друг на друга), линия вытягивается через весь экран; дальше её подхватывает занавес.
  */
 function MorphLines({ center, mode, onIntroDone, onExitDone }: {
   center: { x: number; y: number };
@@ -242,6 +266,7 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
   const modeRef = useRef(mode);
   const startRef = useRef(performance.now());
   const angleRef = useRef(0);
+  const exitFromRef = useRef<{ from: number; to: number } | null>(null);
   const doneRef = useRef<MorphMode | null>(null);
   const cbs = useRef({ onIntroDone, onExitDone });
   cbs.current = { onIntroDone, onExitDone };
@@ -267,13 +292,10 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
       const m = modeRef.current;
       const t = Math.max(0, now - startRef.current);
       const u: Pt = [Math.SQRT1_2, -Math.SQRT1_2]; // диагональ снизу-слева → вверх-вправо
-      const n: Pt = [Math.SQRT1_2, Math.SQRT1_2]; // поперёк диагонали
       const TAIL = 150; // градусов у каждой дуги в кольце
 
       let tail = TAIL;
       let lineO = 1;
-      let squash = 0; // 0 — кольцо, 1 — сплющено в линию
-      let stretch = 1; // растяжение вдоль диагонали
       if (m === 'intro') {
         const x = clamp01(t / INTRO_MS);
         angleRef.current += dt * SPIN_DEG_PER_MS * smooth(x / 0.6);
@@ -285,38 +307,55 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
         }
       } else if (m === 'spin') {
         angleRef.current += dt * SPIN_DEG_PER_MS;
+      }
+      let a: Pt[];
+      let b: Pt[];
+      if (m !== 'exit') {
+        const ang = angleRef.current;
+        // A и B напротив друг друга; путь B записан по убыванию угла — обе кривые идут в одну сторону
+        a = arcPts(c, RING_R, 300 + ang - tail, 300 + ang);
+        b = arcPts(c, RING_R, 120 + ang, 120 + ang - tail);
       } else {
-        const x = clamp01(t / EXIT_MS);
-        angleRef.current += dt * SPIN_DEG_PER_MS * (1 - smooth(x / 0.4)); // вращение плавно гаснет
-        squash = smooth(x / 0.45);
-        tail = TAIL + (180 - TAIL) * smooth(x / 0.35); // дуги смыкаются в целое кольцо — линия без дыр
-        const maxStretch = (Math.hypot(w, h) * 1.2) / RING_R;
-        stretch = Math.exp(Math.log(maxStretch) * smooth((x - 0.25) / 0.75));
+        // Кольцо не останавливаясь докручивается до диагонали и тормозит; дуги распрямляются и сходятся
+        // в центр так, что прямыми становятся ровно в момент остановки — круг «докручивается» в линию.
+        // Потом линия только вытягивается через весь экран.
+        if (!exitFromRef.current) {
+          const from = angleRef.current;
+          let to = Math.ceil(from / 180) * 180;
+          if (to - from < 90) to += 180;
+          exitFromRef.current = { from, to };
+        }
+        const { from, to } = exitFromRef.current;
+        const q = clamp01(t / UNWIND_MS);
+        const ang = from + (to - from) * (1 - (1 - q) * (1 - q));
+        angleRef.current = ang;
+        // круг держится круглым почти до конца докрутки и складывается в линию за последние ~35% (~200 мс)
+        const uq = clamp01((q - 0.65) / 0.35);
+        const unbend = uq * uq * (3 - 2 * uq);
+        const arcLen = (RING_R * TAIL * Math.PI) / 180;
+        const full = Math.hypot(w, h) * 2.4;
+        const g = clamp01((t - UNWIND_MS * 0.85) / (EXIT_MS - UNWIND_MS * 0.85));
+        const L = arcLen * Math.exp(Math.log(full / arcLen) * g * g * (3 - 2 * g));
+        const k = (((TAIL * Math.PI) / 180) * (1 - unbend)) / L;
+        const ar = (ang * Math.PI) / 180;
+        const tau: Pt = [u[0] * Math.cos(ar) - u[1] * Math.sin(ar), u[0] * Math.sin(ar) + u[1] * Math.cos(ar)];
+        const strand = (midDeg: number): Pt[] => {
+          const mr = (midDeg * Math.PI) / 180;
+          const e: Pt = [Math.cos(mr), Math.sin(mr)];
+          const rr = RING_R * (1 - unbend);
+          return curvePts([c[0] + e[0] * rr, c[1] + e[1] * rr], tau, [-e[0], -e[1]], L, k);
+        };
+        a = strand(225 + ang);
+        b = strand(45 + ang);
         if (t >= EXIT_MS && doneRef.current !== 'exit') {
           doneRef.current = 'exit';
           cbs.current.onExitDone();
         }
       }
-      const ang = angleRef.current;
-      // A и B напротив друг друга; путь B записан по убыванию угла — обе кривые идут в одну сторону
-      const ring = [
-        arcPts(c, RING_R, 300 + ang - tail, 300 + ang),
-        arcPts(c, RING_R, 120 + ang, 120 + ang - tail),
-      ];
-      // аффинное преобразование: вдоль диагонали растянуть, поперёк — сжать (кривые Безье остаются точными)
-      const shape = (p: Pt): Pt => {
-        const dx = p[0] - c[0];
-        const dy = p[1] - c[1];
-        const along = (dx * u[0] + dy * u[1]) * stretch;
-        const across = (dx * n[0] + dy * n[1]) * (1 - squash);
-        return [c[0] + u[0] * along + n[0] * across, c[1] + u[1] * along + n[1] * across];
-      };
-      ring.forEach((pts, i) => {
-        const el = (i === 0 ? pathA : pathB).current;
-        if (!el) return;
-        el.setAttribute('d', toD(pts.map(shape)));
-        el.style.opacity = String(lineO);
-      });
+      for (const [el, pts] of [[pathA, a], [pathB, b]] as const) {
+        el.current?.setAttribute('d', toD(pts));
+        if (el.current) el.current.style.opacity = String(lineO);
+      }
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
