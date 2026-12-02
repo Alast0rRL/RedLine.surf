@@ -341,3 +341,9 @@
   stroke-width: 3;
   stroke-linecap: round;
 }
+.splash-morph__dot {
+  fill: var(--rl-color-accent);
+  filter:
+    drop-shadow(0 0 3px var(--rl-color-accent))
+    drop-shadow(0 0 10px color-mix(in srgb, var(--rl-color-accent) 70%, transparent));
+}

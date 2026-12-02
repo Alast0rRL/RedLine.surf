@@ -192,10 +192,9 @@ type MorphMode = 'intro' | 'spin' | 'exit';
 
 const RING_R = 22;
 const SPIN_DEG_PER_MS = 0.36; // один оборот ~1 с
-const INTRO_MS = 1300;
-const EXIT_MS = 700;
+const INTRO_MS = 1100;
+const EXIT_MS = 800;
 
-const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 const lerp = (a: Pt, b: Pt, t: number): Pt => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 
@@ -223,27 +222,6 @@ function arcPts(c: Pt, r: number, from: number, to: number): Pt[] {
 }
 
 /**
- * Дуга кольца (центр c, радиус r, середина midDeg, размах sweepDeg со знаком), «согнутая» на долю bend:
- * bend=0 — прямой отрезок той же длины, касательный к кольцу в середине дуги; bend=1 — сама дуга.
- * Длина и середина не меняются, растёт только кривизна — линия честно скручивается в дугу.
- */
-function bentArc(c: Pt, r: number, midDeg: number, sweepDeg: number, bend: number): Pt[] {
-  const m = (midDeg * Math.PI) / 180;
-  const e: Pt = [Math.cos(m), Math.sin(m)];
-  const mid: Pt = [c[0] + r * e[0], c[1] + r * e[1]];
-  if (bend < 0.002) {
-    const half = (r * Math.abs(sweepDeg) * Math.PI) / 360;
-    const s = Math.sign(sweepDeg);
-    const t: Pt = [-e[1] * s, e[0] * s];
-    return linePts([mid[0] - t[0] * half, mid[1] - t[1] * half], [mid[0] + t[0] * half, mid[1] + t[1] * half]);
-  }
-  const R = r / bend;
-  const cb: Pt = [mid[0] - e[0] * R, mid[1] - e[1] * R];
-  const span = (sweepDeg * bend) / 2;
-  return arcPts(cb, R, midDeg - span, midDeg + span);
-}
-
-/**
  * Кривая длины len с серединой mid, касательной tau (единичный вектор, направление пути) и кривизной k,
  * изогнутая в сторону nu (единичная нормаль). k≈0 — прямой отрезок.
  */
@@ -268,12 +246,11 @@ const toD = (p: Pt[]) =>
   `C${p[4][0]},${p[4][1]} ${p[5][0]},${p[5][1]} ${p[6][0]},${p[6][1]}`;
 
 /**
- * Две красные линии, которые по-настоящему скручиваются в кольцо из двух дуг и обратно.
- * intro: две длинные параллельные диагонали подъезжают к центру и укорачиваются до длины дуг (прямые),
- *        затем изгибаются (кривизна 0 → 1/r) в кольцо, и кольцо разгоняется;
- * spin:  кольцо крутится;
- * exit:  дуги распрямляются в два коротких отрезка и вытягиваются в одну диагональ через центр
- *        (её подхватывает шторка).
+ * Две светящиеся красные точки — «кометы» на одной окружности, напротив друг друга.
+ * intro: точки вспыхивают на белом фоне и разгоняются, за каждой растёт хвост-дуга — вместе они замыкают кольцо;
+ * spin:  кольцо из двух комет крутится, пока идёт загрузка;
+ * exit:  не останавливаясь, хвосты распрямляются, кольцо раскрывается в одну красную линию по диагонали
+ *        через центр (её подхватывает шторка), точки гаснут.
  */
 function MorphLines({ center, mode, onIntroDone, onExitDone }: {
   center: { x: number; y: number };
@@ -283,6 +260,8 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
 }) {
   const pathA = useRef<SVGPathElement | null>(null);
   const pathB = useRef<SVGPathElement | null>(null);
+  const dotA = useRef<SVGCircleElement | null>(null);
+  const dotB = useRef<SVGCircleElement | null>(null);
   const modeRef = useRef(mode);
   const startRef = useRef(performance.now());
   const angleRef = useRef(0);
@@ -299,6 +278,17 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
   useEffect(() => {
     let raf = 0;
     let last = performance.now();
+    const smooth = (x: number) => {
+      const q = clamp01(x);
+      return q * q * (3 - 2 * q);
+    };
+    const setDot = (el: SVGCircleElement | null, p: Pt, r: number, o: number) => {
+      if (!el) return;
+      el.setAttribute('cx', String(p[0]));
+      el.setAttribute('cy', String(p[1]));
+      el.setAttribute('r', String(Math.max(0, r)));
+      el.style.opacity = String(o);
+    };
     const frame = (now: number) => {
       const dt = Math.min(64, Math.max(0, now - last));
       last = now;
@@ -307,92 +297,91 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
       const c: Pt = [center.x, center.y];
       const m = modeRef.current;
       const t = Math.max(0, now - startRef.current);
-      // диагональ «снизу-слева → вверх-вправо» (как на сайте), длиннее экрана
-      const len = Math.hypot(w, h) * 0.75;
-      const u: Pt = [Math.SQRT1_2, -Math.SQRT1_2];
-      const n: Pt = [Math.SQRT1_2, Math.SQRT1_2];
-      const off = Math.min(w, h) * 0.28;
-
-      if (m === 'spin') angleRef.current += dt * SPIN_DEG_PER_MS;
-      else if (m === 'exit') {
-        // выход: докручиваем кольцо вперёд до угла, где распрямлённые отрезки лягут по диагонали
-        if (!exitFromRef.current) {
-          const from = angleRef.current;
-          let to = Math.ceil(from / 180) * 180;
-          if (to - from < 20) to += 180;
-          exitFromRef.current = { from, to };
-        }
-        const { from, to } = exitFromRef.current;
-        const q = clamp01(t / (EXIT_MS * 0.45));
-        angleRef.current = from + (to - from) * (1 - (1 - q) * (1 - q)); // без остановки: сразу продолжает вращение и плавно тормозит
-      }
-      const ang = angleRef.current % 360;
-      // A: верхняя-левая дуга 150°→300° (середина 225°), B: нижняя-правая 120°→−30° (середина 45°).
-      // При ang=0 касательные в серединах обеих дуг смотрят по диагонали u — как исходные линии.
-      const arc = (bend: number) => [
-        bentArc(c, RING_R, 225 + ang, 150, bend),
-        bentArc(c, RING_R, 45 + ang, -150, bend),
-      ];
+      const u: Pt = [Math.SQRT1_2, -Math.SQRT1_2]; // диагональ снизу-слева → вверх-вправо
+      const DOT = 4.5;
+      const TAIL = 150; // градусов хвоста у каждой кометы в кольце
 
       let a: Pt[];
       let b: Pt[];
-      if (m === 'intro') {
-        // Одно непрерывное движение: каждая линия скользит вдоль себя (A — к верху-справа, B — к низу-слева),
-        // на ходу укорачивается, сближается с кольцом и закручивается. В конце её скорость равна скорости
-        // вращения кольца, поэтому кольцо просто продолжает движение линий.
-        const x = clamp01(t / INTRO_MS);
-        const g = 1 - (1 - x) ** 3; // длина: быстро в начале, мягко в конце
-        const near = easeInOut(x); // сближение
-        const bend = (() => {
-          const q = clamp01((x - 0.3) / 0.7);
-          return q * q * (3 - 2 * q);
-        })();
-        const vEnd = (RING_R * SPIN_DEG_PER_MS * Math.PI) / 180; // px/мс на кольце
-        const slide = len * 0.6 * (1 - x) ** 3 + vEnd * INTRO_MS * (1 - x);
-        const arcLen = (RING_R * 150 * Math.PI) / 180;
-        const L = len * 2 + (arcLen - len * 2) * g;
-        const k = bend / RING_R;
-        const strand = (midDeg: number, shift: number, dir: 1 | -1): Pt[] => {
-          const mr = (midDeg * Math.PI) / 180;
-          const mf: Pt = [c[0] + RING_R * Math.cos(mr), c[1] + RING_R * Math.sin(mr)];
-          const nu: Pt = [-Math.cos(mr), -Math.sin(mr)];
-          const o: Pt = [w / 2 + n[0] * shift, h / 2 + n[1] * shift];
-          const dn = (o[0] - mf[0]) * n[0] + (o[1] - mf[1]) * n[1];
-          const back = (1 - near) * dn;
-          const mid: Pt = [mf[0] + n[0] * back - u[0] * slide * dir, mf[1] + n[1] * back - u[1] * slide * dir];
-          return curvePts(mid, u, nu, L, k);
-        };
-        a = strand(225, -off, 1);
-        b = strand(45, off, -1);
-        if (t >= INTRO_MS && doneRef.current !== 'intro') {
-          doneRef.current = 'intro';
-          cbs.current.onIntroDone();
-        }
-      } else if (m === 'exit') {
-        const ep = t / EXIT_MS;
-        if (ep < 0.45) {
-          [a, b] = arc(1 - easeInOut(clamp01(ep / 0.45)));
+      let headA: Pt;
+      let headB: Pt;
+      let dotR = DOT;
+      let dotO = 1;
+      let lineO = 1;
+
+      if (m !== 'exit') {
+        let tail = TAIL;
+        if (m === 'intro') {
+          const x = clamp01(t / INTRO_MS);
+          // точки вспыхивают (с лёгким перелётом размера), затем разгоняются, хвосты растут до полукольца
+          const pop = clamp01(x / 0.25);
+          dotR = DOT * (pop < 1 ? 1.6 * Math.sin((pop * Math.PI) / 2) - 0.6 * pop * pop * pop : 1);
+          dotO = smooth(x / 0.15);
+          angleRef.current += dt * SPIN_DEG_PER_MS * smooth((x - 0.1) / 0.6);
+          tail = TAIL * smooth((x - 0.15) / 0.85);
+          lineO = smooth((x - 0.15) / 0.2);
+          if (t >= INTRO_MS && doneRef.current !== 'intro') {
+            doneRef.current = 'intro';
+            cbs.current.onIntroDone();
+          }
         } else {
-          const p = easeInOut(clamp01((ep - 0.45) / 0.55));
-          const [sa, sb] = arc(0);
-          const line = linePts([c[0] - u[0] * len * 1.4, c[1] - u[1] * len * 1.4], [c[0] + u[0] * len * 1.4, c[1] + u[1] * len * 1.4]);
-          // цель в том же направлении, что и отрезок, иначе он «выворачивается» через ноль
-          const toward = (sg: Pt[]) =>
-            (sg[6][0] - sg[0][0]) * u[0] + (sg[6][1] - sg[0][1]) * u[1] >= 0 ? line : [...line].reverse();
-          const la = toward(sa);
-          const lb = toward(sb);
-          a = sa.map((pt, i) => lerp(pt, la[i], p));
-          b = sb.map((pt, i) => lerp(pt, lb[i], p));
+          angleRef.current += dt * SPIN_DEG_PER_MS;
         }
+        const ang = angleRef.current;
+        // голова A — 300°+ang, хвост назад по кругу; B — напротив (120°+ang). Путь B идёт по убыванию угла,
+        // как в выходе, чтобы обе кривые были записаны в одну сторону.
+        a = arcPts(c, RING_R, 300 + ang - tail, 300 + ang);
+        b = arcPts(c, RING_R, 120 + ang, 120 + ang - tail);
+        headA = a[6];
+        headB = b[0];
+      } else {
+        // Выход одним движением: кольцо докручивается до диагонали и тормозит, хвосты распрямляются,
+        // отрезки сходятся к центру и вытягиваются в одну линию через весь экран.
+        const x = clamp01(t / EXIT_MS);
+        if (!exitFromRef.current) {
+          const from = angleRef.current;
+          let to = Math.ceil(from / 180) * 180;
+          if (to - from < 30) to += 180;
+          exitFromRef.current = { from, to };
+        }
+        const { from, to } = exitFromRef.current;
+        const q = clamp01(x / 0.6);
+        const ang = from + (to - from) * (1 - (1 - q) ** 3); // без остановки: та же скорость, плавное торможение
+        angleRef.current = ang;
+        const unbend = smooth(x / 0.6);
+        const merge = smooth((x - 0.3) / 0.7);
+        const grow = smooth((x - 0.25) / 0.75);
+        const arcLen = (RING_R * TAIL * Math.PI) / 180;
+        const full = Math.hypot(w, h) * 2.2;
+        const L = arcLen + (full - arcLen) * grow;
+        // общий угол изгиба только убывает (150° → 0), как бы ни росла длина — без гигантских дуг
+        const k = (((TAIL * Math.PI) / 180) * (1 - unbend)) / L;
+        const strand = (midDeg: number): Pt[] => {
+          const mr = (midDeg * Math.PI) / 180;
+          const e: Pt = [Math.cos(mr), Math.sin(mr)];
+          const rr = RING_R * (1 - merge);
+          const mid: Pt = [c[0] + e[0] * rr, c[1] + e[1] * rr];
+          const ar = ((ang % 360) * Math.PI) / 180;
+          const tau: Pt = [u[0] * Math.cos(ar) - u[1] * Math.sin(ar), u[0] * Math.sin(ar) + u[1] * Math.cos(ar)];
+          return curvePts(mid, tau, [-e[0], -e[1]], L, k);
+        };
+        a = strand(225 + ang);
+        b = strand(45 + ang);
+        headA = a[6];
+        headB = b[0];
+        dotO = 1 - smooth(x / 0.45);
         if (t >= EXIT_MS && doneRef.current !== 'exit') {
           doneRef.current = 'exit';
           cbs.current.onExitDone();
         }
-      } else {
-        [a, b] = arc(1);
       }
+
       pathA.current?.setAttribute('d', toD(a));
       pathB.current?.setAttribute('d', toD(b));
+      if (pathA.current) pathA.current.style.opacity = String(lineO);
+      if (pathB.current) pathB.current.style.opacity = String(lineO);
+      setDot(dotA.current, headA, dotR, dotO);
+      setDot(dotB.current, headB, dotR, dotO);
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
@@ -403,6 +392,8 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
     <svg className="splash-morph" aria-hidden="true" focusable="false">
       <path ref={pathA} className="splash-morph__line" />
       <path ref={pathB} className="splash-morph__line" />
+      <circle ref={dotA} className="splash-morph__dot" r="0" />
+      <circle ref={dotB} className="splash-morph__dot" r="0" />
     </svg>
   );
 }
