@@ -1,0 +1,305 @@
+package surf.redline.chat
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.DownloadManager
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.provider.Settings
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.webkit.CookieManager
+import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.URLUtil
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+
+class MainActivity : ComponentActivity() {
+    companion object {
+        const val EXTRA_ROOM = "room_id"
+        const val ACTION_INCOMING_CALL = "surf.redline.chat.INCOMING_CALL"
+        const val ACTION_ANSWER_CALL = "surf.redline.chat.ANSWER_CALL"
+    }
+
+    private lateinit var root: FrameLayout
+    private lateinit var web: WebView
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingPermission: PermissionRequest? = null
+
+    private val pickFiles = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        fileCallback?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(r.resultCode, r.data))
+        fileCallback = null
+    }
+
+    private val mediaPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        val req = pendingPermission ?: return@registerForActivityResult
+        pendingPermission = null
+        val allowed = req.resources.filter { res ->
+            val perm = permissionFor(res) ?: return@filter false
+            granted[perm] == true || has(perm)
+        }
+        if (allowed.isEmpty()) req.deny() else req.grant(allowed.toTypedArray())
+    }
+
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        Web.send("notifications", "granted" to Notifier.canPost(this))
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        root = FrameLayout(this).apply { setBackgroundColor(ContextCompat.getColor(context, R.color.bg)) }
+        web = WebView(this).apply { setBackgroundColor(ContextCompat.getColor(context, R.color.bg)) }
+        root.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        setContentView(root)
+
+        // системные панели и клавиатура — отступами; фон корня = цвет шапки страницы
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            web.setPadding(0, 0, 0, 0)
+            (web.layoutParams as FrameLayout.LayoutParams).setMargins(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            web.requestLayout()
+            WindowInsetsCompat.CONSUMED
+        }
+
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
+        with(web.settings) {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            allowFileAccess = false
+            allowContentAccess = true
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            setSupportMultipleWindows(false)
+            javaScriptCanOpenWindowsAutomatically = false
+            textZoom = 100
+            userAgentString = "$userAgentString RedlineApp/${BuildConfig.VERSION_NAME} (Android)"
+        }
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
+        web.addJavascriptInterface(NativeBridge(this), "RedlineNative")
+        web.webViewClient = Client()
+        web.webChromeClient = Chrome()
+        web.setDownloadListener { url, ua, disposition, mime, _ -> download(url, ua, disposition, mime) }
+        Web.attach(web)
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (web.canGoBack()) web.goBack() else moveTaskToBack(true)
+            }
+        })
+
+        val start = intent?.data?.takeIf { isOurs(it) }?.toString() ?: BuildConfig.APP_URL
+        if (savedInstanceState != null) web.restoreState(savedInstanceState)
+        if (web.url == null) web.loadUrl(start)
+        handleIntent(intent, coldStart = true)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent, coldStart = false)
+    }
+
+    private fun handleIntent(intent: Intent?, coldStart: Boolean) {
+        intent ?: return
+        val roomId = intent.getStringExtra(EXTRA_ROOM)
+        when (intent.action) {
+            ACTION_INCOMING_CALL -> {
+                setCallMode(true)
+                if (roomId != null) Web.send("open-room", "roomId" to roomId)
+            }
+            ACTION_ANSWER_CALL -> {
+                setCallMode(true)
+                Notifier.cancelCall(this, roomId)
+                if (roomId != null) Web.send("call-accept", "roomId" to roomId)
+            }
+            else -> when {
+                roomId != null -> {
+                    Notifier.clearRoom(this, roomId)
+                    Web.send("open-room", "roomId" to roomId)
+                }
+                // ссылка chat.redline.surf (приглашение) пришла в уже открытое приложение
+                !coldStart && intent.data?.let { isOurs(it) } == true -> web.loadUrl(intent.data.toString())
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Web.foreground = true
+        web.onResume()
+    }
+
+    override fun onPause() {
+        Web.foreground = false
+        super.onPause()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        web.saveState(outState)
+    }
+
+    override fun onDestroy() {
+        Web.detach(web)
+        (web.parent as? ViewGroup)?.removeView(web)
+        web.destroy()
+        super.onDestroy()
+    }
+
+    // ---------- для моста ----------
+
+    fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS)) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else if (!Notifier.canPost(this)) {
+            openNotificationSettings()
+        } else {
+            Web.send("notifications", "granted" to true)
+        }
+    }
+
+    fun openNotificationSettings() {
+        startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+    }
+
+    fun applyTheme(color: String, dark: Boolean) {
+        val c = runCatching { Color.parseColor(color) }.getOrNull() ?: return
+        root.setBackgroundColor(c)
+        WindowInsetsControllerCompat(window, root).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
+    }
+
+    /** Во время звонка — поверх экрана блокировки и без засыпания экрана. */
+    fun setCallMode(on: Boolean) {
+        setShowWhenLocked(on)
+        setTurnScreenOn(on)
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    fun shareText(text: String) {
+        startActivity(Intent.createChooser(
+            Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+    }
+
+    fun openExternal(url: String) {
+        val uri = Uri.parse(url)
+        if (uri.scheme !in setOf("http", "https", "mailto", "tel", "tg")) return
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: ActivityNotFoundException) {
+        }
+    }
+
+    fun vibrate(ms: Long) {
+        val v = getSystemService(Vibrator::class.java) ?: return
+        v.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
+    }
+
+    // ---------- внутреннее ----------
+
+    private fun isOurs(uri: Uri) = uri.scheme == "https" && uri.host == BuildConfig.APP_HOST
+
+    private fun has(perm: String) = ContextCompat.checkSelfPermission(this, perm) == PackageManager.PERMISSION_GRANTED
+
+    private fun permissionFor(resource: String) = when (resource) {
+        PermissionRequest.RESOURCE_AUDIO_CAPTURE -> Manifest.permission.RECORD_AUDIO
+        PermissionRequest.RESOURCE_VIDEO_CAPTURE -> Manifest.permission.CAMERA
+        else -> null
+    }
+
+    private fun download(url: String, ua: String, disposition: String?, mime: String?) {
+        if (!url.startsWith("https://")) return
+        val name = URLUtil.guessFileName(url, disposition, mime)
+        val req = DownloadManager.Request(Uri.parse(url))
+            .setMimeType(mime)
+            .addRequestHeader("User-Agent", ua)
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
+        CookieManager.getInstance().getCookie(url)?.let { req.addRequestHeader("Cookie", it) }
+        getSystemService(DownloadManager::class.java)?.enqueue(req)
+    }
+
+    private inner class Client : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            val uri = request.url
+            if (isOurs(uri)) return false
+            // всё чужое (ссылки в сообщениях и т. п.) — во внешнем браузере/приложении
+            openExternal(uri.toString())
+            return true
+        }
+
+        override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+            Web.pageStarted()
+        }
+
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            // движок страницы упал или выгружен системой — пересоздаём экран, а не падаем целиком
+            Web.detach(view)
+            recreate()
+            return true
+        }
+    }
+
+    private inner class Chrome : WebChromeClient() {
+        override fun onPermissionRequest(request: PermissionRequest) {
+            runOnUiThread {
+                if (!isOurs(request.origin)) return@runOnUiThread request.deny()
+                val needed = request.resources.mapNotNull { permissionFor(it) }
+                if (needed.isEmpty()) return@runOnUiThread request.deny()
+                val missing = needed.filterNot { has(it) }
+                if (missing.isEmpty()) {
+                    request.grant(request.resources.filter { permissionFor(it) != null }.toTypedArray())
+                } else {
+                    pendingPermission?.deny()
+                    pendingPermission = request
+                    mediaPermissions.launch(missing.toTypedArray())
+                }
+            }
+        }
+
+        override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+            fileCallback?.onReceiveValue(null)
+            fileCallback = callback
+            return try {
+                pickFiles.launch(params.createIntent().apply {
+                    if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                })
+                true
+            } catch (_: ActivityNotFoundException) {
+                fileCallback = null
+                false
+            }
+        }
+    }
+}

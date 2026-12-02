@@ -1,4 +1,5 @@
 import { Icon } from './ui';
+import { isNativeApp } from '../lib/native';
 
 /** APK лежит на сервере отдельно от сборки (deploy/downloads), см. nginx /download/. */
 export const APK_URL = '/download/redline.apk';
@@ -8,6 +9,7 @@ export const APK_URL = '/download/redline.apk';
  * установленном PWA display-mode = standalone, на компьютере и iPhone APK не нужен.
  */
 export function shouldOfferApk(): boolean {
+  if (isNativeApp()) return false;
   if (typeof navigator === 'undefined') return false;
   if (!/Android/i.test(navigator.userAgent)) return false;
   return !isInstalledApp();
@@ -24,6 +26,7 @@ export function isInstalledApp(): boolean {
  * приложения — оттуда APK скачивают, чтобы переслать родным. Прячем только на iPhone/iPad.
  */
 export function shouldOfferApkInMenu(): boolean {
+  if (isNativeApp()) return false;
   if (typeof navigator === 'undefined') return false;
   const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   return !ios;

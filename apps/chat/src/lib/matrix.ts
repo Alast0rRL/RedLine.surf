@@ -7,6 +7,7 @@ import {
   type SecretStorage,
 } from 'matrix-js-sdk';
 import { clearMediaCache } from './media';
+import { isNativeApp, nativeApi } from './native';
 import { clearSession, saveSession, type StoredSession } from './session';
 
 const SYNC_DB = 'rl-sync';
@@ -131,6 +132,7 @@ export async function startMatrix(session: StoredSession, retried = false): Prom
  * потом удаляет устройство на сервере вместе с его pusher'ами.
  */
 export async function logout(client: MatrixClient | null): Promise<void> {
+  nativeApi?.clearSession();
   if (!client) return wipeLocalData(null);
   client.stopClient();
   await wipeLocalData(client);
@@ -152,6 +154,7 @@ export function wipeLocalData(client: MatrixClient | null): Promise<void> {
 }
 
 async function wipeStores(client: MatrixClient | null): Promise<void> {
+  nativeApi?.clearSession();
   await clearMediaCache();
   try {
     // deleteDatabase ждёт закрытия всех соединений: без предела зависнет вход
@@ -159,12 +162,14 @@ async function wipeStores(client: MatrixClient | null): Promise<void> {
   } catch (e) {
     console.warn('clearStores failed', e);
   }
-  try {
-    const reg = await navigator.serviceWorker?.getRegistration();
-    const sub = await reg?.pushManager.getSubscription();
-    await sub?.unsubscribe();
-  } catch {
-    /* нет SW — нечего чистить */
+  if (!isNativeApp()) {
+    try {
+      const reg = await navigator.serviceWorker?.getRegistration();
+      const sub = await reg?.pushManager.getSubscription();
+      await sub?.unsubscribe();
+    } catch {
+      /* нет SW — нечего чистить */
+    }
   }
 }
 

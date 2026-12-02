@@ -1,13 +1,19 @@
 import type { IPusher, MatrixClient } from 'matrix-js-sdk';
 import { getConfig } from '../config';
+import { isNativeApp, nativeApi, nativeInfo, onNative, type NativeEvent } from './native';
 
 /** Должен совпадать с PUSH_APP_ID push-шлюза. */
 export const PUSH_APP_ID = 'surf.redline.chat.web';
+/** app_id нативной Android-оболочки: пуши приходят через FCM. */
+export const NATIVE_PUSH_APP_ID = 'surf.redline.chat.android';
 
 export type PushState = 'unsupported' | 'not-configured' | 'denied' | 'off' | 'on';
 
 const CHECK_KEY = 'rl.push-check';
 const CHECK_INTERVAL_MS = 12 * 60 * 60 * 1000;
+const NATIVE_PUSHKEY_KEY = 'redline.native.pushkey';
+
+type NativeEventOf<T extends NativeEvent['type']> = Extract<NativeEvent, { type: T }>;
 
 function b64urlToBytes(s: string): Uint8Array<ArrayBuffer> {
   const pad = '='.repeat((4 - (s.length % 4)) % 4);
@@ -23,7 +29,14 @@ function bytesToB64url(buf: ArrayBuffer | null): string {
 }
 
 export function pushSupported(): boolean {
+  if (isNativeApp()) return nativeInfo()?.push === 'fcm';
   return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+}
+
+/** Состояние разрешения: в приложении его знает нативная оболочка. */
+export function pushPermission(): NotificationPermission {
+  if (isNativeApp()) return nativeInfo()?.notifications ? 'granted' : 'default';
+  return typeof Notification === 'undefined' ? 'default' : Notification.permission;
 }
 
 async function subscription(): Promise<PushSubscription | null> {
@@ -31,13 +44,70 @@ async function subscription(): Promise<PushSubscription | null> {
   return (await reg?.pushManager.getSubscription()) ?? null;
 }
 
-function pusherOf(pushers: IPusher[], p256dh: string): IPusher | undefined {
-  return pushers.find((p) => p.app_id === PUSH_APP_ID && p.pushkey === p256dh);
+function pusherOf(pushers: IPusher[], pushkey: string, appId = PUSH_APP_ID): IPusher | undefined {
+  return pushers.find((p) => p.app_id === appId && p.pushkey === pushkey);
+}
+
+function readNativeKey(): string | null {
+  try {
+    return localStorage.getItem(NATIVE_PUSHKEY_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function rememberNativeKey(token: string): void {
+  try {
+    localStorage.setItem(NATIVE_PUSHKEY_KEY, token);
+  } catch {
+    /* хранилище недоступно — проверим при следующем входе */
+  }
+}
+
+function clearNativeKey(): void {
+  try {
+    localStorage.removeItem(NATIVE_PUSHKEY_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Ждёт событие оболочки не дольше timeoutMs; null — не дождались. */
+function waitNative<T extends NativeEvent['type']>(type: T, timeoutMs: number): Promise<NativeEventOf<T> | null> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value: NativeEventOf<T> | null) => {
+      if (settled) return;
+      settled = true;
+      off();
+      window.clearTimeout(timer);
+      resolve(value);
+    };
+    const off = onNative(type, (event) => finish(event));
+    const timer = window.setTimeout(() => finish(null), timeoutMs);
+  });
 }
 
 /** Без клиента — только состояние браузера; с клиентом — ещё и pusher этого аккаунта. */
 export async function getPushState(client?: MatrixClient): Promise<PushState> {
   if (!pushSupported()) return 'unsupported';
+
+  if (isNativeApp()) {
+    const info = nativeInfo();
+    const { pushGatewayUrl } = getConfig();
+    if (!info || info.push !== 'fcm' || !pushGatewayUrl) return 'not-configured';
+    if (!info.notifications) return 'off';
+    const token = info.pushToken;
+    if (!client) return token ? 'on' : 'off';
+    if (!token) return 'off';
+    try {
+      const { pushers } = await client.getPushers();
+      return pusherOf(pushers, token, NATIVE_PUSH_APP_ID) ? 'on' : 'off';
+    } catch {
+      return 'off';
+    }
+  }
+
   const { vapidPublicKey, pushGatewayUrl } = getConfig();
   if (!vapidPublicKey || !pushGatewayUrl) return 'not-configured';
   if (Notification.permission === 'denied') return 'denied';
@@ -71,6 +141,8 @@ async function ensureSubscription(vapidPublicKey: string): Promise<PushSubscript
 /** Включить push: разрешение → подписка браузера → pusher на homeserver. Вызывать из жеста пользователя. */
 export async function enablePush(client: MatrixClient): Promise<PushState> {
   if (!pushSupported()) return 'unsupported';
+  if (isNativeApp()) return enableNativePush(client);
+
   const { vapidPublicKey, pushGatewayUrl } = getConfig();
   if (!vapidPublicKey || !pushGatewayUrl) return 'not-configured';
 
@@ -100,6 +172,58 @@ async function registerPusher(client: MatrixClient, sub: PushSubscription, pushG
     data: { url: pushGatewayUrl, endpoint: json.endpoint, auth } as never,
     append: false,
   });
+}
+
+/** Pusher Android-оболочки: pushkey — FCM-токен, шлюзу нужен только URL. */
+async function registerNativePusher(client: MatrixClient, token: string, pushGatewayUrl: string): Promise<void> {
+  await client.setPusher({
+    kind: 'http',
+    app_id: NATIVE_PUSH_APP_ID,
+    app_display_name: 'Redline Chat',
+    device_display_name: client.getDeviceId() ?? 'web',
+    pushkey: token,
+    lang: 'ru',
+    data: { url: pushGatewayUrl } as never,
+    append: false,
+  });
+}
+
+async function removeNativePusher(client: MatrixClient, token: string): Promise<void> {
+  try {
+    await client.setPusher({ kind: null, app_id: NATIVE_PUSH_APP_ID, pushkey: token } as never);
+  } catch (e) {
+    console.warn('pusher removal failed', e);
+  }
+}
+
+async function enableNativePush(client: MatrixClient): Promise<PushState> {
+  nativeClient = client;
+  watchNativeToken();
+  const { pushGatewayUrl } = getConfig();
+  if (!pushGatewayUrl) return 'not-configured';
+
+  const granted = nativeInfo()?.notifications === true;
+  const answer = granted ? null : waitNative('notifications', 60_000);
+  nativeApi?.requestNotifications();
+  if (answer) {
+    const event = await answer;
+    if (!event) return 'off';
+    if (!event.granted) return 'denied';
+  }
+
+  let token = nativeInfo()?.pushToken ?? null;
+  if (!token) {
+    const event = await waitNative('push-token', 15_000);
+    token = event?.token ?? nativeInfo()?.pushToken ?? null;
+  }
+  if (!token) return 'off';
+
+  const old = readNativeKey();
+  await registerNativePusher(client, token, pushGatewayUrl);
+  rememberNativeKey(token);
+  if (old && old !== token) await removeNativePusher(client, old);
+  markChecked();
+  return 'on';
 }
 
 function readChecked(): number {
@@ -134,6 +258,53 @@ function attachVisibilityCheck(): void {
   });
 }
 
+/* FCM-токен может смениться в любой момент: старый pusher убираем, новый регистрируем. */
+let nativeClient: MatrixClient | null = null;
+let nativeTokenWatch: (() => void) | null = null;
+
+function watchNativeToken(): void {
+  if (nativeTokenWatch) return;
+  nativeTokenWatch = onNative('push-token', ({ token }) => {
+    void updateNativeToken(token).catch(() => undefined);
+  });
+}
+
+async function updateNativeToken(token: string): Promise<void> {
+  const client = nativeClient;
+  if (!client || token === readNativeKey()) return;
+  const { pushGatewayUrl } = getConfig();
+  if (!pushGatewayUrl) return;
+  const old = readNativeKey();
+  await registerNativePusher(client, token, pushGatewayUrl);
+  rememberNativeKey(token);
+  if (old && old !== token) await removeNativePusher(client, old);
+}
+
+async function ensureNativePusher(client: MatrixClient): Promise<void> {
+  nativeClient = client;
+  watchNativeToken();
+  const info = nativeInfo();
+  if (!info?.notifications) return;
+  const token = info.pushToken;
+  if (!token) return;
+  const { pushGatewayUrl } = getConfig();
+  if (!pushGatewayUrl) return;
+  markChecked();
+  try {
+    const { pushers } = await client.getPushers();
+    const pusher = pusherOf(pushers, token, NATIVE_PUSH_APP_ID);
+    const data = pusher?.data as { url?: string } | undefined;
+    if (!pusher || data?.url !== pushGatewayUrl) {
+      await registerNativePusher(client, token, pushGatewayUrl);
+    }
+    const old = readNativeKey();
+    rememberNativeKey(token);
+    if (old && old !== token) await removeNativePusher(client, old);
+  } catch (e) {
+    console.warn('Не удалось проверить pusher', e);
+  }
+}
+
 /**
  * Уведомления уже включены в браузере — тихо создаёт подписку и регистрирует pusher
  * для этого аккаунта. Без запроса разрешения.
@@ -141,7 +312,9 @@ function attachVisibilityCheck(): void {
 export async function ensurePusher(client: MatrixClient): Promise<void> {
   checkedClient = { client };
   attachVisibilityCheck();
-  if (!pushSupported() || Notification.permission !== 'granted') return;
+  if (!pushSupported()) return;
+  if (isNativeApp()) return ensureNativePusher(client);
+  if (Notification.permission !== 'granted') return;
   const { vapidPublicKey, pushGatewayUrl } = getConfig();
   if (!vapidPublicKey || !pushGatewayUrl) return;
   markChecked();
@@ -164,6 +337,7 @@ export async function ensurePusher(client: MatrixClient): Promise<void> {
 
 /** Тестовое уведомление: шлюз сам шлёт web push, SW показывает его даже в открытом окне. */
 export async function sendTestPush(): Promise<void> {
+  if (isNativeApp()) throw new Error('Проверочное уведомление недоступно в приложении');
   if (!pushSupported()) throw new Error('Уведомления не поддерживаются этим браузером');
   const sub = await subscription();
   const json = sub?.toJSON();
@@ -181,6 +355,17 @@ export async function sendTestPush(): Promise<void> {
 }
 
 export async function disablePush(client: MatrixClient): Promise<PushState> {
+  if (isNativeApp()) {
+    const tokens = new Set<string>();
+    const current = nativeInfo()?.pushToken;
+    const stored = readNativeKey();
+    if (current) tokens.add(current);
+    if (stored) tokens.add(stored);
+    for (const token of tokens) await removeNativePusher(client, token);
+    clearNativeKey();
+    return getPushState(client);
+  }
+
   const sub = await subscription();
   const p256dh = sub?.toJSON().keys?.p256dh;
   if (p256dh) {

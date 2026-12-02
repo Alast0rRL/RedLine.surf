@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { enablePush } from '../lib/push';
+import { enablePush, pushPermission, pushSupported } from '../lib/push';
+import { isNativeApp } from '../lib/native';
 import { useMatrix } from '../state/MatrixContext';
 import { Button, toast } from './ui';
 import '../styles/sounds.css';
@@ -29,6 +30,7 @@ function dismiss(): void {
 /** Установленное приложение: PWA с главного экрана или Android-APK (TWA тоже открывается как standalone). */
 function isInstalledApp(): boolean {
   return (
+    isNativeApp() ||
     window.matchMedia?.('(display-mode: standalone)').matches ||
     (navigator as { standalone?: boolean }).standalone === true ||
     document.referrer.startsWith('android-app://')
@@ -54,8 +56,7 @@ export function PushPrompt({ className }: { className?: string }) {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    const supported = typeof window !== 'undefined' && 'Notification' in window;
-    const show = status === 'ready' && !!client && supported && Notification.permission === 'default' && !isDismissed();
+    const show = status === 'ready' && !!client && pushSupported() && pushPermission() === 'default' && !isDismissed();
     setHidden(!show);
   }, [status, client]);
 
@@ -63,7 +64,7 @@ export function PushPrompt({ className }: { className?: string }) {
   // Если браузер требует жеста (iPhone) — запрос молча не пройдёт, останется плашка «Включить».
   useEffect(() => {
     if (status !== 'ready' || !client) return;
-    if (!('Notification' in window) || Notification.permission !== 'default') return;
+    if (!pushSupported() || pushPermission() !== 'default') return;
     const userId = client.getUserId();
     if (!userId || !isInstalledApp() || !takeAutoAsk(userId)) return;
     let alive = true;
@@ -83,7 +84,7 @@ export function PushPrompt({ className }: { className?: string }) {
   }, [status, client]);
 
   if (hidden || status !== 'ready' || !client) return null;
-  if (!('Notification' in window) || Notification.permission !== 'default') return null;
+  if (!pushSupported() || pushPermission() !== 'default') return null;
 
   const onLater = () => {
     dismiss();

@@ -17,7 +17,7 @@ import './styles/motion.css';
 import './styles/roles.css';
 import { MatrixProvider } from './state/MatrixContext';
 import { App } from './App';
-import { initTheme } from './lib/theme';
+import { initTheme, syncNativeTheme } from './lib/theme';
 import { installBubbleOpen } from './lib/bubbleOpen';
 import { showUpdateCard } from './lib/updateCard';
 
@@ -84,6 +84,7 @@ registerSW({
 });
 
 initTheme();
+syncNativeTheme();
 installBubbleOpen();
 
 createRoot(document.getElementById('root')!).render(

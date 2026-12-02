@@ -10,6 +10,7 @@ import {
 } from 'livekit-client';
 import { type MatrixClient, type Room as MatrixRoom } from 'matrix-js-sdk';
 import { ring, stopRing } from '../lib/sounds';
+import { nativeApi } from '../lib/native';
 import { PARTY, sendSignal, subscribeSignals, type CallSignal, type CallSignalEvent } from './signal';
 
 export type CallPhase = 'idle' | 'outgoing' | 'incoming' | 'connecting' | 'active' | 'reconnecting' | 'ended';
@@ -153,6 +154,29 @@ function isBusy(): boolean {
     || state.phase === 'active' || state.phase === 'reconnecting';
 }
 
+type NativeCallPhase = 'idle' | 'incoming' | 'outgoing' | 'connecting' | 'active';
+
+/** Фазы оболочки: reconnecting показываем как connecting, ended — как idle. */
+function nativeCallPhase(phase: CallPhase): NativeCallPhase {
+  switch (phase) {
+    case 'incoming': return 'incoming';
+    case 'outgoing': return 'outgoing';
+    case 'connecting': return 'connecting';
+    case 'active': return 'active';
+    case 'reconnecting': return 'connecting';
+    case 'ended': return 'idle';
+    default: return 'idle';
+  }
+}
+
+let lastNativePhase: CallPhase | null = null;
+
+function emitNativeCallState(): void {
+  if (state.phase === lastNativePhase) return;
+  lastNativePhase = state.phase;
+  nativeApi?.callState(nativeCallPhase(state.phase), state.roomId ?? '', state.peerName ?? '', state.video);
+}
+
 function update(patch: Partial<CallState>): void {
   const wasRinging = state.phase === 'incoming' || state.phase === 'outgoing';
   const ringingNow = patch.phase === 'incoming' || patch.phase === 'outgoing';
@@ -165,6 +189,7 @@ function update(patch: Partial<CallState>): void {
   }
   // Звонок всегда прекращает звучать при выходе из ringing-фазы.
   if (wasRinging && patch.phase !== undefined && !ringingNow) stopRinging();
+  emitNativeCallState();
   listeners.forEach((l) => l());
 }
 

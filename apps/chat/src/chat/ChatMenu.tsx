@@ -7,6 +7,7 @@ import { focusForInput } from '../lib/modality';
 import { EASE, exitThen, glide, glideMs } from '../lib/motion';
 import { ChatAvatar } from './ChatAvatar';
 import { canCopyImage, copyImage } from '../lib/imageClipboard';
+import { isNativeApp, saveNativeFromUrl } from '../lib/native';
 import type { ChatBackend, ChatMessage } from './types';
 import '../room/room.css';
 import '../styles/viewer.css';
@@ -85,7 +86,11 @@ function useMenuItems({ backend, m, onReply, onEdit, onForward, onDelete }: Menu
       label: 'Сохранить',
       icon: <Svg d={PATHS.download} />,
       run: () => {
-        backend.mediaUrl(media).then((url) => {
+        backend.mediaUrl(media).then(async (url) => {
+          if (isNativeApp()) {
+            await saveNativeFromUrl(url, media.name ?? 'Файл');
+            return;
+          }
           const a = document.createElement('a');
           a.href = url;
           a.download = media.name ?? 'Файл';

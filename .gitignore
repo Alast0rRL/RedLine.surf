@@ -19,7 +19,7 @@ NUL
 # локальный конфиг чата для vite dev
 apps/chat/public/config.json
 
-# Android (TWA): сборки и ключи — не в репозиторий
+# Android: сборки и ключи — не в репозиторий
 apps/android/.gradle/
 apps/android/build/
 apps/android/app/build/
@@ -30,3 +30,6 @@ apps/android/local.properties
 *.keystore
 *.idsig
 apps/android/tools/
+
+# ключ FCM для шлюза и прочие секреты деплоя
+deploy/secrets/

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { getMediaUrl } from '../lib/media';
+import { getMediaUrl, loadMediaBlob } from '../lib/media';
+import { isNativeApp, saveNativeBlob } from '../lib/native';
 import { saveUrl, type RoomMediaItem } from '../lib/roomMedia';
 import { useMediaUrl } from '../hooks/useMediaUrl';
 import { useBackClose } from '../hooks/useBackClose';
@@ -59,6 +60,10 @@ export function MediaViewer({
   const save = async () => {
     if (!item) return;
     try {
+      if (isNativeApp()) {
+        await saveNativeBlob(await loadMediaBlob(client, item.src), item.name);
+        return;
+      }
       saveUrl(await getMediaUrl(client, item.src), item.name);
     } catch (e) {
       console.warn('save failed', e);

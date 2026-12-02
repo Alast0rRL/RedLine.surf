@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { nativeApi } from './native';
 
 export type Theme = 'light' | 'dark';
 
@@ -31,7 +32,14 @@ function current(): Theme {
 function apply(theme: Theme) {
   document.documentElement.dataset.theme = theme;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', STATUS_BAR[theme]);
+  nativeApi?.setTheme(STATUS_BAR[theme], theme === 'dark');
   listeners.forEach((l) => l());
+}
+
+/** Старт приложения: сообщаем оболочке текущий цвет статус-бара. */
+export function syncNativeTheme(): void {
+  const theme = current();
+  nativeApi?.setTheme(STATUS_BAR[theme], theme === 'dark');
 }
 
 function subscribe(cb: () => void) {

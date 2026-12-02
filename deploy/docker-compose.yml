@@ -47,8 +47,11 @@ services:
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
       LIVEKIT_URL: ${LIVEKIT_URL:-}
+      # push в Android-приложение через FCM: ключ сервисного аккаунта Firebase (вне git)
+      FCM_SERVICE_ACCOUNT_FILE: /run/fcm/fcm.json
     volumes:
       - push-data:/data
+      - ./secrets:/run/fcm:ro
     # портов нет: шлюз зовёт только homeserver по внутренней сети
     networks: [redline]
 
@@ -70,7 +73,7 @@ services:
     ports:
       - "127.0.0.1:${CHAT_PORT:-8090}:8080"
     volumes:
-      # APK для Android (TWA) — в git не хранится; кладётся сюда руками: deploy/downloads/redline.apk
+      # APK для Android — в git не хранится; кладётся сюда руками: deploy/downloads/redline.apk
       - ./downloads:/usr/share/nginx/html/download:ro
     networks: [redline]
 

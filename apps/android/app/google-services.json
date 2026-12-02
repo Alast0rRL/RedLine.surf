@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "184113298412",
+    "project_id": "redline-chat-d1e35",
+    "storage_bucket": "redline-chat-d1e35.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:184113298412:android:29fea0f94f32602fffdec9",
+        "android_client_info": {
+          "package_name": "surf.redline.chat"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBqCTFZSQhBe9euo16laUMej5y3car5_UE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

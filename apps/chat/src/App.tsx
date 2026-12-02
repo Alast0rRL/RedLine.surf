@@ -7,6 +7,7 @@ import { useEdgeSwipeBack } from './hooks/useEdgeSwipeBack';
 import { Button, Card, Icon, Modal, RedLines } from './components/ui';
 import { Waves } from './components/Waves';
 import { useSmoothWheelSelector } from './hooks/useSmoothWheel';
+import { useNativeEvents } from './hooks/useNativeEvents';
 import { isPinUser } from './lib/pin';
 import { ThemeToggle } from './components/ThemeToggle';
 import { McRegister } from './screens/McRegister';
@@ -155,6 +156,7 @@ function AppContent() {
   useEdgeSwipeBack();
   useTgVersion();
   useSmoothWheelSelector('.settings');
+  useNativeEvents(client);
 
   // клик по уведомлению: service worker просит открыть комнату
   useEffect(() => {

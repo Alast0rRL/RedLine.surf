@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { loadMediaBlob, type MediaSource } from '../lib/media';
+import { isNativeApp, saveNativeBlob } from '../lib/native';
 import { useClient } from '../state/MatrixContext';
 import { Icon, toast } from '../components/ui';
 import './room.css';
@@ -29,6 +30,10 @@ export function FileMessage({ src, name, size }: { src: MediaSource; name: strin
     setBusy(true);
     try {
       const blob = await loadMediaBlob(client, src);
+      if (isNativeApp()) {
+        await saveNativeBlob(blob, name);
+        return;
+      }
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;

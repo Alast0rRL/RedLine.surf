@@ -1,5 +1,6 @@
 import { EventType, MsgType, type MatrixClient, type MatrixEvent, type Room } from 'matrix-js-sdk';
 import { loadMediaBlob, type MediaSource } from './media';
+import { isNativeApp, saveNativeBlob } from './native';
 
 export interface RoomMediaItem {
   id: string;
@@ -43,6 +44,10 @@ export function saveUrl(url: string, name: string): void {
 /** Скачивает расшифрованный оригинал под исходным именем. */
 export async function downloadMedia(client: MatrixClient, src: MediaSource, name: string): Promise<void> {
   const blob = await loadMediaBlob(client, src);
+  if (isNativeApp()) {
+    await saveNativeBlob(blob, name);
+    return;
+  }
   const url = URL.createObjectURL(blob);
   saveUrl(url, name);
   setTimeout(() => URL.revokeObjectURL(url), 60_000);

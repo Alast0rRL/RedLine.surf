@@ -11,6 +11,7 @@ import { clearLegacyMcData, loginWithPassword, logout as doLogout, startMatrix, 
 import { attachForegroundNotifications } from '../lib/notifications';
 import { ensurePusher } from '../lib/push';
 import { joinRoleRooms } from '../lib/roles';
+import { nativeApi } from '../lib/native';
 
 export type AppStatus = 'boot' | 'logged-out' | 'starting' | 'ready' | 'fatal';
 
@@ -95,6 +96,11 @@ export function MatrixProvider({ children }: { children: ReactNode }) {
         c.stopClient();
         throw new Error('cancelled');
       }
+      nativeApi?.setSession(JSON.stringify({
+        baseUrl: c.baseUrl,
+        userId: c.getUserId(),
+        accessToken: c.getAccessToken(),
+      }));
       ensurePusher(c).catch(() => console.warn('Не удалось включить уведомления чата'));
       void joinRoleRooms(c).catch(() => undefined);
       // выданная роль срабатывает без перезапуска: при возврате в приложение, не чаще раза в 10 минут

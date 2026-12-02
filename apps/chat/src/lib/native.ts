@@ -1,0 +1,106 @@
+/**
+ * Мост к нативной Android-оболочке. В обычном браузере объекта нет —
+ * все функции ниже должны оставаться безопасными и ничего не менять.
+ */
+
+export interface RedlineNativeInfo {
+  platform: 'android';
+  version: string;
+  build: number;
+  push: 'fcm' | 'none';
+  pushToken: string | null;
+  notifications: boolean;
+}
+
+export interface RedlineNativeApi {
+  info(): string;
+  ready(): void;
+  requestNotifications(): void;
+  openNotificationSettings(): void;
+  setSession(json: string): void;
+  clearSession(): void;
+  notify(json: string): void;
+  clearRoom(roomId: string): void;
+  setTheme(color: string, dark: boolean): void;
+  callState(phase: string, roomId: string, peer: string, video: boolean): void;
+  saveFile(base64: string, name: string, mime: string): boolean;
+  share(text: string): void;
+  openExternal(url: string): void;
+  vibrate(ms: number): void;
+}
+
+export type NativeEvent =
+  | { type: 'open-room'; roomId: string }
+  | { type: 'reply'; roomId: string; text: string }
+  | { type: 'mark-read'; roomId: string }
+  | { type: 'call-accept'; roomId: string }
+  | { type: 'call-decline'; roomId: string }
+  | { type: 'call-hangup'; roomId: string }
+  | { type: 'notifications'; granted: boolean }
+  | { type: 'push-token'; token: string };
+
+type NativeEventOf<T extends NativeEvent['type']> = Extract<NativeEvent, { type: T }>;
+
+declare global {
+  interface Window {
+    RedlineNative?: RedlineNativeApi;
+  }
+}
+
+/** Нативная оболочка внедряет объект до загрузки страницы. */
+export const nativeApi: RedlineNativeApi | undefined =
+  typeof window !== 'undefined' ? window.RedlineNative : undefined;
+
+export function isNativeApp(): boolean {
+  return !!nativeApi;
+}
+
+/** Разобранный info(); при ошибке — null, чтобы вызывающий код не падал. */
+export function nativeInfo(): RedlineNativeInfo | null {
+  if (!nativeApi) return null;
+  try {
+    const raw = JSON.parse(nativeApi.info()) as Partial<RedlineNativeInfo>;
+    return {
+      platform: 'android',
+      version: typeof raw.version === 'string' ? raw.version : '',
+      build: typeof raw.build === 'number' ? raw.build : 0,
+      push: raw.push === 'fcm' ? 'fcm' : 'none',
+      pushToken: typeof raw.pushToken === 'string' ? raw.pushToken : null,
+      notifications: raw.notifications === true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Подписка на событие оболочки; возвращает отписку. */
+export function onNative<T extends NativeEvent['type']>(
+  type: T,
+  handler: (event: NativeEventOf<T>) => void,
+): () => void {
+  const listener = (e: Event) => {
+    const detail = (e as CustomEvent<NativeEvent>).detail;
+    if (detail?.type === type) handler(detail as NativeEventOf<T>);
+  };
+  window.addEventListener('redline-native', listener);
+  return () => window.removeEventListener('redline-native', listener);
+}
+
+/** Сохраняет blob через нативную оболочку: data URL → saveFile. */
+export async function saveNativeBlob(blob: Blob, name: string): Promise<boolean> {
+  const api = nativeApi;
+  if (!api) return false;
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error ?? new Error('Не удалось прочитать файл'));
+    reader.readAsDataURL(blob);
+  });
+  return api.saveFile(dataUrl, name, blob.type || 'application/octet-stream');
+}
+
+/** Сохраняет содержимое blob:/http: URL через нативную оболочку. */
+export async function saveNativeFromUrl(url: string, name: string): Promise<boolean> {
+  const blob = await (await fetch(url)).blob();
+  return saveNativeBlob(blob, name);
+}

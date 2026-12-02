@@ -5,6 +5,7 @@ import { Button, Icon, toast } from '../components/ui';
 import { useBackendMedia } from './useBackendMedia';
 import { ViewerContextMenu } from '../components/ViewerContextMenu';
 import { canCopyImage, copyImage } from '../lib/imageClipboard';
+import { isNativeApp, saveNativeFromUrl } from '../lib/native';
 import type { ChatBackend, ChatMedia, ChatMessage } from './types';
 import '../styles/viewer.css';
 
@@ -59,6 +60,10 @@ export function ChatMediaViewer({
     if (!item?.media) return;
     try {
       const url = await backend.mediaUrl(item.media);
+      if (isNativeApp()) {
+        await saveNativeFromUrl(url, item.media.name ?? 'Фото');
+        return;
+      }
       const a = document.createElement('a');
       a.href = url;
       a.download = item.media.name ?? 'Фото';

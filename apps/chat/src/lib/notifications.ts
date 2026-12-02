@@ -9,7 +9,9 @@ import {
 import { isMessageLike, previewText } from './events';
 import { isPinUser } from './pin';
 import { playNotifySound } from './sounds';
-import { getPushState } from './push';
+import { getPushState, pushPermission } from './push';
+import { isNativeApp, nativeApi } from './native';
+import { isDirectRoom } from '../hooks/useRoomList';
 
 /**
  * Системные уведомления, пока вкладка жива, но скрыта — когда web push выключен.
@@ -49,7 +51,7 @@ async function show(client: MatrixClient, ev: MatrixEvent, room: Room) {
   maybeSound(room);
   if (!document.hidden && currentRoomId === room.roomId) return;
   if (!document.hidden) return; // во вкладке видно бейдж — системное не нужно
-  if (Notification.permission !== 'granted') return;
+  if (pushPermission() !== 'granted') return;
   if ((await getPushState(client)) === 'on') return;
 
   const senderId = ev.getSender()!;
@@ -58,6 +60,22 @@ async function show(client: MatrixClient, ev: MatrixEvent, room: Room) {
     ? memberName
     : isPinUser(client.getUserId()) ? 'Участник' : senderId;
   const isDm = room.getJoinedMemberCount() <= 2;
+
+  if (isNativeApp()) {
+    nativeApi?.notify(JSON.stringify({
+      event_id: ev.getId() ?? '',
+      room_id: room.roomId,
+      type: ev.getType(),
+      sender: senderId,
+      sender_display_name: sender,
+      room_name: room.name,
+      msgtype: ev.getContent<{ msgtype?: string }>().msgtype ?? '',
+      body: previewText(ev),
+      is_direct: isDirectRoom(client, room),
+    }));
+    return;
+  }
+
   const reg = await navigator.serviceWorker?.getRegistration();
   const title = isDm ? sender : room.name;
   const body = isDm ? previewText(ev) : `${sender}: ${previewText(ev)}`;
@@ -73,7 +91,7 @@ async function show(client: MatrixClient, ev: MatrixEvent, room: Room) {
 }
 
 export function attachForegroundNotifications(client: MatrixClient): void {
-  if (!('Notification' in window)) return;
+  if (!isNativeApp() && !('Notification' in window)) return;
   client.on(RoomEvent.Timeline, (ev: MatrixEvent, room: Room | undefined, toStart: boolean | undefined, _removed: boolean, data: IRoomTimelineData) => {
     if (!room || toStart || !data.liveEvent) return;
     if (ev.isBeingDecrypted() || ev.shouldAttemptDecryption()) {

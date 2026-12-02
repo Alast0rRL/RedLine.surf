@@ -4,7 +4,7 @@ WORKDIR /app
 ENV NODE_ENV=production
 COPY apps/push-gateway/package.json ./
 RUN npm install --omit=dev --no-audit --no-fund && npm cache clean --force
-COPY apps/push-gateway/server.mjs apps/push-gateway/phone.mjs apps/push-gateway/login-guard.mjs apps/push-gateway/call.mjs apps/push-gateway/proxy.mjs apps/push-gateway/roles.mjs apps/push-gateway/roles-api.mjs apps/push-gateway/contact-guard.mjs ./
+COPY apps/push-gateway/server.mjs apps/push-gateway/fcm.mjs apps/push-gateway/phone.mjs apps/push-gateway/login-guard.mjs apps/push-gateway/call.mjs apps/push-gateway/proxy.mjs apps/push-gateway/roles.mjs apps/push-gateway/roles-api.mjs apps/push-gateway/contact-guard.mjs ./
 # база привязанных номеров; том push-data подхватит права этого каталога
 RUN mkdir -p /data && chown node:node /data
 VOLUME /data

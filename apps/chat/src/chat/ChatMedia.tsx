@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FileGlyph, formatSize } from '../room/FileMessage';
+import { isNativeApp, saveNativeFromUrl } from '../lib/native';
 import { Icon, toast } from '../components/ui';
 import { useBackendMedia } from './useBackendMedia';
 import type { ChatBackend, ChatMedia } from './types';
@@ -118,6 +119,10 @@ export function ChatFile({ backend, media }: { backend: ChatBackend; media: Chat
     setBusy(true);
     try {
       const url = await backend.mediaUrl(media);
+      if (isNativeApp()) {
+        await saveNativeFromUrl(url, name);
+        return;
+      }
       const a = document.createElement('a');
       a.href = url;
       a.download = name;

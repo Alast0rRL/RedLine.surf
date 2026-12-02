@@ -33,6 +33,7 @@ import { CALL_EVENT } from '../call/signal';
 import { sanitizeMatrixHtml } from '../lib/html';
 import { getMediaUrl, type MediaSource } from '../lib/media';
 import { isPinUser } from '../lib/pin';
+import { nativeApi } from '../lib/native';
 import { sendFile, sendImage, sendText as sendMatrixText, sendVoice as sendMatrixVoice } from '../lib/send';
 import { uploadStore } from '../lib/uploads';
 import { findRenderer, isBotStyled, isBotUser } from '../bots/registry';
@@ -83,6 +84,7 @@ function isLooking(): boolean {
 }
 
 function markRead(client: MatrixClient, room: Room, last: MatrixEvent, me: string): void {
+  nativeApi?.clearRoom(room.roomId);
   if (room.getUnreadNotificationCount(NotificationCountType.Total) > 0) {
     room.setUnreadNotificationCount(NotificationCountType.Total, 0);
     room.setUnreadNotificationCount(NotificationCountType.Highlight, 0);

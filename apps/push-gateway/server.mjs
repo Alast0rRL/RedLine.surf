@@ -12,7 +12,9 @@
  * Слушает только внутреннюю docker-сеть: наружу не публикуется.
  */
 import http from 'node:http';
+import { readFileSync } from 'node:fs';
 import * as webpush from 'web-push';
+import { createFcmSender } from './fcm.mjs';
 import { createPhoneApi } from './phone.mjs';
 import { createLoginGuard } from './login-guard.mjs';
 import { createCallApi } from './call.mjs';
@@ -31,6 +33,7 @@ const env = (name, fallback) => {
 
 const PORT = Number(process.env.PORT || 8080);
 const APP_ID = env('PUSH_APP_ID', 'surf.redline.chat.web');
+const APP_ID_ANDROID = process.env.APP_ID_ANDROID || 'surf.redline.chat.android';
 const TTL = Number(process.env.PUSH_TTL || 60 * 60 * 24);
 const MAX_BODY = 64 * 1024;
 const TEST_LIMIT = 5;
@@ -58,11 +61,33 @@ const ALLOWED_ENDPOINT_HOSTS = [
   /^push\.api\.chrome\.google\.com$/,
 ];
 const KEY_RE = /^[A-Za-z0-9_-]+$/;
+const FCM_TOKEN_RE = /^[A-Za-z0-9_:.-]+$/;
 
 const proxy = process.env.PUSH_PROXY || process.env.HTTPS_PROXY || undefined;
 
 const log = (level, msg, extra = {}) =>
   console.log(JSON.stringify({ t: new Date().toISOString(), level, msg, ...extra }));
+
+// Сервисный аккаунт FCM: файл (FCM_SERVICE_ACCOUNT_FILE) или JSON в env.
+function loadFcmServiceAccount() {
+  const file = process.env.FCM_SERVICE_ACCOUNT_FILE;
+  const inline = process.env.FCM_SERVICE_ACCOUNT_JSON;
+  if (!file && !inline) return null;
+  try {
+    const raw = file ? readFileSync(file, 'utf8') : inline;
+    const parsed = JSON.parse(raw);
+    if (!parsed?.client_email || !parsed?.private_key || !parsed?.project_id) {
+      throw new Error('missing client_email/private_key/project_id');
+    }
+    return parsed;
+  } catch (e) {
+    log('warn', 'fcm disabled: bad service account', { err: String(e?.message || e).slice(0, 200) });
+    return null;
+  }
+}
+
+const fcmServiceAccount = loadFcmServiceAccount();
+const fcmSender = fcmServiceAccount ? createFcmSender({ serviceAccount: fcmServiceAccount }) : null;
 
 const SERVER_NAME = process.env.SERVER_NAME || 'redline.surf';
 const familyHs = (process.env.HOMESERVER_INTERNAL_URL || 'http://continuwuity:8008').replace(/\/+$/, '');
@@ -171,13 +196,13 @@ function validTestBody(b) {
 }
 
 /** Компактный payload (< 4 КБ). Содержимое шифрованных сообщений сервер не знает — их нет. */
-function buildPayload(n, realm) {
+function buildPayloadObject(n, realm) {
   const content = n.content && typeof n.content === 'object' ? n.content : {};
   const body = typeof content.body === 'string' ? content.body.slice(0, 300) : undefined;
   // приглашение в звонок: свои сигналы и классические m.call.*
   const call = (n.type === 'surf.redline.call' && content.action === 'invite')
     || (typeof n.type === 'string' && /^m\.call\./.test(n.type));
-  return JSON.stringify({
+  return {
     event_id: n.event_id,
     room_id: n.room_id,
     type: n.type,
@@ -192,15 +217,47 @@ function buildPayload(n, realm) {
     prio: n.prio,
     // мир аккаунта (из data pusher'а): по клику открыть нужный сервер
     realm: realm === 'mc' ? 'mc' : undefined,
-  });
+  };
+}
+
+function buildPayload(n, realm) {
+  return JSON.stringify(buildPayloadObject(n, realm));
 }
 
 async function notify(notification) {
   const rejected = [];
   const devices = Array.isArray(notification.devices) ? notification.devices : [];
+  const hasFcmDevices = devices.some((d) => d?.app_id === APP_ID_ANDROID);
+  if (hasFcmDevices && !fcmSender) {
+    // pusher не удаляем: ключ ещё может пригодиться, когда сервисный аккаунт настроят
+    log('warn', 'fcm not configured, skipping android devices');
+  }
 
   await Promise.all(
     devices.map(async (d) => {
+      if (d.app_id === APP_ID_ANDROID) {
+        const token = d.pushkey;
+        if (typeof token !== 'string' || token.length < 20 || token.length > 4096 || !FCM_TOKEN_RE.test(token)) {
+          log('warn', 'reject device: bad fcm token', { app_id: d.app_id });
+          rejected.push(token);
+          return;
+        }
+        if (!fcmSender) return;
+        const payload = buildPayloadObject(notification, d.data?.realm);
+        const ttlSeconds = payload.call ? 60 : TTL;
+        try {
+          const result = await fcmSender.send(token, payload, { ttlSeconds });
+          if (result.ok) return;
+          if (result.unregistered) {
+            rejected.push(token);
+          } else {
+            log('error', 'fcm failed', { status: result.status, err: result.err });
+          }
+        } catch (e) {
+          log('error', 'fcm failed', { err: String(e?.message || e).slice(0, 200) });
+        }
+        return;
+      }
       if (d.app_id !== APP_ID) {
         rejected.push(d.pushkey);
         return;
