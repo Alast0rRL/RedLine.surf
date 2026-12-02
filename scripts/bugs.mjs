@@ -4,7 +4,7 @@
 //
 //   node scripts/bugs.mjs            — только новые с прошлого раза
 //   node scripts/bugs.mjs --all      — всё сначала (последние 200)
-//   node scripts/bugs.mjs --reply "$event" "текст"  — ответить в группе на сообщение
+//   node scripts/bugs.mjs --reply "$event" "текст"  — ответить автору сообщения лично (в группу не пишем)
 //
 // Данные входа: ~/keys/redline-bugbot.json ({homeserver, access_token, room_id}), не в git.
 import fs from 'node:fs';
@@ -39,14 +39,40 @@ async function download(mxc, name) {
   return path.relative(OUT, file).replaceAll('\\', '/');
 }
 
+/** Личный чат бота с пользователем: из m.direct, иначе создаём и запоминаем. */
+async function dmRoom(userId) {
+  const me = encodeURIComponent(cred.user_id);
+  let direct = {};
+  try {
+    direct = await (await api('GET', `/_matrix/client/v3/user/${me}/account_data/m.direct`)).json();
+  } catch { /* ещё нет ни одной лички */ }
+  for (const roomId of direct[userId] || []) {
+    try {
+      const m = await (await api('GET', `/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/state/m.room.member/${encodeURIComponent(userId)}`)).json();
+      if (m.membership === 'join' || m.membership === 'invite') return roomId;
+    } catch { /* комната недоступна — создадим новую */ }
+  }
+  const r = await (await api('POST', '/_matrix/client/v3/createRoom', {
+    is_direct: true,
+    preset: 'trusted_private_chat',
+    invite: [userId],
+  })).json();
+  direct[userId] = [r.room_id, ...(direct[userId] || [])];
+  await api('PUT', `/_matrix/client/v3/user/${me}/account_data/m.direct`, direct);
+  return r.room_id;
+}
+
+/** Ответ только автору бага — в личку от «Баги», с цитатой его сообщения. */
 async function reply(eventId, text) {
-  const txn = `r${Date.now()}`;
-  await api('PUT', `/_matrix/client/v3/rooms/${encodeURIComponent(cred.room_id)}/send/m.room.message/${txn}`, {
+  const ev = await (await api('GET', `/_matrix/client/v3/rooms/${encodeURIComponent(cred.room_id)}/event/${encodeURIComponent(eventId)}`)).json();
+  const quote = String(ev.content?.body || '').split('\n')[0].slice(0, 120);
+  const body = quote ? `По вашему сообщению в «Багах»: «${quote}»\n\n${text}` : text;
+  const roomId = await dmRoom(ev.sender);
+  await api('PUT', `/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/send/m.room.message/r${Date.now()}`, {
     msgtype: 'm.text',
-    body: text,
-    'm.relates_to': { 'm.in_reply_to': { event_id: eventId } },
+    body,
   });
-  console.log('Ответ отправлен.');
+  console.log(`Ответ отправлен лично ${ev.sender}.`);
 }
 
 async function fetchNew(all) {
