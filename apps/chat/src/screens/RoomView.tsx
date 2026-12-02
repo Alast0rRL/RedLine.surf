@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { ClientEvent, KnownMembership, RoomEvent, RoomMemberEvent, type MatrixClient, type Room, type RoomMember } from 'matrix-js-sdk';
 import { useClient } from '../state/MatrixContext';
 import { navigate } from '../hooks/useHashRoute';
@@ -78,7 +78,7 @@ function RoomScreen({ client, room, encrypted }: { client: MatrixClient; room: R
       {searching ? (
         <RoomSearch client={client} room={room} onClose={closeSearch} onTarget={setSearchTarget} />
       ) : (
-        <header className="topbar topbar--room topbar--notch">
+        <header className="topbar topbar--room topbar--notch" style={{ '--notch-side': canCall ? '8.5rem' : '3.25rem' } as CSSProperties}>
           <Button variant="ghost" icon aria-label="Назад к чатам" className="topbar__back" onClick={() => navigate.list()}>
             <Icon name="back" />
           </Button>

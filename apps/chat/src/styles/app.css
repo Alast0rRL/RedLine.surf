@@ -1230,17 +1230,21 @@ a { color: inherit; }
 .topbar--notch .topbar__open {
   --notch-bg: var(--rl-color-surface);
   --notch-r: 18px;
-  position: relative;
-  align-self: flex-start;
-  flex: 0 1 auto;
-  max-width: min(28rem, calc(100% - 9rem));
-  margin: calc(-1 * var(--chat-safe-top)) auto 0 var(--notch-r);
+  /* по центру шапки; ширина — чтобы не налезть на кнопки с обеих сторон (--notch-side из RoomView) */
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(28rem, calc(100% - 2 * var(--notch-side, 3.25rem) - 2 * var(--notch-r)));
+  margin: 0;
   padding: calc(var(--chat-safe-top) + 8px) 24px 10px 12px;
   border-radius: 0 0 24px 24px;
   background: var(--notch-bg);
   filter: drop-shadow(0 1px 0 var(--rl-color-border)) drop-shadow(0 6px 12px rgb(0 0 0 / 0.05));
 }
 .topbar--notch .topbar__open:hover { background: var(--notch-bg); }
+/* кнопки справа прижаты к краю: капля из потока вынута */
+.topbar--notch .topbar__open + * { margin-left: auto; }
 .topbar--notch .topbar__open:hover .topbar__name { color: var(--rl-color-accent); }
 .topbar--notch .topbar__open::before,
 .topbar--notch .topbar__open::after {
