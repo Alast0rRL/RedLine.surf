@@ -1218,6 +1218,48 @@ a { color: inherit; }
   line-height: 1.25;
 }
 
+/* Шапка чата — тоже капля-вырез: аватар и название свисают от верхнего края, «Назад», звонки и
+   поиск остаются на прозрачной полосе по бокам */
+.topbar.topbar--notch {
+  position: relative;
+  background: transparent;
+  border-bottom: 0;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.topbar--notch .topbar__open {
+  --notch-bg: var(--rl-color-surface);
+  --notch-r: 18px;
+  position: relative;
+  align-self: flex-start;
+  flex: 0 1 auto;
+  max-width: min(28rem, calc(100% - 9rem));
+  margin: calc(-1 * var(--chat-safe-top)) auto 0 var(--notch-r);
+  padding: calc(var(--chat-safe-top) + 8px) 24px 10px 12px;
+  border-radius: 0 0 24px 24px;
+  background: var(--notch-bg);
+  filter: drop-shadow(0 1px 0 var(--rl-color-border)) drop-shadow(0 6px 12px rgb(0 0 0 / 0.05));
+}
+.topbar--notch .topbar__open:hover { background: var(--notch-bg); }
+.topbar--notch .topbar__open:hover .topbar__name { color: var(--rl-color-accent); }
+.topbar--notch .topbar__open::before,
+.topbar--notch .topbar__open::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  width: var(--notch-r);
+  height: var(--notch-r);
+  pointer-events: none;
+}
+.topbar--notch .topbar__open::before {
+  right: 100%;
+  background: radial-gradient(circle at 0 100%, transparent calc(var(--notch-r) - 0.5px), var(--notch-bg) var(--notch-r));
+}
+.topbar--notch .topbar__open::after {
+  left: 100%;
+  background: radial-gradient(circle at 100% 100%, transparent calc(var(--notch-r) - 0.5px), var(--notch-bg) var(--notch-r));
+}
+
 /* Настройки на широком экране: профиль во всю ширину, группы плитками в 2–3 колонки */
 .settings.settings--wide { --settings-side: max(var(--rl-space-4), calc((100% - 68rem) / 2)); container-type: inline-size; }
 .settings-tiles { display: flex; flex-direction: column; gap: var(--rl-space-3); width: 100%; }
