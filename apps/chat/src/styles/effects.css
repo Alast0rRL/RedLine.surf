@@ -133,7 +133,7 @@
 }
 .composer { padding-left: max(var(--rl-space-2), env(safe-area-inset-left, 0px)); padding-right: max(var(--rl-space-2), env(safe-area-inset-right, 0px)); }
 .pane__scroll { padding-left: max(var(--rl-space-2), env(safe-area-inset-left, 0px)); padding-right: max(var(--rl-space-2), env(safe-area-inset-right, 0px)); }
-.settings { padding-left: max(var(--rl-space-4), env(safe-area-inset-left, 0px)); padding-right: max(var(--rl-space-4), env(safe-area-inset-right, 0px)); }
+.settings { padding-left: max(var(--settings-side, var(--rl-space-4)), env(safe-area-inset-left, 0px)); padding-right: max(var(--settings-side, var(--rl-space-4)), env(safe-area-inset-right, 0px)); }
 .timeline__inner { padding-left: max(var(--rl-space-3), env(safe-area-inset-left, 0px)); padding-right: max(var(--rl-space-3), env(safe-area-inset-right, 0px)); }
 
 @media (prefers-reduced-motion: reduce) {

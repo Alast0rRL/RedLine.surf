@@ -108,7 +108,7 @@ function SettingsRow({
 function ThemeRow() {
   const mode = useThemeMode();
   return (
-    <SettingsRow icon="settings" label="Тема">
+    <SettingsRow icon="contrast" label="Тема">
       <div className="segmented segmented--compact" role="group" aria-label="Тема оформления">
         {THEME_OPTIONS.map((o) => (
           <button key={o.mode} type="button" aria-pressed={o.mode === mode} onClick={() => setThemeMode(o.mode)}>
@@ -363,13 +363,13 @@ function SoundsGroup() {
   return (
     <SettingsGroup title="Звуки">
       <SettingsRow
-        icon="bell"
+        icon="phone"
         label="Мелодия звонка"
         value={soundLabel('ringtone', getRingtone())}
         onClick={() => setOpenKind('ringtone')}
       />
       <SettingsRow
-        icon="bell"
+        icon="music"
         label="Звук уведомлений"
         value={soundLabel('notify', getNotifySound())}
         onClick={() => setOpenKind('notify')}
@@ -401,7 +401,7 @@ function AdminGroup() {
 
   return (
     <SettingsGroup title="Администрирование">
-      {adminRoom && <SettingsRow icon="shield" label="Люди" onClick={() => navigate.people()} />}
+      {adminRoom && <SettingsRow icon="users" label="Люди" onClick={() => navigate.people()} />}
       {admin && <SettingsRow icon="shield" label="Роли" onClick={() => navigate.roles()} />}
     </SettingsGroup>
   );
@@ -743,7 +743,7 @@ export function Settings() {
           <PushRow />
           <ThemeRow />
           {tgAvailable() && (
-            <SettingsRow icon="send" label="Telegram" value={isTgConnected() ? 'Подключён' : 'Подключить'} onClick={() => navigate.tgConnect()} />
+            <SettingsRow icon="plane" label="Telegram" value={isTgConnected() ? 'Подключён' : 'Подключить'} onClick={() => navigate.tgConnect()} />
           )}
         </SettingsGroup>
 
@@ -752,7 +752,7 @@ export function Settings() {
         <SettingsGroup id="settings-account" title="Аккаунт">
           {pin && (
             <>
-              <SettingsRow icon="key" label="Вход по номеру" expanded={expanded === 'phone'} onClick={() => toggle('phone')} />
+              <SettingsRow icon="phone" label="Вход по номеру" expanded={expanded === 'phone'} onClick={() => toggle('phone')} />
               {expanded === 'phone' && <div className="settings-expand"><PhoneSection /></div>}
             </>
           )}
