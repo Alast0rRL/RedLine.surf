@@ -66,6 +66,49 @@ export interface ChatTimelineProps {
 
 export function ChatTimeline({ backend, state, onReply, onEdit, highlight = null }: ChatTimelineProps) {
   const messages = state.messages ?? [];
+
+  // Группируем последовательные image/video одного отправителя с одним album.id в один пузырь.
+  // Рендерим только последний элемент группы, передавая все элементы альбома.
+  const renderItems = useMemo(() => {
+    type RenderItem = { m: ChatMessage; albumItems?: ChatMessage[]; hiddenIds: string[] };
+    const out: RenderItem[] = [];
+    for (let i = 0; i < messages.length; i++) {
+      const m = messages[i];
+      const aid = m.album?.id;
+      const isAlbumMedia = !!aid && (m.media?.kind === 'image' || m.media?.kind === 'video');
+      if (!isAlbumMedia) {
+        out.push({ m, hiddenIds: [] });
+        continue;
+      }
+      // собираем последовательную группу
+      const group: ChatMessage[] = [m];
+      let j = i + 1;
+      while (j < messages.length) {
+        const n = messages[j];
+        const same = n.album?.id === aid
+          && n.senderId === m.senderId
+          && (n.media?.kind === 'image' || n.media?.kind === 'video');
+        if (!same) break;
+        group.push(n);
+        j++;
+      }
+      // если группа разорвана несмежностью — всё равно сгруппировали последовательные; ок
+      const last = group[group.length - 1];
+      out.push({ m: last, albumItems: group.length > 1 ? group : undefined, hiddenIds: group.slice(0, -1).map((x) => x.id) });
+      i = j - 1;
+    }
+    return out;
+  }, [messages]);
+
+  // id -> id элемента, который реально отрендерен (для поиска/прыжка в альбом)
+  const renderIdOf = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const it of renderItems) {
+      map.set(it.m.id, it.m.id);
+      for (const hid of it.hiddenIds) map.set(hid, it.m.id);
+    }
+    return map;
+  }, [renderItems]);
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true); // прилипать к низу при новых сообщениях
   const prevHeight = useRef(0);
@@ -170,7 +213,8 @@ export function ChatTimeline({ backend, state, onReply, onEdit, highlight = null
    */
   const jumpTo = (id: string, smooth: boolean): boolean => {
     const el = scroller.current;
-    const node = el?.querySelector<HTMLElement>(`[data-evid="${CSS.escape(id)}"]`);
+    const realId = renderIdOf.get(id) ?? id;
+    const node = el?.querySelector<HTMLElement>(`[data-evid="${CSS.escape(realId)}"]`);
     if (!el || !node) return false;
     stick.current = false;
     unreadScrolled.current = true;
@@ -335,13 +379,6 @@ export function ChatTimeline({ backend, state, onReply, onEdit, highlight = null
     setUnseen(0);
   };
 
-  const neighbour = (i: number, dir: 1 | -1): ChatMessage | undefined => {
-    for (let j = i + dir; j >= 0 && j < messages.length; j += dir) {
-      if (!messages[j].service) return messages[j];
-    }
-    return undefined;
-  };
-
   return (
     <div className="timeline-wrap">
     <div className="timeline" ref={scroller} onScroll={onScroll} role="log" aria-live="polite" aria-relevant="additions">
@@ -355,12 +392,15 @@ export function ChatTimeline({ backend, state, onReply, onEdit, highlight = null
           <div className="timeline__start">{state.cleared ? 'История очищена' : 'Начало переписки'}</div>
         )}
         {state.messages === null && <div className="timeline__older"><span className="rl-spinner" /></div>}
-        {messages.map((m, i) => {
-          // соседей ищем среди реально отрисованных сообщений (служебные не рвут серию)
-          const prev = neighbour(i, -1);
-          const next = neighbour(i, 1);
+        {renderItems.map((item, i) => {
+          const m = item.m;
+          // соседей ищем среди реально отрисованных сообщений (служебные/скрытые в альбоме не учитываем)
+          const prevItem = (() => { for (let j = i - 1; j >= 0; j--) if (!renderItems[j].m.service) return renderItems[j]; })();
+          const nextItem = (() => { for (let j = i + 1; j < renderItems.length; j++) if (!renderItems[j].m.service) return renderItems[j]; })();
+          const prev = prevItem?.m;
+          const next = nextItem?.m;
           // день меняется относительно любого предыдущего элемента, включая служебные
-          const before = messages[i - 1];
+          const before = renderItems[i - 1]?.m;
           const newDay = !before || !sameDay(before.ts, m.ts);
           const dayEl = newDay ? <div className="day-sep"><span>{formatDay(m.ts)}</span></div> : null;
 
@@ -375,17 +415,20 @@ export function ChatTimeline({ backend, state, onReply, onEdit, highlight = null
 
           const sameAsPrev = !!prev && !prev.service && prev.senderId === m.senderId && m.ts - prev.ts < GROUP_GAP_MS && !newDay;
           const sameAsNext = !!next && !next.service && next.senderId === m.senderId && next.ts - m.ts < GROUP_GAP_MS && sameDay(next.ts, m.ts);
+          const unreadInGroup = state.firstUnreadId && (m.id === state.firstUnreadId || item.hiddenIds.includes(state.firstUnreadId));
+          const highlightId = highlight ? (renderIdOf.get(highlight.id) ?? highlight.id) : null;
           return (
             <Fragment key={m.id || i}>
               {dayEl}
-              {m.id === state.firstUnreadId && <div className="unread-sep" data-unread-divider><span>Новые сообщения</span></div>}
+              {unreadInGroup && <div className="unread-sep" data-unread-divider><span>Новые сообщения</span></div>}
               <ChatMessageView
                 backend={backend}
                 m={m}
+                albumItems={item.albumItems}
                 first={!sameAsPrev}
                 last={!sameAsNext}
                 entering={entering.has(m.id)}
-                highlight={highlight && highlight.id === m.id ? highlight.query : undefined}
+                highlight={highlightId === m.id ? highlight?.query : undefined}
                 onMenu={openMenu}
                 onReply={onReply}
                 onJump={jumpOrReveal}

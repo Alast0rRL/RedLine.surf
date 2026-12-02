@@ -13,6 +13,13 @@ const REENCODE_OVER_BYTES = 2.5 * 1024 * 1024;
 /** Ссылка на загруженный файл: url для обычных комнат, file — для E2E. */
 type FileRef = { url: string } | { file: EncryptedFileInfo };
 
+export interface SendMediaOpts {
+  /** Подпись: MSC2530 — body=caption, filename=оригинальное имя */
+  caption?: string;
+  /** Альбом: общий id и позиция для группировки в ленте */
+  album?: { id: string; index: number; size: number };
+}
+
 async function isEncrypted(client: MatrixClient, roomId: string): Promise<boolean> {
   return (await client.getCrypto()?.isEncryptionEnabledInRoom(roomId)) ?? false;
 }
@@ -65,7 +72,22 @@ async function prepareImage(file: File): Promise<{ blob: Blob; width: number; he
   return { blob, width: w, height: h };
 }
 
-export function sendImage(client: MatrixClient, roomId: string, file: File): void {
+function albumExtra(opts?: SendMediaOpts): Record<string, unknown> {
+  if (!opts?.album) return {};
+  return {
+    'surf.redline.album': opts.album.id,
+    'surf.redline.album_index': opts.album.index,
+    'surf.redline.album_size': opts.album.size,
+  };
+}
+
+function captionFields(name: string, opts?: SendMediaOpts): { body: string; filename?: string } {
+  const caption = opts?.caption?.trim();
+  if (caption) return { body: caption, filename: name };
+  return { body: name, filename: name };
+}
+
+export function sendImage(client: MatrixClient, roomId: string, file: File, opts?: SendMediaOpts): void {
   const id = uid();
   uploadStore.add({ id, roomId, kind: 'image', previewUrl: URL.createObjectURL(file), progress: 0 });
 
@@ -77,9 +99,10 @@ export function sendImage(client: MatrixClient, roomId: string, file: File): voi
       const ref = await uploadBlob(client, roomId, blob, name, (p) => uploadStore.update(id, { progress: p }));
       const content = {
         msgtype: 'm.image',
-        body: name,
+        ...captionFields(name, opts),
         info: { mimetype: blob.type, size: blob.size, w: width, h: height },
         ...ref,
+        ...albumExtra(opts),
       } as unknown as RoomMessageEventContent;
       await client.sendMessage(roomId, content);
       uploadStore.remove(id);
@@ -92,7 +115,7 @@ export function sendImage(client: MatrixClient, roomId: string, file: File): voi
 }
 
 /** Любой файл: видео уходит как m.video, остальное как m.file (шифруется так же, как фото). */
-export function sendFile(client: MatrixClient, roomId: string, file: File): void {
+export function sendFile(client: MatrixClient, roomId: string, file: File, opts?: SendMediaOpts): void {
   if (file.size > MAX_FILE_BYTES) {
     toast(`Файл «${file.name}» слишком большой: максимум 50 МБ`, { variant: 'error' });
     return;
@@ -108,10 +131,10 @@ export function sendFile(client: MatrixClient, roomId: string, file: File): void
       const ref = await uploadBlob(client, roomId, file, file.name, (p) => uploadStore.update(id, { progress: p }));
       const content = {
         msgtype: isVideo ? 'm.video' : 'm.file',
-        body: file.name,
-        filename: file.name,
+        ...captionFields(file.name, opts),
         info: { mimetype, size: file.size },
         ...ref,
+        ...albumExtra(opts),
       } as unknown as RoomMessageEventContent;
       await client.sendMessage(roomId, content);
       uploadStore.remove(id);

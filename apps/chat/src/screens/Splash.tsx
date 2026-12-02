@@ -50,6 +50,7 @@ export function SplashOverlay({ text, error, ready, onExited }: SplashOverlayPro
   // Старт выхода, когда приложение готово (и нет ошибки).
   useEffect(() => {
     if (!ready || error || exitStarted.current) return;
+    if (phase === 'intro') return; // сначала линии должны собраться в кольцо
     exitStarted.current = true;
     measureRing();
 
@@ -60,8 +61,8 @@ export function SplashOverlay({ text, error, ready, onExited }: SplashOverlayPro
     }
 
     setPhase('exit-lines');
-    fallbackRef.current = window.setTimeout(finish, 1500);
-  }, [ready, error, reduceMotion, finish, measureRing]);
+    fallbackRef.current = window.setTimeout(finish, 1800);
+  }, [ready, error, phase, reduceMotion, finish, measureRing]);
 
   useEffect(() => () => {
     if (fallbackRef.current !== null) window.clearTimeout(fallbackRef.current);
@@ -97,8 +98,8 @@ export function SplashOverlay({ text, error, ready, onExited }: SplashOverlayPro
           <p className="splash__error" role="alert">{error}</p>
         ) : (
           <>
-            <div ref={ringRef} className="splash-ring-anchor">
-              <SplashRing mode={ringMode} />
+            <div ref={ringRef} className="splash-ring-anchor" style={{ width: 52, height: 52 }}>
+              {reduceMotion && <SplashRing mode={ringMode} />}
             </div>
             {text && <p className="splash__text">{text}</p>}
           </>
@@ -116,11 +117,13 @@ export function SplashOverlay({ text, error, ready, onExited }: SplashOverlayPro
 
   return (
     <div className={overlayClass} aria-busy={!error && !exiting}>
-      {!reduceMotion && phase === 'intro' && ringCenter && (
-        <IntroLines center={ringCenter} onDone={onIntroEnd} />
-      )}
-      {!reduceMotion && phase === 'exit-lines' && ringCenter && (
-        <ExitLine center={ringCenter} onDone={onExitLinesEnd} />
+      {!reduceMotion && !shutter && ringCenter && (
+        <MorphLines
+          center={ringCenter}
+          mode={phase === 'intro' ? 'intro' : phase === 'exit-lines' ? 'exit' : 'spin'}
+          onIntroDone={onIntroEnd}
+          onExitDone={onExitLinesEnd}
+        />
       )}
 
       {shutter ? (
@@ -184,59 +187,192 @@ function SplashRing({ mode }: { mode: 'intro' | 'spin' | 'exit' }) {
   );
 }
 
-/**
- * Интро: две диагональные линии (45°), схлопываются к центру кольца.
- */
-function IntroLines({ center, onDone }: { center: { x: number; y: number }; onDone: () => void }) {
-  const doneRef = useRef(false);
-  const finish = useCallback(() => {
-    if (doneRef.current) return;
-    doneRef.current = true;
-    onDone();
-  }, [onDone]);
+type Pt = [number, number];
+type MorphMode = 'intro' | 'spin' | 'exit';
 
-  useEffect(() => {
-    const t = window.setTimeout(finish, 650);
-    return () => window.clearTimeout(t);
-  }, [finish]);
+const RING_R = 22;
+const SPIN_DEG_PER_MS = 0.36; // один оборот ~1 с
+const INTRO_MS = 1200;
+const EXIT_MS = 700;
 
-  return (
-    <div className="splash-intro-lines" aria-hidden="true" onAnimationEnd={finish}>
-      <div
-        className="splash-intro-line splash-intro-line--a"
-        style={{ left: center.x, top: center.y }}
-      />
-      <div
-        className="splash-intro-line splash-intro-line--b"
-        style={{ left: center.x, top: center.y }}
-      />
-    </div>
-  );
+const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
+const lerp = (a: Pt, b: Pt, t: number): Pt => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+
+/** 7 точек прямой (M + две кубические кривые) от a до b — прямая, записанная как кривая. */
+function linePts(a: Pt, b: Pt): Pt[] {
+  return Array.from({ length: 7 }, (_, i) => lerp(a, b, i / 6));
 }
 
-/** Выход: одна диагональ из центра на весь экран. */
-function ExitLine({ center, onDone }: { center: { x: number; y: number }; onDone: () => void }) {
-  const doneRef = useRef(false);
-  const finish = useCallback((e?: React.AnimationEvent<HTMLDivElement>) => {
-    if (e && e.target !== e.currentTarget) return;
-    if (doneRef.current) return;
-    doneRef.current = true;
-    onDone();
-  }, [onDone]);
+/** 7 точек дуги окружности (две кубические кривые) от угла from до to, градусы. */
+function arcPts(c: Pt, r: number, from: number, to: number): Pt[] {
+  const out: Pt[] = [];
+  const mid = (from + to) / 2;
+  for (const [a0, a1] of [[from, mid], [mid, to]] as const) {
+    const a = (a0 * Math.PI) / 180;
+    const b = (a1 * Math.PI) / 180;
+    const k = (4 / 3) * Math.tan((b - a) / 4);
+    const p0: Pt = [c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)];
+    const p3: Pt = [c[0] + r * Math.cos(b), c[1] + r * Math.sin(b)];
+    const p1: Pt = [p0[0] - k * r * Math.sin(a), p0[1] + k * r * Math.cos(a)];
+    const p2: Pt = [p3[0] + k * r * Math.sin(b), p3[1] - k * r * Math.cos(b)];
+    if (!out.length) out.push(p0);
+    out.push(p1, p2, p3);
+  }
+  return out;
+}
+
+/**
+ * Дуга кольца (центр c, радиус r, середина midDeg, размах sweepDeg со знаком), «согнутая» на долю bend:
+ * bend=0 — прямой отрезок той же длины, касательный к кольцу в середине дуги; bend=1 — сама дуга.
+ * Длина и середина не меняются, растёт только кривизна — линия честно скручивается в дугу.
+ */
+function bentArc(c: Pt, r: number, midDeg: number, sweepDeg: number, bend: number): Pt[] {
+  const m = (midDeg * Math.PI) / 180;
+  const e: Pt = [Math.cos(m), Math.sin(m)];
+  const mid: Pt = [c[0] + r * e[0], c[1] + r * e[1]];
+  if (bend < 0.002) {
+    const half = (r * Math.abs(sweepDeg) * Math.PI) / 360;
+    const s = Math.sign(sweepDeg);
+    const t: Pt = [-e[1] * s, e[0] * s];
+    return linePts([mid[0] - t[0] * half, mid[1] - t[1] * half], [mid[0] + t[0] * half, mid[1] + t[1] * half]);
+  }
+  const R = r / bend;
+  const cb: Pt = [mid[0] - e[0] * R, mid[1] - e[1] * R];
+  const span = (sweepDeg * bend) / 2;
+  return arcPts(cb, R, midDeg - span, midDeg + span);
+}
+
+const toD = (p: Pt[]) =>
+  `M${p[0][0]},${p[0][1]} C${p[1][0]},${p[1][1]} ${p[2][0]},${p[2][1]} ${p[3][0]},${p[3][1]} ` +
+  `C${p[4][0]},${p[4][1]} ${p[5][0]},${p[5][1]} ${p[6][0]},${p[6][1]}`;
+
+/**
+ * Две красные линии, которые по-настоящему скручиваются в кольцо из двух дуг и обратно.
+ * intro: две длинные параллельные диагонали подъезжают к центру и укорачиваются до длины дуг (прямые),
+ *        затем изгибаются (кривизна 0 → 1/r) в кольцо, и кольцо разгоняется;
+ * spin:  кольцо крутится;
+ * exit:  дуги распрямляются в два коротких отрезка и вытягиваются в одну диагональ через центр
+ *        (её подхватывает шторка).
+ */
+function MorphLines({ center, mode, onIntroDone, onExitDone }: {
+  center: { x: number; y: number };
+  mode: MorphMode;
+  onIntroDone: () => void;
+  onExitDone: () => void;
+}) {
+  const pathA = useRef<SVGPathElement | null>(null);
+  const pathB = useRef<SVGPathElement | null>(null);
+  const modeRef = useRef(mode);
+  const startRef = useRef(performance.now());
+  const angleRef = useRef(0);
+  const exitFromRef = useRef<{ from: number; to: number } | null>(null);
+  const doneRef = useRef<MorphMode | null>(null);
+  const cbs = useRef({ onIntroDone, onExitDone });
+  cbs.current = { onIntroDone, onExitDone };
+
+  if (modeRef.current !== mode) {
+    modeRef.current = mode;
+    startRef.current = performance.now();
+  }
 
   useEffect(() => {
-    const t = window.setTimeout(() => finish(), 450);
-    return () => window.clearTimeout(t);
-  }, [finish]);
+    let raf = 0;
+    let last = performance.now();
+    const frame = (now: number) => {
+      const dt = Math.min(64, Math.max(0, now - last));
+      last = now;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const c: Pt = [center.x, center.y];
+      const m = modeRef.current;
+      const t = Math.max(0, now - startRef.current);
+      // диагональ «снизу-слева → вверх-вправо» (как на сайте), длиннее экрана
+      const len = Math.hypot(w, h) * 0.75;
+      const u: Pt = [Math.SQRT1_2, -Math.SQRT1_2];
+      const n: Pt = [Math.SQRT1_2, Math.SQRT1_2];
+      const off = Math.min(w, h) * 0.28;
+      const seg = (shift: number): Pt[] => {
+        const o: Pt = [w / 2 + n[0] * shift, h / 2 + n[1] * shift];
+        return linePts([o[0] - u[0] * len, o[1] - u[1] * len], [o[0] + u[0] * len, o[1] + u[1] * len]);
+      };
+
+      // фазы intro: 0–50% — прямые подъезжают, 50–100% — изгиб; вращение набирается вместе с изгибом
+      const ip = t / INTRO_MS;
+      const bendIn = m === 'intro' ? easeInOut(clamp01((ip - 0.5) / 0.5)) : 1;
+      if (m === 'spin') angleRef.current += dt * SPIN_DEG_PER_MS;
+      else if (m === 'intro') angleRef.current += dt * SPIN_DEG_PER_MS * bendIn * bendIn;
+      else {
+        // выход: докручиваем кольцо вперёд до угла, где распрямлённые отрезки лягут по диагонали
+        if (!exitFromRef.current) {
+          const from = angleRef.current;
+          let to = Math.ceil(from / 180) * 180;
+          if (to - from < 20) to += 180;
+          exitFromRef.current = { from, to };
+        }
+        const { from, to } = exitFromRef.current;
+        const q = clamp01(t / (EXIT_MS * 0.45));
+        angleRef.current = from + (to - from) * (1 - (1 - q) * (1 - q)); // без остановки: сразу продолжает вращение и плавно тормозит
+      }
+      const ang = angleRef.current % 360;
+      // A: верхняя-левая дуга 150°→300° (середина 225°), B: нижняя-правая 120°→−30° (середина 45°).
+      // При ang=0 касательные в серединах обеих дуг смотрят по диагонали u — как исходные линии.
+      const arc = (bend: number) => [
+        bentArc(c, RING_R, 225 + ang, 150, bend),
+        bentArc(c, RING_R, 45 + ang, -150, bend),
+      ];
+
+      let a: Pt[];
+      let b: Pt[];
+      if (m === 'intro') {
+        if (ip < 0.5) {
+          const p = easeInOut(clamp01(ip / 0.5));
+          const [sa, sb] = arc(0);
+          a = seg(-off).map((pt, i) => lerp(pt, sa[i], p));
+          b = seg(off).map((pt, i) => lerp(pt, sb[i], p));
+        } else {
+          [a, b] = arc(bendIn);
+        }
+        if (t >= INTRO_MS && doneRef.current !== 'intro') {
+          doneRef.current = 'intro';
+          cbs.current.onIntroDone();
+        }
+      } else if (m === 'exit') {
+        const ep = t / EXIT_MS;
+        if (ep < 0.45) {
+          [a, b] = arc(1 - easeInOut(clamp01(ep / 0.45)));
+        } else {
+          const p = easeInOut(clamp01((ep - 0.45) / 0.55));
+          const [sa, sb] = arc(0);
+          const line = linePts([c[0] - u[0] * len * 1.4, c[1] - u[1] * len * 1.4], [c[0] + u[0] * len * 1.4, c[1] + u[1] * len * 1.4]);
+          // цель в том же направлении, что и отрезок, иначе он «выворачивается» через ноль
+          const toward = (sg: Pt[]) =>
+            (sg[6][0] - sg[0][0]) * u[0] + (sg[6][1] - sg[0][1]) * u[1] >= 0 ? line : [...line].reverse();
+          const la = toward(sa);
+          const lb = toward(sb);
+          a = sa.map((pt, i) => lerp(pt, la[i], p));
+          b = sb.map((pt, i) => lerp(pt, lb[i], p));
+        }
+        if (t >= EXIT_MS && doneRef.current !== 'exit') {
+          doneRef.current = 'exit';
+          cbs.current.onExitDone();
+        }
+      } else {
+        [a, b] = arc(1);
+      }
+      pathA.current?.setAttribute('d', toD(a));
+      pathB.current?.setAttribute('d', toD(b));
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [center.x, center.y]);
 
   return (
-    <div className="splash-exit-line" aria-hidden="true">
-      <div
-        className="splash-exit-line__line"
-        style={{ left: center.x, top: center.y }}
-        onAnimationEnd={finish}
-      />
-    </div>
+    <svg className="splash-morph" aria-hidden="true" focusable="false">
+      <path ref={pathA} className="splash-morph__line" />
+      <path ref={pathB} className="splash-morph__line" />
+    </svg>
   );
 }
 

@@ -226,6 +226,17 @@ export function useMatrixChat(client: MatrixClient, room: Room): { state: ChatTi
         return i <= lastReadOwnIdx ? 'read' : 'sent';
       })();
       const plainText = plainBody(ev);
+      // MSC2530: filename = оригинальное имя, body = подпись (если отличается)
+      const filename = typeof c.filename === 'string' ? c.filename : null;
+      const bodyText = typeof c.body === 'string' ? c.body : '';
+      const caption = media && filename && bodyText !== filename ? bodyText : null;
+      const captionHtml = caption && c.format === 'org.matrix.custom.html' && typeof c.formatted_body === 'string'
+        ? sanitizeMatrixHtml(c.formatted_body)
+        : null;
+      const albumId = typeof c['surf.redline.album'] === 'string' ? c['surf.redline.album'] : null;
+      const albumIndex = typeof c['surf.redline.album_index'] === 'number' ? c['surf.redline.album_index'] : 0;
+      const albumSize = typeof c['surf.redline.album_size'] === 'number' ? c['surf.redline.album_size'] : 0;
+      const album = albumId && albumSize > 1 ? { id: albumId, index: albumIndex, size: albumSize } : null;
       return {
         id,
         senderId,
@@ -235,8 +246,10 @@ export function useMatrixChat(client: MatrixClient, room: Room): { state: ChatTi
         text: media || renderer || undecryptable || decrypting ? '' : plainText,
         html: !media && !renderer && !undecryptable && !decrypting && c.format === 'org.matrix.custom.html' && typeof c.formatted_body === 'string'
           ? sanitizeMatrixHtml(c.formatted_body)
-          : null,
+          : captionHtml,
         media,
+        caption,
+        album,
         reply: replyTo ? {
           id: replyTo,
           senderName: target ? (target.sender?.name ?? (pin ? 'Участник' : target.getSender() ?? '')) : 'Сообщение',
@@ -348,10 +361,20 @@ export function useMatrixChat(client: MatrixClient, room: Room): { state: ChatTi
         if (ev) await sendEdit(client, room.roomId, ev, text);
       },
 
-      async sendFiles(files) {
-        for (const file of files) {
-          if (PHOTO_TYPES.includes(file.type)) sendImage(client, room.roomId, file);
-          else sendFile(client, room.roomId, file);
+      async sendFiles(files, opts) {
+        const caption = opts?.caption?.trim();
+        const replyToId = opts?.replyToId ?? null;
+        // replyTo для файлов пока не поддерживается в send.ts; игнорируем, чтобы не терять отправку
+        void replyToId;
+        const albumId = files.length > 1 ? crypto.randomUUID() : null;
+        for (let i = 0; i < files.length; i++) {
+          const file = files[i];
+          const mediaOpts = {
+            caption: i === 0 ? caption : undefined,
+            album: albumId ? { id: albumId, index: i, size: files.length } : undefined,
+          };
+          if (PHOTO_TYPES.includes(file.type)) sendImage(client, room.roomId, file, mediaOpts);
+          else sendFile(client, room.roomId, file, mediaOpts);
         }
       },
 

@@ -52,20 +52,88 @@ function Body({ backend, m, q }: { backend: ChatBackend; m: ChatMessage; q?: str
   return <div className={`msg-text${onlyEmoji ? ' msg-text--emoji' : ''}`}><Linkified text={body} q={q} /></div>;
 }
 
-function Media({ backend, m, onOpenMedia }: { backend: ChatBackend; m: ChatMessage; onOpenMedia: (m: ChatMessage) => void }) {
+function AlbumGrid({ backend, items, onOpenMedia }: { backend: ChatBackend; items: ChatMessage[]; onOpenMedia: (m: ChatMessage) => void }) {
+  const n = items.length;
+  // раскладка: 1 — full, 2 — рядом, 3 — 1 большая + 2, 4 — 2x2, 5+ — 2 колонки
+  const layout = n === 1 ? 'a1' : n === 2 ? 'a2' : n === 3 ? 'a3' : n === 4 ? 'a4' : 'aN';
+  return (
+    <div className={`msg-album msg-album--${layout}`} data-count={n}>
+      {items.map((m) => {
+        const media = m.media;
+        if (!media) return null;
+        if (media.kind === 'video') {
+          return (
+            <div key={m.id} className="msg-album__cell">
+              <ChatVideo backend={backend} media={media} />
+            </div>
+          );
+        }
+        return (
+          <div key={m.id} className="msg-album__cell">
+            <ChatImage backend={backend} media={media} alt={media.name ?? 'Фото'} fill onOpen={() => onOpenMedia(m)} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function Caption({ backend, m, q }: { backend: ChatBackend; m: ChatMessage; q?: string }) {
+  const text = m.caption;
+  if (!text) return null;
+  const marked = m.html && q ? markHtml(m.html, q) : m.html ?? null;
+  if (marked) {
+    return (
+      <div
+        className="msg-text msg-text--html msg-caption"
+        onClick={(e) => backend.onHtmlClick?.(e)}
+        dangerouslySetInnerHTML={{ __html: marked }}
+      />
+    );
+  }
+  return <div className="msg-text msg-caption"><Linkified text={text} q={q} /></div>;
+}
+
+function Media({ backend, m, onOpenMedia, albumItems, highlight }: {
+  backend: ChatBackend; m: ChatMessage; onOpenMedia: (m: ChatMessage) => void; albumItems?: ChatMessage[]; highlight?: string;
+}) {
+  if (albumItems && albumItems.length > 1) {
+    const capMsg = albumItems.find((x) => x.caption) ?? m;
+    return (
+      <>
+        <AlbumGrid backend={backend} items={albumItems} onOpenMedia={onOpenMedia} />
+        <Caption backend={backend} m={capMsg} q={highlight} />
+      </>
+    );
+  }
   const media = m.media;
   if (!media) return null;
   switch (media.kind) {
     case 'image':
     case 'sticker':
-      return <ChatImage backend={backend} media={media} alt={media.name ?? 'Фото'} sticker={media.kind === 'sticker'} onOpen={() => onOpenMedia(m)} />;
+      return (
+        <>
+          <ChatImage backend={backend} media={media} alt={media.name ?? 'Фото'} sticker={media.kind === 'sticker'} onOpen={() => onOpenMedia(m)} />
+          <Caption backend={backend} m={m} q={highlight} />
+        </>
+      );
     case 'video':
-      return <ChatVideo backend={backend} media={media} />;
+      return (
+        <>
+          <ChatVideo backend={backend} media={media} />
+          <Caption backend={backend} m={m} q={highlight} />
+        </>
+      );
     case 'voice':
     case 'audio':
       return <ChatVoicePlayer backend={backend} media={media} own={m.own} />;
     default:
-      return <ChatFile backend={backend} media={media} />;
+      return (
+        <>
+          <ChatFile backend={backend} media={media} />
+          <Caption backend={backend} m={m} q={highlight} />
+        </>
+      );
   }
 }
 
@@ -112,6 +180,8 @@ const swipeShift = (d: number) => (d <= SWIPE_REPLY_PX ? d * 0.8 : Math.min(84, 
 export interface ChatMessageViewProps {
   backend: ChatBackend;
   m: ChatMessage;
+  /** Элементы альбома (последовательные image/video одного отправителя с одним album.id) */
+  albumItems?: ChatMessage[];
   first: boolean;
   last: boolean;
   entering?: boolean;
@@ -123,7 +193,7 @@ export interface ChatMessageViewProps {
 }
 
 export const ChatMessageView = memo(function ChatMessageView({
-  backend, m, first, last, entering, highlight, onMenu, onReply, onJump, onOpenMedia,
+  backend, m, albumItems, first, last, entering, highlight, onMenu, onReply, onJump, onOpenMedia,
 }: ChatMessageViewProps) {
   const avatar = useBackendAvatar(backend, m.senderId);
   if (m.service) return <div className="state-notice">{m.service}</div>;
@@ -279,7 +349,7 @@ export const ChatMessageView = memo(function ChatMessageView({
           <span className="msg-reply__text">{m.reply.text}</span>
         </div>
       )}
-      {media ? <Media backend={backend} m={m} onOpenMedia={onOpenMedia} /> : null}
+      {media ? <Media backend={backend} m={m} onOpenMedia={onOpenMedia} albumItems={albumItems} highlight={highlight} /> : null}
       {m.text && <Body backend={backend} m={m} q={highlight} />}
     </>
   );

@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type PointerEvent as RPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type PointerEvent as RPointerEvent } from 'react';
 import { formatDuration } from '../lib/events';
 import { isVoiceRecordingSupported, VoiceRecorder } from '../lib/voice/recorder';
-import { Button, Icon, toast } from '../components/ui';
+import { Button, Icon, Modal, toast } from '../components/ui';
+import { FileGlyph, formatSize } from '../room/FileMessage';
 import { ChatAvatar } from './ChatAvatar';
 import type { ChatBackend, ChatButton, ChatMentionCandidate, ChatMessage, ChatReplyKeyboard } from './types';
 import { ChatReplyKeyboardView } from './ChatKeyboard';
 import { markSendOrigin } from '../lib/sendFlight';
 import '../room/room.css';
+import '../styles/attach.css';
 
 const CANCEL_DX = 90;
 const LOCK_DY = 70;
@@ -18,9 +20,28 @@ type RecState =
   | { kind: 'starting' }
   | { kind: 'recording'; locked: boolean; dx: number; dy: number };
 
+type AttachItem = {
+  id: string;
+  file: File;
+  url: string | null; // object URL для image/video превью
+  kind: 'image' | 'video' | 'file';
+};
+
 const coarsePointer = () => window.matchMedia('(pointer: coarse)').matches;
 const vibrate = (ms: number) => navigator.vibrate?.(ms);
 const errorText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
+const attachId = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
+
+function revokeAttach(items: AttachItem[]) {
+  for (const it of items) if (it.url) URL.revokeObjectURL(it.url);
+}
+
+function makeAttachItems(files: File[]): AttachItem[] {
+  return files.map((file) => {
+    const kind = file.type.startsWith('image/') ? 'image' : file.type.startsWith('video/') ? 'video' : 'file';
+    return { id: attachId(), file, url: kind !== 'file' ? URL.createObjectURL(file) : null, kind };
+  });
+}
 
 async function micPermission(): Promise<PermissionState | 'unknown'> {
   try {
@@ -52,8 +73,16 @@ export function ChatComposer({ backend, context, onClearContext, replyKeyboard }
   const [rec, setRec] = useState<RecState>({ kind: 'idle' });
   const [elapsed, setElapsed] = useState(0);
   const [levels, setLevels] = useState<number[]>([]);
+  const [attachMenu, setAttachMenu] = useState(false);
+  const [attachItems, setAttachItems] = useState<AttachItem[]>([]);
+  const [attachOpen, setAttachOpen] = useState(false);
+  const [attachCaption, setAttachCaption] = useState('');
+  const [attachSending, setAttachSending] = useState(false);
+  const attachItemsRef = useRef<AttachItem[]>([]);
   const textarea = useRef<HTMLTextAreaElement>(null);
-  const attachInput = useRef<HTMLInputElement>(null);
+  const attachPhotoInput = useRef<HTMLInputElement>(null);
+  const attachFileInput = useRef<HTMLInputElement>(null);
+  const attachMoreInput = useRef<HTMLInputElement>(null);
   const draftBeforeEdit = useRef<string | null>(null);
   const editing = context?.kind === 'edit' ? context.m : null;
   const replying = context?.kind === 'reply' ? context.m : null;
@@ -261,19 +290,86 @@ export function ChatComposer({ backend, context, onClearContext, replyKeyboard }
     const files = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/'));
     if (files.length) {
       e.preventDefault();
-      backend.sendFiles(files, replying?.id ?? null).catch((err) => showError(err, 'Не удалось отправить фото'));
-      if (replying) onClearContext();
-      window.dispatchEvent(new Event('rl:sent'));
+      openAttachPreview(files);
     }
+  };
+
+  const onDrop = (e: DragEvent<HTMLDivElement>) => {
+    const files = [...(e.dataTransfer?.files ?? [])];
+    if (!files.length) return;
+    e.preventDefault();
+    openAttachPreview(files);
+  };
+
+  const onDragOver = (e: DragEvent<HTMLDivElement>) => {
+    if (e.dataTransfer?.types?.includes('Files')) e.preventDefault();
+  };
+
+  // держим актуальный ref для очистки object URL при размонтировании
+  useEffect(() => { attachItemsRef.current = attachItems; }, [attachItems]);
+  useEffect(() => () => { revokeAttach(attachItemsRef.current); }, []);
+
+  const openAttachPreview = (files: File[]) => {
+    const items = makeAttachItems(files);
+    if (!items.length) return;
+    setAttachMenu(false);
+    setAttachItems((prev) => [...prev, ...items]);
+    setAttachCaption((prev) => (prev ? prev : text));
+    if (text.trim()) setText('');
+    setAttachOpen(true);
+  };
+
+  const closeAttachPreview = () => {
+    if (attachSending) return;
+    setAttachOpen(false);
+    setAttachItems((prev) => { revokeAttach(prev); return []; });
+    setAttachCaption('');
+    if (attachMoreInput.current) attachMoreInput.current.value = '';
+    if (attachPhotoInput.current) attachPhotoInput.current.value = '';
+    if (attachFileInput.current) attachFileInput.current.value = '';
+  };
+
+  const removeAttachItem = (id: string) => {
+    setAttachItems((prev) => {
+      const it = prev.find((x) => x.id === id);
+      if (it?.url) URL.revokeObjectURL(it.url);
+      const next = prev.filter((x) => x.id !== id);
+      if (!next.length) setAttachOpen(false);
+      return next;
+    });
+  };
+
+  const addMoreAttach = (files: FileList | null) => {
+    const list = [...(files ?? [])];
+    if (!list.length) return;
+    setAttachItems((prev) => [...prev, ...makeAttachItems(list)]);
+    if (attachMoreInput.current) attachMoreInput.current.value = '';
   };
 
   const pickAnyFiles = (files: FileList | null) => {
     const list = [...(files ?? [])];
     if (!list.length) return;
-    backend.sendFiles(list, replying?.id ?? null).catch((e) => showError(e, 'Не удалось отправить файл'));
-    if (replying) onClearContext();
-    if (attachInput.current) attachInput.current.value = '';
-    window.dispatchEvent(new Event('rl:sent'));
+    openAttachPreview(list);
+    if (attachPhotoInput.current) attachPhotoInput.current.value = '';
+    if (attachFileInput.current) attachFileInput.current.value = '';
+  };
+
+  const sendAttach = async () => {
+    if (attachSending || !attachItems.length) return;
+    const caption = attachCaption.trim();
+    setAttachSending(true);
+    try {
+      await backend.sendFiles(attachItems.map((x) => x.file), { replyToId: replying?.id ?? null, caption: caption || undefined });
+      setAttachOpen(false);
+      setAttachItems((prev) => { revokeAttach(prev); return []; });
+      setAttachCaption('');
+      if (replying) onClearContext();
+      window.dispatchEvent(new Event('rl:sent'));
+    } catch (e) {
+      showError(e, 'Не удалось отправить файл');
+    } finally {
+      setAttachSending(false);
+    }
   };
 
   /* ---------- голосовые ---------- */
@@ -395,7 +491,20 @@ export function ChatComposer({ backend, context, onClearContext, replyKeyboard }
   const ctxWho = replying ? replying.senderName : '';
 
   return (
-    <div ref={box} className="composer-box">
+    <div ref={box} className="composer-box" onDrop={onDrop} onDragOver={onDragOver}>
+      {attachMenu && !recording && !attachOpen && (
+        <div className="attach-menu" role="menu" aria-label="Прикрепить">
+          <button type="button" className="attach-menu__item" role="menuitem" onClick={() => { setAttachMenu(false); attachPhotoInput.current?.click(); }}>
+            <Icon name="image" size={20} />
+            <span>Фото и видео</span>
+          </button>
+          <button type="button" className="attach-menu__item" role="menuitem" onClick={() => { setAttachMenu(false); attachFileInput.current?.click(); }}>
+            <FileGlyph size={20} />
+            <span>Файл</span>
+          </button>
+        </div>
+      )}
+      {attachMenu && <div className="attach-menu__backdrop" onPointerDown={() => setAttachMenu(false)} />}
       {ctxTarget && !recording && (
         <div className="composer-ctx" role="group" aria-label={editing ? 'Редактирование' : 'Ответ'}>
           <span className="composer-ctx__bar" aria-hidden="true" />
@@ -470,12 +579,13 @@ export function ChatComposer({ backend, context, onClearContext, replyKeyboard }
           </div>
         ) : (
           <>
-            <Button variant="ghost" icon aria-label="Прикрепить" onClick={() => attachInput.current?.click()}>
+            <Button variant="ghost" icon aria-label="Прикрепить" aria-haspopup="menu" aria-expanded={attachMenu} onClick={() => setAttachMenu((v) => !v)}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l9-9a3.3 3.3 0 0 1 4.7 4.7l-9 9a1.7 1.7 0 0 1-2.4-2.4l8.3-8.3" />
               </svg>
             </Button>
-            <input ref={attachInput} type="file" multiple hidden onChange={(e) => pickAnyFiles(e.target.files)} />
+            <input ref={attachPhotoInput} type="file" accept="image/*,video/*" multiple hidden onChange={(e) => pickAnyFiles(e.target.files)} />
+            <input ref={attachFileInput} type="file" multiple hidden onChange={(e) => pickAnyFiles(e.target.files)} />
             <textarea
               ref={textarea}
               className="composer__input"
@@ -547,6 +657,66 @@ export function ChatComposer({ backend, context, onClearContext, replyKeyboard }
           </div>
         )}
       </div>
+
+      <Modal
+        open={attachOpen}
+        onClose={closeAttachPreview}
+        title={attachItems.length > 1 ? `Отправить ${attachItems.length} файл(ов)` : 'Отправить файл'}
+        className="attach-modal"
+        actions={
+          <>
+            <Button variant="ghost" onClick={closeAttachPreview} disabled={attachSending}>Отмена</Button>
+            <Button variant="primary" onClick={() => void sendAttach()} disabled={attachSending || !attachItems.length} busy={attachSending}>
+              {attachItems.length > 1 ? `Отправить ${attachItems.length}` : 'Отправить'}
+            </Button>
+          </>
+        }
+      >
+        <div className="attach-sheet">
+          <div className="attach-grid" aria-label="Выбранные файлы">
+            {attachItems.map((it) => (
+              <div key={it.id} className="attach-tile">
+                {it.kind === 'image' && it.url ? (
+                  <img className="attach-tile__preview" src={it.url} alt={it.file.name} />
+                ) : it.kind === 'video' && it.url ? (
+                  <div className="attach-tile__preview attach-tile__video">
+                    <video src={it.url} muted preload="metadata" />
+                    <span className="attach-tile__play"><Icon name="play" size={20} /></span>
+                  </div>
+                ) : (
+                  <div className="attach-tile__file">
+                    <FileGlyph size={28} />
+                    <span className="attach-tile__name" title={it.file.name}>{it.file.name}</span>
+                    <span className="attach-tile__size">{formatSize(it.file.size)}</span>
+                  </div>
+                )}
+                <button type="button" className="attach-tile__remove" aria-label={`Убрать ${it.file.name}`} onClick={() => removeAttachItem(it.id)}>
+                  <Icon name="close" size={14} />
+                </button>
+              </div>
+            ))}
+            <button type="button" className="attach-tile attach-tile--add" onClick={() => attachMoreInput.current?.click()} aria-label="Добавить ещё">
+              <Icon name="plus" size={24} />
+              <span>Добавить</span>
+            </button>
+            <input ref={attachMoreInput} type="file" multiple hidden onChange={(e) => addMoreAttach(e.target.files)} />
+          </div>
+          <textarea
+            className="rl-input attach-caption"
+            rows={2}
+            placeholder="Подпись…"
+            value={attachCaption}
+            onChange={(e) => setAttachCaption(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey && !coarsePointer() && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                void sendAttach();
+              }
+            }}
+            aria-label="Подпись"
+          />
+        </div>
+      </Modal>
     </div>
   );
 }

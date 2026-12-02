@@ -39,6 +39,13 @@ export interface ChatReplyRef {
   text: string;
 }
 
+export interface ChatAlbum {
+  /** общий id альбома (surf.redline.album) */
+  id: string;
+  index: number;
+  size: number;
+}
+
 export interface ChatMessage {
   id: string;
   senderId: string;
@@ -50,6 +57,10 @@ export interface ChatMessage {
   /** безопасный HTML (уже очищенный), если есть форматирование */
   html?: string | null;
   media?: ChatMedia | null;
+  /** подпись под медиа (body != filename по MSC2530) */
+  caption?: string | null;
+  /** альбом: несколько фото/видео одним блоком */
+  album?: ChatAlbum | null;
   reply?: ChatReplyRef | null;
   reactions: ChatReaction[];
   edited: boolean;
@@ -162,8 +173,8 @@ export interface ChatBackend {
   /** mentions — выбранные в автодополнении участники (только если backend.mentionCandidates есть) */
   sendText(text: string, replyToId?: string | null, mentions?: ChatMentionCandidate[]): Promise<void>;
   editText(id: string, text: string): Promise<void>;
-  /** фото уходят как фото, остальное — файлами */
-  sendFiles(files: File[], replyToId?: string | null): Promise<void>;
+  /** фото уходят как фото, остальное — файлами; caption — подпись к первому медиа (MSC2530) */
+  sendFiles(files: File[], opts?: { replyToId?: string | null; caption?: string }): Promise<void>;
   sendVoice(rec: VoiceRecording, replyToId?: string | null): Promise<void>;
   /** поставить/снять реакцию */
   toggleReaction(id: string, key: string): Promise<void>;

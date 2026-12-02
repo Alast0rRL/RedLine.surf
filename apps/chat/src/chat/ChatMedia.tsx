@@ -23,12 +23,15 @@ export function ChatImage({
   alt,
   onOpen,
   sticker,
+  fill,
 }: {
   backend: ChatBackend;
   media: ChatMedia;
   alt: string;
   onOpen: () => void;
   sticker?: boolean;
+  /** Заполнить ячейку альбома (без фиксированной ширины) */
+  fill?: boolean;
 }) {
   const box = fit(media.w, media.h, sticker);
   const url = useBackendMedia(backend, media, true);
@@ -36,8 +39,8 @@ export function ChatImage({
   return (
     <button
       type="button"
-      className="msg-image"
-      style={{ aspectRatio: `${box.width} / ${box.height}`, width: box.width }}
+      className={`msg-image${fill ? ' msg-image--fill' : ''}`}
+      style={fill ? { aspectRatio: `${box.width} / ${box.height}` } : { aspectRatio: `${box.width} / ${box.height}`, width: box.width }}
       onClick={() => { if (url && url !== 'error') onOpen(); }}
       aria-label={sticker ? 'Открыть стикер' : 'Открыть фото'}
     >

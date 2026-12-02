@@ -552,23 +552,26 @@ function makeBackend(
       }
     },
 
-    async sendFiles(files, replyToId) {
+    async sendFiles(files, opts) {
+      const { replyToId, caption } = opts ?? {};
       const tg = await getTg();
       const { InputMedia } = await import('@mtcute/web');
       await Promise.all(
-        files.map((file) => {
+        files.map((file, i) => {
           const photo = PHOTO_TYPES.test(file.type) && file.size <= PHOTO_MAX;
           const video = file.type.startsWith('video/');
+          // подпись — только к первому элементу (Telegram поддерживает caption у медиа)
+          const cap = i === 0 && caption ? caption : undefined;
           return withUpload(
             { kind: photo ? 'image' : 'file', previewUrl: photo ? URL.createObjectURL(file) : undefined, name: file.name, size: file.size },
             (progress) =>
               tg.sendMedia(
                 peerId,
                 photo
-                  ? InputMedia.photo(file)
+                  ? InputMedia.photo(file, { caption: cap })
                   : video
-                    ? InputMedia.video(file, { fileName: file.name, fileMime: file.type })
-                    : InputMedia.document(file, { fileName: file.name, fileMime: file.type || 'application/octet-stream' }),
+                    ? InputMedia.video(file, { fileName: file.name, fileMime: file.type, caption: cap })
+                    : InputMedia.document(file, { fileName: file.name, fileMime: file.type || 'application/octet-stream', caption: cap }),
                 { replyTo: replyTo(replyToId), progressCallback: (done, total) => progress(total ? done / total : 0) },
               ),
           );

@@ -16,6 +16,7 @@ import './styles/effects.css';
 import './styles/motion.css';
 import './styles/roles.css';
 import './styles/splash.css';
+import './styles/attach.css';
 import { MatrixProvider } from './state/MatrixContext';
 import { App } from './App';
 import { initTheme, syncNativeTheme } from './lib/theme';
