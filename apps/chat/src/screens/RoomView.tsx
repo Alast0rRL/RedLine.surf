@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ClientEvent, KnownMembership, RoomEvent, type MatrixClient, type Room } from 'matrix-js-sdk';
+import { ClientEvent, KnownMembership, RoomEvent, RoomMemberEvent, type MatrixClient, type Room, type RoomMember } from 'matrix-js-sdk';
 import { useClient } from '../state/MatrixContext';
 import { navigate } from '../hooks/useHashRoute';
 import { isDirectRoom } from '../hooks/useRoomList';
@@ -31,6 +31,29 @@ function subtitle(room: Room, typing: string[], isDm: boolean, encrypted: boolea
   return `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'участник' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'участника' : 'участников'}${encrypted ? ' · зашифрован' : ''}`;
 }
 
+/** Состояние собеседника в личном чате: ещё не принял приглашение или отклонил его. */
+function usePeerInviteState(client: MatrixClient, room: Room, peerId: string | undefined): 'invite' | 'declined' | null {
+  const [, bump] = useState(0);
+  useEffect(() => {
+    if (!peerId) return;
+    const onMember = (_e: unknown, member: RoomMember) => {
+      if (member.roomId === room.roomId && member.userId === peerId) bump((n) => n + 1);
+    };
+    client.on(RoomMemberEvent.Membership, onMember);
+    return () => {
+      client.off(RoomMemberEvent.Membership, onMember);
+    };
+  }, [client, room, peerId]);
+  if (!peerId) return null;
+  const member = room.getMember(peerId);
+  if (!member) return null;
+  if (member.membership === KnownMembership.Invite) return 'invite';
+  if (member.membership === KnownMembership.Leave && member.events.member?.getPrevContent()?.membership === KnownMembership.Invite) {
+    return 'declined';
+  }
+  return null;
+}
+
 function RoomScreen({ client, room, encrypted }: { client: MatrixClient; room: Room; encrypted: boolean }) {
   const { state, backend } = useMatrixChat(client, room);
   const [context, setContext] = useState<ComposerContext>(null);
@@ -47,6 +70,8 @@ function RoomScreen({ client, room, encrypted }: { client: MatrixClient; room: R
   const canCall = callsEnabled() && !!peerId && !isBotUser(peerId);
   const callBusy = useCall().phase !== 'idle';
   const typing = state.typing;
+  const peerInvite = usePeerInviteState(client, room, isDm ? peerId : undefined);
+  const peerName = (peerId && room.getMember(peerId)?.name) || room.name;
 
   return (
     <section className="pane pane--room pane--chat" aria-label={room.name}>
@@ -85,6 +110,16 @@ function RoomScreen({ client, room, encrypted }: { client: MatrixClient; room: R
             <ExtraIcon name="search" size={20} />
           </Button>
         </header>
+      )}
+      {peerInvite && (
+        <div className="banner banner--pending" role="status">
+          {peerInvite === 'invite' ? <span className="rl-spinner" aria-hidden /> : <Icon name="alert" />}
+          <span className="banner__wrap">
+            {peerInvite === 'invite'
+              ? `Ожидаем, пока ${peerName} примет чат. Сообщения можно писать уже сейчас — они придут после принятия.`
+              : `${peerName} отклонил(а) приглашение в чат.`}
+          </span>
+        </div>
       )}
       <ChatTimeline backend={backend} state={state} onReply={onReply} onEdit={onEdit} highlight={searching ? searchTarget : null} />
       <ChatComposer backend={backend} context={context} onClearContext={clearContext} />
