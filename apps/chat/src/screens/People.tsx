@@ -2,15 +2,16 @@ import { pluralPeople } from '../lib/rooms';
 import { RoomStateEvent } from 'matrix-js-sdk';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { friendlyError } from '../lib/account';
-import { deleteUser, findAdminRoom, listUsers, resetPassword, resetPin } from '../lib/admin';
+import { deleteUser, findAdminRoom, listUsers, setPin } from '../lib/admin';
 import { createInvite, loadInvites, loadLinks, LoginChoiceError, removeLink, revokeInvite, type Invite } from '../lib/invites';
-import { baseUsername, formatLink, isPinUser, type PersonalLink } from '../lib/pin';
+import { baseUsername, formatLink, isPinUser, newPerson, PIN_HINT, pinOk, type PersonalLink } from '../lib/pin';
 import { isBotUser } from '../bots/registry';
 import { navigate } from '../hooks/useHashRoute';
 import { useClient } from '../state/MatrixContext';
 import { Avatar, Button, Card, Field, Icon, Modal, toast } from '../components/ui';
 import { QrCode } from '../components/QrCode';
-import { adminUnbindPhone } from '../lib/phone';
+import { adminUnbindPhone, NO_TOKEN } from '../lib/phone';
+import { PinInput } from '../components/PinInput';
 import { loadGuests, promoteGuest, type GuestInfo } from '../lib/guestInvites';
 import { getFamilyRoomId, isInFamily, setInFamily } from '../lib/family';
 import '../styles/people.css';
@@ -52,11 +53,10 @@ export function People() {
   const [action, setAction] = useState<string | null>(null);
   const [shownLink, setShownLink] = useState<string | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<Invite | null>(null);
-  const [resetTarget, setResetTarget] = useState<Person | null>(null);
   const [pinResetTarget, setPinResetTarget] = useState<{ person: Person; link: PersonalLink } | null>(null);
+  const [newPin, setNewPin] = useState('');
+  const [pinDone, setPinDone] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Person | null>(null);
-  const [logoutDevices, setLogoutDevices] = useState(false);
-  const [newPassword, setNewPassword] = useState<string | null>(null);
   const [familyId, setFamilyId] = useState<string | null>(null);
   const [familyTick, setFamilyTick] = useState(0);
   const [familyBusy, setFamilyBusy] = useState<Record<string, boolean>>({});
@@ -252,40 +252,31 @@ export function People() {
     }
   };
 
-  const openReset = (person: Person) => {
-    setResetTarget(person);
-    setLogoutDevices(false);
-    setNewPassword(null);
+  const openPinReset = (person: Person, stored: PersonalLink | undefined) => {
+    const user = localOf(person.id);
+    const link = stored ?? { ...newPerson(person.name.slice(0, 80) || user, user), token: NO_TOKEN };
+    setNewPin('');
+    setPinDone(null);
+    setPinResetTarget({ person, link });
   };
 
-  const closeReset = () => {
-    setResetTarget(null);
-    setNewPassword(null);
-    setLogoutDevices(false);
+  const closePinReset = () => {
+    if (action?.startsWith('pin-reset:')) return;
+    setPinResetTarget(null);
+    setNewPin('');
+    setPinDone(null);
   };
 
-  const confirmReset = async () => {
-    if (!adminRoom || !resetTarget) return;
-    setAction(`reset:${resetTarget.id}`);
-    try {
-      setNewPassword(await resetPassword(client, adminRoom, resetTarget.id, logoutDevices));
-    } catch {
-      toast('Не удалось сбросить пароль. Проверьте интернет и попробуйте ещё раз', { variant: 'error' });
-    } finally {
-      setAction(null);
-    }
-  };
-
-  const confirmPinReset = async () => {
-    if (!adminRoom || !pinResetTarget) return;
+  const confirmPinReset = async (e?: FormEvent) => {
+    e?.preventDefault();
+    if (!adminRoom || !pinResetTarget || !pinOk(newPin) || action) return;
     setAction(`pin-reset:${pinResetTarget.link.user}`);
     try {
-      await resetPin(client, adminRoom, pinResetTarget.link);
-      toast('PIN сброшен', { variant: 'success' });
-      setPinResetTarget(null);
-      setShownLink(formatLink(pinResetTarget.link));
-    } catch {
-      toast('Не удалось сбросить PIN. Проверьте интернет и попробуйте ещё раз', { variant: 'error' });
+      await setPin(client, adminRoom, pinResetTarget.link, newPin);
+      setPinDone(pinResetTarget.link.user);
+      setNewPin('');
+    } catch (err) {
+      toast(friendlyError(err, 'Не удалось сбросить PIN. Проверьте интернет и попробуйте ещё раз'), { variant: 'error' });
     } finally {
       setAction(null);
     }
@@ -323,16 +314,6 @@ export function People() {
     if (warnings.length) toast(`Не удалось убрать ${warnings.join(' и ')}`, { variant: 'default' });
     setAction(null);
     reload();
-  };
-
-  const copyPassword = async () => {
-    if (!newPassword) return;
-    try {
-      await navigator.clipboard.writeText(newPassword);
-      toast('Пароль скопирован', { variant: 'success' });
-    } catch {
-      toast('Не получилось скопировать. Выделите текст и скопируйте вручную', { variant: 'error' });
-    }
   };
 
   const canShare = typeof navigator.share === 'function';
@@ -449,9 +430,7 @@ export function People() {
                 const bot = isBotUser(person.id);
                 const pinUser = isPinUser(person.id);
                 const admin = /^@(admin|conduit):/.test(person.id);
-                const pinLink = pinUser
-                  ? links.find((l) => l.user === person.id.replace(/^@/, '').split(':')[0])
-                  : undefined;
+                const pinLink = links.find((l) => l.user === localOf(person.id));
                 const guest = guests.get(localOf(person.id));
                 const inviter = guest && people.find((p) => localOf(p.id) === guest.invitedBy)?.name;
                 return (
@@ -497,26 +476,18 @@ export function People() {
                             Сделать полным
                           </Button>
                         )}
-                        {pinUser ? (
-                          pinLink && (
-                            <>
-                              <Button size="sm" variant="secondary" onClick={() => showLink(pinLink)}>Ссылка</Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                busy={action === `pin-reset:${pinLink.user}`}
-                                disabled={!!action}
-                                onClick={() => setPinResetTarget({ person, link: pinLink })}
-                              >
-                                Сбросить PIN
-                              </Button>
-                            </>
-                          )
-                        ) : (
-                          <Button size="sm" variant="secondary" onClick={() => openReset(person)}>
-                            Сбросить пароль
-                          </Button>
+                        {pinLink && (
+                          <Button size="sm" variant="secondary" onClick={() => showLink(pinLink)}>Ссылка</Button>
                         )}
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          busy={action === `pin-reset:${localOf(person.id)}`}
+                          disabled={!!action}
+                          onClick={() => openPinReset(person, pinLink)}
+                        >
+                          Сбросить PIN
+                        </Button>
                         {!admin && (
                           <Button
                             size="sm"
@@ -570,23 +541,43 @@ export function People() {
 
       <Modal
         open={!!pinResetTarget}
-        onClose={() => setPinResetTarget(null)}
-        title="Сбросить PIN?"
+        onClose={closePinReset}
+        title={pinDone ? 'PIN изменён' : 'Новый PIN'}
         actions={
-          <>
-            <Button
-              variant="primary"
-              busy={action === `pin-reset:${pinResetTarget?.link.user ?? ''}`}
-              onClick={() => void confirmPinReset()}
-            >
-              Сбросить
-            </Button>
-            <Button variant="ghost" onClick={() => setPinResetTarget(null)}>Отмена</Button>
-          </>
+          pinDone ? (
+            <Button variant="primary" onClick={closePinReset}>Готово</Button>
+          ) : (
+            <>
+              <Button
+                variant="primary"
+                type="submit"
+                form="pin-reset-form"
+                busy={action === `pin-reset:${pinResetTarget?.link.user ?? ''}`}
+                disabled={!pinOk(newPin)}
+              >
+                Сохранить PIN
+              </Button>
+              <Button variant="ghost" disabled={!!action} onClick={closePinReset}>Отмена</Button>
+            </>
+          )
         }
       >
-        {pinResetTarget && (
-          <p>{pinResetTarget.person.name} выйдет на всех устройствах и задаст новый PIN по той же ссылке. Переписка сохранится.</p>
+        {pinResetTarget && !pinDone && (
+          <form id="pin-reset-form" className="stack" onSubmit={(e) => void confirmPinReset(e)}>
+            <p>Придумайте PIN для {pinResetTarget.person.name}. Он выйдет на всех устройствах и войдёт по логину <b>{pinResetTarget.link.user}</b> и этому PIN.</p>
+            <PinInput
+              label="Новый PIN"
+              hint={PIN_HINT}
+              reveal
+              autoFocus
+              value={newPin}
+              onChange={(e) => setNewPin(e.target.value)}
+              disabled={!!action}
+            />
+          </form>
+        )}
+        {pinDone && (
+          <p>Вход: логин <b>{pinDone}</b> и новый PIN. Номер телефона человек сможет привязать заново в настройках.</p>
         )}
       </Modal>
 
@@ -610,44 +601,6 @@ export function People() {
         <p>Аккаунт отключится навсегда: человек выйдет из всех чатов и больше не сможет войти, ни по ссылке, ни по номеру. Его сообщения у других останутся. Отменить нельзя.</p>
       </Modal>
 
-      <Modal
-        open={!!resetTarget}
-        onClose={closeReset}
-        title={newPassword ? 'Новый пароль' : 'Сбросить пароль?'}
-        actions={
-          newPassword ? undefined : (
-            <>
-              <Button
-                variant="primary"
-                busy={action === `reset:${resetTarget?.id ?? ''}`}
-                onClick={() => void confirmReset()}
-              >
-                Сбросить
-              </Button>
-              <Button variant="ghost" onClick={closeReset}>Отмена</Button>
-            </>
-          )
-        }
-      >
-        {resetTarget && !newPassword && (
-          <div className="stack">
-            <p>Новый пароль для {resetTarget.name} будет показан один раз.</p>
-            <label className="check-row">
-              <input type="checkbox" checked={logoutDevices} onChange={(e) => setLogoutDevices(e.target.checked)} />
-              <span>Выйти на всех его устройствах</span>
-            </label>
-            <p>После выхода старые сообщения откроются только по номеру телефона.</p>
-          </div>
-        )}
-        {newPassword && (
-          <div className="stack">
-            <p>Сообщите пароль лично. Сохранить его заново нельзя.</p>
-            <code className="secret-value">{newPassword}</code>
-            <Button variant="secondary" onClick={() => void copyPassword()}>Скопировать</Button>
-            <p>Попросите сменить его в настройках.</p>
-          </div>
-        )}
-      </Modal>
     </Frame>
   );
 }

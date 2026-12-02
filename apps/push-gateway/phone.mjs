@@ -477,6 +477,45 @@ export function createPhoneApi({ dbPath, homeserverUrl, log, mode = 'phone', pre
     send(res, 200, { removed: !!k });
   }
 
+  /**
+   * Администратор задаёт человеку новый PIN. Пароль Matrix админ уже сменил сам; здесь вход
+   * по логину (нику) и новому PIN: запись пересобирается с proof от нового PIN.
+   * Старая запись по номеру с прошлым PIN больше не годится — её убираем, служебные метки переносим.
+   * В режиме ника пишем только существующему игроку: { updated: false } — такого игрока нет.
+   */
+  async function adminPin(req, res) {
+    const caller = await whoami(req);
+    if (!caller) return send(res, 401, { error: 'Нужен вход' });
+    if (!admins.has(caller)) return send(res, 403, { error: 'Нет прав' });
+    const body = await readBody(req);
+    const user = typeof body.user === 'string' ? body.user.replace(/^@/, '').split(':')[0] : '';
+    if (!USER_RE.test(user)) return send(res, 400, { error: 'Неверный запрос' });
+    if (typeof body.proof !== 'string' || !PROOF_RE.test(body.proof)) return send(res, 400, { error: 'Неверный запрос' });
+    if (typeof body.key !== 'string' || !KEY_RE.test(body.key)) return send(res, 400, { error: 'Неверный запрос' });
+    const name = typeof body.name === 'string' && body.name.length <= 80 ? body.name : '';
+    const old = findByUser(user);
+    const oldRec = old ? db[old] : undefined;
+    if (byLogin && !oldRec) return send(res, 200, { updated: false });
+    const id = byLogin ? user : LOGIN_ID + user;
+    const k = recordKey(id);
+    if (db[k] && db[k].user !== user) return send(res, 409, { error: 'Этот логин занят другим человеком' });
+    if (old && old !== k) delete db[old];
+    db[k] = {
+      ...pickMeta(oldRec),
+      user,
+      mask: byLogin ? (oldRec?.mask ?? user) : (name || oldRec?.mask || user),
+      check: sha256hex('check\n' + body.proof),
+      blob: encryptBlob(body.proof, { user, key: body.key, ...(name ? { name } : {}) }),
+      fails: 0,
+      lockedUntil: 0,
+      createdAt: Date.now(),
+    };
+    locks.delete(k);
+    save();
+    log('info', 'pin set by admin');
+    send(res, 200, { updated: true });
+  }
+
   // старые маршруты связки/ролей убраны: роли — в /api/roles/
 
   function guestRows() {
@@ -716,6 +755,7 @@ export function createPhoneApi({ dbPath, homeserverUrl, log, mode = 'phone', pre
       else if (p === 'bind' && (req.method === 'GET' || req.method === 'DELETE')) await status(req, res);
       else if (p === 'login' && req.method === 'POST') await login(req, res);
       else if (p === 'register' && req.method === 'POST') await register(req, res);
+      else if (p === 'admin-pin' && req.method === 'POST') await adminPin(req, res);
       else if (p === 'link') send(res, 404, { error: 'not found' });
       else if (p === 'roles') send(res, 404, { error: 'not found' });
       else if (p.startsWith('user/') && req.method === 'DELETE') {

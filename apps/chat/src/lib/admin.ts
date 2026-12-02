@@ -1,6 +1,7 @@
 import { Direction, MsgType, type MatrixClient } from 'matrix-js-sdk';
 import { getConfig } from '../config';
-import { isPersonalLink, resetSecret, type PersonalLink } from './pin';
+import { isPersonalLink, PIN_HINT, pinOk, pinPassword, type PersonalLink } from './pin';
+import { adminSetPin } from './phone';
 
 const COMMAND_TIMEOUT_MS = 20_000;
 const POLL_INTERVAL_MS = 700;
@@ -97,52 +98,29 @@ export async function listUsers(client: MatrixClient, roomId: string): Promise<s
     .filter((s) => line.test(s) && s !== `@conduit:${serverName}`);
 }
 
-/** Сброс пароля: возвращает новый пароль и скрывает событие с ним. */
-export async function resetPassword(
-  client: MatrixClient,
-  roomId: string,
-  userId: string,
-  logoutDevices: boolean,
-): Promise<string> {
-  const serverName = getConfig().serverName;
-  const suffix = `:${serverName}`;
-  if (!userId.endsWith(suffix)) throw new Error('Этот человек не зарегистрирован в Redline');
-  const localpart = userId.slice(0, -suffix.length).replace(/^@/, '');
-  if (!/^[a-z0-9._=-]+$/.test(localpart) || localpart.startsWith('-')) {
-    throw new Error('Логин написан неверно. Используйте латинские буквы и цифры');
-  }
-
-  const command = `!admin users reset-password ${logoutDevices ? '--logout ' : ''}${localpart}`;
-  const reply = await runAdminCommand(client, roomId, command);
-  const match = /Successfully reset the password for user @[^\s:]+:[^\s:]+:\s*`([^`]+)`/.exec(reply.body);
-  if (!match) {
-    console.warn('admin reset-password: неожиданный ответ сервера', reply.body);
-    throw new Error('Не удалось сбросить пароль. Попробуйте ещё раз');
-  }
-
-  try {
-    await client.redactEvent(roomId, reply.eventId);
-  } catch {
-    // событие с паролем осталось видимым — секрет в лог не пишем
-    console.warn('Не удалось скрыть событие с новым паролем');
-  }
-  return match[1];
-}
-
-/** Сброс PIN: временный пароль в команде и ответ скрываем сразу после ответа. */
-export async function resetPin(client: MatrixClient, room: string, link: PersonalLink): Promise<void> {
-  if (!isPersonalLink(link)) throw new Error('Личная ссылка не подходит. Создайте новую');
-  const secret = await resetSecret(link);
-  const reply = await runAdminCommand(client, room, `!admin users reset-password --logout ${link.user} ${secret}`);
+/**
+ * Новый PIN, который ввёл администратор: пароль Matrix = H(ключ, логин, PIN), человек выходит
+ * на всех устройствах и входит по логину и этому PIN. Команда с паролем и ответ скрываются.
+ * Если у админа есть личная ссылка человека, ключ тот же (по ссылке тоже войти можно);
+ * иначе ключ новый: старый открывается только прошлым PIN.
+ */
+export async function setPin(client: MatrixClient, room: string, link: PersonalLink, pin: string): Promise<void> {
+  if (!isPersonalLink(link)) throw new Error('Не удалось сбросить PIN. Попробуйте ещё раз');
+  if (!pinOk(pin)) throw new Error(`PIN — ${PIN_HINT.toLowerCase()}`);
+  const token = client.getAccessToken();
+  if (!token) throw new Error('Нужно войти заново');
+  const password = await pinPassword(link, pin);
+  const reply = await runAdminCommand(client, room, `!admin users reset-password --logout ${link.user} ${password}`);
   const redactions = await Promise.allSettled([
     client.redactEvent(room, reply.commandId),
     client.redactEvent(room, reply.eventId),
   ]);
   if (redactions.some((r) => r.status === 'rejected')) console.warn('Не удалось скрыть события сброса PIN');
   if (!reply.body.trim().startsWith('Successfully reset the password for user')) {
-    console.warn('admin reset PIN: неожиданный ответ сервера', reply.body);
+    console.warn('admin set PIN: неожиданный ответ сервера', reply.body);
     throw new Error('Не удалось сбросить PIN. Попробуйте ещё раз');
   }
+  await adminSetPin(token, link, pin);
 }
 
 /** Удаление человека: Continuwuity отключает аккаунт и выводит его из всех комнат. */

@@ -171,3 +171,22 @@ test('admin removes a phone binding; non-admin gets 403; number can be rebound',
   const again = await call('PUT', '/api/phone/bind', { phone, proof: proof('333333', phone), key: KEY_A }, 'tokA');
   assert.equal(again.status, 200);
 });
+
+test('admin sets a new PIN: login by login and new PIN, old phone record gone; players untouched', async () => {
+  const user = 'bob.0123456789cd';
+  const phone = '79005556677';
+  assert.equal((await call('PUT', '/api/phone/bind', { phone, proof: proof('111111', phone), key: KEY_B }, 'tokB')).status, 200);
+  const body = { user: `@${user}:test`, proof: proof('4321', user), key: KEY_A, name: 'Боб' };
+  assert.equal((await call('POST', '/api/phone/admin-pin', body)).status, 401);
+  assert.equal((await call('POST', '/api/phone/admin-pin', body, 'tokA')).status, 403);
+  assert.equal((await call('POST', '/mc/api/phone/admin-pin', body, 'tokAdmin')).json.updated, false);
+  const ok = await call('POST', '/api/phone/admin-pin', body, 'tokAdmin');
+  assert.equal(ok.status, 200);
+  assert.equal(ok.json.updated, true);
+  const login = await call('POST', '/api/phone/login', { login: user, proof: proof('4321', user) }, null, '10.9.9.1');
+  assert.equal(login.status, 200);
+  assert.equal(login.json.key, KEY_A);
+  assert.equal(login.json.user, user);
+  const oldPhone = await call('POST', '/api/phone/login', { phone, proof: proof('111111', phone) }, null, '10.9.9.2');
+  assert.equal(oldPhone.status, 401);
+});

@@ -202,6 +202,21 @@ export async function adminUnbindPhone(token: string, mxid: string): Promise<boo
   return r.removed;
 }
 
+/**
+ * Администратор задаёт новый PIN: вход по логину (у игрока — по нику) и этому PIN.
+ * Игрока ищем в базе игроков; не нашли — человек из семьи.
+ */
+export async function adminSetPin(token: string, link: PersonalLink, pin: string): Promise<void> {
+  const body = (kind: PhoneKind) =>
+    phoneProof(link.user, pin, kind).then((proof) => ({ user: link.user, proof, key: link.key, name: link.name }));
+  const nick = normalizeLogin(link.user) === link.user;
+  if (nick) {
+    const r = await api<{ updated: boolean }>('POST', 'admin-pin', await body('player'), token, 'player');
+    if (r.updated) return;
+  }
+  await api('POST', 'admin-pin', await body('family'), token);
+}
+
 /** Проверка PIN: заходим с выведенным паролем и сразу закрываем этот лишний сеанс. */
 export async function verifyPin(link: PersonalLink, pin: string): Promise<void> {
   await checkPassword(link.user, await pinPassword(link, pin), 'Неверный PIN');
