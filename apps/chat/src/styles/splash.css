@@ -324,8 +324,7 @@
   to { transform: rotate(-45deg) scaleX(1); }
 }
 
-/* Заставка: точки → кольцо → линия → занавес. Свечение «как у светового меча»: ровное по всей длине,
-   красный ореол и светлая сердцевина. Одинаково у линий, точек и краёв занавеса. */
+/* Заставка: точки → кольцо → линия → занавес. Красные линии с ровным мягким свечением. */
 .splash-morph {
   position: absolute;
   inset: 0;
@@ -335,25 +334,17 @@
   pointer-events: none;
   z-index: 2;
   filter:
-    drop-shadow(0 0 2px rgb(var(--rl-red-500-rgb, 224 36 43) / 0.75))
-    drop-shadow(0 0 7px rgb(var(--rl-red-500-rgb, 224 36 43) / 0.4));
+    drop-shadow(0 0 2px rgb(var(--rl-red-500-rgb, 224 36 43) / 0.6))
+    drop-shadow(0 0 6px rgb(var(--rl-red-500-rgb, 224 36 43) / 0.35));
 }
 .rl-saber {
   fill: none;
   stroke: var(--rl-color-accent);
-  stroke-width: 3.5;
-  stroke-linecap: round;
-}
-.rl-saber__core {
-  fill: none;
-  stroke: color-mix(in srgb, var(--rl-color-accent) 35%, #fff);
-  stroke-width: 1.2;
+  stroke-width: 3;
   stroke-linecap: round;
 }
 .rl-saber__dot {
-  fill: color-mix(in srgb, var(--rl-color-accent) 70%, #fff);
-  stroke: var(--rl-color-accent);
-  stroke-width: 2;
+  fill: var(--rl-color-accent);
 }
 .splash-curtain {
   position: absolute;

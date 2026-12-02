@@ -265,8 +265,6 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
 }) {
   const pathA = useRef<SVGPathElement | null>(null);
   const pathB = useRef<SVGPathElement | null>(null);
-  const coreA = useRef<SVGPathElement | null>(null);
-  const coreB = useRef<SVGPathElement | null>(null);
   const dotA = useRef<SVGCircleElement | null>(null);
   const dotB = useRef<SVGCircleElement | null>(null);
   const modeRef = useRef(mode);
@@ -352,12 +350,12 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
           exitFromRef.current = { from, to };
         }
         const { from, to } = exitFromRef.current;
-        const q = clamp01(x / 0.6);
+        const q = clamp01(x / 0.5);
         const ang = from + (to - from) * (1 - (1 - q) ** 3); // без остановки: та же скорость, плавное торможение
         angleRef.current = ang;
-        const unbend = smooth(x / 0.6);
-        const merge = smooth((x - 0.3) / 0.7);
-        const grow = smooth((x - 0.25) / 0.75);
+        const unbend = smooth(x / 0.5);
+        const merge = unbend; // дуги сразу сходятся в одну линию — две наложенные друг на друга
+        const grow = smooth((x - 0.2) / 0.8);
         const arcLen = (RING_R * TAIL * Math.PI) / 180;
         const full = Math.hypot(w, h) * 2.2;
         const L = arcLen + (full - arcLen) * grow;
@@ -383,7 +381,7 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
         }
       }
 
-      for (const [el, pts] of [[pathA, a], [pathB, b], [coreA, a], [coreB, b]] as const) {
+      for (const [el, pts] of [[pathA, a], [pathB, b]] as const) {
         el.current?.setAttribute('d', toD(pts));
         if (el.current) el.current.style.opacity = String(lineO);
       }
@@ -399,21 +397,17 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
     <svg className="splash-morph" aria-hidden="true" focusable="false">
       <path ref={pathA} className="rl-saber" />
       <path ref={pathB} className="rl-saber" />
-      <path ref={coreA} className="rl-saber__core" />
-      <path ref={coreB} className="rl-saber__core" />
       <circle ref={dotA} className="rl-saber__dot" r="0" />
       <circle ref={dotB} className="rl-saber__dot" r="0" />
     </svg>
   );
 }
 
-const CURTAIN_MS = 1250;
-const CURTAIN_GAP = 26; // «привычное» расстояние между линиями, px
+const CURTAIN_MS = 900;
 
 /**
  * Занавес после заставки: экран режется ровно по линии, в которую свернулось кольцо (45° через центр кольца).
- * Половины вместе со своими светящимися краями сначала расходятся на привычное расстояние — приоткрывают
- * приложение узкой щелью, чуть задерживаются, — затем разъезжаются полностью.
+ * Половины вместе со своими красными краями сразу расходятся в стороны и открывают приложение.
  */
 function Curtain({ center, onDone, children }: {
   center: { x: number; y: number } | null;
@@ -441,17 +435,10 @@ function Curtain({ center, onDone, children }: {
   useEffect(() => {
     const start = performance.now();
     const far = Math.hypot(window.innerWidth, window.innerHeight);
-    const smooth = (x: number) => {
-      const q = clamp01(x);
-      return q * q * (3 - 2 * q);
-    };
     let raf = 0;
     const frame = (now: number) => {
       const x = clamp01((now - start) / CURTAIN_MS);
-      const peek = smooth(x / 0.3) * (CURTAIN_GAP / 2);
-      const q = clamp01((x - 0.5) / 0.5);
-      const open = q * q * q * far * 1.1; // разгон, как у тяжёлой шторы
-      const off = peek + open;
+      const off = x * x * far * 1.1; // линии сразу расходятся в стороны с разгоном
       if (sideA.current) sideA.current.style.transform = `translate(${-n[0] * off}px, ${-n[1] * off}px)`;
       if (sideB.current) sideB.current.style.transform = `translate(${n[0] * off}px, ${n[1] * off}px)`;
       if (x >= 1) {
@@ -471,7 +458,6 @@ function Curtain({ center, onDone, children }: {
           <div className="splash-panel" style={{ clipPath: poly(sgn) }}>{children}</div>
           <svg className="splash-morph" aria-hidden="true" focusable="false">
             <path className="rl-saber" d={edge} />
-            <path className="rl-saber__core" d={edge} />
           </svg>
         </div>
       ))}
