@@ -198,8 +198,9 @@ type MorphMode = 'intro' | 'spin' | 'exit';
 const RING_R = 22;
 const SPIN_DEG_PER_MS = 0.36; // один оборот ~1 с
 const INTRO_MS = 1100;
-const EXIT_MS = 850;
-const GAP_EXTRA = 9; // px: зазор в центре, когда хвосты уже вошли в линию
+const EXIT_MS = 1000;
+// линии встречаются в центре через ~0,15 с после того, как хвосты вошли в линию (хвост — 150° на 0,36°/мс)
+const MEET_MS = 150 / 0.36 + 150;
 
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 
@@ -276,7 +277,6 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
       let lineO = 1;
       let width = 3; // толщина дуг: точки толще, в кольце — 3
       let rr = RING_R; // радиус кольца
-      let gapExtra = 0; // запас зазора в центре сверх остатка хвоста, px
       let shots = 0; // 0…1 — линии, выстреленные головами дуг (на выходе)
       if (m === 'intro') {
         const x = clamp01(t / INTRO_MS);
@@ -312,9 +312,6 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
         shots = since < 0 ? 0 : x;
         // голова дуги стоит на линии, хвост едет дальше с той же скоростью и втягивается в линию
         if (since >= 0) tail = Math.max(0, TAIL - since * SPIN_DEG_PER_MS);
-        // после того как хвосты вошли в линию, в центре ещё ~0,15 с держится зазор, потом линии соприкасаются
-        const tailDone = TAIL / SPIN_DEG_PER_MS;
-        gapExtra = since < tailDone ? GAP_EXTRA : GAP_EXTRA * (1 - smooth((since - tailDone) / 160));
         if (since >= EXIT_MS && doneRef.current !== 'exit') {
           doneRef.current = 'exit';
           cbs.current.onExitDone();
@@ -336,15 +333,19 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
       }
       if (pathL.current) {
         if (shots > 0) {
-          const out = Math.hypot(w, h) * 1.3 * smooth(shots / 0.85) ** 1.4; // наружу к краю
-          // зазор в центре (на каждую сторону) не длиннее оставшегося хвоста дуги: когда остаток хвоста
-          // становится равен радиусу, внутренние концы начинают сходиться с той же скоростью, что и хвост,
-          // и смыкаются ровно тогда, когда хвост входит в линию
-          const arcLeft = (RING_R * tail * Math.PI) / 180;
-          const inw = RING_R - Math.min(RING_R, arcLeft + gapExtra);
+          // каждая голова стреляет только ВНУТРЬ: линия идёт от головы к центру, проходит его и летит
+          // до края экрана с другой стороны. Наружу от головы лучей нет. Пока хвосты втягиваются, линии
+          // ползут к центру и встречаются в нём уже после того, как хвосты вошли (через MEET_MS);
+          // дальше разгоняются к краям.
+          const ms = shots * EXIT_MS;
+          const far = Math.hypot(w, h) * 1.3;
+          const len =
+            ms < MEET_MS
+              ? RING_R * smooth(ms / MEET_MS)
+              : RING_R + far * smooth((ms - MEET_MS) / (EXIT_MS - MEET_MS - 30)) ** 1.4;
           const seg = (sg: 1 | -1) => {
-            const p0: Pt = [c[0] + sg * u[0] * (RING_R - inw), c[1] + sg * u[1] * (RING_R - inw)];
-            const p1: Pt = [c[0] + sg * u[0] * (RING_R + out), c[1] + sg * u[1] * (RING_R + out)];
+            const p0: Pt = [c[0] + sg * u[0] * RING_R, c[1] + sg * u[1] * RING_R];
+            const p1: Pt = [c[0] + sg * u[0] * (RING_R - len), c[1] + sg * u[1] * (RING_R - len)];
             return `M${p0[0]},${p0[1]} L${p1[0]},${p1[1]}`;
           };
           pathL.current.setAttribute('d', `${seg(1)} ${seg(-1)}`);
