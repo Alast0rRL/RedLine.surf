@@ -240,6 +240,7 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
   const pathA = useRef<SVGPathElement | null>(null);
   const pathB = useRef<SVGPathElement | null>(null);
   const pathL = useRef<SVGPathElement | null>(null);
+  const launchRef = useRef<{ ang: number; at: number | null } | null>(null);
   const modeRef = useRef(mode);
   const startRef = useRef(performance.now());
   const angleRef = useRef(0);
@@ -274,7 +275,7 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
       let lineO = 1;
       let width = 3; // толщина дуг: точки толще, в кольце — 3
       let rr = RING_R; // радиус кольца
-      let lineLen = 0; // длина линии по диагонали (на выходе)
+      let shots = 0; // 0…1 — линии, выстреленные головами дуг (на выходе)
       if (m === 'intro') {
         const x = clamp01(t / INTRO_MS);
         // две точки плавно появляются на месте и начинают вращаться; за каждой остаётся след ровно той
@@ -288,14 +289,23 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
       } else if (m === 'spin') {
         angleRef.current += dt * SPIN_DEG_PER_MS;
       } else {
-        // Загрузка окончена: кольцо не смыкается и не сжимается — из него сразу по диагонали в обе стороны
-        // выстреливает линия; кольцо гаснет, пока линия долетает до краёв. Линию дальше раскрывает занавес.
-        const x = clamp01(t / EXIT_MS);
+        // Загрузка окончена: кольцо крутится дальше и, когда головы дуг проходят диагональ, каждая голова
+        // выстреливает свою линию (A — ↗, B — ↙). Линии начинаются на кольце, внутри круга дотягиваются
+        // друг до друга, наружу улетают к краям; кольцо после выстрела гаснет. Дальше — занавес.
         angleRef.current += dt * SPIN_DEG_PER_MS;
-        lineO = 1 - smooth((x - 0.4) / 0.5);
-        const grow = smooth(x / 0.85);
-        lineLen = Math.hypot(w, h) * 2.4 * grow ** 1.6;
-        if (t >= EXIT_MS && doneRef.current !== 'exit') {
+        const now0 = angleRef.current;
+        if (launchRef.current === null) {
+          // голова A (300°+ang) на диагонали ↗ при 315°, голова B (120°+ang) — при 135°: ang ≡ 15 (mod 180)
+          const wait = (((15 - now0) % 180) + 180) % 180;
+          launchRef.current = { ang: now0 + wait, at: null };
+        }
+        const L0 = launchRef.current;
+        if (L0.at === null && now0 >= L0.ang) L0.at = now;
+        const since = L0.at === null ? -1 : now - L0.at;
+        const x = since < 0 ? 0 : clamp01(since / EXIT_MS);
+        shots = since < 0 ? 0 : x;
+        lineO = 1 - smooth((x - 0.15) / 0.6);
+        if (since >= EXIT_MS && doneRef.current !== 'exit') {
           doneRef.current = 'exit';
           cbs.current.onExitDone();
         }
@@ -311,13 +321,23 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
       for (const [el, pts] of [[pathA, a], [pathB, b]] as const) {
         if (!el.current) continue;
         el.current.setAttribute('d', toD(pts));
-        el.current.style.opacity = String(rr < 1.2 && lineLen > 0 ? 0 : lineO);
+        el.current.style.opacity = String(lineO);
         el.current.style.strokeWidth = String(width);
       }
       if (pathL.current) {
-        const d = lineLen / 2;
-        pathL.current.setAttribute('d', `M${c[0] - u[0] * d},${c[1] - u[1] * d} L${c[0] + u[0] * d},${c[1] + u[1] * d}`);
-        pathL.current.style.opacity = lineLen > 0 ? '1' : '0';
+        if (shots > 0) {
+          const out = Math.hypot(w, h) * 1.3 * smooth(shots / 0.85) ** 1.4; // наружу к краю
+          const inw = RING_R * smooth(shots / 0.35); // внутрь до центра
+          const seg = (sg: 1 | -1) => {
+            const p0: Pt = [c[0] + sg * u[0] * (RING_R - inw), c[1] + sg * u[1] * (RING_R - inw)];
+            const p1: Pt = [c[0] + sg * u[0] * (RING_R + out), c[1] + sg * u[1] * (RING_R + out)];
+            return `M${p0[0]},${p0[1]} L${p1[0]},${p1[1]}`;
+          };
+          pathL.current.setAttribute('d', `${seg(1)} ${seg(-1)}`);
+          pathL.current.style.opacity = '1';
+        } else {
+          pathL.current.style.opacity = '0';
+        }
       }
       raf = requestAnimationFrame(frame);
     };
