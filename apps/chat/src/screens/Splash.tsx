@@ -332,7 +332,8 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
       if (pathL.current) {
         if (shots > 0) {
           const out = Math.hypot(w, h) * 1.3 * smooth(shots / 0.85) ** 1.4; // наружу к краю
-          const inw = RING_R * smooth(shots / 0.35); // внутрь до центра
+          // внутрь до центра — линии сходятся ровно тогда, когда хвост дуги входит в линию
+          const inw = RING_R * clamp01((shots * EXIT_MS * SPIN_DEG_PER_MS) / TAIL);
           const seg = (sg: 1 | -1) => {
             const p0: Pt = [c[0] + sg * u[0] * (RING_R - inw), c[1] + sg * u[1] * (RING_R - inw)];
             const p1: Pt = [c[0] + sg * u[0] * (RING_R + out), c[1] + sg * u[1] * (RING_R + out)];
