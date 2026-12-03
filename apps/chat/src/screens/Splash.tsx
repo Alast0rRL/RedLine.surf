@@ -199,6 +199,7 @@ const RING_R = 22;
 const SPIN_DEG_PER_MS = 0.36; // один оборот ~1 с
 const INTRO_MS = 1100;
 const EXIT_MS = 850;
+const GAP_EXTRA = 9; // px: зазор в центре, когда хвосты уже вошли в линию
 
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 
@@ -275,6 +276,7 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
       let lineO = 1;
       let width = 3; // толщина дуг: точки толще, в кольце — 3
       let rr = RING_R; // радиус кольца
+      let gapExtra = 0; // запас зазора в центре сверх остатка хвоста, px
       let shots = 0; // 0…1 — линии, выстреленные головами дуг (на выходе)
       if (m === 'intro') {
         const x = clamp01(t / INTRO_MS);
@@ -310,6 +312,9 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
         shots = since < 0 ? 0 : x;
         // голова дуги стоит на линии, хвост едет дальше с той же скоростью и втягивается в линию
         if (since >= 0) tail = Math.max(0, TAIL - since * SPIN_DEG_PER_MS);
+        // после того как хвосты вошли в линию, в центре ещё ~0,15 с держится зазор, потом линии соприкасаются
+        const tailDone = TAIL / SPIN_DEG_PER_MS;
+        gapExtra = since < tailDone ? GAP_EXTRA : GAP_EXTRA * (1 - smooth((since - tailDone) / 160));
         if (since >= EXIT_MS && doneRef.current !== 'exit') {
           doneRef.current = 'exit';
           cbs.current.onExitDone();
@@ -336,7 +341,7 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
           // становится равен радиусу, внутренние концы начинают сходиться с той же скоростью, что и хвост,
           // и смыкаются ровно тогда, когда хвост входит в линию
           const arcLeft = (RING_R * tail * Math.PI) / 180;
-          const inw = RING_R - Math.min(RING_R, arcLeft);
+          const inw = RING_R - Math.min(RING_R, arcLeft + gapExtra);
           const seg = (sg: 1 | -1) => {
             const p0: Pt = [c[0] + sg * u[0] * (RING_R - inw), c[1] + sg * u[1] * (RING_R - inw)];
             const p1: Pt = [c[0] + sg * u[0] * (RING_R + out), c[1] + sg * u[1] * (RING_R + out)];
