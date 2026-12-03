@@ -196,7 +196,8 @@ a { color: inherit; }
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: var(--chat-pane);
+  /* красноватый отсвет справа сверху — на всю подложку вместе с шапкой: у ленты он давал резкий край под шапкой */
+  background: radial-gradient(60rem 40rem at 100% 0%, rgb(var(--rl-red-500-rgb) / 0.05), transparent 60%), var(--chat-pane);
   backdrop-filter: blur(var(--chat-pane-blur));
   -webkit-backdrop-filter: blur(var(--chat-pane-blur));
 }
@@ -397,7 +398,6 @@ a { color: inherit; }
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  background: radial-gradient(60rem 40rem at 100% 0%, rgb(var(--rl-red-500-rgb) / 0.05), transparent 60%);
 }
 .timeline__inner {
   display: flex;
