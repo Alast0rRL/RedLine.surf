@@ -34,7 +34,7 @@ import { sanitizeMatrixHtml } from '../lib/html';
 import { getMediaUrl, type MediaSource } from '../lib/media';
 import { isPinUser } from '../lib/pin';
 import { nativeApi } from '../lib/native';
-import { sendFile, sendImage, sendText as sendMatrixText, sendVoice as sendMatrixVoice } from '../lib/send';
+import { MAX_FILE_BYTES, sendFile, sendImage, sendText as sendMatrixText, sendVoice as sendMatrixVoice } from '../lib/send';
 import { uploadStore } from '../lib/uploads';
 import { findRenderer, isBotStyled, isBotUser } from '../bots/registry';
 import { askClearHistory } from './ClearHistory';
@@ -360,6 +360,8 @@ export function useMatrixChat(client: MatrixClient, room: Room): { state: ChatTi
         const ev = findEvent(id);
         if (ev) await sendEdit(client, room.roomId, ev, text);
       },
+
+      maxFileBytes: MAX_FILE_BYTES,
 
       async sendFiles(files, opts) {
         const caption = opts?.caption?.trim();

@@ -175,6 +175,8 @@ export interface ChatBackend {
   editText(id: string, text: string): Promise<void>;
   /** фото уходят как фото, остальное — файлами; caption — подпись к первому медиа (MSC2530) */
   sendFiles(files: File[], opts?: { replyToId?: string | null; caption?: string }): Promise<void>;
+  /** предел размера файла (не фото — фото пережимаются); больше — не отправляем и говорим об этом в окне отправки */
+  maxFileBytes?: number;
   sendVoice(rec: VoiceRecording, replyToId?: string | null): Promise<void>;
   /** поставить/снять реакцию */
   toggleReaction(id: string, key: string): Promise<void>;

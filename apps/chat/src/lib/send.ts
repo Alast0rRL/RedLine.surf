@@ -5,8 +5,8 @@ import { toast } from '@redline/ui';
 import { uploadStore } from './uploads';
 import type { VoiceRecording } from './voice/recorder';
 
-/** Лимит сервера — 52428800 байт. */
-export const MAX_FILE_BYTES = 50 * 1024 * 1024;
+/** Лимит сервера (continuwuity max_request_size и Caddy request_body) — 200 МБ. */
+export const MAX_FILE_BYTES = 200 * 1024 * 1024;
 const MAX_IMAGE_SIDE = 2560;
 const REENCODE_OVER_BYTES = 2.5 * 1024 * 1024;
 
@@ -117,7 +117,7 @@ export function sendImage(client: MatrixClient, roomId: string, file: File, opts
 /** Любой файл: видео уходит как m.video, остальное как m.file (шифруется так же, как фото). */
 export function sendFile(client: MatrixClient, roomId: string, file: File, opts?: SendMediaOpts): void {
   if (file.size > MAX_FILE_BYTES) {
-    toast(`Файл «${file.name}» слишком большой: максимум 50 МБ`, { variant: 'error' });
+    toast(`Файл «${file.name}» слишком большой: максимум ${MAX_FILE_BYTES / 1024 / 1024} МБ`, { variant: 'error', duration: 8000 });
     return;
   }
   const id = uid();

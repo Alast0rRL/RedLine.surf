@@ -20,8 +20,8 @@ require_auth_for_profile_requests = true
 # Без суффиксов к именам новых пользователей (по умолчанию сервер добавляет эмодзи).
 new_user_displayname_suffix = ""
 
-# Фото и голосовые: до 50 МБ на файл.
-max_request_size = 52428800
+# Фото, видео и голосовые: до 200 МБ на файл (совпадает с Caddy request_body и MAX_FILE_BYTES в чате).
+max_request_size = 209715200
 
 # Превью ссылок выключены (пустые списки разрешений) — сервер не ходит по чужим URL.
 url_preview_domain_contains_allowlist = []

@@ -14,9 +14,9 @@ matrix.redline.surf:8443 {
         }
     }
     header Strict-Transport-Security "max-age=31536000"
-    # фото и голосовые; совпадает с max_request_size в continuwuity.toml
+    # фото, видео и голосовые; совпадает с max_request_size в continuwuity.toml
     request_body {
-        max_size 50MB
+        max_size 200MB
     }
     # вход и все записи client-API идут через шлюз chat (перебор PIN и проверка ролей),
     # чтение (GET, в т.ч. long-poll /sync) — напрямую

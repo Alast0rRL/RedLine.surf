@@ -354,8 +354,12 @@ export function ChatComposer({ backend, context, onClearContext, replyKeyboard }
     if (attachFileInput.current) attachFileInput.current.value = '';
   };
 
+  // слишком большие файлы сервер не примет — говорим сразу в окне отправки, а не всплывашкой после
+  const maxBytes = backend.maxFileBytes;
+  const tooBig = maxBytes ? attachItems.filter((x) => x.kind !== 'image' && x.file.size > maxBytes) : [];
+
   const sendAttach = async () => {
-    if (attachSending || !attachItems.length) return;
+    if (attachSending || !attachItems.length || tooBig.length) return;
     const caption = attachCaption.trim();
     setAttachSending(true);
     try {
@@ -666,7 +670,7 @@ export function ChatComposer({ backend, context, onClearContext, replyKeyboard }
         actions={
           <>
             <Button variant="ghost" onClick={closeAttachPreview} disabled={attachSending}>Отмена</Button>
-            <Button variant="primary" onClick={() => void sendAttach()} disabled={attachSending || !attachItems.length} busy={attachSending}>
+            <Button variant="primary" onClick={() => void sendAttach()} disabled={attachSending || !attachItems.length || tooBig.length > 0} busy={attachSending}>
               {attachItems.length > 1 ? `Отправить ${attachItems.length}` : 'Отправить'}
             </Button>
           </>
@@ -675,7 +679,7 @@ export function ChatComposer({ backend, context, onClearContext, replyKeyboard }
         <div className="attach-sheet">
           <div className="attach-grid" aria-label="Выбранные файлы">
             {attachItems.map((it) => (
-              <div key={it.id} className="attach-tile">
+              <div key={it.id} className={`attach-tile${tooBig.includes(it) ? ' attach-tile--too-big' : ''}`}>
                 {it.kind === 'image' && it.url ? (
                   <img className="attach-tile__preview" src={it.url} alt={it.file.name} />
                 ) : it.kind === 'video' && it.url ? (
@@ -701,6 +705,13 @@ export function ChatComposer({ backend, context, onClearContext, replyKeyboard }
             </button>
             <input ref={attachMoreInput} type="file" multiple hidden onChange={(e) => addMoreAttach(e.target.files)} />
           </div>
+          {tooBig.length > 0 && maxBytes && (
+            <p className="attach-error" role="alert">
+              {tooBig.length === 1
+                ? `«${tooBig[0].file.name}» — ${formatSize(tooBig[0].file.size)}, а можно не больше ${formatSize(maxBytes)}. Уберите его или обрежьте видео.`
+                : `${tooBig.length} файла больше ${formatSize(maxBytes)} — уберите их или обрежьте видео.`}
+            </p>
+          )}
           <textarea
             className="rl-input attach-caption"
             rows={2}

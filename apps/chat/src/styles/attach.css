@@ -119,3 +119,7 @@
 
 /* подпись под фото/альбомом/файлом */
 .msg-caption { padding-top: 6px; overflow-wrap: anywhere; }
+
+/* файл больше лимита сервера: красная рамка на плитке и пояснение над подписью */
+.attach-tile--too-big { outline: 2px solid var(--rl-color-accent); outline-offset: -2px; }
+.attach-error { margin: 0; font-size: var(--rl-text-sm); color: var(--rl-color-accent); }
