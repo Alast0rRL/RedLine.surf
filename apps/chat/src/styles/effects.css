@@ -15,6 +15,11 @@
    уезжают вместе с формой и волна висит посреди экрана серой полосой */
 .screen > .waves,
 .screen > rl-red-lines { position: fixed; }
+/* линии сплошные до краёв экрана: гаснут только концы, которые уже за экраном
+   (линия — 250% высоты через середину, в экран попадает не больше 22–78% её длины) */
+:root rl-red-lines .rl-line::before {
+  background: linear-gradient(transparent, var(--rl-lines-color) 18%, var(--rl-lines-color) 82%, transparent);
+}
 .waves { overflow: hidden; }
 /* слой шире экрана на период волны: viewBox 352 из 150 видимых, начало на x=48-160 */
 .waves > .wave-layer {
