@@ -308,7 +308,8 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
         const since = L0.at === null ? -1 : now - L0.at;
         const x = since < 0 ? 0 : clamp01(since / EXIT_MS);
         shots = since < 0 ? 0 : x;
-        lineO = 1 - smooth((x - 0.15) / 0.6);
+        // голова дуги стоит на линии, хвост едет дальше с той же скоростью и втягивается в линию
+        if (since >= 0) tail = Math.max(0, TAIL - since * SPIN_DEG_PER_MS);
         if (since >= EXIT_MS && doneRef.current !== 'exit') {
           doneRef.current = 'exit';
           cbs.current.onExitDone();
@@ -325,7 +326,7 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
       for (const [el, pts] of [[pathA, a], [pathB, b]] as const) {
         if (!el.current) continue;
         el.current.setAttribute('d', toD(pts));
-        el.current.style.opacity = String(lineO);
+        el.current.style.opacity = String(tail < 0.5 ? 0 : lineO);
         el.current.style.strokeWidth = String(width);
       }
       if (pathL.current) {
