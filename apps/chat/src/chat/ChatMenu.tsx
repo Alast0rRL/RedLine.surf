@@ -1,14 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Icon, Modal, toast } from '../components/ui';
-import { ExtraIcon } from '../components/extraIcons';
+import { ExtraIcon, SavedAvatar } from '../components/extraIcons';
 import { useBackClose } from '../hooks/useBackClose';
 import { focusForInput } from '../lib/modality';
 import { EASE, exitThen, glide, glideMs } from '../lib/motion';
 import { ChatAvatar } from './ChatAvatar';
 import { canCopyImage, copyImage } from '../lib/imageClipboard';
 import { isNativeApp, saveNativeFromUrl } from '../lib/native';
-import type { ChatBackend, ChatMessage } from './types';
+import type { ChatBackend, ChatForwardTarget, ChatMessage } from './types';
 import '../room/room.css';
 import '../styles/viewer.css';
 
@@ -106,6 +106,23 @@ function useMenuItems({ backend, m, onReply, onEdit, onForward, onDelete }: Menu
     });
   }
   items.push({ key: 'forward', label: 'Переслать', icon: <Svg d={PATHS.forward} />, run: () => onForward(m) });
+  const save = backend.saveToSaved?.bind(backend);
+  if (save) {
+    items.push({
+      key: 'saved',
+      label: 'В избранное',
+      icon: <ExtraIcon name="bookmark" size={22} />,
+      run: () => {
+        save(m.id).then(
+          () => toast('Сохранено в «Избранное»'),
+          (e) => {
+            console.warn('save to saved failed', e);
+            toast('Не удалось сохранить в «Избранное»', { variant: 'error' });
+          },
+        );
+      },
+    });
+  }
   if (backend.canDelete(m)) items.push({ key: 'delete', label: 'Удалить', icon: <Icon name="trash" size={22} />, danger: true, run: () => onDelete(m) });
   return items;
 }
@@ -357,7 +374,7 @@ function MenuPopover({ backend, m, point, onClose, items }: MenuProps & { items:
 export function ChatForwardDialog({ backend, m, onClose }: { backend: ChatBackend; m: ChatMessage; onClose: () => void }) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
-  const [targets, setTargets] = useState<{ id: string; name: string; avatarSeed: string }[]>([]);
+  const [targets, setTargets] = useState<ChatForwardTarget[]>([]);
 
   useEffect(() => {
     let alive = true;
@@ -381,7 +398,7 @@ export function ChatForwardDialog({ backend, m, onClose }: { backend: ChatBacken
     setBusyId(targetId);
     try {
       await backend.forward(m.id, targetId);
-      toast('Переслано');
+      toast(targets.find((t) => t.id === targetId)?.saved ? 'Сохранено в «Избранное»' : 'Переслано');
       onClose();
     } catch (e) {
       console.warn('forward failed', e);
@@ -404,7 +421,7 @@ export function ChatForwardDialog({ backend, m, onClose }: { backend: ChatBacken
       <div className="forward-list" role="list">
         {shown.map((t) => (
           <button key={t.id} type="button" role="listitem" className="forward-row" disabled={!!busyId} onClick={() => void pick(t.id)}>
-            <ChatAvatar name={t.name} seed={t.avatarSeed} size="sm" />
+            {t.saved ? <SavedAvatar size="sm" /> : <ChatAvatar name={t.name} seed={t.avatarSeed} size="sm" />}
             <span className="forward-row__name">{t.name}</span>
             {busyId === t.id && <span className="rl-spinner" />}
           </button>

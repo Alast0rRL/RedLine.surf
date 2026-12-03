@@ -151,6 +151,8 @@ export interface ChatForwardTarget {
   id: string;
   name: string;
   avatarSeed: string;
+  /** «Избранное»: своя иконка-закладка */
+  saved?: boolean;
 }
 
 /** Подсказка в поле ввода: /clear — очистить историю чата. */
@@ -187,6 +189,8 @@ export interface ChatBackend {
   deleteMessage(id: string, forAll: boolean): Promise<void>;
   forwardTargets(): Promise<ChatForwardTarget[]>;
   forward(id: string, targetId: string): Promise<void>;
+  /** сохранить сообщение в «Избранное» (нет — пункта в меню нет) */
+  saveToSaved?(id: string): Promise<void>;
   setTyping(on: boolean): void;
 
   /** blob:/http URL медиа; thumb — по возможности миниатюра */

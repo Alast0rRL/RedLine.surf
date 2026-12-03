@@ -14,7 +14,8 @@ import type { ChatMessage } from '../chat/types';
 import { useMatrixChat } from '../room/matrixChat';
 import { ClearHistory } from '../room/ClearHistory';
 import { RoomSearch, type SearchTarget } from '../room/RoomSearch';
-import { ExtraIcon } from '../components/extraIcons';
+import { ExtraIcon, SavedAvatar } from '../components/extraIcons';
+import { isSavedRoom, SAVED_NAME } from '../lib/saved';
 import { roomAvatarMxc } from './ChatList';
 import { useTabIcon } from '../hooks/useTabIcon';
 import '../styles/info.css';
@@ -65,16 +66,17 @@ function RoomScreen({ client, room, encrypted }: { client: MatrixClient; room: R
   const [searchTarget, setSearchTarget] = useState<SearchTarget | null>(null);
   const closeSearch = useCallback(() => setSearching(false), []);
 
-  const isDm = isDirectRoom(client, room);
+  const saved = isSavedRoom(client, room);
+  const isDm = !saved && isDirectRoom(client, room);
   const peerId = isDm ? room.getAvatarFallbackMember()?.userId : undefined;
-  const canCall = callsEnabled() && !!peerId && !isBotUser(peerId);
+  const canCall = !saved && callsEnabled() && !!peerId && !isBotUser(peerId);
   const callBusy = useCall().phase !== 'idle';
   const typing = state.typing;
   const peerInvite = usePeerInviteState(client, room, isDm ? peerId : undefined);
   const peerName = (peerId && room.getMember(peerId)?.name) || room.name;
 
   return (
-    <section className="pane pane--room pane--chat" aria-label={room.name}>
+    <section className="pane pane--room pane--chat" aria-label={saved ? SAVED_NAME : room.name}>
       {searching ? (
         <RoomSearch client={client} room={room} onClose={closeSearch} onTarget={setSearchTarget} />
       ) : (
@@ -85,14 +87,16 @@ function RoomScreen({ client, room, encrypted }: { client: MatrixClient; room: R
           <button
             type="button"
             className="topbar__open"
-            aria-label={isDm ? `Профиль: ${room.name}` : `Информация о группе ${room.name}`}
-            onClick={() => (isDm && peerId ? navigate.user(peerId) : navigate.roomInfo(room.roomId))}
+            aria-label={saved ? `${SAVED_NAME}: медиа и файлы` : isDm ? `Профиль: ${room.name}` : `Информация о группе ${room.name}`}
+            onClick={() => (saved ? navigate.roomMedia(room.roomId) : isDm && peerId ? navigate.user(peerId) : navigate.roomInfo(room.roomId))}
           >
-            <Avatar client={client} name={room.name} seed={peerId ?? room.roomId} mxc={roomAvatarMxc(room, isDm)} size="sm" />
+            {saved ? <SavedAvatar size="sm" /> : <Avatar client={client} name={room.name} seed={peerId ?? room.roomId} mxc={roomAvatarMxc(room, isDm)} size="sm" />}
             <span className="topbar__title">
-              <span className="topbar__name">{room.name}</span>
+              <span className="topbar__name">{saved ? SAVED_NAME : room.name}</span>
               <span className={`topbar__sub${typing.length ? ' is-typing' : ''}`}>
-                {encrypted && !typing.length && <Icon name="lock" size={11} />} {subtitle(room, typing, isDm, encrypted)}
+                {saved ? 'личные заметки' : (
+                  <>{encrypted && !typing.length && <Icon name="lock" size={11} />} {subtitle(room, typing, isDm, encrypted)}</>
+                )}
               </span>
             </span>
           </button>

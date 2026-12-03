@@ -1,5 +1,6 @@
 /** Иконки, которых нет в ui.tsx: закрепление, «без звука», пользователь, правка. */
 const PATHS = {
+  bookmark: 'M6 3h12v18l-6-4.5L6 21z',
   pin: 'M12 17v5M9 3h6l-1 6 3 3v2H7v-2l3-3z',
   bellOff: 'M18 8a6 6 0 0 0-9.3-5M6.3 6.3A6 6 0 0 0 6 8c0 7-3 9-3 9h13M13.7 21a2 2 0 0 1-3.4 0M3 3l18 18',
   reply: 'M9 14L4 9l5-5M4 9h10a6 6 0 0 1 6 6v3',
@@ -21,5 +22,16 @@ export function ExtraIcon({ name, size = 18 }: { name: keyof typeof PATHS; size?
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={PATHS[name]} />
     </svg>
+  );
+}
+
+const AVATAR_ICON: Record<string, number> = { xs: 13, sm: 16, md: 22, lg: 28, xl: 56 };
+
+/** Аватар «Избранного»: закладка на красном фоне вместо букв. */
+export function SavedAvatar({ size = 'md' }: { size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' }) {
+  return (
+    <span className={`rl-avatar${size !== 'md' ? ` rl-avatar--${size}` : ''} rl-avatar--saved`} data-color="0" aria-hidden="true">
+      <ExtraIcon name="bookmark" size={AVATAR_ICON[size]} />
+    </span>
   );
 }

@@ -16,7 +16,8 @@ import { isBotUser } from '../bots/registry';
 import { leaveRoom, setRoomMuted, setRoomPinned } from '../lib/rooms';
 import { Avatar, Button, Icon, toast } from '../components/ui';
 import { APK_URL, shouldOfferApkInMenu } from '../components/AppDownload';
-import { ExtraIcon } from '../components/extraIcons';
+import { ExtraIcon, SavedAvatar } from '../components/extraIcons';
+import { ensureSavedRoom, SAVED_NAME } from '../lib/saved';
 import { NewChatModal } from './NewChat';
 import { ConfirmDialog } from './infoParts';
 import { InviteModal, useCanInvite } from '../components/InviteModal';
@@ -42,7 +43,7 @@ interface MenuState {
 }
 
 function RoomRow({ client, s, active, onMenu }: { client: MatrixClient; s: RoomSummary; active: boolean; onMenu: (m: MenuState) => void }) {
-  const { room, lastEvent, unread, isDm, pinned, muted, mentioned } = s;
+  const { room, lastEvent, unread, isDm, pinned, muted, mentioned, saved } = s;
   const timer = useRef<number | null>(null);
   const start = useRef<{ x: number; y: number } | null>(null);
   const fired = useRef(false);
@@ -55,7 +56,7 @@ function RoomRow({ client, s, active, onMenu }: { client: MatrixClient; s: RoomS
   const sender = lastEvent?.getSender();
   const senderName = room.getMember(sender!)?.name;
   const from = pin ? (senderName && senderName !== sender ? senderName : 'Участник') : (senderName ?? sender ?? 'Участник');
-  const prefix = lastEvent && !isDm ? (sender === me ? 'Вы: ' : `${from}: `) : sender === me && lastEvent ? 'Вы: ' : '';
+  const prefix = saved ? '' : lastEvent && !isDm ? (sender === me ? 'Вы: ' : `${from}: `) : sender === me && lastEvent ? 'Вы: ' : '';
   const dmPeer = isDm ? room.getAvatarFallbackMember()?.userId : undefined;
   const pending = room.getPendingEvents().length > 0;
 
@@ -75,12 +76,13 @@ function RoomRow({ client, s, active, onMenu }: { client: MatrixClient; s: RoomS
         }}
         onContextMenu={(e) => {
           e.preventDefault();
+          if (saved) return;
           cancel();
           fired.current = false;
           onMenu({ s, x: e.clientX, y: e.clientY });
         }}
         onPointerDown={(e) => {
-          if (e.pointerType !== 'touch') return;
+          if (e.pointerType !== 'touch' || saved) return;
           fired.current = false;
           start.current = { x: e.clientX, y: e.clientY };
           cancel();
@@ -97,10 +99,10 @@ function RoomRow({ client, s, active, onMenu }: { client: MatrixClient; s: RoomS
         onPointerUp={cancel}
         onPointerCancel={cancel}
       >
-        <Avatar client={client} name={room.name} seed={dmPeer ?? room.roomId} mxc={roomAvatarMxc(room, isDm)} />
+        {saved ? <SavedAvatar /> : <Avatar client={client} name={room.name} seed={dmPeer ?? room.roomId} mxc={roomAvatarMxc(room, isDm)} />}
         <span className="chat-row__main">
           <span className="chat-row__name">
-            <span className="chat-row__title">{room.name}</span>
+            <span className="chat-row__title">{saved ? SAVED_NAME : room.name}</span>
             {dmPeer && isBotUser(dmPeer) && <span className="bot-tag">бот</span>}
           </span>
           <span className="chat-row__preview">
@@ -118,6 +120,33 @@ function RoomRow({ client, s, active, onMenu }: { client: MatrixClient; s: RoomS
               <span className={`rl-badge${muted ? ' rl-badge--muted' : ''}`}>{unread > 99 ? '99+' : unread}</span>
             )}
           </span>
+        </span>
+      </a>
+    </li>
+  );
+}
+
+/** «Избранное», пока комнаты ещё нет: нажатие создаёт её и открывает. */
+function SavedStubRow({ client }: { client: MatrixClient }) {
+  const [busy, setBusy] = useState(false);
+  const open = () => {
+    if (busy) return;
+    setBusy(true);
+    ensureSavedRoom(client).then(
+      (id) => navigate.room(id),
+      (e) => {
+        console.error(e);
+        toast('Не удалось открыть «Избранное». Проверьте интернет и попробуйте ещё раз', { variant: 'error' });
+      },
+    ).finally(() => setBusy(false));
+  };
+  return (
+    <li>
+      <a className="chat-row" href="#/" aria-busy={busy || undefined} onClick={(e) => { e.preventDefault(); open(); }}>
+        <SavedAvatar />
+        <span className="chat-row__main">
+          <span className="chat-row__name"><span className="chat-row__title">{SAVED_NAME}</span></span>
+          <span className="chat-row__preview">{busy ? 'Открываем…' : 'Заметки и пересланные сообщения'}</span>
         </span>
       </a>
     </li>
@@ -390,7 +419,7 @@ export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings, follow }:
 
 export function ChatList({ activeRoomId }: { activeRoomId?: string }) {
   const client = useClient();
-  const { rooms, invites, totalUnread } = useRoomList(client);
+  const { rooms, invites, totalUnread, savedId } = useRoomList(client);
   const [security, refreshSecurity] = useSecurityState(client);
   usePinUnlock(client, security, refreshSecurity);
   const [newChat, setNewChat] = useState(false);
@@ -449,8 +478,14 @@ export function ChatList({ activeRoomId }: { activeRoomId?: string }) {
   }, []);
 
   const q = query.trim().toLocaleLowerCase('ru');
-  const shown = useMemo(() => (q ? rooms.filter((s) => s.room.name.toLocaleLowerCase('ru').includes(q)) : rooms), [rooms, q]);
-  const hasRows = shown.length > 0 || invites.length > 0;
+  const savedMatch = !q || SAVED_NAME.toLocaleLowerCase('ru').includes(q);
+  const shown = useMemo(
+    () => (q ? rooms.filter((s) => (s.saved ? savedMatch : s.room.name.toLocaleLowerCase('ru').includes(q))) : rooms),
+    [rooms, q, savedMatch],
+  );
+  // комнаты «Избранного» ещё нет (или синк её не принёс) — строка-заглушка сверху
+  const savedStub = savedMatch && !rooms.some((s) => s.saved) && !(savedId && client.getRoom(savedId));
+  const hasRows = shown.length > 0 || invites.length > 0 || savedStub;
   useEffect(() => {
     if (!reveal || !hasRows) return;
     listRevealed = true;
@@ -543,18 +578,20 @@ export function ChatList({ activeRoomId }: { activeRoomId?: string }) {
             </ul>
           </>
         )}
-        {q && shown.length === 0 ? (
+        {q && shown.length === 0 && !savedStub ? (
           <div className="empty"><p>Ничего не найдено</p></div>
-        ) : shown.length > 0 ? (
+        ) : shown.length > 0 || savedStub ? (
           <ul className={`chat-list${reveal ? ' chat-list--reveal' : ''}`}>
+            {savedStub && <SavedStubRow client={client} />}
             {shown.map((s) => <RoomRow key={s.room.roomId} client={client} s={s} active={s.room.roomId === activeRoomId} onMenu={setMenu} />)}
           </ul>
-        ) : invites.length === 0 ? (
+        ) : null}
+        {!q && invites.length === 0 && rooms.every((s) => s.saved) && (
           <div className="empty">
             <p>Пока нет чатов</p>
             <Button variant="primary" onClick={() => setNewChat(true)}>Начать чат</Button>
           </div>
-        ) : null}
+        )}
       </div>
 
       {menu && (

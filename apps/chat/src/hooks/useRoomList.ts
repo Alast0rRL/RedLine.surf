@@ -15,6 +15,7 @@ import { hasUnreadMention } from '../lib/mentions';
 import { isRoomLeaving, isRoomPinned, roomMutedChecker } from '../lib/rooms';
 import { onOptimistic } from '../lib/optimistic';
 import { getClearedTs } from '../lib/clear';
+import { getSavedRoomId } from '../lib/saved';
 import { useThrottledVersion } from './useThrottledVersion';
 
 export interface RoomSummary {
@@ -28,6 +29,8 @@ export interface RoomSummary {
   isDm: boolean;
   pinned: boolean;
   muted: boolean;
+  /** «Избранное» — личный чат с самим собой */
+  saved: boolean;
 }
 
 function lastMessage(room: Room): MatrixEvent | null {
@@ -48,6 +51,7 @@ function directRoomIds(client: MatrixClient): Set<string> {
 
 /** Личный чат: помечен в m.direct или в комнате ровно двое и у неё нет имени. */
 export function isDirectRoom(client: MatrixClient, room: Room, directIds: Set<string> = directRoomIds(client)): boolean {
+  if (room.roomId === getSavedRoomId(client)) return false;
   if (directIds.has(room.roomId)) return true;
   return room.getJoinedMemberCount() + room.getInvitedMemberCount() <= 2 && !room.currentState.getStateEvents('m.room.name', '');
 }
@@ -84,6 +88,7 @@ export function useRoomList(client: MatrixClient) {
     const directIds = directRoomIds(client);
     const isMuted = roomMutedChecker(client);
     const me = client.getUserId();
+    const savedId = getSavedRoomId(client);
     for (const room of client.getVisibleRooms()) {
       const membership = room.getMyMembership();
       if (membership === KnownMembership.Invite) {
@@ -102,11 +107,12 @@ export function useRoomList(client: MatrixClient) {
         isDm: isDirectRoom(client, room, directIds),
         pinned: isRoomPinned(room),
         muted: isMuted(room.roomId),
+        saved: room.roomId === savedId,
       });
     }
-    joined.sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.lastTs - a.lastTs);
+    joined.sort((a, b) => Number(b.saved) - Number(a.saved) || Number(b.pinned) - Number(a.pinned) || b.lastTs - a.lastTs);
     const totalUnread = joined.reduce((n, r) => (r.muted ? n : n + r.unread), 0);
-    return { rooms: joined, invites, totalUnread };
+    return { rooms: joined, invites, totalUnread, savedId };
     // version — триггер пересчёта по событиям SDK
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, version]);

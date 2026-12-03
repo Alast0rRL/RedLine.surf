@@ -38,9 +38,12 @@ import { MAX_FILE_BYTES, sendFile, sendImage, sendText as sendMatrixText, sendVo
 import { uploadStore } from '../lib/uploads';
 import { findRenderer, isBotStyled, isBotUser } from '../bots/registry';
 import { askClearHistory } from './ClearHistory';
+import { ensureSavedRoom, getSavedRoomId, SAVED_NAME } from '../lib/saved';
 import type { ChatBackend, ChatMedia, ChatMessage, ChatStatus, ChatTimelineState, ChatUpload } from '../chat/types';
 
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif', 'image/bmp'];
+/** цель пересылки «Избранное» до того, как комната создана */
+const SAVED_TARGET = 'saved';
 const REVEAL_PAGES = 10;
 const REVEAL_PAGE = 50;
 
@@ -193,14 +196,16 @@ export function useMatrixChat(client: MatrixClient, room: Room): { state: ChatTi
 
   const [unreadId] = useState(() => firstUnread(room, me));
 
+  // в «Избранном» читать некому: свои сообщения сразу считаем прочитанными
+  const isSaved = getSavedRoomId(client) === room.roomId;
   const lastReadOwnIdx = useMemo(() => {
     for (let i = timeline.events.length - 1; i >= 0; i--) {
       const ev = timeline.events[i];
       // только свои: квитанция на чужом (боте, уведомлении о вступлении) не значит, что прочли наше
-      if (ev.getSender() === me && ev.getId()?.startsWith('$') && isReadByOthers(room, ev, me)) return i;
+      if (ev.getSender() === me && ev.getId()?.startsWith('$') && (isSaved || isReadByOthers(room, ev, me))) return i;
     }
     return -1;
-  }, [timeline.events, timeline.version, room, me]);
+  }, [timeline.events, timeline.version, room, me, isSaved]);
 
   const messages = useMemo(() => {
     const map = new Map<string, MatrixEvent>();
@@ -409,16 +414,28 @@ export function useMatrixChat(client: MatrixClient, room: Room): { state: ChatTi
       },
 
       async forwardTargets() {
-        return client.getRooms()
-          .filter((r) => r.getMyMembership() === KnownMembership.Join)
+        const savedId = getSavedRoomId(client);
+        const rooms = client.getRooms()
+          .filter((r) => r.getMyMembership() === KnownMembership.Join && r.roomId !== savedId)
           .sort((a, b) => (b.getLastActiveTimestamp() || 0) - (a.getLastActiveTimestamp() || 0))
           .map((r) => ({ id: r.roomId, name: r.name, avatarSeed: r.roomId }));
+        // «Избранное» всегда первым, даже если комнаты ещё нет — создастся при пересылке
+        return [{ id: SAVED_TARGET, name: SAVED_NAME, avatarSeed: SAVED_TARGET, saved: true }, ...rooms];
       },
 
       async forward(id, targetId) {
         const ev = findEvent(id);
-        if (ev) await forwardEvent(client, targetId, ev);
+        if (!ev) return;
+        const target = targetId === SAVED_TARGET ? await ensureSavedRoom(client) : targetId;
+        await forwardEvent(client, target, ev);
       },
+
+      ...(getSavedRoomId(client) === room.roomId ? {} : {
+        async saveToSaved(id: string) {
+          const ev = findEvent(id);
+          if (ev) await forwardEvent(client, await ensureSavedRoom(client), ev);
+        },
+      }),
 
       setTyping(on) {
         const now = Date.now();
