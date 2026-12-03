@@ -54,7 +54,19 @@ export function sendText(client: MatrixClient, roomId: string, text: string, ext
 }
 
 /** Уменьшает большие фото (телефонные 12 Мп → 2560px JPEG) и снимает размеры. */
-async function prepareImage(file: File): Promise<{ blob: Blob; width: number; height: number }> {
+async function prepareImage(file: File): Promise<{ blob: Blob; width?: number; height?: number }> {
+  try {
+    return await shrinkImage(file);
+  } catch (e) {
+    // браузер не умеет разобрать формат (HEIC с телефона и т.п.) или не хватило памяти —
+    // шлём оригинал как есть, без размеров, чем не отправлять ничего
+    console.warn('image prepare failed, sending original', e);
+    if (file.size > MAX_FILE_BYTES) throw e;
+    return { blob: file };
+  }
+}
+
+async function shrinkImage(file: File): Promise<{ blob: Blob; width: number; height: number }> {
   const bitmap = await createImageBitmap(file); // учитывает EXIF-поворот
   const { width, height } = bitmap;
   const animated = file.type === 'image/gif' || file.type === 'image/webp';
@@ -100,7 +112,7 @@ export function sendImage(client: MatrixClient, roomId: string, file: File, opts
       const content = {
         msgtype: 'm.image',
         ...captionFields(name, opts),
-        info: { mimetype: blob.type, size: blob.size, w: width, h: height },
+        info: { mimetype: blob.type || file.type, size: blob.size, ...(width && height ? { w: width, h: height } : {}) },
         ...ref,
         ...albumExtra(opts),
       } as unknown as RoomMessageEventContent;
