@@ -288,13 +288,12 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
       } else if (m === 'spin') {
         angleRef.current += dt * SPIN_DEG_PER_MS;
       } else {
-        // Загрузка окончена: кольцо, не переставая крутиться, замыкается в целый круг; из круга по диагонали
-        // выходит линия, а круг втягивается в её центр. Линию дальше раскрывает занавес.
+        // Загрузка окончена: кольцо не смыкается и не сжимается — из него сразу по диагонали в обе стороны
+        // выстреливает линия; кольцо гаснет, пока линия долетает до краёв. Линию дальше раскрывает занавес.
         const x = clamp01(t / EXIT_MS);
         angleRef.current += dt * SPIN_DEG_PER_MS;
-        tail = TAIL + (180 - TAIL) * smooth(x / 0.3); // кольцо замыкается
-        rr = RING_R * (1 - smooth((x - 0.2) / 0.35)); // круг сжимается в точку
-        const grow = smooth((x - 0.55) / 0.45); // из точки вытягивается одна линия
+        lineO = 1 - smooth((x - 0.4) / 0.5);
+        const grow = smooth(x / 0.85);
         lineLen = Math.hypot(w, h) * 2.4 * grow ** 1.6;
         if (t >= EXIT_MS && doneRef.current !== 'exit') {
           doneRef.current = 'exit';
