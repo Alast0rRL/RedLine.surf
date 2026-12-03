@@ -198,7 +198,7 @@ type MorphMode = 'intro' | 'spin' | 'exit';
 const RING_R = 22;
 const SPIN_DEG_PER_MS = 0.36; // один оборот ~1 с
 const INTRO_MS = 1100;
-const EXIT_MS = 750;
+const EXIT_MS = 850;
 
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 
@@ -228,7 +228,7 @@ const toD = (p: Pt[]) =>
  * Кольцо загрузки из двух красных дуг.
  * intro: две точки плавно появляются, начинают крутиться и вытягиваются в кольцо;
  * spin:  кольцо крутится, пока идёт загрузка;
- * exit:  кольцо замыкается в целый круг, из него по диагонали выходит линия, круг втягивается в её центр;
+ * exit:  кольцо замыкается в целый круг, сжимается в точку, из точки по диагонали вытягивается одна линия;
  *        дальше линию раскрывает занавес (две линии расходятся в стороны).
  */
 function MorphLines({ center, mode, onIntroDone, onExitDone }: {
@@ -277,12 +277,10 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
       let lineLen = 0; // длина линии по диагонали (на выходе)
       if (m === 'intro') {
         const x = clamp01(t / INTRO_MS);
-        // 0–30%: две точки плавно появляются на месте; дальше начинают крутиться и вытягиваются в кольцо
-        lineO = smooth(x / 0.3);
-        const spin = smooth((x - 0.25) / 0.5);
-        angleRef.current += dt * SPIN_DEG_PER_MS * spin;
-        tail = TAIL * smooth((x - 0.3) / 0.7);
-        width = 7 - 4 * smooth((x - 0.3) / 0.5);
+        // две точки плавно появляются на месте и начинают вращаться; за каждой остаётся след ровно той
+        // длины, сколько она проехала (как у кометы), пока след не станет половиной кольца
+        lineO = smooth(x / 0.25);
+        angleRef.current += dt * SPIN_DEG_PER_MS * smooth((x - 0.2) / 0.45);
         if (t >= INTRO_MS && doneRef.current !== 'intro') {
           doneRef.current = 'intro';
           cbs.current.onIntroDone();
@@ -294,29 +292,33 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
         // выходит линия, а круг втягивается в её центр. Линию дальше раскрывает занавес.
         const x = clamp01(t / EXIT_MS);
         angleRef.current += dt * SPIN_DEG_PER_MS;
-        tail = TAIL + (180 - TAIL) * smooth(x / 0.35);
-        const out = smooth((x - 0.35) / 0.65);
-        rr = RING_R * (1 - out);
-        lineLen = Math.hypot(w, h) * 2.4 * (out * out * (3 - 2 * out)) ** 1.5;
+        tail = TAIL + (180 - TAIL) * smooth(x / 0.3); // кольцо замыкается
+        rr = RING_R * (1 - smooth((x - 0.2) / 0.35)); // круг сжимается в точку
+        const grow = smooth((x - 0.55) / 0.45); // из точки вытягивается одна линия
+        lineLen = Math.hypot(w, h) * 2.4 * grow ** 1.6;
         if (t >= EXIT_MS && doneRef.current !== 'exit') {
           doneRef.current = 'exit';
           cbs.current.onExitDone();
         }
       }
       const ang = angleRef.current;
+      if (m !== 'exit') {
+        tail = Math.min(TAIL, ang); // след = пройденный путь
+        width = 3 + 2 * (1 - smooth(ang / 40)); // точка чуть крупнее, на ходу вытягивается в линию толщиной 3
+      }
       // A и B напротив друг друга; путь B записан по убыванию угла — обе кривые идут в одну сторону
       const a = arcPts(c, Math.max(rr, 0.01), 300 + ang - tail, 300 + ang);
       const b = arcPts(c, Math.max(rr, 0.01), 120 + ang, 120 + ang - tail);
       for (const [el, pts] of [[pathA, a], [pathB, b]] as const) {
         if (!el.current) continue;
         el.current.setAttribute('d', toD(pts));
-        el.current.style.opacity = String(rr < 0.5 ? 0 : lineO);
+        el.current.style.opacity = String(rr < 1.2 && lineLen > 0 ? 0 : lineO);
         el.current.style.strokeWidth = String(width);
       }
       if (pathL.current) {
         const d = lineLen / 2;
         pathL.current.setAttribute('d', `M${c[0] - u[0] * d},${c[1] - u[1] * d} L${c[0] + u[0] * d},${c[1] + u[1] * d}`);
-        pathL.current.style.opacity = lineLen > 0.5 ? '1' : '0';
+        pathL.current.style.opacity = lineLen > 0 ? '1' : '0';
       }
       raf = requestAnimationFrame(frame);
     };
