@@ -34,6 +34,12 @@ export function SplashOverlay({ text, error, ready, onExited }: SplashOverlayPro
     setRingCenter({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
   }, []);
 
+  // экраны, появившиеся под заставкой, берут линии из неё — свой въезд им не нужен (см. RedLines)
+  useLayoutEffect(() => {
+    document.documentElement.setAttribute('data-splash', '');
+    return () => document.documentElement.removeAttribute('data-splash');
+  }, []);
+
   useLayoutEffect(() => {
     measureRing();
     window.addEventListener('resize', measureRing);
@@ -61,7 +67,7 @@ export function SplashOverlay({ text, error, ready, onExited }: SplashOverlayPro
     }
 
     setPhase('exit-lines');
-    fallbackRef.current = window.setTimeout(finish, 3200);
+    fallbackRef.current = window.setTimeout(finish, 4200);
   }, [ready, error, phase, reduceMotion, finish, measureRing]);
 
   useEffect(() => () => {
@@ -368,11 +374,33 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
   );
 }
 
-const CURTAIN_MS = 900;
+const CURTAIN_MS = 1000;
+const LAND_FADE_MS = 320;
+
+const easeInOut = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2);
+
+/**
+ * Где сейчас фоновые красные линии экрана под заставкой (они «дышат», поэтому читаем каждый кадр).
+ * Возвращает смещения вдоль нормали n от центра разреза; пусто — фоновых линий нет.
+ */
+function backgroundLineOffsets(c: Pt, n: Pt): number[] {
+  const host = Array.from(document.querySelectorAll<HTMLElement>('rl-red-lines:not([disabled])'))
+    .find((el) => !el.closest('.splash-overlay') && el.getClientRects().length > 0);
+  if (!host) return [];
+  const r = host.getBoundingClientRect();
+  return Array.from(host.querySelectorAll<HTMLElement>('.rl-line')).map((line) => {
+    // анимированное значение: браузер отдаёт его в % ширины линии (или в px)
+    const raw = getComputedStyle(line).translate.split(' ')[0] || '0';
+    const tx = (parseFloat(raw) || 0) * (raw.endsWith('%') ? line.offsetWidth / 100 : 1);
+    const p: Pt = [r.left + tx + 1, r.top + r.height / 2]; // середина повёрнутого ::before
+    return (p[0] - c[0]) * n[0] + (p[1] - c[1]) * n[1];
+  }).sort((x, y) => x - y);
+}
 
 /**
  * Занавес после заставки: экран режется ровно по линии, в которую свернулось кольцо (45° через центр кольца).
- * Половины вместе со своими красными краями сразу расходятся в стороны и открывают приложение.
+ * Половины улетают в стороны, а их красные края плавно садятся на фоновые линии экрана и растворяются в них —
+ * линии фона появляются не отдельным въездом, а приходят из заставки.
  */
 function Curtain({ center, onDone, children }: {
   center: { x: number; y: number } | null;
@@ -381,6 +409,9 @@ function Curtain({ center, onDone, children }: {
 }) {
   const sideA = useRef<HTMLDivElement | null>(null);
   const sideB = useRef<HTMLDivElement | null>(null);
+  const lineA = useRef<SVGPathElement | null>(null);
+  const lineB = useRef<SVGPathElement | null>(null);
+  const lines = useRef<SVGSVGElement | null>(null);
   const done = useRef(onDone);
   done.current = onDone;
   const w = window.innerWidth;
@@ -401,12 +432,35 @@ function Curtain({ center, onDone, children }: {
     const start = performance.now();
     const far = Math.hypot(window.innerWidth, window.innerHeight);
     let raf = 0;
+    const move = (el: Element | null, off: number) => {
+      if (el) el.setAttribute('transform', `translate(${n[0] * off} ${n[1] * off})`);
+    };
     const frame = (now: number) => {
-      const x = clamp01((now - start) / CURTAIN_MS);
-      const off = x * x * far * 1.1; // линии сразу расходятся в стороны с разгоном
-      if (sideA.current) sideA.current.style.transform = `translate(${-n[0] * off}px, ${-n[1] * off}px)`;
-      if (sideB.current) sideB.current.style.transform = `translate(${n[0] * off}px, ${n[1] * off}px)`;
-      if (x >= 1) {
+      const t = now - start;
+      const x = clamp01(t / CURTAIN_MS);
+      const bg = backgroundLineOffsets(c, n);
+      // цель каждой половины — крайняя фоновая линия со своей стороны; без фона — за край экрана
+      const dA = bg.length ? Math.min(bg[0], -1) : -far * 1.1;
+      const dB = bg.length ? Math.max(bg[bg.length - 1], 1) : far * 1.1;
+      const e = easeInOut(x);
+      const offA = dA * e;
+      const offB = dB * e;
+      // панели держатся за свой край, потом обгоняют его и улетают за экран
+      const panel = x * x * far * 1.1;
+      if (sideA.current) {
+        const o = Math.min(offA, -panel);
+        sideA.current.style.transform = `translate(${n[0] * o}px, ${n[1] * o}px)`;
+      }
+      if (sideB.current) {
+        const o = Math.max(offB, panel);
+        sideB.current.style.transform = `translate(${n[0] * o}px, ${n[1] * o}px)`;
+      }
+      move(lineA.current, offA);
+      move(lineB.current, offB);
+      // приехали — красные края растворяются, остаются фоновые линии на тех же местах
+      const fade = clamp01((t - CURTAIN_MS) / LAND_FADE_MS);
+      if (lines.current) lines.current.style.opacity = String(1 - fade);
+      if (fade >= 1) {
         done.current();
         return;
       }
@@ -421,11 +475,12 @@ function Curtain({ center, onDone, children }: {
       {([[-1, sideA], [1, sideB]] as const).map(([sgn, ref]) => (
         <div key={sgn} ref={ref} className="splash-curtain" aria-hidden={sgn === 1 ? true : undefined}>
           <div className="splash-panel" style={{ clipPath: poly(sgn) }}>{children}</div>
-          <svg className="splash-morph" aria-hidden="true" focusable="false">
-            <path className="rl-saber" d={edge} />
-          </svg>
         </div>
       ))}
+      <svg ref={lines} className="splash-morph" aria-hidden="true" focusable="false">
+        <path ref={lineA} className="rl-saber" d={edge} />
+        <path ref={lineB} className="rl-saber" d={edge} />
+      </svg>
     </>
   );
 }

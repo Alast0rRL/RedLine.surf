@@ -7,6 +7,7 @@ import {
   useEffect,
   useId,
   useRef,
+  useState,
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
@@ -252,6 +253,9 @@ export function Icon({ name, size = 20, strokeWidth = 2 }: { name: IconName; siz
 type RedLinesProps = { lines?: number; speed?: number; brightness?: number; noIntro?: boolean; className?: string };
 
 export function RedLines({ lines, speed, brightness, noIntro, className }: RedLinesProps) {
+  // под заставкой линии приходят из её занавеса — отдельный въезд был бы вторым появлением
+  const [underSplash] = useState(() => document.documentElement.hasAttribute('data-splash'));
+  noIntro = noIntro || underSplash;
   return (
     <rl-red-lines
       class={className}
