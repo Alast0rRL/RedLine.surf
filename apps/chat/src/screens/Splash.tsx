@@ -292,7 +292,8 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
         // Загрузка окончена: кольцо крутится дальше и, когда головы дуг проходят диагональ, каждая голова
         // выстреливает свою линию (A — ↗, B — ↙). Линии начинаются на кольце, внутри круга дотягиваются
         // друг до друга, наружу улетают к краям; кольцо после выстрела гаснет. Дальше — занавес.
-        angleRef.current += dt * SPIN_DEG_PER_MS;
+        // крутится только до выстрела: в момент выстрела кольцо замирает, головы стоят на диагонали
+        if (!launchRef.current || launchRef.current.at === null) angleRef.current += dt * SPIN_DEG_PER_MS;
         const now0 = angleRef.current;
         if (launchRef.current === null) {
           // голова A (300°+ang) на диагонали ↗ при 315°, голова B (120°+ang) — при 135°: ang ≡ 15 (mod 180)
@@ -300,7 +301,10 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
           launchRef.current = { ang: now0 + wait, at: null };
         }
         const L0 = launchRef.current;
-        if (L0.at === null && now0 >= L0.ang) L0.at = now;
+        if (L0.at === null && now0 >= L0.ang) {
+          L0.at = now;
+          angleRef.current = L0.ang; // ровно на диагонали
+        }
         const since = L0.at === null ? -1 : now - L0.at;
         const x = since < 0 ? 0 : clamp01(since / EXIT_MS);
         shots = since < 0 ? 0 : x;
