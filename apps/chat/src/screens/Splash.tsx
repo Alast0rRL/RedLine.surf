@@ -26,12 +26,31 @@ export function SplashOverlay({ text, error, ready, onExited }: SplashOverlayPro
   const fallbackRef = useRef<number | null>(null);
   const ringRef = useRef<HTMLDivElement | null>(null);
   const [ringCenter, setRingCenter] = useState<{ x: number; y: number } | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const redRef = useRef<HTMLSpanElement | null>(null);
+  const lineRef = useRef<HTMLSpanElement | null>(null);
+  // сдвиг логотипа, чтобы стык RED|LINE пришёлся ровно на вертикаль через центр кольца,
+  // и точка поворота содержимого (центр кольца) в координатах .splash__content
+  const [logoShift, setLogoShift] = useState(0);
+  const [pivot, setPivot] = useState<{ x: number; y: number } | null>(null);
+  const logoShiftRef = useRef(0);
+  const measuringOk = useRef(true);
 
   const measureRing = useCallback(() => {
     const el = ringRef.current;
-    if (!el) return;
+    if (!el || !measuringOk.current) return;
     const r = el.getBoundingClientRect();
-    setRingCenter({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+    const c = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    setRingCenter(c);
+    const red = redRef.current?.getBoundingClientRect();
+    const line = lineRef.current?.getBoundingClientRect();
+    if (red && line) {
+      const split = (red.right + line.left) / 2 - logoShiftRef.current;
+      logoShiftRef.current = c.x - split;
+      setLogoShift(logoShiftRef.current);
+    }
+    const box = contentRef.current?.getBoundingClientRect();
+    if (box) setPivot({ x: c.x - box.left, y: c.y - box.top });
   }, []);
 
   useLayoutEffect(() => {
@@ -53,6 +72,7 @@ export function SplashOverlay({ text, error, ready, onExited }: SplashOverlayPro
     if (phase === 'intro') return; // сначала линии должны собраться в кольцо
     exitStarted.current = true;
     measureRing();
+    measuringOk.current = false; // дальше содержимое поворачивается — мерить уже нельзя
 
     if (reduceMotion) {
       setPhase('exit-shutter'); // в reduced-motion это fade через CSS
@@ -61,7 +81,7 @@ export function SplashOverlay({ text, error, ready, onExited }: SplashOverlayPro
     }
 
     setPhase('exit-lines');
-    fallbackRef.current = window.setTimeout(finish, 3200);
+    fallbackRef.current = window.setTimeout(finish, 4500);
   }, [ready, error, phase, reduceMotion, finish, measureRing]);
 
   useEffect(() => () => {
@@ -77,6 +97,12 @@ export function SplashOverlay({ text, error, ready, onExited }: SplashOverlayPro
     setPhase((p) => (p === 'exit-lines' ? 'exit-shutter' : p));
   }, []);
 
+  // поворот линии вместе с логотипом (вертикаль → диагональ), кадр за кадром из MorphLines
+  const onRotate = useCallback((deg: number) => {
+    const el = contentRef.current;
+    if (el) el.style.transform = `rotate(${deg}deg)`;
+  }, []);
+
   const onShutterEnd = useCallback((e: React.AnimationEvent<HTMLDivElement>) => {
     // Ловим только окончание анимации панели, не всплытие от детей.
     if (e.target !== e.currentTarget) return;
@@ -90,15 +116,25 @@ export function SplashOverlay({ text, error, ready, onExited }: SplashOverlayPro
   const ringMode: 'intro' | 'spin' | 'exit' =
     phase === 'intro' ? 'intro' : phase === 'exit-lines' || phase === 'exit-shutter' ? 'exit' : 'spin';
 
-  const content = (
-    <div className="splash__content">
-      <div className="splash__logo">Redline</div>
+  const makeContent = (main: boolean) => (
+    <div
+      ref={main ? contentRef : undefined}
+      className="splash__content"
+      style={{
+        transformOrigin: pivot ? `${pivot.x}px ${pivot.y}px` : undefined,
+        transform: main ? undefined : 'rotate(45deg)',
+      }}
+    >
+      <div className="splash__logo" style={{ transform: `translateX(${logoShift}px)` }}>
+        <span ref={main ? redRef : undefined}>Red</span>
+        <span ref={main ? lineRef : undefined}>line</span>
+      </div>
       <div className="splash__status" aria-live="polite">
         {error ? (
           <p className="splash__error" role="alert">{error}</p>
         ) : (
           <>
-            <div ref={ringRef} className="splash-ring-anchor" style={{ width: 52, height: 52 }}>
+            <div ref={main ? ringRef : undefined} className="splash-ring-anchor" style={{ width: 52, height: 52 }}>
               {reduceMotion && <SplashRing mode={ringMode} />}
             </div>
             {text && <p className="splash__text">{text}</p>}
@@ -107,6 +143,8 @@ export function SplashOverlay({ text, error, ready, onExited }: SplashOverlayPro
       </div>
     </div>
   );
+  const content = makeContent(true);
+
 
   const overlayClass = [
     'splash-overlay',
@@ -123,12 +161,13 @@ export function SplashOverlay({ text, error, ready, onExited }: SplashOverlayPro
           mode={phase === 'intro' ? 'intro' : phase === 'exit-lines' ? 'exit' : 'spin'}
           onIntroDone={onIntroEnd}
           onExitDone={onExitLinesEnd}
+          onRotate={onRotate}
         />
       )}
 
       {shutter && !reduceMotion ? (
         <Curtain center={ringCenter} onDone={finish}>
-          {content}
+          {makeContent(false)}
           <Waves />
         </Curtain>
       ) : shutter ? (
@@ -199,6 +238,7 @@ const RING_R = 22;
 const SPIN_DEG_PER_MS = 0.36; // один оборот ~1 с
 const INTRO_MS = 1100;
 const EXIT_MS = 1000;
+const ROTATE_MS = 450; // поворот линии с логотипом из вертикали в диагональ
 // линии встречаются в центре через ~0,15 с после того, как хвосты вошли в линию (хвост — 150° на 0,36°/мс)
 const MEET_MS = 150 / 0.36 + 150;
 
@@ -233,11 +273,12 @@ const toD = (p: Pt[]) =>
  * exit:  кольцо замыкается в целый круг, сжимается в точку, из точки по диагонали вытягивается одна линия;
  *        дальше линию раскрывает занавес (две линии расходятся в стороны).
  */
-function MorphLines({ center, mode, onIntroDone, onExitDone }: {
+function MorphLines({ center, mode, onIntroDone, onExitDone, onRotate }: {
   center: { x: number; y: number };
   mode: MorphMode;
   onIntroDone: () => void;
   onExitDone: () => void;
+  onRotate: (deg: number) => void;
 }) {
   const pathA = useRef<SVGPathElement | null>(null);
   const pathB = useRef<SVGPathElement | null>(null);
@@ -247,8 +288,8 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
   const startRef = useRef(performance.now());
   const angleRef = useRef(0);
   const doneRef = useRef<MorphMode | null>(null);
-  const cbs = useRef({ onIntroDone, onExitDone });
-  cbs.current = { onIntroDone, onExitDone };
+  const cbs = useRef({ onIntroDone, onExitDone, onRotate });
+  cbs.current = { onIntroDone, onExitDone, onRotate };
 
   if (modeRef.current !== mode) {
     modeRef.current = mode;
@@ -270,7 +311,8 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
       const c: Pt = [center.x, center.y];
       const m = modeRef.current;
       const t = Math.max(0, now - startRef.current);
-      const u: Pt = [Math.SQRT1_2, -Math.SQRT1_2]; // диагональ снизу-слева → вверх-вправо
+      // линия сначала вертикальная (вверх), после выстрела поворачивается по часовой на 45° в диагональ
+      let rot = 0;
       const TAIL = 150; // градусов у каждой дуги в кольце
 
       let tail = TAIL;
@@ -298,8 +340,8 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
         if (!launchRef.current || launchRef.current.at === null) angleRef.current += dt * SPIN_DEG_PER_MS;
         const now0 = angleRef.current;
         if (launchRef.current === null) {
-          // голова A (300°+ang) на диагонали ↗ при 315°, голова B (120°+ang) — при 135°: ang ≡ 15 (mod 180)
-          const wait = (((15 - now0) % 180) + 180) % 180;
+          // головы на вертикали: A (300°+ang) и B (120°+ang) в 90°/270° при ang ≡ 150 (mod 180)
+          const wait = (((150 - now0) % 180) + 180) % 180;
           launchRef.current = { ang: now0 + wait, at: null };
         }
         const L0 = launchRef.current;
@@ -312,7 +354,12 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
         shots = since < 0 ? 0 : x;
         // голова дуги стоит на линии, хвост едет дальше с той же скоростью и втягивается в линию
         if (since >= 0) tail = Math.max(0, TAIL - since * SPIN_DEG_PER_MS);
-        if (since >= EXIT_MS && doneRef.current !== 'exit') {
+        if (since > EXIT_MS) {
+          const rq = clamp01((since - EXIT_MS) / ROTATE_MS);
+          rot = 45 * rq * rq * (3 - 2 * rq);
+          cbs.current.onRotate(rot);
+        }
+        if (since >= EXIT_MS + ROTATE_MS && doneRef.current !== 'exit') {
           doneRef.current = 'exit';
           cbs.current.onExitDone();
         }
@@ -331,6 +378,8 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
         el.current.style.opacity = String(tail < 0.5 ? 0 : lineO);
         el.current.style.strokeWidth = String(width);
       }
+      const rr0 = (rot * Math.PI) / 180;
+      const u: Pt = [Math.sin(rr0), -Math.cos(rr0)];
       if (pathL.current) {
         if (shots > 0) {
           // каждая голова стреляет только ВНУТРЬ: линия идёт от головы к центру, проходит его и летит
