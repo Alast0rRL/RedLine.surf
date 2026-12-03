@@ -13,8 +13,9 @@
   --chat-screen: linear-gradient(rgb(215 215 215 / 0.96), rgb(255 255 255 / 0.92));
   --chat-pane: rgb(243 244 246 / 0.6);
   --chat-tint-rgb: var(--rl-ink-950-rgb);
-  --chat-bar: #ffffff;
-  --chat-composer: rgb(255 255 255 / 0.92);
+  /* полосы полупрозрачные: красные линии фона видны через них до самых краёв экрана */
+  --chat-bar: rgb(255 255 255 / 0.6);
+  --chat-composer: rgb(255 255 255 / 0.6);
   --chat-float: rgb(255 255 255 / 0.85);
   --chat-card: rgb(255 255 255 / 0.78);
   --chat-solid: #fff;
@@ -57,8 +58,8 @@
   --chat-screen: linear-gradient(rgb(0 0 0 / 0.85), rgb(5 5 5 / 0.92));
   --chat-pane: rgb(22 22 22 / 0.55);
   --chat-tint-rgb: 255 255 255;
-  --chat-bar: #0a0a0a;
-  --chat-composer: rgb(var(--rl-ink-950-rgb) / 0.92);
+  --chat-bar: rgb(10 10 10 / 0.6);
+  --chat-composer: rgb(var(--rl-ink-950-rgb) / 0.6);
   --chat-float: rgb(18 18 18 / 0.85);
   --chat-card: rgb(18 18 18 / 0.72);
   --chat-solid: #1a1a1a;
