@@ -131,11 +131,23 @@ export function SplashOverlay({ text, error, ready, onExited }: SplashOverlayPro
         />
       )}
 
-      {shutter && !reduceMotion ? (
-        <Curtain center={ringCenter} onDone={finish}>
+      {/* занавес монтируется заранее (с началом выхода) под целой панелью: на телефоне новые слои
+          растрируются не сразу, и при монтировании в момент смены был кадр с голым приложением
+          и несколько кадров без красных краёв */}
+      {exiting && !reduceMotion && (
+        <Curtain center={ringCenter} running={shutter} onDone={finish}>
           {content}
           <Waves />
         </Curtain>
+      )}
+
+      {exiting && !reduceMotion ? (
+        !shutter && (
+          <div className="splash-panel splash-panel--full splash-panel--cover">
+            {content}
+            <Waves />
+          </div>
+        )
       ) : shutter ? (
         <>
           <div className="splash-panel splash-panel--tl" onAnimationEnd={onShutterEnd}>
@@ -366,7 +378,7 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
   }, [center.x, center.y]);
 
   return (
-    <svg className="splash-morph" aria-hidden="true" focusable="false">
+    <svg className="splash-morph splash-morph--top" aria-hidden="true" focusable="false">
       <path ref={pathA} className="rl-saber" />
       <path ref={pathB} className="rl-saber" />
       <path ref={pathL} className="rl-saber" />
@@ -402,8 +414,10 @@ function backgroundLineOffsets(c: Pt, n: Pt): number[] {
  * Половины улетают в стороны, а их красные края плавно садятся на фоновые линии экрана и растворяются в них —
  * линии фона появляются не отдельным въездом, а приходят из заставки.
  */
-function Curtain({ center, onDone, children }: {
+function Curtain({ center, running, onDone, children }: {
   center: { x: number; y: number } | null;
+  /** false — стоит сомкнутым под заставкой (уже отрисован), true — раскрывается. */
+  running: boolean;
   onDone: () => void;
   children: React.ReactNode;
 }) {
@@ -429,6 +443,7 @@ function Curtain({ center, onDone, children }: {
   const edge = `M${p1[0]},${p1[1]} L${p2[0]},${p2[1]}`;
 
   useEffect(() => {
+    if (!running) return;
     const start = performance.now();
     const far = Math.hypot(window.innerWidth, window.innerHeight);
     let raf = 0;
@@ -468,7 +483,7 @@ function Curtain({ center, onDone, children }: {
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, []);
+  }, [running]);
 
   return (
     <>

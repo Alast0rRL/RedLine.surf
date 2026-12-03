@@ -348,3 +348,28 @@
   inset: 0;
   will-change: transform;
 }
+
+/* Половинка занавеса режется clip-path по диагонали, но фон у панели размером ровно с экран:
+   при сдвиге по диагонали открывались её прямые края — прямоугольные дыры и белые куски.
+   Фон продлеваем далеко за экран, форму половинки задаёт только clip-path. */
+.splash-curtain .splash-panel {
+  overflow: visible;
+  will-change: auto;
+}
+
+.splash-curtain .splash-panel::before {
+  content: '';
+  position: absolute;
+  inset: -200vmax;
+  z-index: -1;
+  background: var(--chat-bg);
+}
+
+/* пока занавес ждёт под заставкой: целая панель над ним, линия выхода — над панелью */
+.splash-panel--cover {
+  z-index: 3;
+}
+
+.splash-morph--top {
+  z-index: 4;
+}
