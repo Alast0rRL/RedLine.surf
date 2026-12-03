@@ -48,6 +48,15 @@ async function uploadBlob(
 
 const uid = () => crypto.randomUUID();
 
+/** короткая причина ошибки для плашки загрузки: код сервера, HTTP-статус или текст ошибки браузера */
+function why(e: unknown): string {
+  const x = e as { errcode?: string; httpStatus?: number; name?: string; message?: string } | null;
+  const parts = [x?.errcode, x?.httpStatus ? `HTTP ${x.httpStatus}` : '', x?.name === 'AbortError' ? 'соединение оборвалось' : x?.message]
+    .filter((v): v is string => !!v && v !== 'undefined');
+  const text = [...new Set(parts)].join(', ').slice(0, 140);
+  return text ? ` (${text})` : '';
+}
+
 export function sendText(client: MatrixClient, roomId: string, text: string, extra?: Record<string, unknown>): Promise<unknown> {
   const content = { msgtype: 'm.text', body: text, ...extra } as unknown as RoomMessageEventContent;
   return client.sendMessage(roomId, content);
@@ -120,7 +129,7 @@ export function sendImage(client: MatrixClient, roomId: string, file: File, opts
       uploadStore.remove(id);
     } catch (e) {
       console.error('image send failed', e);
-      uploadStore.update(id, { error: 'Не удалось отправить фото', retry: () => void run() });
+      uploadStore.update(id, { error: `Не удалось отправить фото${why(e)}`, retry: () => void run() });
     }
   };
   void run();
@@ -152,7 +161,7 @@ export function sendFile(client: MatrixClient, roomId: string, file: File, opts?
       uploadStore.remove(id);
     } catch (e) {
       console.error('file send failed', e);
-      uploadStore.update(id, { error: 'Не удалось отправить файл', retry: () => void run() });
+      uploadStore.update(id, { error: `Не удалось отправить файл${why(e)}`, retry: () => void run() });
     }
   };
   void run();
@@ -185,7 +194,7 @@ export function sendVoice(client: MatrixClient, roomId: string, rec: VoiceRecord
       uploadStore.remove(id);
     } catch (e) {
       console.error('voice send failed', e);
-      uploadStore.update(id, { error: 'Не удалось отправить голосовое', retry: () => void run() });
+      uploadStore.update(id, { error: `Не удалось отправить голосовое${why(e)}`, retry: () => void run() });
     }
   };
   void run();
