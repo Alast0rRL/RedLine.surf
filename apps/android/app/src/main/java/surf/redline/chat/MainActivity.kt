@@ -60,7 +60,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private val pickFiles = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        fileCallback?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(r.resultCode, r.data))
+        // parseResult видит только data.data; при выборе нескольких (а у многих проводников и одного)
+        // файлы приходят в clipData — без этого страница получала null и окно отправки не открывалось
+        val clip = r.data?.clipData
+        val uris = if (r.resultCode == RESULT_OK && clip != null && clip.itemCount > 0) {
+            Array(clip.itemCount) { clip.getItemAt(it).uri }
+        } else {
+            WebChromeClient.FileChooserParams.parseResult(r.resultCode, r.data)
+        }
+        fileCallback?.onReceiveValue(uris)
         fileCallback = null
     }
 
