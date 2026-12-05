@@ -1310,3 +1310,22 @@ a { color: inherit; }
 @container (min-width: 76rem) {
   .settings-tiles { columns: 3; }
 }
+
+/* Шапка чата с каплей лежит поверх ленты: сообщения прокручиваются под прозрачную полосу до верха
+   экрана, а не обрезаются ровной линией под шапкой. Клики по пустой полосе проходят в ленту. */
+.pane--chat { --room-head: calc(var(--chat-topbar-h) + var(--chat-safe-top)); }
+.pane--chat > .topbar--notch {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+.pane--chat > .topbar--notch > * { pointer-events: auto; }
+.pane--chat > .topbar--notch + .banner { margin-top: var(--room-head); }
+.pane--chat:has(> .topbar--notch) .timeline__inner { padding-top: calc(var(--room-head) + var(--rl-space-3)); }
+.pane--chat:has(> .topbar--notch) .day-sep { top: calc(var(--room-head) + var(--rl-space-2)); }
+/* с плашкой под шапкой лента начинается ниже плашки — лишний отступ не нужен */
+.pane--chat:has(> .topbar--notch + .banner) .timeline__inner { padding-top: var(--rl-space-3); }
+.pane--chat:has(> .topbar--notch + .banner) .day-sep { top: var(--rl-space-2); }
