@@ -1250,13 +1250,17 @@ a { color: inherit; }
   top: auto;
   left: auto;
   transform: none;
-  flex: 1 1 auto;
+  /* по размеру имени, а не во всю ширину — на широком экране была длинная пустая плашка;
+     свободное место уходит в auto-поля, капля встаёт посередине между кнопками */
+  flex: 0 1 auto;
   min-width: 0;
-  max-width: none;
-  margin: 0 var(--notch-r);
+  max-width: 28rem;
+  margin: 0 auto;
   padding: 8px 12px 10px;
 }
-.topbar--notch.topbar--calls .topbar__open + * { margin-left: 0; }
+/* место под «плечи» капли, чтобы они не касались соседних кнопок */
+.topbar--notch.topbar--calls .topbar__back { margin-right: var(--notch-r); }
+.topbar--notch.topbar--calls .topbar__open + * { margin-left: var(--notch-r); }
 
 /* Круглые иконочные кнопки в шапке комнаты — в одной строке с аватаркой капли:
    шапка уже добавила safe-top, капля сверху ещё 8px, поэтому 40px-кнопку сдвигаем на 4px */

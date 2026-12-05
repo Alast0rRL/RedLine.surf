@@ -387,32 +387,13 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
 }
 
 const CURTAIN_MS = 1000;
-const LAND_FADE_MS = 320;
+const CORNER_PAD = 24; // запас за угол экрана, чтобы свечение края тоже ушло
 
 const easeInOut = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2);
 
 /**
- * Где сейчас фоновые красные линии экрана под заставкой (они «дышат», поэтому читаем каждый кадр).
- * Возвращает смещения вдоль нормали n от центра разреза; пусто — фоновых линий нет.
- */
-function backgroundLineOffsets(c: Pt, n: Pt): number[] {
-  const host = Array.from(document.querySelectorAll<HTMLElement>('rl-red-lines:not([disabled])'))
-    .find((el) => !el.closest('.splash-overlay') && el.getClientRects().length > 0);
-  if (!host) return [];
-  const r = host.getBoundingClientRect();
-  return Array.from(host.querySelectorAll<HTMLElement>('.rl-line')).map((line) => {
-    // анимированное значение: браузер отдаёт его в % ширины линии (или в px)
-    const raw = getComputedStyle(line).translate.split(' ')[0] || '0';
-    const tx = (parseFloat(raw) || 0) * (raw.endsWith('%') ? line.offsetWidth / 100 : 1);
-    const p: Pt = [r.left + tx + 1, r.top + r.height / 2]; // середина повёрнутого ::before
-    return (p[0] - c[0]) * n[0] + (p[1] - c[1]) * n[1];
-  }).sort((x, y) => x - y);
-}
-
-/**
  * Занавес после заставки: экран режется ровно по линии, в которую свернулось кольцо (45° через центр кольца).
- * Половины улетают в стороны, а их красные края плавно садятся на фоновые линии экрана и растворяются в них —
- * линии фона появляются не отдельным въездом, а приходят из заставки.
+ * Половины вместе с красными краями расходятся до самых углов экрана и уходят за них.
  */
 function Curtain({ center, running, onDone, children }: {
   center: { x: number; y: number } | null;
@@ -445,7 +426,6 @@ function Curtain({ center, running, onDone, children }: {
   useEffect(() => {
     if (!running) return;
     const start = performance.now();
-    const far = Math.hypot(window.innerWidth, window.innerHeight);
     let raf = 0;
     const move = (el: Element | null, off: number) => {
       if (el) el.setAttribute('transform', `translate(${n[0] * off} ${n[1] * off})`);
@@ -453,29 +433,21 @@ function Curtain({ center, running, onDone, children }: {
     const frame = (now: number) => {
       const t = now - start;
       const x = clamp01(t / CURTAIN_MS);
-      const bg = backgroundLineOffsets(c, n);
-      // цель каждой половины — крайняя фоновая линия со своей стороны; без фона — за край экрана
-      const dA = bg.length ? Math.min(bg[0], -1) : -far * 1.1;
-      const dB = bg.length ? Math.max(bg[bg.length - 1], 1) : far * 1.1;
+      // края расходятся до самых углов экрана (верхний левый и нижний правый — дальние по нормали)
+      // и уходят за них вместе с половинами; фоновые линии остаются под ними на своих местах
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const dA = Math.min((0 - c[0]) * n[0] + (0 - c[1]) * n[1], -1) - CORNER_PAD;
+      const dB = Math.max((vw - c[0]) * n[0] + (vh - c[1]) * n[1], 1) + CORNER_PAD;
       const e = easeInOut(x);
       const offA = dA * e;
       const offB = dB * e;
-      // панели держатся за свой край, потом обгоняют его и улетают за экран
-      const panel = x * x * far * 1.1;
-      if (sideA.current) {
-        const o = Math.min(offA, -panel);
-        sideA.current.style.transform = `translate(${n[0] * o}px, ${n[1] * o}px)`;
-      }
-      if (sideB.current) {
-        const o = Math.max(offB, panel);
-        sideB.current.style.transform = `translate(${n[0] * o}px, ${n[1] * o}px)`;
-      }
+      if (sideA.current) sideA.current.style.transform = `translate(${n[0] * offA}px, ${n[1] * offA}px)`;
+      if (sideB.current) sideB.current.style.transform = `translate(${n[0] * offB}px, ${n[1] * offB}px)`;
       move(lineA.current, offA);
       move(lineB.current, offB);
-      // приехали — красные края растворяются, остаются фоновые линии на тех же местах
-      const fade = clamp01((t - CURTAIN_MS) / LAND_FADE_MS);
-      if (lines.current) lines.current.style.opacity = String(1 - fade);
-      if (fade >= 1) {
+      // края ушли за углы — занавес открыт
+      if (x >= 1) {
         done.current();
         return;
       }
