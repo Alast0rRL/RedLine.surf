@@ -379,3 +379,23 @@
 .splash-morph--top {
   z-index: 4;
 }
+
+/* края занавеса: тонкие полосы со свечением тенью — дешёвый слой, двигается только transform */
+.splash-edge {
+  position: absolute;
+  height: 3px;
+  z-index: 2;
+  border-radius: 2px;
+  background: var(--rl-color-accent);
+  box-shadow:
+    0 0 2px rgb(var(--rl-red-500-rgb, 224 36 43) / 0.6),
+    0 0 6px rgb(var(--rl-red-500-rgb, 224 36 43) / 0.35);
+  transform-origin: 50% 50%;
+  will-change: transform;
+  pointer-events: none;
+}
+/* волны в половинках — свой маленький слой: их анимация иначе перерисовывала всю огромную половину
+   на каждом кадре раскрытия */
+.splash-curtain .waves {
+  will-change: transform;
+}

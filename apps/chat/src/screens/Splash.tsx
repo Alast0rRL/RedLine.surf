@@ -404,9 +404,8 @@ function Curtain({ center, running, onDone, children }: {
 }) {
   const sideA = useRef<HTMLDivElement | null>(null);
   const sideB = useRef<HTMLDivElement | null>(null);
-  const lineA = useRef<SVGPathElement | null>(null);
-  const lineB = useRef<SVGPathElement | null>(null);
-  const lines = useRef<SVGSVGElement | null>(null);
+  const lineA = useRef<HTMLDivElement | null>(null);
+  const lineB = useRef<HTMLDivElement | null>(null);
   const done = useRef(onDone);
   done.current = onDone;
   const w = window.innerWidth;
@@ -421,14 +420,22 @@ function Curtain({ center, running, onDone, children }: {
     const q = (p: Pt) => `${p[0] + sgn * n[0] * D}px ${p[1] + sgn * n[1] * D}px`;
     return `polygon(${p1[0]}px ${p1[1]}px, ${p2[0]}px ${p2[1]}px, ${q(p2)}, ${q(p1)})`;
   };
-  const edge = `M${p1[0]},${p1[1]} L${p2[0]},${p2[1]}`;
+  // край — тонкий div, повёрнутый на -45°: слой толщиной в линию, а не SVG с фильтром на весь экран
+  // (телефон не успевал его отрисовать — первые кадры раскрытия были без краёв и с белыми дырами)
+  const edgeLen = 2 * D;
+  const edgeStyle = (off: number): React.CSSProperties => ({
+    left: c[0] - edgeLen / 2,
+    top: c[1] - 1.5,
+    width: edgeLen,
+    transform: `translate(${n[0] * off}px, ${n[1] * off}px) rotate(-45deg)`,
+  });
 
   useEffect(() => {
     if (!running) return;
     const start = performance.now();
     let raf = 0;
-    const move = (el: Element | null, off: number) => {
-      if (el) el.setAttribute('transform', `translate(${n[0] * off} ${n[1] * off})`);
+    const move = (el: HTMLElement | null, off: number) => {
+      if (el) el.style.transform = `translate(${n[0] * off}px, ${n[1] * off}px) rotate(-45deg)`;
     };
     const frame = (now: number) => {
       const t = now - start;
@@ -464,10 +471,8 @@ function Curtain({ center, running, onDone, children }: {
           <div className="splash-panel" style={{ clipPath: poly(sgn) }}>{children}</div>
         </div>
       ))}
-      <svg ref={lines} className="splash-morph" aria-hidden="true" focusable="false">
-        <path ref={lineA} className="rl-saber" d={edge} />
-        <path ref={lineB} className="rl-saber" d={edge} />
-      </svg>
+      <div ref={lineA} className="splash-edge" style={edgeStyle(0)} aria-hidden="true" />
+      <div ref={lineB} className="splash-edge" style={edgeStyle(0)} aria-hidden="true" />
     </>
   );
 }
