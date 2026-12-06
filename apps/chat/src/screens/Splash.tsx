@@ -446,11 +446,15 @@ function Curtain({ center, running, onDone, children }: {
   };
   // край — тонкий div, повёрнутый на -45°: слой толщиной в линию, а не SVG с фильтром на весь экран
   // (телефон не успевал его отрисовать — первые кадры раскрытия были без краёв и с белыми дырами)
-  const edgeLen = 2 * D;
+  // длина — с запасом на экран в обе стороны от центра; длиннее — огромная текстура и долгая растеризация
+  const edgeLen = 2 * Math.hypot(w, h) + 2 * CORNER_PAD;
+  // пока занавес ждёт, края почти прозрачны, но на экране — телефон отрисует их заранее
+  // (невидимые слои не растрируются, и первые кадры раскрытия были без краёв)
   const edgeStyle = (off: number): React.CSSProperties => ({
     left: c[0] - edgeLen / 2,
     top: c[1] - 1.5,
     width: edgeLen,
+    opacity: running ? 1 : 0.002,
     transform: `translate(${n[0] * off}px, ${n[1] * off}px) rotate(-45deg)`,
   });
 
