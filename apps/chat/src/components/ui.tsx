@@ -255,6 +255,8 @@ type RedLinesProps = { lines?: number; speed?: number; brightness?: number; noIn
 export function RedLines({ lines, speed, brightness, noIntro, className }: RedLinesProps) {
   // под заставкой линии ждут спрятанными и въезжают из-за краёв, когда занавес ушёл
   const [waiting, setWaiting] = useState(() => document.documentElement.hasAttribute('data-splash'));
+  // после заставки въезд из-за краёв играем всегда, даже у фонов без въезда (noIntro)
+  const [afterSplash] = useState(waiting);
   useEffect(() => {
     if (!waiting) return;
     const root = document.documentElement;
@@ -270,7 +272,7 @@ export function RedLines({ lines, speed, brightness, noIntro, className }: RedLi
       lines={lines}
       speed={speed}
       brightness={brightness}
-      no-intro={noIntro ? '' : undefined}
+      no-intro={noIntro && !afterSplash ? '' : undefined}
       data-wait={waiting ? '' : undefined}
     />
   );

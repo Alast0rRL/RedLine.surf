@@ -138,7 +138,6 @@ export function SplashOverlay({ text, error, ready, onExited }: SplashOverlayPro
       {exiting && !reduceMotion && (
         <Curtain center={ringCenter} running={shutter} onDone={finish}>
           {content}
-          <Waves />
         </Curtain>
       )}
 
@@ -146,28 +145,28 @@ export function SplashOverlay({ text, error, ready, onExited }: SplashOverlayPro
         !shutter && (
           <div className="splash-panel splash-panel--full splash-panel--cover">
             {content}
-            <Waves />
           </div>
         )
       ) : shutter ? (
         <>
           <div className="splash-panel splash-panel--tl" onAnimationEnd={onShutterEnd}>
             {content}
-            <Waves />
             <div className="splash-cutline" aria-hidden="true" />
           </div>
           <div className="splash-panel splash-panel--br" aria-hidden="true">
             {content}
-            <Waves />
             <div className="splash-cutline" aria-hidden="true" />
           </div>
         </>
       ) : (
         <div className="splash-panel splash-panel--full">
           {content}
-          <Waves />
         </div>
       )}
+
+      {/* волны — одни на всю заставку, поверх панелей и занавеса: раньше у каждой панели были свои,
+          на выходе монтировались новые, и пока телефон их не отрисовал, внизу мелькал белый кадр */}
+      <Waves className="splash-waves" />
     </div>
   );
 }
@@ -503,11 +502,6 @@ function Curtain({ center, running, onDone, children }: {
       for (const [side, off] of [[sideA.current, offA], [sideB.current, offB]] as const) {
         if (!side) continue;
         side.style.transform = `translate(${n[0] * off}px, ${n[1] * off}px)`;
-        // волны половины стоят на месте экрана: под занавесом такие же волны чата (та же высота
-        // и фаза), разрез просто открывает их. Раньше волны уезжали с половиной, а на их место
-        // въезжал фон без волн — внизу мелькали белые куски и срезы.
-        const wv = side.querySelector<HTMLElement>('.waves');
-        if (wv) wv.style.transform = `translate(${-n[0] * off}px, ${-n[1] * off}px)`;
       }
       move(lineA.current, offA);
       move(lineB.current, offB);

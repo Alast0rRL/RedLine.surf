@@ -1,17 +1,28 @@
 /**
- * «Вышла новая версия»: тихая карточка внизу экрана с кнопкой «Обновить».
- * Раньше это был общий тост — белая плашка капсом на всю ширину, которая появлялась
- * дважды и перезапускала приложение по нажатию на любой тост («Скопировано» тоже).
+ * «Вышла новая версия» — окно на весь экран с кнопкой «Обновить» (раньше — карточка внизу).
  */
 export function showUpdateCard(apply: () => void): void {
   if (document.querySelector('.update-card')) return;
   const card = document.createElement('div');
   card.className = 'update-card';
-  card.setAttribute('role', 'status');
+  card.setAttribute('role', 'dialog');
+  card.setAttribute('aria-modal', 'true');
+  card.setAttribute('aria-label', 'Вышла новая версия');
 
-  const text = document.createElement('span');
+  const box = document.createElement('div');
+  box.className = 'update-card__box';
+
+  const mark = document.createElement('div');
+  mark.className = 'update-card__mark';
+  mark.setAttribute('aria-hidden', 'true');
+
+  const text = document.createElement('h2');
   text.className = 'update-card__text';
   text.textContent = 'Вышла новая версия';
+
+  const sub = document.createElement('p');
+  sub.className = 'update-card__sub';
+  sub.textContent = 'Обновите приложение — в новой версии исправления и улучшения.';
 
   const later = document.createElement('button');
   later.type = 'button';
@@ -34,6 +45,7 @@ export function showUpdateCard(apply: () => void): void {
     apply();
   });
 
-  card.append(text, later, go);
+  box.append(mark, text, sub, go, later);
+  card.append(box);
   document.body.appendChild(card);
 }
