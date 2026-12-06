@@ -469,11 +469,11 @@ function Curtain({ center, running, onDone, children }: {
   const edgeLen = 2 * Math.hypot(w, h) + 2 * CORNER_PAD;
   // пока занавес ждёт, края почти прозрачны, но на экране — телефон отрисует их заранее
   // (невидимые слои не растрируются, и первые кадры раскрытия были без краёв)
-  const edgeStyle = (off: number): React.CSSProperties => ({
+  const edgeStyle = (off: number, second = false): React.CSSProperties => ({
     left: c[0] - edgeLen / 2,
     top: c[1] - 1.5,
     width: edgeLen,
-    opacity: running ? 1 : 0.002,
+    opacity: running ? (off === 0 && second ? 0 : 1) : 0.002,
     transform: `translate(${n[0] * off}px, ${n[1] * off}px) rotate(-45deg)`,
   });
 
@@ -500,6 +500,9 @@ function Curtain({ center, running, onDone, children }: {
       if (sideB.current) sideB.current.style.transform = `translate(${n[0] * offB}px, ${n[1] * offB}px)`;
       move(lineA.current, offA);
       move(lineB.current, offB);
+      // пока края лежат друг на друге, свечение складывалось — линия на миг становилась толще;
+      // второй край проявляется по мере расхождения
+      if (lineB.current) lineB.current.style.opacity = String(Math.min(1, Math.abs(offB - offA) / 8));
       // края ушли за углы — занавес открыт
       if (x >= 1) {
         done.current();
@@ -519,7 +522,7 @@ function Curtain({ center, running, onDone, children }: {
         </div>
       ))}
       <div ref={lineA} className="splash-edge" style={edgeStyle(0)} aria-hidden="true" />
-      <div ref={lineB} className="splash-edge" style={edgeStyle(0)} aria-hidden="true" />
+      <div ref={lineB} className="splash-edge" style={edgeStyle(0, true)} aria-hidden="true" />
     </>
   );
 }
