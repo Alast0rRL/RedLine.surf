@@ -233,6 +233,8 @@ a { color: inherit; }
 .topbar__name { font-weight: var(--rl-weight-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topbar__sub { display: flex; align-items: center; gap: 4px; font-size: var(--rl-text-xs); color: var(--rl-color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topbar__sub.is-typing { color: var(--rl-color-accent); }
+.topbar__sub > svg { flex: none; }
+.topbar__subtext { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* ============ Переключатель темы, как на сайте ============ */
 .theme-toggle.rl-btn {
@@ -1255,8 +1257,11 @@ a { color: inherit; }
   flex: 0 1 auto;
   min-width: 0;
   max-width: 28rem;
-  margin: 0 auto;
-  padding: 8px 12px 10px;
+  /* капля свисает от самого верха экрана, как без звонков: шапка уже отступила safe-top —
+     поднимаем каплю на него обратно, иначе на телефоне над ней щель под статус-баром */
+  margin: calc(-1 * var(--chat-safe-top)) auto 0;
+  align-self: flex-start;
+  padding: calc(var(--chat-safe-top) + 8px) 12px 10px;
 }
 /* место под «плечи» капли, чтобы они не касались соседних кнопок */
 .topbar--notch.topbar--calls .topbar__back { margin-right: var(--notch-r); }

@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// Забирает новые сообщения из группы «Баги» (#bugs:redline.surf) от имени @bugs («Баги»)
-// и складывает их в bug-reports/: текст — в index.md, картинки и файлы — рядом.
+// Забирает новые сообщения, которые пользователи пишут боту «Баги» (@bugs:redline.surf) в личку,
+// и складывает их в bug-reports/: текст — в <время>.md, картинки и файлы — в files/.
 //
 //   node scripts/bugs.mjs            — только новые с прошлого раза
-//   node scripts/bugs.mjs --all      — всё сначала (последние 200)
-//   node scripts/bugs.mjs --reply "$event" "текст"  — ответить автору сообщения лично (в группу не пишем)
+//   node scripts/bugs.mjs --all      — всё сначала (до 200 последних в каждом чате)
+//   node scripts/bugs.mjs --reply "$event" "текст"  — ответить автору в том же личном чате
 //
-// Данные входа: ~/keys/redline-bugbot.json ({homeserver, access_token, room_id}), не в git.
+// Данные входа: ~/keys/redline-bugbot.json ({homeserver, user_id, access_token}), не в git.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -39,40 +39,32 @@ async function download(mxc, name) {
   return path.relative(OUT, file).replaceAll('\\', '/');
 }
 
-/** Личный чат бота с пользователем: из m.direct, иначе создаём и запоминаем. */
-async function dmRoom(userId) {
-  const me = encodeURIComponent(cred.user_id);
-  let direct = {};
-  try {
-    direct = await (await api('GET', `/_matrix/client/v3/user/${me}/account_data/m.direct`)).json();
-  } catch { /* ещё нет ни одной лички */ }
-  for (const roomId of direct[userId] || []) {
-    try {
-      const m = await (await api('GET', `/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/state/m.room.member/${encodeURIComponent(userId)}`)).json();
-      if (m.membership === 'join' || m.membership === 'invite') return roomId;
-    } catch { /* комната недоступна — создадим новую */ }
+/** Все комнаты бота (личные чаты с ним); приглашения принимаем сразу. */
+async function rooms() {
+  const f = encodeURIComponent(JSON.stringify({ room: { timeline: { limit: 0 }, state: { limit: 0 }, ephemeral: { limit: 0 } }, presence: { limit: 0 }, account_data: { limit: 0 } }));
+  const s = await (await api('GET', `/_matrix/client/v3/sync?timeout=0&filter=${f}`)).json();
+  for (const id of Object.keys(s.rooms?.invite || {})) {
+    try { await api('POST', `/_matrix/client/v3/rooms/${encodeURIComponent(id)}/join`, {}); } catch (e) { console.warn(`Не вошёл в ${id}: ${e.message}`); }
   }
-  const r = await (await api('POST', '/_matrix/client/v3/createRoom', {
-    is_direct: true,
-    preset: 'trusted_private_chat',
-    invite: [userId],
-  })).json();
-  direct[userId] = [r.room_id, ...(direct[userId] || [])];
-  await api('PUT', `/_matrix/client/v3/user/${me}/account_data/m.direct`, direct);
-  return r.room_id;
+  return (await (await api('GET', '/_matrix/client/v3/joined_rooms')).json()).joined_rooms || [];
 }
 
-/** Ответ только автору бага — в личку от «Баги», с цитатой его сообщения. */
+/** Ответ автору бага — в тот же личный чат, ответом на его сообщение. */
 async function reply(eventId, text) {
-  const ev = await (await api('GET', `/_matrix/client/v3/rooms/${encodeURIComponent(cred.room_id)}/event/${encodeURIComponent(eventId)}`)).json();
-  const quote = String(ev.content?.body || '').split('\n')[0].slice(0, 120);
-  const body = quote ? `По вашему сообщению в «Багах»: «${quote}»\n\n${text}` : text;
-  const roomId = await dmRoom(ev.sender);
-  await api('PUT', `/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/send/m.room.message/r${Date.now()}`, {
-    msgtype: 'm.text',
-    body,
-  });
-  console.log(`Ответ отправлен лично ${ev.sender}.`);
+  for (const roomId of await rooms()) {
+    let ev;
+    try {
+      ev = await (await api('GET', `/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/event/${encodeURIComponent(eventId)}`)).json();
+    } catch { continue; }
+    await api('PUT', `/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/send/m.room.message/r${Date.now()}`, {
+      msgtype: 'm.text',
+      body: text,
+      'm.relates_to': { 'm.in_reply_to': { event_id: eventId } },
+    });
+    console.log(`Ответ отправлен ${ev.sender}.`);
+    return;
+  }
+  throw new Error(`Сообщение ${eventId} не найдено ни в одном чате бота`);
 }
 
 async function fetchNew(all) {
@@ -81,18 +73,21 @@ async function fetchNew(all) {
   const seen = new Set(state.seen || []);
   // с конца назад, пока не встретим уже виденное (или 200 событий)
   const events = [];
-  let from;
-  outer: for (let page = 0; page < 4; page++) {
-    const q = new URLSearchParams({ dir: 'b', limit: '50', ...(from ? { from } : {}) });
-    const j = await (await api('GET', `/_matrix/client/v3/rooms/${encodeURIComponent(cred.room_id)}/messages?${q}`)).json();
-    for (const ev of j.chunk || []) {
-      if (seen.has(ev.event_id)) break outer;
-      events.push(ev);
+  for (const roomId of await rooms()) {
+    let from;
+    outer: for (let page = 0; page < 4; page++) {
+      const q = new URLSearchParams({ dir: 'b', limit: '50', ...(from ? { from } : {}) });
+      const j = await (await api('GET', `/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/messages?${q}`)).json();
+      for (const ev of j.chunk || []) {
+        if (seen.has(ev.event_id)) break outer;
+        events.push(ev);
+      }
+      if (!j.end || !(j.chunk || []).length) break;
+      from = j.end;
     }
-    if (!j.end || !(j.chunk || []).length) break;
-    from = j.end;
   }
-  const msgs = events.reverse().filter((e) => e.type === 'm.room.message' && e.sender !== cred.user_id);
+  events.sort((a, b) => a.origin_server_ts - b.origin_server_ts);
+  const msgs = events.filter((e) => e.type === 'm.room.message' && e.sender !== cred.user_id);
   const names = new Map();
   const nameOf = async (u) => {
     if (!names.has(u)) {
@@ -122,7 +117,7 @@ async function fetchNew(all) {
   for (const e of events) seen.add(e.event_id);
   fs.writeFileSync(STATE, JSON.stringify({ seen: [...seen].slice(-2000) }));
   if (!lines.length) {
-    console.log('Новых сообщений в «Багах» нет.');
+    console.log('Новых сообщений боту нет.');
     return;
   }
   const stamp = new Date().toISOString().slice(0, 16).replace(':', '-');

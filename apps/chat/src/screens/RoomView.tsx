@@ -20,16 +20,16 @@ import { roomAvatarMxc } from './ChatList';
 import { useTabIcon } from '../hooks/useTabIcon';
 import '../styles/info.css';
 
-function subtitle(room: Room, typing: string[], isDm: boolean, encrypted: boolean): string {
+function subtitle(room: Room, typing: string[], isDm: boolean): string {
   if (typing.length === 1) return isDm ? 'печатает…' : `${typing[0]} печатает…`;
   if (typing.length > 1) return `${typing.length} печатают…`;
   if (isDm) {
     const peer = room.getAvatarFallbackMember();
     if (peer && isBotUser(peer.userId)) return 'бот';
-    return encrypted ? 'личный чат · зашифрован' : 'личный чат';
+    return 'личный чат';
   }
   const n = room.getJoinedMemberCount();
-  return `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'участник' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'участника' : 'участников'}${encrypted ? ' · зашифрован' : ''}`;
+  return `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'участник' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'участника' : 'участников'}`;
 }
 
 /** Состояние собеседника в личном чате: ещё не принял приглашение или отклонил его. */
@@ -95,7 +95,7 @@ function RoomScreen({ client, room, encrypted }: { client: MatrixClient; room: R
               <span className="topbar__name">{saved ? SAVED_NAME : room.name}</span>
               <span className={`topbar__sub${typing.length ? ' is-typing' : ''}`}>
                 {saved ? 'личные заметки' : (
-                  <>{encrypted && !typing.length && <Icon name="lock" size={11} />} {subtitle(room, typing, isDm, encrypted)}</>
+                  <>{encrypted && !typing.length && <Icon name="lock" size={11} />}<span className="topbar__subtext">{subtitle(room, typing, isDm)}</span></>
                 )}
               </span>
             </span>

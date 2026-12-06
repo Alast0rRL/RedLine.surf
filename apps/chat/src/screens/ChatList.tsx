@@ -486,11 +486,23 @@ export function ChatList({ activeRoomId }: { activeRoomId?: string }) {
   // комнаты «Избранного» ещё нет (или синк её не принёс) — строка-заглушка сверху
   const savedStub = savedMatch && !rooms.some((s) => s.saved) && !(savedId && client.getRoom(savedId));
   const hasRows = shown.length > 0 || invites.length > 0 || savedStub;
-  useEffect(() => {
+  // Волна — через Web Animations, а не CSS-класс: CSS-анимация перезапускается, когда React
+  // переставляет строку (подгрузились закреплённые, приехало «Избранное»), и строки сверху
+  // снова пропадали и проявлялись. Анимация элемента переживает перестановку в DOM.
+  useLayoutEffect(() => {
     if (!reveal || !hasRows) return;
     listRevealed = true;
-    const t = window.setTimeout(() => setReveal(false), 800);
-    return () => window.clearTimeout(t);
+    setReveal(false);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const rows = scrollRef.current?.querySelectorAll<HTMLElement>('.chat-list > li') ?? [];
+    rows.forEach((li, i) => {
+      li.animate([{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], {
+        duration: 380,
+        delay: Math.min(i, 8) * 35,
+        easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+        fill: 'backwards',
+      });
+    });
   }, [reveal, hasRows]);
 
   // список меняется сразу (оптимистично), запрос идёт в фоне; при ошибке значение откатывается
@@ -573,7 +585,7 @@ export function ChatList({ activeRoomId }: { activeRoomId?: string }) {
         {!q && invites.length > 0 && (
           <>
             <h2 className="list-heading">Приглашения</h2>
-            <ul className={`chat-list${reveal ? ' chat-list--reveal' : ''}`}>
+            <ul className="chat-list">
               {invites.map((r) => <InviteRow key={r.roomId} client={client} room={r} />)}
             </ul>
           </>
@@ -581,7 +593,7 @@ export function ChatList({ activeRoomId }: { activeRoomId?: string }) {
         {q && shown.length === 0 && !savedStub ? (
           <div className="empty"><p>Ничего не найдено</p></div>
         ) : shown.length > 0 || savedStub ? (
-          <ul className={`chat-list${reveal ? ' chat-list--reveal' : ''}`}>
+          <ul className="chat-list">
             {savedStub && <SavedStubRow client={client} />}
             {shown.map((s) => <RoomRow key={s.room.roomId} client={client} s={s} active={s.room.roomId === activeRoomId} onMenu={setMenu} />)}
           </ul>

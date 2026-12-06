@@ -460,7 +460,7 @@ function Curtain({ center, running, onDone, children }: {
   return (
     <>
       {([[-1, sideA], [1, sideB]] as const).map(([sgn, ref]) => (
-        <div key={sgn} ref={ref} className="splash-curtain" aria-hidden={sgn === 1 ? true : undefined}>
+        <div key={sgn} ref={ref} className={`splash-curtain${sgn === 1 ? ' splash-curtain--b' : ''}`} aria-hidden={sgn === 1 ? true : undefined}>
           <div className="splash-panel" style={{ clipPath: poly(sgn) }}>{children}</div>
         </div>
       ))}
