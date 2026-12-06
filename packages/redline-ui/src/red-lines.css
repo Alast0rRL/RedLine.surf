@@ -34,7 +34,7 @@ rl-red-lines .rl-line {
   translate: var(--x) 0;
   will-change: translate;
   animation:
-    rl-line-enter var(--rl-lines-enter) ease forwards,
+    rl-line-enter var(--rl-lines-enter) cubic-bezier(0.16, 1, 0.3, 1) forwards,
     rl-line-breathe var(--cycle, var(--rl-lines-cycle)) ease var(--rl-lines-enter) infinite;
 }
 
@@ -64,9 +64,10 @@ rl-red-lines[data-paused] .rl-line {
   animation-play-state: paused;
 }
 
+/* линия вылетает из-за края экрана уже видимой (без проявления): начало — за экраном */
 @keyframes rl-line-enter {
-  0% { translate: var(--x-from) 0; opacity: 0; }
-  100% { translate: var(--x) 0; opacity: 1; }
+  0% { translate: var(--x-from) 0; }
+  100% { translate: var(--x) 0; }
 }
 
 @keyframes rl-line-breathe {
