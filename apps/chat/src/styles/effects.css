@@ -6,7 +6,8 @@
   bottom: 0;
   left: 0;
   width: 100%;
-  height: 80px;
+  /* одна высота везде (вход, заставка, чат) — волны должны быть одинаковые во всех окнах */
+  height: 110px;
   z-index: 1;
   pointer-events: none;
 }
@@ -69,7 +70,6 @@
 .app > .app__waves {
   position: fixed;
   z-index: 0;
-  height: 110px;
 }
 /* в открытом чате волны нет: на телефоне — совсем, на широком экране — только под списком */
 @media (max-width: 899px) { .app[data-view="detail"] > .app__waves { display: none; } }
