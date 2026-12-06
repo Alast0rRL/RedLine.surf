@@ -253,9 +253,17 @@ export function Icon({ name, size = 20, strokeWidth = 2 }: { name: IconName; siz
 type RedLinesProps = { lines?: number; speed?: number; brightness?: number; noIntro?: boolean; className?: string };
 
 export function RedLines({ lines, speed, brightness, noIntro, className }: RedLinesProps) {
-  // под заставкой линии приходят из её занавеса — отдельный въезд был бы вторым появлением
-  const [underSplash] = useState(() => document.documentElement.hasAttribute('data-splash'));
-  noIntro = noIntro || underSplash;
+  // под заставкой линии ждут спрятанными и въезжают из-за краёв, когда занавес ушёл
+  const [waiting, setWaiting] = useState(() => document.documentElement.hasAttribute('data-splash'));
+  useEffect(() => {
+    if (!waiting) return;
+    const root = document.documentElement;
+    const check = () => { if (!root.hasAttribute('data-splash')) setWaiting(false); };
+    const mo = new MutationObserver(check);
+    mo.observe(root, { attributes: true, attributeFilter: ['data-splash'] });
+    check();
+    return () => mo.disconnect();
+  }, [waiting]);
   return (
     <rl-red-lines
       class={className}
@@ -263,6 +271,7 @@ export function RedLines({ lines, speed, brightness, noIntro, className }: RedLi
       speed={speed}
       brightness={brightness}
       no-intro={noIntro ? '' : undefined}
+      data-wait={waiting ? '' : undefined}
     />
   );
 }
@@ -277,6 +286,7 @@ declare module 'react' {
         speed?: number;
         brightness?: number;
         'no-intro'?: string;
+        'data-wait'?: string;
         disabled?: boolean;
       };
     }

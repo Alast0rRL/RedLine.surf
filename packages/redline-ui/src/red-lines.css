@@ -54,6 +54,12 @@ rl-red-lines .rl-line::before {
   box-shadow: var(--rl-lines-glow);
 }
 
+/* ждут своего выхода (например, под заставкой): спрятаны, въезд начнётся, когда атрибут снимут */
+rl-red-lines[data-wait] .rl-line {
+  animation: none;
+  opacity: 0;
+}
+
 rl-red-lines[data-paused] .rl-line {
   animation-play-state: paused;
 }

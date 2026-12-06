@@ -106,13 +106,18 @@
 }
 
 .splash__status {
+  position: relative;
   display: grid;
   justify-items: center;
-  gap: var(--rl-space-4);
-  min-height: 5.5rem;
 }
 
+/* надпись вне потока: иначе её появление/смена/исчезновение сдвигали кольцо по высоте */
 .splash__text {
+  position: absolute;
+  top: calc(100% + var(--rl-space-4));
+  left: 50%;
+  translate: -50% 0;
+  white-space: nowrap;
   margin: 0;
   color: var(--rl-color-text-muted);
   font-size: var(--rl-text-sm);
