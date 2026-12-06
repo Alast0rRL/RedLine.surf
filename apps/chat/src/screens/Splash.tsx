@@ -500,8 +500,15 @@ function Curtain({ center, running, onDone, children }: {
       const e = easeInOut(x);
       const offA = dA * e;
       const offB = dB * e;
-      if (sideA.current) sideA.current.style.transform = `translate(${n[0] * offA}px, ${n[1] * offA}px)`;
-      if (sideB.current) sideB.current.style.transform = `translate(${n[0] * offB}px, ${n[1] * offB}px)`;
+      for (const [side, off] of [[sideA.current, offA], [sideB.current, offB]] as const) {
+        if (!side) continue;
+        side.style.transform = `translate(${n[0] * off}px, ${n[1] * off}px)`;
+        // волны половины стоят на месте экрана: под занавесом такие же волны чата (та же высота
+        // и фаза), разрез просто открывает их. Раньше волны уезжали с половиной, а на их место
+        // въезжал фон без волн — внизу мелькали белые куски и срезы.
+        const wv = side.querySelector<HTMLElement>('.waves');
+        if (wv) wv.style.transform = `translate(${-n[0] * off}px, ${-n[1] * off}px)`;
+      }
       move(lineA.current, offA);
       move(lineB.current, offB);
       // пока края лежат друг на друге, свечение складывалось — линия на миг становилась толще;
