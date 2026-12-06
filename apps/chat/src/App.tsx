@@ -169,7 +169,26 @@ function AppContent() {
     }
     if (status === 'ready' || status === 'logged-out') {
       setSplashMounted(true);
-      setSplashReady(true);
+      // выход — когда экран под заставкой уже отрисован и поток свободен: первый рендер приложения
+      // занимает телефон на ~100 мс, и если выход стартует одновременно, линия выхода замирает
+      let raf = 0;
+      let idle = 0;
+      const hasIdle = 'requestIdleCallback' in window;
+      const go = () => setSplashReady(true);
+      // страховка: в фоне кадры не идут — не держим заставку дольше секунды
+      const fallback = window.setTimeout(go, 1000);
+      raf = requestAnimationFrame(() => {
+        raf = requestAnimationFrame(() => {
+          if (hasIdle) idle = window.requestIdleCallback(go, { timeout: 700 });
+          else idle = window.setTimeout(go, 120);
+        });
+      });
+      return () => {
+        window.clearTimeout(fallback);
+        cancelAnimationFrame(raf);
+        if (hasIdle) window.cancelIdleCallback(idle);
+        else window.clearTimeout(idle);
+      };
     }
   }, [status]);
   const route = useHashRoute();

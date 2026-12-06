@@ -264,6 +264,9 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
   const startRef = useRef(performance.now());
   const angleRef = useRef(0);
   const doneRef = useRef<MorphMode | null>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  // вращение в режиме spin — анимация браузера (поворот слоя), она идёт и когда JS занят
+  const spinAnim = useRef<Animation | null>(null);
   const cbs = useRef({ onIntroDone, onExitDone });
   cbs.current = { onIntroDone, onExitDone };
 
@@ -287,6 +290,12 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
       const c: Pt = [center.x, center.y];
       const m = modeRef.current;
       const t = Math.max(0, now - startRef.current);
+      if (m !== 'spin' && spinAnim.current) {
+        const ms = Number(spinAnim.current.currentTime ?? 0);
+        angleRef.current += (ms * SPIN_DEG_PER_MS) % 360;
+        spinAnim.current.cancel();
+        spinAnim.current = null;
+      }
       const u: Pt = [Math.SQRT1_2, -Math.SQRT1_2]; // диагональ снизу-слева → вверх-вправо
       const TAIL = 150; // градусов у каждой дуги в кольце
 
@@ -306,7 +315,18 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
           cbs.current.onIntroDone();
         }
       } else if (m === 'spin') {
-        angleRef.current += dt * SPIN_DEG_PER_MS;
+        // кольцо стоит на месте, крутит его слой (см. ниже); дуги рисуем один раз
+        const svg = svgRef.current;
+        if (svg && !spinAnim.current) {
+          svg.style.transformOrigin = `${c[0]}px ${c[1]}px`;
+          spinAnim.current = svg.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], {
+            duration: 360 / SPIN_DEG_PER_MS,
+            iterations: Infinity,
+          });
+        } else if (spinAnim.current) {
+          raf = requestAnimationFrame(frame);
+          return;
+        }
       } else {
         // Загрузка окончена: кольцо крутится дальше и, когда головы дуг проходят диагональ, каждая голова
         // выстреливает свою линию (A — ↗, B — ↙). Линии начинаются на кольце, внутри круга дотягиваются
@@ -374,11 +394,15 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      spinAnim.current?.cancel();
+      spinAnim.current = null;
+    };
   }, [center.x, center.y]);
 
   return (
-    <svg className="splash-morph splash-morph--top" aria-hidden="true" focusable="false">
+    <svg ref={svgRef} className="splash-morph splash-morph--top" aria-hidden="true" focusable="false">
       <path ref={pathA} className="rl-saber" />
       <path ref={pathB} className="rl-saber" />
       <path ref={pathL} className="rl-saber" />
