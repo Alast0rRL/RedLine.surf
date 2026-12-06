@@ -40,11 +40,13 @@ export function SplashOverlay({ text, error, ready, onExited }: SplashOverlayPro
     return () => document.documentElement.removeAttribute('data-splash');
   }, []);
 
+  // центр кольца меряем один раз (и при повороте экрана): на выходе содержимое перестраивается в другие
+  // панели, и перемер сдвигал кольцо по высоте
   useLayoutEffect(() => {
     measureRing();
     window.addEventListener('resize', measureRing);
     return () => window.removeEventListener('resize', measureRing);
-  }, [measureRing, phase]);
+  }, [measureRing]);
 
   const finish = useCallback(() => {
     if (exited.current) return;
@@ -58,7 +60,6 @@ export function SplashOverlay({ text, error, ready, onExited }: SplashOverlayPro
     if (!ready || error || exitStarted.current) return;
     if (phase === 'intro') return; // сначала линии должны собраться в кольцо
     exitStarted.current = true;
-    measureRing();
 
     if (reduceMotion) {
       setPhase('exit-shutter'); // в reduced-motion это fade через CSS
@@ -259,6 +260,11 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
   const pathA = useRef<SVGPathElement | null>(null);
   const pathB = useRef<SVGPathElement | null>(null);
   const pathL = useRef<SVGPathElement | null>(null);
+  // свечение — второй, широкий полупрозрачный штрих: CSS-фильтр на SVG во весь экран телефон
+  // перерисовывал не успевая, и длинная линия выхода мерцала кусками
+  const glowA = useRef<SVGPathElement | null>(null);
+  const glowB = useRef<SVGPathElement | null>(null);
+  const glowL = useRef<SVGPathElement | null>(null);
   const launchRef = useRef<{ ang: number; at: number | null } | null>(null);
   const modeRef = useRef(mode);
   const startRef = useRef(performance.now());
@@ -362,11 +368,18 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
       // A и B напротив друг друга; путь B записан по убыванию угла — обе кривые идут в одну сторону
       const a = arcPts(c, Math.max(rr, 0.01), 300 + ang - tail, 300 + ang);
       const b = arcPts(c, Math.max(rr, 0.01), 120 + ang, 120 + ang - tail);
-      for (const [el, pts] of [[pathA, a], [pathB, b]] as const) {
+      for (const [el, glow, pts] of [[pathA, glowA, a], [pathB, glowB, b]] as const) {
         if (!el.current) continue;
-        el.current.setAttribute('d', toD(pts));
-        el.current.style.opacity = String(tail < 0.5 ? 0 : lineO);
+        const d = toD(pts);
+        const o = String(tail < 0.5 ? 0 : lineO);
+        el.current.setAttribute('d', d);
+        el.current.style.opacity = o;
         el.current.style.strokeWidth = String(width);
+        if (glow.current) {
+          glow.current.setAttribute('d', d);
+          glow.current.style.opacity = o;
+          glow.current.style.strokeWidth = String(width + 6);
+        }
       }
       if (pathL.current) {
         if (shots > 0) {
@@ -387,8 +400,11 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
           };
           pathL.current.setAttribute('d', `${seg(1)} ${seg(-1)}`);
           pathL.current.style.opacity = '1';
+          glowL.current?.setAttribute('d', `${seg(1)} ${seg(-1)}`);
+          if (glowL.current) glowL.current.style.opacity = '1';
         } else {
           pathL.current.style.opacity = '0';
+          if (glowL.current) glowL.current.style.opacity = '0';
         }
       }
       raf = requestAnimationFrame(frame);
@@ -402,7 +418,10 @@ function MorphLines({ center, mode, onIntroDone, onExitDone }: {
   }, [center.x, center.y]);
 
   return (
-    <svg ref={svgRef} className="splash-morph splash-morph--top" aria-hidden="true" focusable="false">
+    <svg ref={svgRef} className="splash-morph splash-morph--top splash-morph--nofilter" aria-hidden="true" focusable="false">
+      <path ref={glowA} className="rl-saber rl-saber--glow" />
+      <path ref={glowB} className="rl-saber rl-saber--glow" />
+      <path ref={glowL} className="rl-saber rl-saber--glow" />
       <path ref={pathA} className="rl-saber" />
       <path ref={pathB} className="rl-saber" />
       <path ref={pathL} className="rl-saber" />
