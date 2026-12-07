@@ -34,6 +34,7 @@ data class Incoming(
     val msgtype: String?,
     val voice: Boolean,
     val call: Boolean,
+    val mari: Boolean,
     val body: String?,
     val unread: Int?,
     val isDirect: Boolean?,
@@ -49,6 +50,7 @@ data class Incoming(
             msgtype = get("msgtype"),
             voice = get("voice") == "true",
             call = get("call") == "true",
+            mari = get("mari") == "true",
             body = get("body"),
             unread = get("unread")?.toIntOrNull(),
             isDirect = get("is_direct")?.let { it == "true" },
@@ -63,6 +65,7 @@ object Notifier {
     const val CH_CALLS = "calls"
     const val CH_ONGOING = "ongoing_call"
     const val CH_OTHER = "other"
+    const val CH_MARI = "mari_v1"
     private const val GROUP = "surf.redline.chat.MESSAGES"
     private const val SUMMARY_ID = 1
     const val ONGOING_CALL_ID = 2
@@ -101,10 +104,26 @@ object Notifier {
             group = "chat"
             setSound(null, null)
         }
+        val mari = NotificationChannel(CH_MARI, "Мари", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Напоминания и сообщения от Мари"
+            group = "chat"
+            setSound(
+                Uri.parse("android.resource://${ctx.packageName}/${R.raw.mari}"),
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build(),
+            )
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 300, 150, 300)
+            enableLights(true)
+            lightColor = ContextCompat.getColor(ctx, R.color.accent)
+            setShowBadge(true)
+        }
         val other = NotificationChannel(CH_OTHER, "Прочее", NotificationManager.IMPORTANCE_DEFAULT).apply {
             group = "chat"
         }
-        nm.createNotificationChannels(listOf(messages, calls, ongoing, other))
+        nm.createNotificationChannels(listOf(messages, calls, ongoing, mari, other))
     }
 
     fun canPost(ctx: Context): Boolean =
@@ -115,6 +134,10 @@ object Notifier {
     /** Главная точка: решает, что показать по событию из push. [network] — можно ли идти в сеть (фоновый поток). */
     fun handle(ctx: Context, m: Incoming, network: Boolean) {
         val roomId = m.roomId
+        if (m.mari) {
+            if (!Web.foreground) showMari(ctx, m)
+            return
+        }
         // пуш без события = изменился счётчик (прочитано на другом устройстве)
         if (m.eventId == null || roomId == null) {
             if (m.unread == 0) clearAll(ctx)
@@ -136,6 +159,39 @@ object Notifier {
         if (Web.foreground) return
         showMessage(ctx, m, network)
     }
+
+    // ---------- Мари ----------
+
+    private fun showMari(ctx: Context, m: Incoming) {
+        if (!canPost(ctx)) return
+        val text = m.body?.takeIf { it.isNotBlank() } ?: "Новое сообщение"
+        val open = PendingIntent.getActivity(
+            ctx,
+            "mari".hashCode(),
+            openRouteIntent(ctx, "/#/mari"),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = NotificationCompat.Builder(ctx, CH_MARI)
+            .setSmallIcon(R.drawable.ic_notification_icon)
+            .setColor(ContextCompat.getColor(ctx, R.color.accent))
+            .setContentTitle("Мари")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+        try {
+            NotificationManagerCompat.from(ctx).notify("mari", 0, n)
+        } catch (_: SecurityException) {
+        }
+    }
+
+    fun openRouteIntent(ctx: Context, route: String) = Intent(ctx, MainActivity::class.java)
+        .putExtra(MainActivity.EXTRA_ROUTE, route)
+        .setData(Uri.parse("redline://route/" + Uri.encode(route)))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
     // ---------- сообщения ----------
 

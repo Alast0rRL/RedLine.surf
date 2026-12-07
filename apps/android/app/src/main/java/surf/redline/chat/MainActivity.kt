@@ -39,6 +39,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_ROOM = "room_id"
+        const val EXTRA_ROUTE = "route"
         const val ACTION_INCOMING_CALL = "surf.redline.chat.INCOMING_CALL"
         const val ACTION_ANSWER_CALL = "surf.redline.chat.ANSWER_CALL"
     }
@@ -154,6 +155,7 @@ class MainActivity : ComponentActivity() {
     private fun handleIntent(intent: Intent?, coldStart: Boolean) {
         intent ?: return
         val roomId = intent.getStringExtra(EXTRA_ROOM)
+        val route = intent.getStringExtra(EXTRA_ROUTE)
         when (intent.action) {
             ACTION_INCOMING_CALL -> {
                 setCallMode(true)
@@ -165,6 +167,9 @@ class MainActivity : ComponentActivity() {
                 if (roomId != null) Web.send("call-accept", "roomId" to roomId)
             }
             else -> when {
+                route != null -> {
+                    Web.send("open-route", "route" to route)
+                }
                 roomId != null -> {
                     Notifier.clearRoom(this, roomId)
                     Web.send("open-room", "roomId" to roomId)
