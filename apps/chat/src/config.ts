@@ -16,6 +16,8 @@ export interface AppConfig {
   botUsers: string[];
   /** Кнопки звонков показываются только когда заданы адреса LiveKit */
   calls: boolean;
+  /** MXID владельца, которому доступен раздел «Мари». Пусто — раздел скрыт */
+  mariOwner: string;
 }
 
 let base: AppConfig | null = null;
@@ -71,6 +73,7 @@ export async function loadConfig(): Promise<AppConfig> {
     vapidPublicKey: raw.vapidPublicKey ?? '',
     botUsers: (raw.botUsers ?? []).filter(Boolean),
     calls: raw.calls === true,
+    mariOwner: typeof raw.mariOwner === 'string' ? raw.mariOwner.trim() : '',
   };
   const tgId = Number(raw.telegram?.apiId);
   telegram = tgId > 0 && raw.telegram?.apiHash ? { apiId: tgId, apiHash: raw.telegram.apiHash } : null;

@@ -31,6 +31,7 @@ export interface RedlineNativeApi {
 
 export type NativeEvent =
   | { type: 'open-room'; roomId: string }
+  | { type: 'open-route'; route: string }
   | { type: 'reply'; roomId: string; text: string }
   | { type: 'mark-read'; roomId: string }
   | { type: 'call-accept'; roomId: string }

@@ -3,5 +3,6 @@
   "serverName": "example.org",
   "pushGatewayUrl": "",
   "vapidPublicKey": "",
-  "botUsers": []
+  "botUsers": [],
+  "mariOwner": ""
 }

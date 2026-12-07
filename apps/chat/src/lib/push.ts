@@ -138,6 +138,31 @@ async function ensureSubscription(vapidPublicKey: string): Promise<PushSubscript
   return sub ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
 }
 
+export interface PushDescriptor {
+  app_id: string;
+  pushkey: string;
+  data: Record<string, string>;
+}
+
+/** Текущий pusher этого устройства (для регистрации в сервисах вроде Мари). */
+export async function getPushDescriptor(): Promise<PushDescriptor | null> {
+  if (!pushSupported()) return null;
+  const { pushGatewayUrl } = getConfig();
+  if (!pushGatewayUrl) return null;
+  if (isNativeApp()) {
+    const token = nativeInfo()?.pushToken;
+    if (!token) return null;
+    return { app_id: NATIVE_PUSH_APP_ID, pushkey: token, data: { url: pushGatewayUrl } };
+  }
+  const sub = await subscription();
+  const json = sub?.toJSON();
+  const endpoint = json?.endpoint;
+  const p256dh = json?.keys?.p256dh;
+  const auth = json?.keys?.auth;
+  if (!endpoint || !p256dh || !auth) return null;
+  return { app_id: PUSH_APP_ID, pushkey: p256dh, data: { url: pushGatewayUrl, endpoint, auth } };
+}
+
 /** Включить push: разрешение → подписка браузера → pusher на homeserver. Вызывать из жеста пользователя. */
 export async function enablePush(client: MatrixClient): Promise<PushState> {
   if (!pushSupported()) return 'unsupported';

@@ -1,0 +1,38 @@
+/* Экран Мари */
+.mari-pane { display: flex; flex-direction: column; min-height: 0; }
+.mari-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 12px; }
+.mari-state { color: var(--rl-text-muted); padding: 24px 8px; text-align: center; }
+.mari-summary { padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.mari-summary__row { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.mari-summary__label { color: var(--rl-text-muted); }
+.mari-summary__value { color: var(--rl-text); font-weight: 600; text-align: right; }
+.mari-summary__draft { color: var(--rl-text-muted); font-weight: 400; }
+.mari-bar { height: 6px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
+[data-theme="light"] .mari-bar { background: rgba(0,0,0,0.08); }
+.mari-bar__fill { display: block; height: 100%; border-radius: inherit; background: var(--rl-red-500, #e53935); transition: width .2s ease; }
+.mari-bar--water .mari-bar__fill { background: #4aa3df; }
+.mari-channel { display: flex; align-items: center; gap: 10px; margin-top: 4px; flex-wrap: wrap; }
+.mari-channel__label { font-size: 12px; color: var(--rl-text-muted); }
+.mari-channel__seg { display: inline-flex; gap: 4px; background: rgba(255,255,255,0.05); border-radius: 10px; padding: 3px; }
+[data-theme="light"] .mari-channel__seg { background: rgba(0,0,0,0.05); }
+.mari-channel__btn { border: 0; background: transparent; color: var(--rl-text-muted); font: inherit; font-size: 12px; padding: 6px 10px; border-radius: 8px; cursor: pointer; }
+.mari-channel__btn.is-active { background: var(--rl-red-500, #e53935); color: #fff; }
+.mari-channel__btn:disabled { opacity: .6; cursor: default; }
+.mari-feed { display: flex; flex-direction: column; gap: 8px; padding: 4px 0; }
+.mari-msg { display: flex; }
+.mari-msg--own { justify-content: flex-end; }
+.mari-msg--bot { justify-content: flex-start; }
+.mari-msg__bubble { max-width: min(78%, 680px); padding: 10px 12px 6px; border-radius: 16px; font-size: 14px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+.mari-msg--own .mari-msg__bubble { background: rgba(229,57,53,0.18); color: var(--rl-text); border-bottom-right-radius: 6px; }
+.mari-msg--bot .mari-msg__bubble { background: rgba(255,255,255,0.07); color: var(--rl-text); border-bottom-left-radius: 6px; }
+[data-theme="light"] .mari-msg--bot .mari-msg__bubble { background: rgba(0,0,0,0.06); }
+.mari-msg__kind { opacity: .9; }
+.mari-msg__time { display: inline-block; margin-left: 8px; font-size: 11px; color: var(--rl-text-muted); vertical-align: bottom; white-space: nowrap; }
+.mari-msg--thinking .mari-msg__text { color: var(--rl-text-muted); font-style: italic; }
+.mari-compose { padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid rgba(255,255,255,0.08); background: var(--rl-surface, transparent); }
+[data-theme="light"] .mari-compose { border-top-color: rgba(0,0,0,0.08); }
+.mari-error { color: #ff8a80; font-size: 12px; margin-bottom: 8px; padding: 0 4px; }
+.mari-compose__row { display: flex; gap: 8px; align-items: flex-end; }
+.mari-compose__input { flex: 1; min-width: 0; resize: none; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.04); color: var(--rl-text); border-radius: 14px; padding: 10px 12px; font: inherit; font-size: 14px; line-height: 1.4; max-height: 160px; }
+[data-theme="light"] .mari-compose__input { border-color: rgba(0,0,0,0.12); background: rgba(0,0,0,0.03); }
+.mari-compose__input:focus { outline: none; border-color: rgba(229,57,53,0.6); }

@@ -20,6 +20,8 @@ interface PushPayload {
   test?: boolean;
   /** приглашение в звонок */
   call?: boolean;
+  /** уведомление от Мари — отдельный звук и маршрут */
+  mari?: boolean;
   event_id?: string;
   room_id?: string;
   type?: string;
@@ -78,8 +80,9 @@ self.addEventListener('push', (event) => {
         return;
       }
       const isCall = p.call === true || (typeof p.type === 'string' && (p.type.startsWith('m.call.') || p.type === 'surf.redline.call'));
+      const isMari = p.mari === true;
       // push без события — только счётчик (прочитали на другом устройстве): убираем уведомления, своё не показываем
-      if (!p.event_id && !isCall) {
+      if (!p.event_id && !isCall && !isMari) {
         if (p.unread === 0) (await self.registration.getNotifications()).forEach((n) => n.close());
         return;
       }
@@ -87,6 +90,18 @@ self.addEventListener('push', (event) => {
       const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       const windows = all.filter((w) => w.url.startsWith(self.location.origin));
       if (windows.some((w) => w.visibilityState === 'visible' && w.focused)) return;
+
+      if (isMari) {
+        await self.registration.showNotification('Мари', {
+          body: p.body || 'Новое сообщение',
+          tag: 'mari',
+          icon: '/icons/icon-192.png',
+          badge: '/icons/badge-96.png',
+          data: { route: '/#/mari', mari: true },
+          ...({ renotify: true, vibrate: [300, 150, 300] } as object),
+        });
+        return;
+      }
 
       const isGroup = p.room_name && p.sender_display_name && p.room_name !== p.sender_display_name;
       const title = (isGroup ? p.room_name : p.sender_display_name || p.room_name) || 'Redline';
@@ -131,7 +146,9 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const roomId: string | undefined = event.notification.data?.room_id;
+  const data = (event.notification.data ?? {}) as { room_id?: string; route?: string };
+  const roomId = typeof data.room_id === 'string' ? data.room_id : undefined;
+  const route = typeof data.route === 'string' ? data.route : undefined;
   event.waitUntil(
     (async () => {
       const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
@@ -141,13 +158,15 @@ self.addEventListener('notificationclick', (event) => {
       if (win) {
         try {
           await win.focus();
-          if (roomId) win.postMessage({ type: 'open-room', roomId });
+          if (route) win.postMessage({ type: 'open-route', route });
+          else if (roomId) win.postMessage({ type: 'open-room', roomId });
           return;
         } catch {
           /* окно не удалось поднять — откроем новое */
         }
       }
-      await self.clients.openWindow(roomId ? `/#/room/${encodeURIComponent(roomId)}` : '/');
+      const target = route ? (route.startsWith('/') ? route : `/${route}`) : roomId ? `/#/room/${encodeURIComponent(roomId)}` : '/';
+      await self.clients.openWindow(target);
     })(),
   );
 });

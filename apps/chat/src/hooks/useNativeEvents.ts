@@ -48,6 +48,7 @@ export function useNativeEvents(client: MatrixClient | null): void {
 
     const off = [
       onNative('open-room', ({ roomId }) => navigate.room(roomId)),
+      onNative('open-route', ({ route }) => { location.hash = route; }),
       onNative('reply', ({ roomId, text }) => {
         const c = clientRef.current;
         if (!c) return;

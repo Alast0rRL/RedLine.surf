@@ -6,7 +6,7 @@ set -eu
 : "${SERVER_NAME:?SERVER_NAME is required}"
 
 # Проверка — до генерации: exit внутри $(...) завершил бы только подоболочку.
-for v in "$HOMESERVER_URL" "$SERVER_NAME" "${PUSH_GATEWAY_URL:-}" "${VAPID_PUBLIC_KEY:-}" "${BOT_USERS:-}" "${MC_HOMESERVER_URL:-}" "${MC_SERVER_NAME:-}" "${TELEGRAM_API_ID:-}" "${TELEGRAM_API_HASH:-}" "${LIVEKIT_ORIGINS:-}"; do
+for v in "$HOMESERVER_URL" "$SERVER_NAME" "${PUSH_GATEWAY_URL:-}" "${VAPID_PUBLIC_KEY:-}" "${BOT_USERS:-}" "${MC_HOMESERVER_URL:-}" "${MC_SERVER_NAME:-}" "${TELEGRAM_API_ID:-}" "${TELEGRAM_API_HASH:-}" "${LIVEKIT_ORIGINS:-}" "${MARI_OWNER:-}"; do
   case "$v" in
     *'"'* | *'\'*) echo "40-redline-config: недопустимый символ в значении: $v" >&2; exit 1 ;;
   esac
@@ -46,6 +46,13 @@ if [ -n "${TELEGRAM_API_ID:-}" ] && [ -n "${TELEGRAM_API_HASH:-}" ]; then
   \"telegram\": { \"apiId\": $TELEGRAM_API_ID, \"apiHash\": $(json_str "$TELEGRAM_API_HASH") }"
 fi
 
+# MXID владельца, которому доступен раздел «Мари» (пусто — раздел скрыт)
+mari=""
+if [ -n "${MARI_OWNER:-}" ]; then
+  mari=",
+  \"mariOwner\": $(json_str \"$MARI_OWNER\")"
+fi
+
 cat > /usr/share/nginx/html/config.json <<EOF
 {
   "homeserverUrl": $(json_str "$HOMESERVER_URL"),
@@ -53,7 +60,7 @@ cat > /usr/share/nginx/html/config.json <<EOF
   "pushGatewayUrl": $(json_str "${PUSH_GATEWAY_URL:-}"),
   "vapidPublicKey": $(json_str "${VAPID_PUBLIC_KEY:-}"),
   "botUsers": [$bots],
-  "calls": $calls$mc$tg
+  "calls": $calls$mc$tg$mari
 }
 EOF
 echo "40-redline-config: config.json для $SERVER_NAME готов"

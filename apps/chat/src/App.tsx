@@ -26,6 +26,7 @@ import { UserProfile } from './screens/UserProfile';
 import { TgDetail, TgListPage } from './tg/TgArea';
 import { ListPager } from './components/ListPager';
 import { TgConnect } from './tg/TgConnect';
+import { MariScreen } from './mari/MariScreen';
 import { isTgConnected } from './tg/client';
 import { useTgVersion } from './tg/hooks';
 import { PushPrompt } from './components/PushPrompt';
@@ -197,12 +198,16 @@ function AppContent() {
   useSmoothWheelSelector('.settings');
   useNativeEvents(client);
 
-  // клик по уведомлению: service worker просит открыть комнату
+  // клик по уведомлению: service worker просит открыть комнату или раздел
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
-      if (e.data?.type !== 'open-room' || typeof e.data.roomId !== 'string') return;
-      const roomId: string = e.data.roomId;
-      navigate.room(roomId);
+      if (e.data?.type === 'open-room' && typeof e.data.roomId === 'string') {
+        navigate.room(e.data.roomId);
+        return;
+      }
+      if (e.data?.type === 'open-route' && typeof e.data.route === 'string') {
+        location.hash = e.data.route;
+      }
     };
     navigator.serviceWorker?.addEventListener('message', onMessage);
     return () => navigator.serviceWorker?.removeEventListener('message', onMessage);
@@ -311,6 +316,7 @@ function AppContent() {
             {route.name === 'people' && <People />}
             {route.name === 'roles' && <Roles />}
             {route.name === 'tg-connect' && <TgConnect />}
+            {route.name === 'mari' && <MariScreen />}
             {isList && (
               <section className="pane pane--room pane--placeholder" aria-hidden="true">
                 <p>Выберите чат</p>

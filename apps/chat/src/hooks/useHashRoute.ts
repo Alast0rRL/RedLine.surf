@@ -21,7 +21,8 @@ export type Route =
   | { name: 'join'; code: string }
   | { name: 'tg' }
   | { name: 'tg-connect' }
-  | { name: 'tg-chat'; peerId: number };
+  | { name: 'tg-chat'; peerId: number }
+  | { name: 'mari' };
 
 /** Битый `%` в адресе не должен ронять приложение: берём часть как есть. */
 function decode(part: string): string {
@@ -51,6 +52,7 @@ function parse(hash: string): Route {
   if (hash === '#/tg/connect') return { name: 'tg-connect' };
   const tg = hash.match(/^#\/tg\/(-?\d+)$/);
   if (tg) return { name: 'tg-chat', peerId: Number(tg[1]) };
+  if (hash === '#/mari') return { name: 'mari' };
   if (hash === '#/settings') return { name: 'settings' };
   if (hash === '#/people') return { name: 'people' };
   if (hash === '#/roles' || hash === '#/mc-players') return { name: 'roles' };
@@ -174,6 +176,10 @@ export const navigate = {
   },
   tgConnect: () => {
     history.pushState({ rlFromList: true }, '', '#/tg/connect');
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  },
+  mari: () => {
+    history.pushState({ rlFromList: true }, '', '#/mari');
     window.dispatchEvent(new HashChangeEvent('hashchange'));
   },
   /** Назад из информации/профиля: шаг истории, иначе — запасной экран. */

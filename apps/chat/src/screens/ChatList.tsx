@@ -24,6 +24,7 @@ import { InviteModal, useCanInvite } from '../components/InviteModal';
 import { toggleTheme, useTheme } from '../lib/theme';
 import { useSmoothWheel } from '../hooks/useSmoothWheel';
 import { useMyAdmin } from '../hooks/useUserRoles';
+import { getConfig } from '../config';
 import { EASE, exitThen, glide, glideMs } from '../lib/motion';
 import '../styles/info.css';
 
@@ -236,7 +237,7 @@ function RowMenu({ menu, onClose, onToggle, onLeave }: { menu: MenuState; onClos
 /** Волна строк списка уже была в этой сессии. */
 let listRevealed = false;
 
-export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings, follow }: {
+export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings, onMari, follow }: {
   onClose: () => void;
   /** Открыто свайпом от края: панель ведёт этот палец (touch.identifier и откуда он начал). */
   follow?: { id: number; x0: number } | null;
@@ -244,6 +245,8 @@ export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings, follow }:
   onNewChat?: () => void;
   /** Вкладка Telegram: подключение и выход из аккаунта TG */
   onTgSettings?: () => void;
+  /** Раздел Мари (только для владельца) */
+  onMari?: () => void;
 }) {
   const theme = useTheme();
   const admin = useMyAdmin();
@@ -389,6 +392,11 @@ export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings, follow }:
             <Icon name="plus" size={20} /> Новый чат
           </button>
         )}
+        {onMari && (
+          <button type="button" className="side-menu__item" onClick={item(onMari)}>
+            <Icon name="bot" size={20} /> Мари
+          </button>
+        )}
         {onTgSettings && (
           <button type="button" className="side-menu__item" autoFocus={!onInvite && !onNewChat} onClick={item(onTgSettings)}>
             <Icon name="settings" size={20} /> Настройки Telegram
@@ -429,6 +437,7 @@ export function ChatList({ activeRoomId }: { activeRoomId?: string }) {
   const canInvite = useCanInvite();
   const [inviting, setInviting] = useState(false);
   const [sideMenu, setSideMenu] = useState<false | true | { id: number; x0: number }>(false);
+  const isMariOwner = client.getUserId() === getConfig().mariOwner && !!getConfig().mariOwner;
   const scrollRef = useRef<HTMLDivElement>(null);
   // волна строк — один раз за сессию и когда строки уже есть: раньше она шла при каждом монтировании
   // списка (возврат из чата) и обрывалась на полпути, если список перерисовывался раньше её конца
@@ -633,6 +642,7 @@ export function ChatList({ activeRoomId }: { activeRoomId?: string }) {
           follow={typeof sideMenu === 'object' ? sideMenu : null}
           onInvite={canInvite ? () => setInviting(true) : null}
           onNewChat={() => setNewChat(true)}
+          onMari={isMariOwner ? () => navigate.mari() : undefined}
         />
       )}
     </section>
