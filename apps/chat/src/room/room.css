@@ -137,7 +137,7 @@
 .bubble--file { min-width: min(14rem, 100%); }
 .file-card { display: flex; align-items: center; gap: 10px; width: 100%; padding: 4px 2px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .file-card__icon { display: grid; place-items: center; flex: none; width: 2.5rem; height: 2.5rem; border-radius: 50%; background: rgb(var(--chat-tint-rgb) / 0.12); }
-.msg--own .file-card__icon { background: rgb(255 255 255 / 0.22); }
+.msg--own .file-card__icon { background: rgb(var(--rl-red-500-rgb) / 0.12); color: var(--rl-color-accent); }
 .file-card__text { display: flex; flex-direction: column; min-width: 0; }
 .file-card__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 14rem; font-weight: var(--rl-weight-semibold); }
 .file-card__size { font-size: 12px; opacity: 0.75; }
@@ -203,7 +203,7 @@
 
 /* ============ Серии сообщений (Telegram-like) ============ */
 .timeline .msg { margin-top: 2px; }
-.timeline .msg--first { margin-top: 10px; }
+.timeline .msg--first { margin-top: 8px; }
 .timeline .msg--first:first-child { margin-top: 2px; }
 /* закругления: по умолчанию 18px; на стороне автора во внутренних пузырях 6px, «хвост» 4px у последнего */
 .timeline .msg:not(.msg--bot) .bubble { border-radius: 18px; }
@@ -225,12 +225,12 @@
 /* ============ Статус сообщения ============ */
 .msg .msg-status { gap: 4px; }
 .msg .msg-status svg { width: 16px; height: 16px; }
-.msg--own .msg-status { color: rgb(255 255 255 / 0.6); }
-.msg--own .msg-status--read { color: #fff; }
-.msg .msg-status--failed { flex-wrap: wrap; margin-top: 4px; font-size: 0.8125rem; font-weight: var(--rl-weight-semibold); color: #fff; }
-.msg .msg-status--failed .msg-status__text { color: #ffd2d8; }
-.msg .msg-status--failed button { display: inline-flex; align-items: center; gap: 4px; min-height: 1.75rem; padding: 2px 8px; border: 1px solid rgb(255 255 255 / 0.5); border-radius: var(--rl-radius-full); background: rgb(0 0 0 / 0.18); color: #fff; font: inherit; text-decoration: none; cursor: pointer; }
-.msg .msg-status--failed button:hover { background: rgb(0 0 0 / 0.3); }
+.msg--own .msg-status { color: var(--chat-meta); }
+.msg--own .msg-status--read { color: var(--rl-color-accent); }
+.msg .msg-status--failed { flex-wrap: wrap; margin-top: 4px; font-size: 0.8125rem; font-weight: var(--rl-weight-semibold); color: var(--rl-color-accent); }
+.msg .msg-status--failed .msg-status__text { color: var(--rl-color-accent); }
+.msg .msg-status--failed button { display: inline-flex; align-items: center; gap: 4px; min-height: 1.75rem; padding: 2px 8px; border: 1px solid rgb(var(--rl-red-500-rgb) / 0.5); border-radius: var(--rl-radius-full); background: transparent; color: var(--rl-color-accent); font: inherit; text-decoration: none; cursor: pointer; }
+.msg .msg-status--failed button:hover { background: rgb(var(--rl-red-500-rgb) / 0.08); }
 .bubble__failed { clear: both; }
 
 /* ============ Мелкий текст: не меньше 12px, в rem ============ */

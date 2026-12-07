@@ -269,7 +269,8 @@ export function useMatrixChat(client: MatrixClient, room: Room): { state: ChatTi
         placeholder: undecryptable ? 'undecryptable' : decrypting ? 'decrypting' : null,
         custom: !!renderer,
         botStyled: !own && isBotStyled(ev),
-        showAvatar: !own,
+        // в личке собеседник один — аватар у каждого сообщения только шумит (как в Telegram)
+        showAvatar: !own && room.getJoinedMemberCount() > 2,
         actionable: canAct(ev),
       } satisfies ChatMessage;
     });

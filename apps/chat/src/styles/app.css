@@ -5,7 +5,9 @@
 
 :root {
   /* Светлая тема, как на сайте */
-  --chat-bubble-own: var(--rl-red-500);
+  /* свои сообщения: светлый красный тон с красной кромкой справа, а не сплошная красная заливка */
+  --chat-bubble-own: #fdf0f2;
+  --chat-bubble-own-border: rgb(var(--rl-red-500-rgb) / 0.16);
   --chat-bubble-other: #fff;
   --chat-bubble-other-border: var(--rl-gray-200);
   --chat-bubble-bot: #fff;
@@ -23,7 +25,7 @@
   --chat-link-box: var(--rl-gray-100);
   --chat-accent-text: var(--rl-red-600);
   --chat-meta: #596170;
-  --chat-own-meta: rgb(255 255 255 / 0.9);
+  --chat-own-meta: var(--chat-meta);
   --chat-lines-opacity: 0.35;
   --chat-pane-blur: 8px;
   --chat-topbar-h: 3.5rem;
@@ -54,6 +56,8 @@
   --rl-color-border-strong: rgb(255 255 255 / 0.18);
   --chat-bubble-other: #171717;
   --chat-bubble-other-border: rgb(255 255 255 / 0.05);
+  --chat-bubble-own: #2a1418;
+  --chat-bubble-own-border: rgb(var(--rl-red-500-rgb) / 0.35);
   --chat-bubble-bot: #131313;
   --chat-screen: linear-gradient(rgb(0 0 0 / 0.85), rgb(5 5 5 / 0.92));
   --chat-pane: rgb(22 22 22 / 0.55);
@@ -67,7 +71,7 @@
   --chat-link-box: rgb(0 0 0 / 0.3);
   --chat-accent-text: #ff6b7d;
   --chat-meta: rgb(255 255 255 / 0.62);
-  --chat-own-meta: rgb(255 255 255 / 0.75);
+  --chat-own-meta: var(--chat-meta);
   --chat-lines-opacity: 0.45;
 }
 
@@ -437,25 +441,27 @@ a { color: inherit; }
 .bubble {
   position: relative;
   max-width: min(80%, 34rem);
-  padding: 7px 12px 6px;
+  padding: 6px 10px 5px;
   border-radius: 18px;
+  font-size: 0.9375rem;
   background: var(--chat-bubble-other);
   border: 1px solid var(--chat-bubble-other-border);
   overflow-wrap: anywhere;
-  line-height: 1.4;
+  line-height: 1.35;
 }
 .msg:not(.msg--own) .bubble { border-bottom-left-radius: 6px; }
 .msg:not(.msg--own):not(.msg--last) .bubble { border-bottom-left-radius: 6px; }
 .msg:not(.msg--own):not(.msg--first) .bubble { border-top-left-radius: 6px; }
 .msg--own .bubble {
   background: var(--chat-bubble-own);
-  border-color: transparent;
-  color: #fff;
+  border-color: var(--chat-bubble-own-border);
+  border-right: 3px solid var(--rl-color-accent);
+  color: var(--rl-color-text);
   border-bottom-right-radius: 6px;
 }
 .msg--own:not(.msg--first) .bubble { border-top-right-radius: 6px; }
 /* одинаковая лёгкая тень у всех пузырей (красное свечение было только у последнего своего и прыгало при новом сообщении) */
-.bubble { box-shadow: 0 1px 2px rgb(0 0 0 / 0.14); }
+.bubble { box-shadow: 0 1px 1px rgb(0 0 0 / 0.06); }
 
 /* Бот (Мари и др.): карточка с красной кромкой, HTML-разметка */
 .msg--bot .bubble {
@@ -503,9 +509,9 @@ a { color: inherit; }
 
 .msg-text { white-space: pre-wrap; }
 .msg-text a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
-.msg:not(.msg--own) .msg-text a { color: var(--chat-accent-text); }
+.msg .msg-text a { color: var(--chat-accent-text); }
 .msg-text--muted { color: var(--rl-color-text-muted); font-style: italic; display: inline-flex; gap: 6px; align-items: center; }
-.msg--own .msg-text--muted { color: rgb(255 255 255 / 0.75); }
+.msg--own .msg-text--muted { color: var(--rl-color-text-muted); }
 .msg-text--emoji { font-size: 2.5rem; line-height: 1.15; }
 .msg-text--html { white-space: normal; }
 .msg-text--html > :first-child { margin-top: 0; }
@@ -535,13 +541,13 @@ a { color: inherit; }
   background: rgb(var(--chat-tint-rgb) / 0.06);
   font-size: var(--rl-text-xs);
 }
-.msg--own .msg-reply { border-left-color: #fff; background: rgb(0 0 0 / 0.18); }
+.msg--own .msg-reply { border-left-color: var(--rl-color-accent); background: rgb(var(--rl-red-500-rgb) / 0.08); }
 .msg-reply__who { font-weight: var(--rl-weight-black); }
 .msg-reply__text { opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .msg-status { display: inline-flex; align-items: center; gap: 4px; }
-.msg-status--read { color: #fff; }
-.msg-status--failed { color: #ffd2d8; font-size: 0.75rem; }
+.msg-status--read { color: var(--rl-color-accent); }
+.msg-status--failed { color: var(--rl-color-accent); font-size: 0.75rem; }
 .msg-status--failed button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; }
 
 /* Фото */
@@ -589,8 +595,6 @@ a { color: inherit; }
 }
 .voice__play:active { scale: 0.92; }
 .voice__play .rl-spinner { width: 1rem; height: 1rem; border-color: #fff; border-right-color: transparent; }
-.msg--own .voice__play { background: #fff; color: var(--rl-red-500); }
-.msg--own .voice__play .rl-spinner { border-color: var(--rl-red-500); border-right-color: transparent; }
 .voice__wave {
   display: flex;
   align-items: center;
@@ -604,8 +608,6 @@ a { color: inherit; }
 }
 .voice__wave span { flex: 1; min-width: 2px; border-radius: 2px; background: rgb(var(--chat-tint-rgb) / 0.28); transition: background-color var(--m-fast) var(--m-out); }
 .voice__wave span.is-played { background: var(--rl-red-400); }
-.msg--own .voice__wave span { background: rgb(255 255 255 / 0.4); }
-.msg--own .voice__wave span.is-played { background: #fff; }
 .voice__meta { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; min-width: 2.6rem; }
 .voice__time { font-family: var(--rl-font-mono); font-size: 0.75rem; opacity: 0.85; }
 .voice__speed { padding: 1px 6px; border: 0; border-radius: var(--rl-radius-full); background: rgb(var(--chat-tint-rgb) / 0.15); color: inherit; font-size: 0.75rem; font-weight: var(--rl-weight-black); }
@@ -1343,3 +1345,11 @@ a { color: inherit; }
 /* с плашкой под шапкой лента начинается ниже плашки — лишний отступ не нужен */
 .pane--chat:has(> .topbar--notch + .banner) .timeline__inner { padding-top: var(--rl-space-3); }
 .pane--chat:has(> .topbar--notch + .banner) .day-sep { top: var(--rl-space-2); }
+
+/* Вариант «чистый»: в открытом чате на телефоне — спокойный фон без красных линий,
+   они остаются в списке; служебные строки тише переписки */
+@media (max-width: 899px) {
+  .app__lines { transition: opacity var(--m-base) var(--m-out); }
+  .app[data-view="detail"] .app__lines { opacity: 0; }
+}
+.timeline .state-notice { margin: var(--rl-space-2) auto; font-size: 0.75rem; opacity: 0.85; }
