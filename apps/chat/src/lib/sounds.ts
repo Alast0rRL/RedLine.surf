@@ -505,6 +505,13 @@ export function previewSound(kind: SoundKind, id: string): () => void {
   }
 
   if (id === 'none') return stop;
+  if (id === 'mari') {
+    // звук Мари — готовый файл (тот же, что в Android-приложении)
+    const audio = new Audio('/sounds/mari.wav');
+    void audio.play().catch(() => {});
+    assign({ stop: () => { audio.pause(); audio.currentTime = 0; } } as Playback);
+    return stop;
+  }
   const sound = NOTIFY_MELODIES[id as keyof typeof NOTIFY_MELODIES] ?? NOTIFY_MELODIES.drop;
   assign(playWebOnce(sound.melody, sound.duration));
   if (!playback) void playHtmlRendered(sound.melody, sound.duration, false).then(assign);

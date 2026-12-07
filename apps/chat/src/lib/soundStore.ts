@@ -1,4 +1,4 @@
-export type SoundKind = 'ringtone' | 'notify';
+export type SoundKind = 'ringtone' | 'notify' | 'mari';
 
 export const MAX_SOUND_SIZE = 3 * 1024 * 1024;
 
@@ -7,6 +7,7 @@ const STORE = 'files';
 const NAME_KEYS: Record<SoundKind, string> = {
   ringtone: 'rl.ringtone.name',
   notify: 'rl.notifySound.name',
+  mari: 'rl.mariSound.name',
 };
 
 function openDb(): Promise<IDBDatabase> {

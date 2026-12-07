@@ -111,6 +111,14 @@ class NativeBridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun openExternal(url: String) = activity.runOnUiThread { activity.openExternal(url) }
 
+    /** Звук уведомлений из настроек Redline: kind = message | mari | call (см. Sounds.set). */
+    @JavascriptInterface
+    fun setSound(kind: String, id: String, base64: String?, name: String?): Boolean =
+        runCatching { Sounds.set(ctx, kind, id, base64, name) }.getOrDefault(false)
+
+    @JavascriptInterface
+    fun soundId(kind: String): String = Sounds.id(ctx, kind)
+
     @JavascriptInterface
     fun vibrate(ms: Int) = activity.runOnUiThread { activity.vibrate(ms.toLong().coerceIn(1, 1000)) }
 }

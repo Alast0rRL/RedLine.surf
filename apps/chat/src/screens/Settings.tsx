@@ -27,6 +27,7 @@ import {
   setRingtone,
 } from '../lib/sounds';
 import { getSoundName, MAX_SOUND_SIZE, saveSound } from '../lib/soundStore';
+import { nativeSoundId, nativeSoundsAvailable, syncNativeSound } from '../lib/nativeSounds';
 import '../styles/sounds.css';
 
 const PUSH_TEXT: Record<PushState, string> = {
@@ -177,19 +178,31 @@ function PushRow() {
   );
 }
 
-type SoundKind = 'ringtone' | 'notify';
+type SoundKind = 'ringtone' | 'notify' | 'mari';
+
+/** Звук Мари выбирается только в Android-приложении: в браузере у уведомлений Мари свой звук не задать. */
+const MARI_SOUNDS: { id: string; label: string }[] = [
+  { id: 'mari', label: 'Мари' },
+  ...NOTIFY_SOUNDS,
+];
 
 function soundOptions(kind: SoundKind) {
-  return kind === 'ringtone' ? RINGTONES : NOTIFY_SOUNDS;
+  return kind === 'ringtone' ? RINGTONES : kind === 'mari' ? MARI_SOUNDS : NOTIFY_SOUNDS;
 }
 
 function currentSoundId(kind: SoundKind): string {
+  if (kind === 'mari') return nativeSoundId('mari') ?? 'mari';
   return kind === 'ringtone' ? getRingtone() : getNotifySound();
 }
 
 function chooseSound(kind: SoundKind, id: string) {
   if (kind === 'ringtone') setRingtone(id as ReturnType<typeof getRingtone>);
-  else setNotifySound(id as ReturnType<typeof getNotifySound>);
+  else if (kind === 'notify') setNotifySound(id as ReturnType<typeof getNotifySound>);
+  // в приложении тот же выбор — звук системных уведомлений (каналы Android)
+  void syncNativeSound(kind, id).then(
+    (ok) => { if (!ok && kind === 'mari') toast('Не удалось сменить звук', { variant: 'error' }); },
+    () => toast('Не удалось передать звук в приложение', { variant: 'error' }),
+  );
 }
 
 function soundLabel(kind: SoundKind, id: string): string {
@@ -217,7 +230,7 @@ function SoundPickerModal({
   const timerRef = useRef<number | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const options = soundOptions(kind);
-  const title = kind === 'ringtone' ? 'Мелодия звонка' : 'Звук уведомлений';
+  const title = kind === 'ringtone' ? 'Мелодия звонка' : kind === 'mari' ? 'Звук Мари' : 'Звук уведомлений';
 
   const stopPreview = () => {
     if (timerRef.current !== null) {
@@ -374,7 +387,16 @@ function SoundsGroup() {
         value={soundLabel('notify', getNotifySound())}
         onClick={() => setOpenKind('notify')}
       />
+      {nativeSoundsAvailable() && (
+        <SettingsRow
+          icon="music"
+          label="Звук Мари"
+          value={soundLabel('mari', currentSoundId('mari'))}
+          onClick={() => setOpenKind('mari')}
+        />
+      )}
       <SoundPickerModal kind="ringtone" open={openKind === 'ringtone'} onClose={close} />
+      <SoundPickerModal kind="mari" open={openKind === 'mari'} onClose={close} />
       <SoundPickerModal kind="notify" open={openKind === 'notify'} onClose={close} />
     </SettingsGroup>
   );

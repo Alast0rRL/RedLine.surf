@@ -33,6 +33,9 @@ export interface RedlineNativeApi {
   galleryList?(offset: number, limit: number): string;
   requestGallery?(): void;
   openAppSettings?(): void;
+  /** Звук канала уведомлений (сборка 8+): kind = message | mari | call. */
+  setSound?(kind: string, id: string, base64: string | null, name: string | null): boolean;
+  soundId?(kind: string): string;
 }
 
 export interface NativeGalleryItem {

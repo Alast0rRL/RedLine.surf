@@ -3,4 +3,6 @@
 <paths>
     <cache-path name="camera" path="camera/" />
     <cache-path name="avatars" path="avatars/" />
+    <!-- свой звук уведомлений (Sounds.kt) — его читает системный процесс уведомлений -->
+    <files-path name="sounds" path="sounds/" />
 </paths>

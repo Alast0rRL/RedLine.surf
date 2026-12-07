@@ -62,13 +62,9 @@ data class Incoming(
 }
 
 object Notifier {
-    // звук канала Android не даёт поменять после создания — новый id для «капли»
-    const val CH_MESSAGES = "messages_drop_v1"
-    private val OLD_CHANNELS = listOf("messages")
-    const val CH_CALLS = "calls"
+    // id каналов сообщений, звонков и Мари меняются вместе со звуком — см. Sounds.channel
     const val CH_ONGOING = "ongoing_call"
     const val CH_OTHER = "other"
-    const val CH_MARI = "mari_v1"
     private const val GROUP = "surf.redline.chat.MESSAGES"
     private const val SUMMARY_ID = 1
     const val ONGOING_CALL_ID = 2
@@ -79,11 +75,11 @@ object Notifier {
     fun createChannels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannelGroup(NotificationChannelGroup("chat", "Чат"))
-        val messages = NotificationChannel(CH_MESSAGES, "Сообщения", NotificationManager.IMPORTANCE_HIGH).apply {
+        val messages = NotificationChannel(Sounds.channel(ctx, Sounds.MESSAGE), "Сообщения", NotificationManager.IMPORTANCE_HIGH).apply {
             description = "Новые сообщения в чатах"
             group = "chat"
             setSound(
-                Uri.parse("android.resource://${ctx.packageName}/${R.raw.drop}"),
+                Sounds.uri(ctx, Sounds.MESSAGE),
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_NOTIFICATION)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -95,11 +91,11 @@ object Notifier {
             lightColor = ContextCompat.getColor(ctx, R.color.accent)
             setShowBadge(true)
         }
-        val calls = NotificationChannel(CH_CALLS, "Входящие звонки", NotificationManager.IMPORTANCE_HIGH).apply {
+        val calls = NotificationChannel(Sounds.channel(ctx, Sounds.CALL), "Входящие звонки", NotificationManager.IMPORTANCE_HIGH).apply {
             description = "Звонок на весь экран с мелодией"
             group = "chat"
             setSound(
-                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
+                Sounds.uri(ctx, Sounds.CALL),
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -114,11 +110,11 @@ object Notifier {
             group = "chat"
             setSound(null, null)
         }
-        val mari = NotificationChannel(CH_MARI, "Мари", NotificationManager.IMPORTANCE_HIGH).apply {
+        val mari = NotificationChannel(Sounds.channel(ctx, Sounds.MARI), "Мари", NotificationManager.IMPORTANCE_HIGH).apply {
             description = "Напоминания и сообщения от Мари"
             group = "chat"
             setSound(
-                Uri.parse("android.resource://${ctx.packageName}/${R.raw.mari}"),
+                Sounds.uri(ctx, Sounds.MARI),
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_NOTIFICATION)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -133,8 +129,12 @@ object Notifier {
         val other = NotificationChannel(CH_OTHER, "Прочее", NotificationManager.IMPORTANCE_DEFAULT).apply {
             group = "chat"
         }
-        OLD_CHANNELS.forEach { nm.deleteNotificationChannel(it) }
         nm.createNotificationChannels(listOf(messages, calls, ongoing, mari, other))
+        // прежние поколения каналов (звук сменили) и старый «messages» без капли — убрать
+        val keep = setOf(messages.id, calls.id, mari.id, CH_ONGOING, CH_OTHER)
+        nm.notificationChannels.map { it.id }
+            .filter { it !in keep && (it.startsWith("messages") || it.startsWith("calls") || it.startsWith("mari")) }
+            .forEach { nm.deleteNotificationChannel(it) }
     }
 
     fun canPost(ctx: Context): Boolean =
@@ -183,7 +183,7 @@ object Notifier {
             openRouteIntent(ctx, "/#/mari"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val n = NotificationCompat.Builder(ctx, CH_MARI)
+        val n = NotificationCompat.Builder(ctx, Sounds.channel(ctx, Sounds.MARI))
             .setSmallIcon(R.drawable.ic_notification_icon)
             .setColor(ContextCompat.getColor(ctx, R.color.accent))
             .setContentTitle("Мари")
@@ -313,7 +313,7 @@ object Notifier {
             .setShowsUserInterface(false)
             .build()
 
-        val n = NotificationCompat.Builder(ctx, CH_MESSAGES)
+        val n = NotificationCompat.Builder(ctx, Sounds.channel(ctx, Sounds.MESSAGE))
             .setSmallIcon(R.drawable.ic_notification_icon)
             .setColor(ContextCompat.getColor(ctx, R.color.accent))
             .setStyle(style)
@@ -339,7 +339,7 @@ object Notifier {
         }
     }
 
-    private fun summary(ctx: Context) = NotificationCompat.Builder(ctx, CH_MESSAGES)
+    private fun summary(ctx: Context) = NotificationCompat.Builder(ctx, Sounds.channel(ctx, Sounds.MESSAGE))
         .setSmallIcon(R.drawable.ic_notification_icon)
         .setColor(ContextCompat.getColor(ctx, R.color.accent))
         .setGroup(GROUP)
@@ -413,7 +413,7 @@ object Notifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val decline = ActionReceiver.pending(ctx, ActionReceiver.DECLINE_CALL, roomId)
 
-        val n = NotificationCompat.Builder(ctx, CH_CALLS)
+        val n = NotificationCompat.Builder(ctx, Sounds.channel(ctx, Sounds.CALL))
             .setSmallIcon(R.drawable.ic_notification_icon)
             .setColor(ContextCompat.getColor(ctx, R.color.accent))
             .setStyle(NotificationCompat.CallStyle.forIncomingCall(caller, decline, answer))
