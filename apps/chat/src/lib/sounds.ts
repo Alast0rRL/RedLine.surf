@@ -14,7 +14,7 @@ export const RINGTONES: { id: RingtoneId; label: string }[] = [
 ];
 
 export const NOTIFY_SOUNDS: { id: NotifyId; label: string }[] = [
-  { id: 'drop', label: 'Капля' },
+  { id: 'drop', label: 'Колокольчик' },
   { id: 'redline', label: 'RedLine' },
   { id: 'quiet', label: 'Тихий' },
   { id: 'none', label: 'Без звука' },
@@ -160,10 +160,33 @@ function melodyOutgoing(ctx: BaseAudioContext, out: AudioNode, at: number): numb
   return 5;
 }
 
+/* Колокольчик: синус с тихими 2-й и 3-й гармониками, быстрая атака и долгий спад. */
+function bell(ctx: BaseAudioContext, out: AudioNode, freq: number, at: number, duration: number, gain: number): void {
+  const partials: [number, number, number][] = [[1, 1, 1], [2, 0.16, 0.55], [3, 0.045, 0.35]];
+  for (const [mult, level, share] of partials) {
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, at);
+    env.gain.exponentialRampToValueAtTime(gain * level, at + 0.006);
+    env.gain.exponentialRampToValueAtTime(0.0001, at + 0.006 + duration * share);
+    env.connect(out);
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq * mult, at);
+    osc.connect(env);
+    osc.start(at);
+    osc.stop(at + duration + 0.02);
+    osc.onended = () => {
+      osc.disconnect();
+      env.disconnect();
+    };
+  }
+}
+
 function melodyDrop(ctx: BaseAudioContext, out: AudioNode, at: number): number {
-  note(ctx, out, 1200, at, 0.18, 0.18, 'sine', 0.4);
-  note(ctx, out, 600, at + 0.02, 0.13, 0.06, 'sine', 0.2);
-  return 0.35;
+  // Мягкий колокольчик ми → си (тот же звук записан в Android res/raw/drop.wav).
+  bell(ctx, out, 659, at, 0.5, 0.15);
+  bell(ctx, out, 988, at + 0.11, 0.9, 0.13);
+  return 1.1;
 }
 
 function melodyNotifyRedline(ctx: BaseAudioContext, out: AudioNode, at: number): number {
@@ -186,7 +209,7 @@ const RING_MELODIES: Record<Exclude<RingtoneId, 'custom'>, Melody> = {
 };
 
 const NOTIFY_MELODIES: Record<Exclude<NotifyId, 'none' | 'custom'>, { melody: Melody; duration: number }> = {
-  drop: { melody: melodyDrop, duration: 0.35 },
+  drop: { melody: melodyDrop, duration: 1.1 },
   redline: { melody: melodyNotifyRedline, duration: 0.4 },
   quiet: { melody: melodyQuiet, duration: 0.2 },
 };

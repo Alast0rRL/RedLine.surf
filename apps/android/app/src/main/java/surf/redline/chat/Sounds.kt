@@ -9,7 +9,7 @@ import androidx.core.content.FileProvider
 import java.io.File
 
 /**
- * Звуки уведомлений, выбранные в настройках Redline («Капля», «RedLine», свой файл…).
+ * Звуки уведомлений, выбранные в настройках Redline («Колокольчик», «RedLine», свой файл…).
  *
  * Android не даёт поменять звук у уже созданного канала, поэтому при смене звука канал
  * пересоздаётся с новым id (поколение gen); старый удаляется. Встроенные звуки — те же мелодии,
@@ -50,7 +50,7 @@ object Sounds {
         return when (kind) {
             MARI -> if (gen == 0) "mari_v1" else "mari_s$gen"
             CALL -> if (gen == 0) "calls" else "calls_s$gen"
-            else -> if (gen == 0) "messages_drop_v1" else "messages_s$gen"
+            else -> if (gen == 0) "messages_drop_v2" else "messages_s${gen}_v2"
         }
     }
 
