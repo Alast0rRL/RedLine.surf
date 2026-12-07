@@ -276,23 +276,25 @@ export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings, onMari, f
     }
   };
   /** Отпустили или нажали: одна доводка — открыть или закрыть за край, со скоростью пальца. */
-  const settle = (open: boolean, v = 0) => {
+  const closing = useRef<Promise<void> | null>(null);
+  const settle = (open: boolean, v = 0): Promise<void> => {
     const el = nav.current;
     const now = el ? new DOMMatrix(getComputedStyle(el).transform).m41 : 0;
     const ms = glideMs(open ? now : width() + now, v);
     if (open) {
       void glide(el, { transform: 'translateX(0px)' }, { ms });
       void glide(backdrop.current, { opacity: '1' }, { ms });
-      return;
+      return Promise.resolve();
     }
-    if (leaving.current) return;
+    if (leaving.current && closing.current) return closing.current;
     leaving.current = true;
     if (backdrop.current) backdrop.current.style.pointerEvents = 'none';
     const easing = v ? EASE.out : EASE.in;
     void glide(backdrop.current, { opacity: '0' }, { ms, easing });
-    void glide(el, { transform: 'translateX(-100%)' }, { ms, easing }).then(onClose);
+    closing.current = glide(el, { transform: 'translateX(-100%)' }, { ms, easing }).then(onClose);
+    return closing.current;
   };
-  const close = () => settle(false);
+  const close = () => void settle(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
     window.addEventListener('keydown', onKey);
@@ -369,9 +371,10 @@ export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings, onMari, f
     settle(!shut, Math.abs(s.v));
   };
   const touch = { onTouchStart, onTouchMove, onTouchEnd, onTouchCancel: onTouchEnd };
+  // сначала меню уезжает, потом открывается экран: иначе снимок перехода ловил меню на полпути
+  // и оно замирало серой полосой поверх въезжающих настроек
   const item = (fn: () => void) => () => {
-    close();
-    fn();
+    void settle(false).then(fn);
   };
 
   return (
@@ -445,7 +448,8 @@ export function ChatList({ activeRoomId }: { activeRoomId?: string }) {
   useSmoothWheel(scrollRef);
 
 
-  // свайп от левого края открывает меню; в комнате тот же жест означает «назад»
+  // свайп вправо по списку «Чатов» (в любом месте, не только от края — край на Android занят
+  // системным «назад») открывает меню; лента «Чаты | Telegram» отдаёт этот жест сюда сама
   useEffect(() => {
     let st: { id: number; x: number; y: number; t: number; mode: 'idle' | 'h' } | null = null;
     const onStart = (e: TouchEvent) => {
@@ -453,8 +457,10 @@ export function ChatList({ activeRoomId }: { activeRoomId?: string }) {
       if (e.touches.length !== 1 || !matchMedia('(max-width: 899px)').matches) return;
       if (document.querySelector('dialog[open], [role="dialog"], [role="menu"], .side-menu')) return;
       if (!document.querySelector('.app[data-view="list"]')) return;
+      if (location.hash.startsWith('#/tg')) return;
+      const target = e.target as HTMLElement;
+      if (!target.closest?.('.pane--list') || target.closest('input, textarea, .chat-switch__track')) return;
       const t = e.touches[0];
-      if (t.clientX > 24) return;
       st = { id: t.identifier, x: t.clientX, y: t.clientY, t: e.timeStamp, mode: 'idle' };
     };
     const onEnd = () => {
@@ -469,6 +475,8 @@ export function ChatList({ activeRoomId }: { activeRoomId?: string }) {
       const dy = t.clientY - s.y;
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
       st = null;
+      // жест уже забрала лента страниц (листает к Telegram)
+      if (e.defaultPrevented) return;
       if (dx <= Math.abs(dy) * 1.2) return;
       if (e.cancelable) e.preventDefault();
       // дальше панель ведёт сама SideMenu, тем же пальцем — без прыжка на отпускании

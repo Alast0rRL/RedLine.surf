@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Message, TelegramClient } from '@mtcute/web';
 import type { ChatBackend, ChatButton, ChatForwardTarget, ChatMedia, ChatMessage, ChatReplyKeyboard, ChatTimelineState, ChatUpload } from '../chat/types';
 import type { VoiceRecording } from '../lib/voice/recorder';
-import { getTg, notifyTgRead, tgErrorText } from './client';
+import { getTg, kickTg, notifyTgRead, tgErrorText } from './client';
 import { loadDialogs, tgAvatar } from './data';
 
 const PAGE = 50;
@@ -310,6 +310,7 @@ export function useTgChat(peerId: number, ready: boolean): { state: ChatTimeline
   const msgsRef = useRef<Message[] | null>(null);
   msgsRef.current = msgs;
   const busyOlder = useRef(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!ready) return;
@@ -318,6 +319,16 @@ export function useTgChat(peerId: number, ready: boolean): { state: ChatTimeline
     setMsgs(null);
     setAtStart(false);
     setError(null);
+    // переписка не пришла за 15 с — соединение мёртвое: один раз переподключаемся и грузим заново,
+    // дальше честно показываем ошибку вместо вечной загрузки
+    const watchdog = window.setTimeout(() => {
+      if (!alive || msgsRef.current) return;
+      if (attempt < 1) {
+        kickTg();
+        setAttempt((a) => a + 1);
+      } else setError('Telegram не отвечает. Проверьте интернет и откройте чат ещё раз');
+    }, 15_000);
+    offs.push(() => window.clearTimeout(watchdog));
     (async () => {
       const tg = await getTg();
       const [peer, dialog] = await Promise.all([tg.getPeer(peerId), tg.getPeerDialogs(peerId).then((d) => d[0] ?? null).catch(() => null)]);
@@ -420,7 +431,7 @@ export function useTgChat(peerId: number, ready: boolean): { state: ChatTimeline
         }
       }
     };
-  }, [peerId, ready]);
+  }, [peerId, ready, attempt]);
 
   // «печатает» гаснет само через 6 секунд
   useEffect(() => {

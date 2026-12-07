@@ -128,7 +128,19 @@ export function useHashRoute(): Route {
   return route;
 }
 
+/** Предыдущий адрес — чтобы «вернуться в чат» шагом назад, а не новым экраном поверх. */
+let curHash = typeof location !== 'undefined' ? location.hash : '';
+let prevHash = '';
+if (typeof window !== 'undefined') {
+  window.addEventListener('hashchange', () => {
+    if (location.hash === curHash) return;
+    prevHash = curHash;
+    curHash = location.hash;
+  });
+}
+
 export const navigate = {
+  previousHash: (): string => prevHash,
   list: () => {
     // если пришли из списка — шаг назад сохраняет историю чистой
     if (history.state?.rlFromList) history.back();

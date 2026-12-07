@@ -5,6 +5,8 @@
 //   node scripts/bugs.mjs            — только новые с прошлого раза
 //   node scripts/bugs.mjs --all      — всё сначала (до 200 последних в каждом чате)
 //   node scripts/bugs.mjs --reply "$event" "текст"  — ответить автору в том же личном чате
+//   node scripts/bugs.mjs --done "текст" $ev1 $ev2 … — баги исправлены: написать итог и удалить их сообщения
+//     из чата (автор просил, чтобы исправленное не висело); итог пишется без ответа на удалённое
 //
 // Данные входа: ~/keys/redline-bugbot.json ({homeserver, user_id, access_token}), не в git.
 import fs from 'node:fs';
@@ -65,6 +67,41 @@ async function reply(eventId, text) {
     return;
   }
   throw new Error(`Сообщение ${eventId} не найдено ни в одном чате бота`);
+}
+
+/** Где лежит событие: комната бота и само событие. */
+async function locate(eventId) {
+  for (const roomId of await rooms()) {
+    try {
+      const ev = await (await api('GET', `/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/event/${encodeURIComponent(eventId)}`)).json();
+      return { roomId, ev };
+    } catch { /* не в этой комнате */ }
+  }
+  return null;
+}
+
+/** Исправлено: итог в чат автору, сами сообщения о багах — удалить. */
+async function done(text, eventIds) {
+  const found = [];
+  for (const id of eventIds) {
+    const f = await locate(id);
+    if (f) found.push({ id, ...f });
+    else console.warn(`Не найдено: ${id}`);
+  }
+  const roomsUsed = [...new Set(found.map((f) => f.roomId))];
+  for (const roomId of roomsUsed) {
+    await api('PUT', `/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/send/m.room.message/d${Date.now()}`, { msgtype: 'm.text', body: text });
+  }
+  let removed = 0;
+  for (const f of found) {
+    try {
+      await api('PUT', `/_matrix/client/v3/rooms/${encodeURIComponent(f.roomId)}/redact/${encodeURIComponent(f.id)}/x${Date.now()}${removed}`, { reason: 'Исправлено' });
+      removed++;
+    } catch (e) {
+      console.warn(`Не удалил ${f.id}: ${e.message}`);
+    }
+  }
+  console.log(`Итог отправлен, удалено сообщений: ${removed} из ${eventIds.length}.`);
 }
 
 async function fetchNew(all) {
@@ -128,4 +165,5 @@ async function fetchNew(all) {
 
 const args = process.argv.slice(2);
 if (args[0] === '--reply') await reply(args[1], args.slice(2).join(' '));
+else if (args[0] === '--done') await done(args[1], args.slice(2));
 else await fetchNew(args.includes('--all'));

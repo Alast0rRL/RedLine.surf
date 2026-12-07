@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type PointerEvent as RPointerEvent } from 'react';
 import { formatDuration } from '../lib/events';
 import { isVoiceRecordingSupported, VoiceRecorder } from '../lib/voice/recorder';
-import { Button, Icon, Modal, toast } from '../components/ui';
-import { FileGlyph, formatSize } from '../room/FileMessage';
+import { Button, Icon, toast } from '../components/ui';
+import { FileGlyph } from '../room/FileMessage';
 import { ChatAvatar } from './ChatAvatar';
-import { PhotoCrop } from './PhotoCrop';
+import { AttachSheet, type AttachItem } from './AttachSheet';
 import type { ChatBackend, ChatButton, ChatMentionCandidate, ChatMessage, ChatReplyKeyboard } from './types';
 import { ChatReplyKeyboardView } from './ChatKeyboard';
 import { markSendOrigin } from '../lib/sendFlight';
@@ -21,12 +21,6 @@ type RecState =
   | { kind: 'starting' }
   | { kind: 'recording'; locked: boolean; dx: number; dy: number };
 
-type AttachItem = {
-  id: string;
-  file: File;
-  url: string | null; // object URL для image/video превью
-  kind: 'image' | 'video' | 'file';
-};
 
 const coarsePointer = () => window.matchMedia('(pointer: coarse)').matches;
 const vibrate = (ms: number) => navigator.vibrate?.(ms);
@@ -77,14 +71,12 @@ export function ChatComposer({ backend, context, onClearContext, replyKeyboard }
   const [attachMenu, setAttachMenu] = useState(false);
   const [attachItems, setAttachItems] = useState<AttachItem[]>([]);
   const [attachOpen, setAttachOpen] = useState(false);
-  const [cropId, setCropId] = useState<string | null>(null);
   const [attachCaption, setAttachCaption] = useState('');
   const [attachSending, setAttachSending] = useState(false);
   const attachItemsRef = useRef<AttachItem[]>([]);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const attachPhotoInput = useRef<HTMLInputElement>(null);
   const attachFileInput = useRef<HTMLInputElement>(null);
-  const attachMoreInput = useRef<HTMLInputElement>(null);
   const draftBeforeEdit = useRef<string | null>(null);
   const editing = context?.kind === 'edit' ? context.m : null;
   const replying = context?.kind === 'reply' ? context.m : null;
@@ -326,15 +318,12 @@ export function ChatComposer({ backend, context, onClearContext, replyKeyboard }
     setAttachOpen(false);
     setAttachItems((prev) => { revokeAttach(prev); return []; });
     setAttachCaption('');
-    if (attachMoreInput.current) attachMoreInput.current.value = '';
     if (attachPhotoInput.current) attachPhotoInput.current.value = '';
     if (attachFileInput.current) attachFileInput.current.value = '';
   };
 
-  const cropItem = cropId ? attachItems.find((x) => x.id === cropId) ?? null : null;
   // подменяем файл кадрированным, id и порядок сохраняем
   const cropDone = (id: string, file: File) => {
-    setCropId(null);
     setAttachItems((prev) => prev.map((x) => {
       if (x.id !== id) return x;
       if (x.url) URL.revokeObjectURL(x.url);
@@ -356,7 +345,6 @@ export function ChatComposer({ backend, context, onClearContext, replyKeyboard }
     const list = [...(files ?? [])];
     if (!list.length) return;
     setAttachItems((prev) => [...prev, ...makeAttachItems(list)]);
-    if (attachMoreInput.current) attachMoreInput.current.value = '';
   };
 
   const pickAnyFiles = (files: FileList | null) => {
@@ -675,83 +663,21 @@ export function ChatComposer({ backend, context, onClearContext, replyKeyboard }
         )}
       </div>
 
-      <Modal
-        open={attachOpen}
-        onClose={closeAttachPreview}
-        title={attachItems.length > 1 ? `Отправить ${attachItems.length} файл(ов)` : 'Отправить файл'}
-        className="attach-modal"
-        actions={
-          <>
-            <Button variant="ghost" onClick={closeAttachPreview} disabled={attachSending}>Отмена</Button>
-            <Button variant="primary" onClick={() => void sendAttach()} disabled={attachSending || !attachItems.length || tooBig.length > 0} busy={attachSending}>
-              {attachItems.length > 1 ? `Отправить ${attachItems.length}` : 'Отправить'}
-            </Button>
-          </>
-        }
-      >
-        <div className="attach-sheet">
-          <div className="attach-grid" aria-label="Выбранные файлы">
-            {attachItems.map((it) => (
-              <div key={it.id} className={`attach-tile${tooBig.includes(it) ? ' attach-tile--too-big' : ''}`}>
-                {it.kind === 'image' && it.url ? (
-                  <img className="attach-tile__preview" src={it.url} alt={it.file.name} />
-                ) : it.kind === 'video' && it.url ? (
-                  <div className="attach-tile__preview attach-tile__video">
-                    <video src={it.url} muted preload="metadata" />
-                    <span className="attach-tile__play"><Icon name="play" size={20} /></span>
-                  </div>
-                ) : (
-                  <div className="attach-tile__file">
-                    <FileGlyph size={28} />
-                    <span className="attach-tile__name" title={it.file.name}>{it.file.name}</span>
-                    <span className="attach-tile__size">{formatSize(it.file.size)}</span>
-                  </div>
-                )}
-                {it.kind === 'image' && it.file.type !== 'image/gif' && (
-                  <button type="button" className="attach-tile__crop" aria-label="Кадрировать" onClick={() => setCropId(it.id)}>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M6 2v14a2 2 0 0 0 2 2h14" />
-                      <path d="M18 22V8a2 2 0 0 0-2-2H2" />
-                    </svg>
-                  </button>
-                )}
-                <button type="button" className="attach-tile__remove" aria-label={`Убрать ${it.file.name}`} onClick={() => removeAttachItem(it.id)}>
-                  <Icon name="close" size={14} />
-                </button>
-              </div>
-            ))}
-            <button type="button" className="attach-tile attach-tile--add" onClick={() => attachMoreInput.current?.click()} aria-label="Добавить ещё">
-              <Icon name="plus" size={24} />
-              <span>Добавить</span>
-            </button>
-            <input ref={attachMoreInput} type="file" multiple hidden onChange={(e) => addMoreAttach(e.target.files)} />
-          </div>
-          {cropItem && (
-            <PhotoCrop file={cropItem.file} onCancel={() => setCropId(null)} onDone={(f) => cropDone(cropItem.id, f)} />
-          )}
-          {tooBig.length > 0 && maxBytes && (
-            <p className="attach-error" role="alert">
-              {tooBig.length === 1
-                ? `«${tooBig[0].file.name}» — ${formatSize(tooBig[0].file.size)}, а можно не больше ${formatSize(maxBytes)}. Уберите его или обрежьте видео.`
-                : `${tooBig.length} файла больше ${formatSize(maxBytes)} — уберите их или обрежьте видео.`}
-            </p>
-          )}
-          <textarea
-            className="rl-input attach-caption"
-            rows={2}
-            placeholder="Подпись…"
-            value={attachCaption}
-            onChange={(e) => setAttachCaption(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey && !coarsePointer() && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                void sendAttach();
-              }
-            }}
-            aria-label="Подпись"
-          />
-        </div>
-      </Modal>
+      {attachOpen && attachItems.length > 0 && (
+        <AttachSheet
+          items={attachItems}
+          caption={attachCaption}
+          onCaption={setAttachCaption}
+          sending={attachSending}
+          tooBig={tooBig}
+          maxBytes={maxBytes}
+          onClose={closeAttachPreview}
+          onSend={() => void sendAttach()}
+          onRemove={removeAttachItem}
+          onAddMore={addMoreAttach}
+          onCrop={cropDone}
+        />
+      )}
     </div>
   );
 }

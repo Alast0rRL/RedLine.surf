@@ -41,59 +41,6 @@
 .attach-menu__item svg { color: var(--rl-color-accent); flex: none; }
 .attach-menu__backdrop { position: fixed; inset: 0; z-index: 29; }
 
-/* ---------- предпросмотр ---------- */
-.attach-modal { width: min(32rem, calc(100vw - 24px)); }
-.attach-sheet { display: flex; flex-direction: column; gap: 12px; }
-.attach-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-  gap: 8px;
-  max-height: 50vh;
-  overflow-y: auto;
-  padding: 2px;
-}
-.attach-tile {
-  position: relative;
-  aspect-ratio: 1;
-  border-radius: 12px;
-  overflow: hidden;
-  background: var(--rl-color-surface);
-  border: 1px solid var(--rl-color-border);
-}
-.attach-tile__preview { width: 100%; height: 100%; object-fit: cover; display: block; }
-.attach-tile__video { position: relative; }
-.attach-tile__video video { width: 100%; height: 100%; object-fit: cover; display: block; }
-.attach-tile__play {
-  position: absolute; inset: 0; margin: auto;
-  width: 36px; height: 36px; border-radius: 50%;
-  display: grid; place-items: center;
-  background: rgb(0 0 0 / 0.55); color: #fff;
-}
-.attach-tile__file {
-  height: 100%;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 4px; padding: 8px; text-align: center;
-}
-.attach-tile__name {
-  font-size: 12px; font-weight: 600; color: var(--rl-color-text);
-  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.attach-tile__size { font-size: 11px; color: var(--rl-color-text-muted); }
-.attach-tile__remove {
-  position: absolute; top: 6px; right: 6px;
-  width: 24px; height: 24px; border-radius: 50%;
-  border: 0; display: grid; place-items: center;
-  background: rgb(0 0 0 / 0.6); color: #fff; cursor: pointer;
-}
-.attach-tile__remove:active { transform: scale(0.9); }
-.attach-tile__crop {
-  position: absolute; top: 6px; left: 6px;
-  width: 24px; height: 24px; border-radius: 50%;
-  border: 0; display: grid; place-items: center;
-  background: rgb(0 0 0 / 0.6); color: #fff; cursor: pointer;
-}
-.attach-tile__crop:active { transform: scale(0.9); }
-
 /* ---------- кадрирование фото ---------- */
 .photo-crop {
   position: fixed; inset: 0; z-index: 10;
@@ -150,15 +97,6 @@
 .photo-crop__btn:disabled { opacity: 0.5; cursor: default; }
 .photo-crop__btn--primary { background: var(--rl-color-accent); border-color: transparent; color: #fff; }
 .photo-crop__msg { margin: auto; padding: 24px; text-align: center; }
-.attach-tile--add {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-  border-style: dashed; border-color: var(--rl-color-border-strong, var(--rl-color-border));
-  background: transparent; color: var(--rl-color-text-muted);
-  font: inherit; font-size: 12px; cursor: pointer;
-}
-.attach-tile--add:hover { color: var(--rl-color-accent); border-color: var(--rl-color-accent); }
-.attach-caption { width: 100%; resize: none; min-height: 3rem; max-height: 9rem; }
-
 /* ---------- альбом в ленте ---------- */
 .msg-album {
   display: grid;
@@ -184,6 +122,106 @@
 /* подпись под фото/альбомом/файлом */
 .msg-caption { padding-top: 6px; overflow-wrap: anywhere; }
 
-/* файл больше лимита сервера: красная рамка на плитке и пояснение над подписью */
-.attach-tile--too-big { outline: 2px solid var(--rl-color-accent); outline-offset: -2px; }
-.attach-error { margin: 0; font-size: var(--rl-text-sm); color: var(--rl-color-accent); }
+/* ---------- отправка вложений (chat/AttachSheet.tsx): как в Telegram — фото на весь экран ---------- */
+.asheet {
+  position: fixed; inset: 0; z-index: calc(var(--rl-z-overlay) + 5);
+  display: flex; flex-direction: column;
+  background: #0c0c0e; color: #fff;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  animation: asheet-in var(--m-base) var(--m-out);
+}
+@keyframes asheet-in { from { opacity: 0; transform: translateY(24px); } }
+.asheet__top {
+  display: flex; align-items: center; gap: 4px;
+  min-height: 56px; padding: 4px 8px;
+}
+.asheet__title { flex: 1; min-width: 0; padding-left: 8px; font-weight: 600; font-size: 17px; }
+.asheet__icon {
+  display: grid; place-items: center; width: 44px; height: 44px; flex: none;
+  border: 0; border-radius: 50%; background: transparent; color: #fff; cursor: pointer;
+}
+.asheet__icon:hover, .asheet__icon:focus-visible { background: rgb(255 255 255 / 0.1); outline: none; }
+.asheet__icon:active { transform: scale(0.92); }
+.asheet__icon:disabled { opacity: 0.4; }
+
+/* лента слайдов: листается пальцем, каждый слайд на всю ширину */
+.asheet__stage {
+  flex: 1; min-height: 0;
+  display: flex; overflow-x: auto; overflow-y: hidden;
+  scroll-snap-type: x mandatory; overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.asheet__stage::-webkit-scrollbar { display: none; }
+.asheet__slide {
+  flex: 0 0 100%; margin: 0; min-width: 0;
+  display: grid; place-items: center; padding: 4px 12px;
+  scroll-snap-align: center; scroll-snap-stop: always;
+}
+.asheet__slide img,
+.asheet__slide video {
+  max-width: 100%; max-height: 100%; object-fit: contain; display: block;
+  border-radius: 10px; user-select: none;
+}
+.asheet__slide.is-too-big img,
+.asheet__slide.is-too-big video,
+.asheet__slide.is-too-big .asheet__file { outline: 2px solid var(--rl-color-accent); outline-offset: 2px; }
+.asheet__file {
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  width: min(18rem, 80%); padding: 28px 20px; border-radius: 20px;
+  background: rgb(255 255 255 / 0.07); text-align: center; color: #fff;
+}
+.asheet__file svg { color: var(--rl-color-accent); }
+.asheet__file-name { font-weight: 600; overflow-wrap: anywhere; }
+.asheet__file-size { font-size: 13px; opacity: 0.6; }
+.asheet__error { margin: 0 16px 6px; font-size: 13px; color: #ff8a8a; text-align: center; }
+
+/* миниатюры: текущая обведена, «+» добавляет ещё */
+.asheet__thumbs {
+  display: flex; gap: 6px; align-items: center; justify-content: center;
+  padding: 8px 12px; overflow-x: auto; scrollbar-width: none;
+}
+.asheet__thumbs::-webkit-scrollbar { display: none; }
+.asheet__thumb {
+  flex: none; width: 48px; height: 48px; padding: 0; overflow: hidden;
+  display: grid; place-items: center;
+  border: 2px solid transparent; border-radius: 10px;
+  background: rgb(255 255 255 / 0.1); color: #fff; cursor: pointer;
+  opacity: 0.6; transition: opacity var(--m-fast) var(--m-out), border-color var(--m-fast) var(--m-out);
+}
+.asheet__thumb img, .asheet__thumb video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.asheet__thumb.is-current { opacity: 1; border-color: #fff; }
+.asheet__thumb.is-too-big { border-color: var(--rl-color-accent); }
+.asheet__thumb--add { opacity: 1; border: 1.5px dashed rgb(255 255 255 / 0.35); }
+.asheet__thumb--add:hover { border-color: #fff; }
+
+/* подпись и отправка — одна строка, как поле ввода чата */
+.asheet__bar {
+  display: flex; align-items: flex-end; gap: 8px;
+  padding: 6px 10px 10px;
+}
+.asheet__caption {
+  flex: 1; min-width: 0; resize: none;
+  min-height: 46px; max-height: 140px; padding: 12px 18px;
+  border: 1px solid rgb(255 255 255 / 0.14); border-radius: 23px;
+  background: rgb(255 255 255 / 0.08); color: #fff;
+  font: inherit; font-size: 16px; line-height: 1.35;
+}
+.asheet__caption::placeholder { color: rgb(255 255 255 / 0.5); }
+.asheet__caption:focus { outline: none; border-color: rgb(255 255 255 / 0.35); }
+.asheet__send {
+  position: relative; flex: none;
+  display: grid; place-items: center; width: 46px; height: 46px;
+  border: 0; border-radius: 50%;
+  background: var(--rl-color-accent); color: #fff; cursor: pointer;
+  box-shadow: 0 6px 18px rgb(200 16 46 / 0.35);
+}
+.asheet__send:active { transform: scale(0.93); }
+.asheet__send:disabled { opacity: 0.5; cursor: default; }
+.asheet__badge {
+  position: absolute; top: -4px; right: -4px;
+  min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;
+  display: grid; place-items: center;
+  background: #fff; color: var(--rl-color-accent); font-size: 12px; font-weight: 700;
+  border: 2px solid #0c0c0e;
+}
+@media (prefers-reduced-motion: reduce) { .asheet { animation: none; } }

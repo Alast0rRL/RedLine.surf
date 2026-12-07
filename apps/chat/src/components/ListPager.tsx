@@ -298,6 +298,11 @@ export function ListPager({ tab, chats, tg }: { tab: Tab; chats: ReactNode; tg: 
       if (st.mode === 'idle') {
         if (Math.max(Math.abs(dx), Math.abs(dy)) < LOCK_PX) return;
         if (Math.abs(dx) > Math.abs(dy) * 1.2) {
+          // на «Чатах» слева страниц нет: свайп вправо открывает боковое меню (ChatList), не резинку
+          if (!st.sw && dx > 0 && engine.p <= 0.01) {
+            st = null;
+            return;
+          }
           st.mode = 'h';
           // поймали на лету — продолжаем с того места, где лента сейчас
           st.p0 = engine.p;

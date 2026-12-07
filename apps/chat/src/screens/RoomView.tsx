@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ClientEvent, KnownMembership, RoomEvent, RoomMemberEvent, type MatrixClient, type Room, type RoomMember } from 'matrix-js-sdk';
 import { useClient } from '../state/MatrixContext';
 import { navigate } from '../hooks/useHashRoute';
@@ -18,6 +18,7 @@ import { ExtraIcon, SavedAvatar } from '../components/extraIcons';
 import { isSavedRoom, SAVED_NAME } from '../lib/saved';
 import { roomAvatarMxc } from './ChatList';
 import { useTabIcon } from '../hooks/useTabIcon';
+import { takeRoomSearch } from '../lib/roomSearchRequest';
 import '../styles/info.css';
 
 function subtitle(room: Room, typing: string[], isDm: boolean): string {
@@ -62,7 +63,8 @@ function RoomScreen({ client, room, encrypted }: { client: MatrixClient; room: R
   const onEdit = useCallback((m: ChatMessage) => setContext({ kind: 'edit', m }), []);
   const clearContext = useCallback(() => setContext(null), []);
 
-  const [searching, setSearching] = useState(false);
+  // поиск открывают из профиля / сведений о группе: они просят его и возвращаются в чат
+  const [searching, setSearching] = useState(() => takeRoomSearch(room.roomId));
   const [searchTarget, setSearchTarget] = useState<SearchTarget | null>(null);
   const closeSearch = useCallback(() => setSearching(false), []);
 
@@ -80,7 +82,7 @@ function RoomScreen({ client, room, encrypted }: { client: MatrixClient; room: R
       {searching ? (
         <RoomSearch client={client} room={room} onClose={closeSearch} onTarget={setSearchTarget} />
       ) : (
-        <header className={`topbar topbar--room topbar--notch${canCall ? ' topbar--calls' : ''}`} style={{ '--notch-side': canCall ? '8.5rem' : '3.25rem' } as CSSProperties}>
+        <header className="topbar topbar--room topbar--notch">
           <Button variant="ghost" icon aria-label="Назад к чатам" className="topbar__back" onClick={() => navigate.list()}>
             <Icon name="back" />
           </Button>
@@ -100,19 +102,12 @@ function RoomScreen({ client, room, encrypted }: { client: MatrixClient; room: R
               </span>
             </span>
           </button>
+          {/* звонок — второй каплей справа; видеозвонок и поиск — в профиле собеседника / сведениях о группе */}
           {canCall && (
-            <>
-              <Button variant="ghost" icon aria-label="Аудиозвонок" disabled={callBusy} onClick={() => void startCall(room.roomId, false)}>
-                <ExtraIcon name="phone" size={20} />
-              </Button>
-              <Button variant="ghost" icon aria-label="Видеозвонок" disabled={callBusy} onClick={() => void startCall(room.roomId, true)}>
-                <ExtraIcon name="video" size={20} />
-              </Button>
-            </>
+            <button type="button" className="topbar__drop" aria-label="Позвонить" disabled={callBusy} onClick={() => void startCall(room.roomId, false)}>
+              <ExtraIcon name="phone" size={20} />
+            </button>
           )}
-          <Button variant="ghost" icon aria-label="Поиск в чате" onClick={() => setSearching(true)}>
-            <ExtraIcon name="search" size={20} />
-          </Button>
         </header>
       )}
       {peerInvite && (

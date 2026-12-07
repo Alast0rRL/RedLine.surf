@@ -92,15 +92,17 @@
   .topbar__wide { display: none !important; }
 }
 .side-menu-backdrop {
-  position: fixed; inset: 0; z-index: var(--rl-z-overlay); background: rgb(0 0 0 / 0.4);
-  animation: side-menu-fade var(--m-fast) var(--m-out);
+  position: fixed; inset: 0; z-index: var(--rl-z-overlay); background: rgb(0 0 0 / 0.32);
+  /* затемнение идёт вместе с панелью (та же длина и кривая): раньше оно набиралось вдвое быстрее,
+     и на мгновение весь список становился серым ещё до появления меню */
+  animation: side-menu-fade var(--m-base) var(--m-out);
 }
 .side-menu {
   position: fixed; z-index: calc(var(--rl-z-overlay) + 1); top: 0; bottom: 0; left: 0;
   width: min(18rem, 82vw); display: flex; flex-direction: column; gap: 2px;
   padding: calc(var(--chat-safe-top, 0px) + var(--rl-space-2)) var(--rl-space-2) var(--rl-space-4);
   background: var(--rl-color-surface, var(--chat-bg)); border-right: 1px solid var(--rl-color-border-strong);
-  box-shadow: 8px 0 28px rgb(0 0 0 / 0.35);
+  box-shadow: 4px 0 20px rgb(0 0 0 / 0.16);
   animation: side-menu-in var(--m-base) var(--m-out);
 }
 .side-menu__head {

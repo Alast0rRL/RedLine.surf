@@ -384,14 +384,15 @@ export function ChatTimeline({ backend, state, onReply, onEdit, highlight = null
     <div className="timeline" ref={scroller} onScroll={onScroll} role="log" aria-live="polite" aria-relevant="additions">
       <div className="timeline__inner">
         {state.error && <div className="state-notice">{state.error}</div>}
-        {!state.atStart ? (
+        {/* пока первая страница не пришла (или ошибка) — только крутилка, без «Загрузить ещё» */}
+        {state.messages === null ? null : !state.atStart ? (
           <div className="timeline__older">
             {state.loadingOlder ? <span className="rl-spinner" /> : <Button size="sm" variant="ghost" onClick={loadOlder}>Загрузить ещё</Button>}
           </div>
         ) : (
           <div className="timeline__start">{state.cleared ? 'История очищена' : 'Начало переписки'}</div>
         )}
-        {state.messages === null && <div className="timeline__older"><span className="rl-spinner" /></div>}
+        {state.messages === null && !state.error && <div className="timeline__older"><span className="rl-spinner" /></div>}
         {renderItems.map((item, i) => {
           const m = item.m;
           // соседей ищем среди реально отрисованных сообщений (служебные/скрытые в альбоме не учитываем)

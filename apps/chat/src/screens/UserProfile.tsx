@@ -10,6 +10,10 @@ import { RoleChips } from '../components/RoleChips';
 import { ExtraIcon } from '../components/extraIcons';
 import { useUserRoles } from '../hooks/useUserRoles';
 import { BigAvatar, InfoFrame, useRoomRefresh } from './infoParts';
+import { callsEnabled } from '../config';
+import { isBotUser } from '../bots/registry';
+import { useCall, start as startCall } from '../call/CallManager';
+import { openRoomSearch } from '../lib/roomSearchRequest';
 
 interface Info {
   name: string;
@@ -43,6 +47,8 @@ export function UserProfile({ userId }: { userId: string }) {
   }, [client, userId, fallbackName]);
 
   const dmId = own ? null : findExistingDm(client, userId);
+  const canCall = !!dmId && callsEnabled() && !isBotUser(userId);
+  const callBusy = useCall().phase !== 'idle';
   const muted = dmId ? isRoomMuted(client, dmId) : false;
 
   const write = async () => {
@@ -80,6 +86,21 @@ export function UserProfile({ userId }: { userId: string }) {
           ) : (
             <>
               <Button variant="primary" busy={busy === 'dm'} disabled={!!busy} onClick={() => void write()}>Написать</Button>
+              {canCall && dmId && (
+                <>
+                  <Button variant="outline" disabled={callBusy} onClick={() => void startCall(dmId, false)}>
+                    <ExtraIcon name="phone" /> Звонок
+                  </Button>
+                  <Button variant="outline" disabled={callBusy} onClick={() => void startCall(dmId, true)}>
+                    <ExtraIcon name="video" /> Видео
+                  </Button>
+                </>
+              )}
+              {dmId && (
+                <Button variant="outline" onClick={() => openRoomSearch(dmId)}>
+                  <ExtraIcon name="search" /> Поиск
+                </Button>
+              )}
               {dmId && (
                 <Button variant="outline" onClick={toggleMute}>
                   <ExtraIcon name="bellOff" /> {muted ? 'Включить звук' : 'Без звука'}

@@ -6,6 +6,8 @@ import { useMediaUrl } from '../hooks/useMediaUrl';
 import { Button, Card, toast } from '../components/ui';
 import { MediaViewer } from '../components/MediaViewer';
 import { InfoFrame } from './infoParts';
+import { ExtraIcon } from '../components/extraIcons';
+import { openRoomSearch } from '../lib/roomSearchRequest';
 import { FileGlyph, formatSize } from '../room/FileMessage';
 import { visibleAfterClear } from '../lib/clear';
 import { downloadMedia, mediaOf, type RoomMediaItem } from '../lib/roomMedia';
@@ -103,6 +105,13 @@ export function RoomMedia({ roomId }: { roomId: string }) {
   const list = tab === 'photos' ? photos : files;
   return (
     <InfoFrame title="Фото и файлы" onBack={() => navigate.back(`#/room/${encodeURIComponent(roomId)}/info`)}>
+      <Card solid className="settings-card">
+        <div className="info__actions">
+          <Button variant="outline" onClick={() => openRoomSearch(roomId)}>
+            <ExtraIcon name="search" /> Поиск по сообщениям
+          </Button>
+        </div>
+      </Card>
       <Card solid className="settings-card">
         <div className="rmedia__tabs" role="tablist">
           <button type="button" role="tab" aria-selected={tab === 'photos'} className="rmedia__tab" onClick={() => setTab('photos')}>

@@ -1213,8 +1213,8 @@ a { color: inherit; }
   line-height: 1.25;
 }
 
-/* Шапка чата — тоже капля-вырез: аватар и название свисают от верхнего края, «Назад», звонки и
-   поиск остаются на прозрачной полосе по бокам */
+/* Шапка чата: под статус-баром сплошная полоса цвета капли (лента под часы и значки не заезжает),
+   от неё свисают капли — по центру аватар и название, справа звонок. «Назад» — кружок слева. */
 .topbar.topbar--notch {
   --notch-bg: var(--rl-color-surface);
   --notch-r: 18px;
@@ -1223,52 +1223,58 @@ a { color: inherit; }
   border-bottom: 0;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  /* полоса и капли — одна фигура: тень у неё общая, иначе тень капли ложилась на полосу */
+  filter: drop-shadow(0 1px 0 var(--rl-color-border)) drop-shadow(0 6px 12px rgb(0 0 0 / 0.05));
+}
+.topbar--notch::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--chat-safe-top);
+  background: var(--notch-bg);
+  pointer-events: none;
+}
+.topbar--notch .topbar__open,
+.topbar--notch .topbar__drop {
+  position: absolute;
+  top: 0;
+  margin: 0;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  border-radius: 0 0 24px 24px;
+  background: var(--notch-bg);
 }
 .topbar--notch .topbar__open {
-  /* по центру шапки; ширина — чтобы не налезть на кнопки с обеих сторон (--notch-side из RoomView) */
+  /* по центру шапки; ширина — чтобы не налезть на «Назад» и каплю звонка */
   display: flex;
   align-items: center;
   gap: 10px;
-  position: absolute;
-  top: 0;
   left: 50%;
   transform: translateX(-50%);
-  max-width: min(28rem, calc(100% - 2 * var(--notch-side, 3.25rem) - 2 * var(--notch-r)));
-  margin: 0;
+  max-width: min(28rem, calc(100% - 2 * 3.5rem - 2 * var(--notch-r)));
   padding: calc(var(--chat-safe-top) + 8px) 24px 10px 12px;
-  border-radius: 0 0 24px 24px;
-  background: var(--notch-bg);
-  filter: drop-shadow(0 1px 0 var(--rl-color-border)) drop-shadow(0 6px 12px rgb(0 0 0 / 0.05));
 }
 .topbar--notch .topbar__open:hover { background: var(--notch-bg); }
-/* кнопки справа прижаты к краю: капля из потока вынута */
-.topbar--notch .topbar__open + * { margin-left: auto; }
-
-/* С звонками кнопок справа больше, чем слева: каплю не центрируем жёстко, а тянем флексом,
-   оставляя вокруг неё место под «плечи», чтобы они не касались соседних кнопок */
-.topbar--notch.topbar--calls { gap: var(--rl-space-1); }
-.topbar--notch.topbar--calls .topbar__open {
-  position: relative;
-  top: auto;
-  left: auto;
-  transform: none;
-  /* по размеру имени, а не во всю ширину — на широком экране была длинная пустая плашка;
-     свободное место уходит в auto-поля, капля встаёт посередине между кнопками */
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 28rem;
-  /* капля свисает от самого верха экрана, как без звонков: шапка уже отступила safe-top —
-     поднимаем каплю на него обратно, иначе на телефоне над ней щель под статус-баром */
-  margin: calc(-1 * var(--chat-safe-top)) auto 0;
-  align-self: flex-start;
-  padding: calc(var(--chat-safe-top) + 8px) 12px 10px;
+.topbar--notch .topbar__open:hover .topbar__name { color: var(--rl-color-accent); }
+/* капля звонка: та же форма, иконка на уровне аватара */
+.topbar--notch .topbar__drop {
+  right: calc(var(--rl-space-2) + var(--notch-r));
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+  /* высота как у капли с аватаром (8 + 40 + 10) */
+  padding: calc(var(--chat-safe-top) + 18px) 0 20px;
+  border-radius: 0 0 22px 22px;
+  color: var(--rl-color-accent);
 }
-/* место под «плечи» капли, чтобы они не касались соседних кнопок */
-.topbar--notch.topbar--calls .topbar__back { margin-right: var(--notch-r); }
-.topbar--notch.topbar--calls .topbar__open + * { margin-left: var(--notch-r); }
+.topbar--notch .topbar__drop:active { scale: 0.96; transform-origin: top; }
+.topbar--notch .topbar__drop:disabled { color: var(--rl-color-text-muted); cursor: default; }
 
-/* Круглые иконочные кнопки в шапке комнаты — в одной строке с аватаркой капли:
-   шапка уже добавила safe-top, капля сверху ещё 8px, поэтому 40px-кнопку сдвигаем на 4px */
+/* «Назад» — круглая кнопка на уровне аватара: шапка уже добавила safe-top, капля ещё 8px */
 .topbar--notch .rl-btn--icon {
   flex: none;
   align-self: flex-start;
@@ -1281,25 +1287,28 @@ a { color: inherit; }
   border-radius: 50%;
   background: var(--notch-bg);
   color: var(--rl-color-text);
-  box-shadow: 0 1px 0 var(--rl-color-border), 0 6px 12px rgb(0 0 0 / 0.05);
 }
 .topbar--notch .rl-btn--icon:hover { background: var(--notch-bg); color: var(--rl-color-text); }
 .topbar--notch .rl-btn--icon:active { scale: 0.94; }
-.topbar--notch .topbar__open:hover .topbar__name { color: var(--rl-color-accent); }
+/* «плечи» капель — вогнутые скругления, которыми капля переходит в полосу под статус-баром */
 .topbar--notch .topbar__open::before,
-.topbar--notch .topbar__open::after {
+.topbar--notch .topbar__open::after,
+.topbar--notch .topbar__drop::before,
+.topbar--notch .topbar__drop::after {
   content: '';
   position: absolute;
-  top: 0;
+  top: var(--chat-safe-top);
   width: var(--notch-r);
   height: var(--notch-r);
   pointer-events: none;
 }
-.topbar--notch .topbar__open::before {
+.topbar--notch .topbar__open::before,
+.topbar--notch .topbar__drop::before {
   right: 100%;
   background: radial-gradient(circle at 0 100%, transparent calc(var(--notch-r) - 0.5px), var(--notch-bg) var(--notch-r));
 }
-.topbar--notch .topbar__open::after {
+.topbar--notch .topbar__open::after,
+.topbar--notch .topbar__drop::after {
   left: 100%;
   background: radial-gradient(circle at 100% 100%, transparent calc(var(--notch-r) - 0.5px), var(--notch-bg) var(--notch-r));
 }

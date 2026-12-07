@@ -184,6 +184,32 @@ export function getTg(): Promise<TelegramClient> {
   return starting;
 }
 
+/**
+ * Соединение могло умереть, пока приложение спало (Android гасит WebSocket в фоне), а mtcute ждёт
+ * ответа на мёртвом сокете — переписка крутила загрузку бесконечно. Пинаем переподключение.
+ */
+export function kickTg(): void {
+  type Net = { notifyNetworkChanged?: (on: boolean) => void };
+  type Mt = { network?: Net };
+  const c = client as unknown as { mt?: Mt; _client?: { mt?: Mt } } | null;
+  const net = c?.mt?.network ?? c?._client?.mt?.network;
+  try {
+    net?.notifyNetworkChanged?.(false);
+    net?.notifyNetworkChanged?.(true);
+  } catch (e) {
+    console.warn('tg reconnect', e);
+  }
+}
+
+// вернулись в приложение после долгого сна — переподключаемся заранее, до первого запроса
+let hiddenAt = 0;
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') hiddenAt = Date.now();
+    else if (client && hiddenAt && Date.now() - hiddenAt > 30_000) kickTg();
+  });
+}
+
 /** После входа: запомнить на устройстве и запустить получение обновлений. */
 export async function markSignedIn(): Promise<void> {
   const tg = await getTg();

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { KnownMembership, type MatrixClient, type Room, type RoomMember } from 'matrix-js-sdk';
 import { useClient } from '../state/MatrixContext';
+import { openRoomSearch } from '../lib/roomSearchRequest';
 import { navigate } from '../hooks/useHashRoute';
 import { getConfig } from '../config';
 import { squareAvatar } from '../lib/profile';
@@ -284,6 +285,9 @@ export function RoomInfo({ roomId }: { roomId: string }) {
           </Button>
           <Button variant="outline" onClick={() => navigate.roomMedia(roomId)}>
             <Icon name="image" /> Фото и файлы
+          </Button>
+          <Button variant="outline" onClick={() => openRoomSearch(roomId)}>
+            <ExtraIcon name="search" /> Поиск
           </Button>
         </div>
       </Card>
