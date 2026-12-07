@@ -23,6 +23,7 @@ import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -83,6 +84,10 @@ class MainActivity : ComponentActivity() {
         if (allowed.isEmpty()) req.deny() else req.grant(allowed.toTypedArray())
     }
 
+    private val galleryPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        Web.send("gallery", "state" to Gallery.state(this))
+    }
+
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         Web.send("notifications", "granted" to Notifier.canPost(this))
     }
@@ -130,6 +135,12 @@ class MainActivity : ComponentActivity() {
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
         web.addJavascriptInterface(NativeBridge(this), "RedlineNative")
         web.webViewClient = Client()
+        // запросы, которые проходят через service worker страницы, WebViewClient не видит
+        if (Build.VERSION.SDK_INT >= 24) {
+            android.webkit.ServiceWorkerController.getInstance().setServiceWorkerClient(object : android.webkit.ServiceWorkerClient() {
+                override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? = interceptGallery(request)
+            })
+        }
         web.webChromeClient = Chrome()
         web.setDownloadListener { url, ua, disposition, mime, _ -> download(url, ua, disposition, mime) }
         Web.attach(web)
@@ -215,6 +226,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Доступ к фото для встроенной галереи; ответ — событие gallery {state}. */
+    fun requestGallery() {
+        if (Gallery.state(this) == "granted") Web.send("gallery", "state" to "granted")
+        else galleryPermission.launch(Gallery.permissions())
+    }
+
+    fun openAppSettings() {
+        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+    }
+
     fun openNotificationSettings() {
         startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
             .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
@@ -263,6 +284,14 @@ class MainActivity : ComponentActivity() {
             "document.documentElement.style.setProperty('--native-inset-top','${insetTopCss}px')", null)
     }
 
+    /** Встроенная галерея: свои адреса отдаём из памяти телефона, всё остальное — как обычно. */
+    private fun interceptGallery(request: WebResourceRequest): WebResourceResponse? {
+        val url = request.url
+        if (request.method != "GET" || !isOurs(url)) return null
+        val path = url.path ?: return null
+        return if (path.startsWith(Gallery.PREFIX)) Gallery.respond(this, path) else null
+    }
+
     private fun isOurs(uri: Uri) = uri.scheme == "https" && uri.host == BuildConfig.APP_HOST
 
     private fun has(perm: String) = ContextCompat.checkSelfPermission(this, perm) == PackageManager.PERMISSION_GRANTED
@@ -286,6 +315,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private inner class Client : WebViewClient() {
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+            interceptGallery(request)
+
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val uri = request.url
             if (isOurs(uri)) return false

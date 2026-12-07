@@ -32,6 +32,20 @@ class NativeBridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun requestNotifications() = activity.runOnUiThread { activity.requestNotificationPermission() }
 
+    /** Встроенная галерея: granted | partial | denied. */
+    @JavascriptInterface
+    fun galleryState(): String = Gallery.state(ctx)
+
+    /** Последние фото/видео (JSON-массив), новые сверху. */
+    @JavascriptInterface
+    fun galleryList(offset: Int, limit: Int): String = runCatching { Gallery.list(ctx, offset, limit) }.getOrDefault("[]")
+
+    @JavascriptInterface
+    fun requestGallery() = activity.runOnUiThread { activity.requestGallery() }
+
+    @JavascriptInterface
+    fun openAppSettings() = activity.runOnUiThread { activity.openAppSettings() }
+
     @JavascriptInterface
     fun openNotificationSettings() = activity.runOnUiThread { activity.openNotificationSettings() }
 

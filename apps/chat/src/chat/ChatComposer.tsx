@@ -4,6 +4,7 @@ import { isVoiceRecordingSupported, VoiceRecorder } from '../lib/voice/recorder'
 import { Button, Icon, toast } from '../components/ui';
 import { FileGlyph } from '../room/FileMessage';
 import { ChatAvatar } from './ChatAvatar';
+import { GallerySheet, hasNativeGallery } from './GallerySheet';
 import { AttachSheet, type AttachItem } from './AttachSheet';
 import type { ChatBackend, ChatButton, ChatMentionCandidate, ChatMessage, ChatReplyKeyboard } from './types';
 import { ChatReplyKeyboardView } from './ChatKeyboard';
@@ -497,7 +498,14 @@ export function ChatComposer({ backend, context, onClearContext, replyKeyboard }
 
   return (
     <div ref={box} className="composer-box" onDrop={onDrop} onDragOver={onDragOver}>
-      {attachMenu && !recording && !attachOpen && (
+      {attachMenu && !recording && !attachOpen && hasNativeGallery() && (
+        <GallerySheet
+          onClose={() => setAttachMenu(false)}
+          onPick={openAttachPreview}
+          onPickFiles={(kind) => (kind === 'file' ? attachFileInput : attachPhotoInput).current?.click()}
+        />
+      )}
+      {attachMenu && !recording && !attachOpen && !hasNativeGallery() && (
         <div className="attach-menu" role="menu" aria-label="Прикрепить">
           <button type="button" className="attach-menu__item" role="menuitem" onClick={() => { setAttachMenu(false); attachPhotoInput.current?.click(); }}>
             <Icon name="image" size={20} />
@@ -509,7 +517,7 @@ export function ChatComposer({ backend, context, onClearContext, replyKeyboard }
           </button>
         </div>
       )}
-      {attachMenu && <div className="attach-menu__backdrop" onPointerDown={() => setAttachMenu(false)} />}
+      {attachMenu && !hasNativeGallery() && <div className="attach-menu__backdrop" onPointerDown={() => setAttachMenu(false)} />}
       {ctxTarget && !recording && (
         <div className="composer-ctx" role="group" aria-label={editing ? 'Редактирование' : 'Ответ'}>
           <span className="composer-ctx__bar" aria-hidden="true" />

@@ -27,7 +27,24 @@ export interface RedlineNativeApi {
   share(text: string): void;
   openExternal(url: string): void;
   vibrate(ms: number): void;
+  /** Встроенная галерея (сборка 6+): granted | partial | denied. */
+  galleryState?(): string;
+  /** JSON-массив NativeGalleryItem, новые сверху. */
+  galleryList?(offset: number, limit: number): string;
+  requestGallery?(): void;
+  openAppSettings?(): void;
 }
+
+export interface NativeGalleryItem {
+  id: number;
+  kind: 'image' | 'video';
+  mime: string;
+  name: string;
+  size: number;
+  duration: number;
+}
+
+export type GalleryAccess = 'granted' | 'partial' | 'denied';
 
 export type NativeEvent =
   | { type: 'open-room'; roomId: string }
@@ -38,7 +55,8 @@ export type NativeEvent =
   | { type: 'call-decline'; roomId: string }
   | { type: 'call-hangup'; roomId: string }
   | { type: 'notifications'; granted: boolean }
-  | { type: 'push-token'; token: string };
+  | { type: 'push-token'; token: string }
+  | { type: 'gallery'; state: GalleryAccess };
 
 type NativeEventOf<T extends NativeEvent['type']> = Extract<NativeEvent, { type: T }>;
 
