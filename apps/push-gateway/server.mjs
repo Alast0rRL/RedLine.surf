@@ -22,6 +22,37 @@ import { createRoles } from './roles.mjs';
 import { createRolesApi } from './roles-api.mjs';
 import { createContactGuard } from './contact-guard.mjs';
 
+/** Компактный payload (< 4 КБ). Содержимое шифрованных сообщений сервер не знает — их нет.
+ *  Вынесен из startGateway, чтобы тесты могли его импортировать. */
+function buildPayloadObject(n, realm) {
+  const content = n.content && typeof n.content === 'object' ? n.content : {};
+  const body = typeof content.body === 'string' ? content.body.slice(0, 300) : undefined;
+  // приглашение в звонок: свои сигналы и классические m.call.*
+  const call = (n.type === 'surf.redline.call' && content.action === 'invite')
+    || (typeof n.type === 'string' && /^m\.call\./.test(n.type));
+  // уведомление от личного ассистента Мари — клиент показывает свой звук/маршрут
+  const mari = n.type === 'surf.redline.mari' ? true : undefined;
+  return {
+    event_id: n.event_id,
+    room_id: n.room_id,
+    type: n.type,
+    sender: n.sender,
+    sender_display_name: n.sender_display_name,
+    room_name: n.room_name,
+    msgtype: typeof content.msgtype === 'string' ? content.msgtype : undefined,
+    voice: content['org.matrix.msc3245.voice'] !== undefined || undefined,
+    call: call || undefined,
+    body,
+    unread: n.counts?.unread,
+    prio: n.prio,
+    // мир аккаунта (из data pusher'а): по клику открыть нужный сервер
+    realm: realm === 'mc' ? 'mc' : undefined,
+    mari,
+  };
+}
+
+export { buildPayloadObject };
+
 // node --test apps/push-gateway загружает package.json main как тест: без запуска шлюза
 function startGateway() {
 
@@ -193,31 +224,6 @@ function validTestBody(b) {
   return typeof endpoint === 'string' && endpoint.length >= 8 && endpoint.length <= 2048 && endpointAllowed(endpoint)
     && typeof p256dh === 'string' && p256dh.length >= 16 && p256dh.length <= 1024 && KEY_RE.test(p256dh)
     && typeof auth === 'string' && auth.length >= 8 && auth.length <= 512 && KEY_RE.test(auth);
-}
-
-/** Компактный payload (< 4 КБ). Содержимое шифрованных сообщений сервер не знает — их нет. */
-function buildPayloadObject(n, realm) {
-  const content = n.content && typeof n.content === 'object' ? n.content : {};
-  const body = typeof content.body === 'string' ? content.body.slice(0, 300) : undefined;
-  // приглашение в звонок: свои сигналы и классические m.call.*
-  const call = (n.type === 'surf.redline.call' && content.action === 'invite')
-    || (typeof n.type === 'string' && /^m\.call\./.test(n.type));
-  return {
-    event_id: n.event_id,
-    room_id: n.room_id,
-    type: n.type,
-    sender: n.sender,
-    sender_display_name: n.sender_display_name,
-    room_name: n.room_name,
-    msgtype: typeof content.msgtype === 'string' ? content.msgtype : undefined,
-    voice: content['org.matrix.msc3245.voice'] !== undefined || undefined,
-    call: call || undefined,
-    body,
-    unread: n.counts?.unread,
-    prio: n.prio,
-    // мир аккаунта (из data pusher'а): по клику открыть нужный сервер
-    realm: realm === 'mc' ? 'mc' : undefined,
-  };
 }
 
 function buildPayload(n, realm) {

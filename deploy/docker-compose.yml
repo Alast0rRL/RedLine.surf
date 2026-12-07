@@ -52,7 +52,9 @@ services:
     volumes:
       - push-data:/data
       - ./secrets:/run/fcm:ro
-    # портов нет: шлюз зовёт только homeserver по внутренней сети
+    # порт 8080 только на loopback: к нему ходит Мари (systemd на хосте) за /_matrix/push/v1/notify
+    ports:
+      - "127.0.0.1:8092:8080"
     networks: [redline]
 
   chat:
@@ -70,6 +72,7 @@ services:
       TELEGRAM_API_ID: ${TELEGRAM_API_ID:-}
       TELEGRAM_API_HASH: ${TELEGRAM_API_HASH:-}
       LIVEKIT_ORIGINS: ${LIVEKIT_ORIGINS:-}
+      MARI_OWNER: ${MARI_OWNER:-}
     ports:
       - "127.0.0.1:${CHAT_PORT:-8090}:8080"
     volumes:

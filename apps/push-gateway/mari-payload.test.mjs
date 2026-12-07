@@ -1,0 +1,29 @@
+// node --test apps/push-gateway/mari-payload.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildPayloadObject } from './server.mjs';
+
+test('уведомление Мари помечается флагом mari', () => {
+  const p = buildPayloadObject({
+    type: 'surf.redline.mari',
+    sender: '@mari:redline.surf',
+    sender_display_name: 'Мари',
+    room_name: 'Мари',
+    content: { msgtype: 'm.notice', body: 'Пора пить воду' },
+    counts: { unread: 2 },
+    prio: 'high',
+  }, undefined);
+  assert.equal(p.mari, true);
+  assert.equal(p.type, 'surf.redline.mari');
+  assert.equal(p.body, 'Пора пить воду');
+  assert.equal(p.sender_display_name, 'Мари');
+  assert.equal(p.unread, 2);
+});
+
+test('обычное уведомление не получает флаг mari', () => {
+  const p = buildPayloadObject({
+    type: 'm.room.message',
+    content: { body: 'привет', msgtype: 'm.text' },
+  }, undefined);
+  assert.equal(p.mari, undefined);
+});

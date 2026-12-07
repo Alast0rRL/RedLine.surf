@@ -47,6 +47,11 @@ chat.redline.surf:8443 {
         }
     }
     header Strict-Transport-Security "max-age=31536000"
+    # Мари (личный ассистент на хосте): /mari/<name> → /api/v1/redline/<name>
+    handle_path /mari/* {
+        rewrite * /api/v1/redline{path}
+        reverse_proxy {$MARI_API:127.0.0.1:8765}
+    }
     reverse_proxy 127.0.0.1:8090
 }
 
