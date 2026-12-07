@@ -27,6 +27,7 @@ import { TgDetail, TgListPage } from './tg/TgArea';
 import { ListPager } from './components/ListPager';
 import { TgConnect } from './tg/TgConnect';
 import { MariScreen } from './mari/MariScreen';
+import { MonitorScreen } from './mari/MonitorScreen';
 import { isTgConnected } from './tg/client';
 import { useTgVersion } from './tg/hooks';
 import { PushPrompt } from './components/PushPrompt';
@@ -322,6 +323,7 @@ function AppContent() {
             {route.name === 'roles' && <Roles />}
             {route.name === 'tg-connect' && <TgConnect />}
             {route.name === 'mari' && <MariScreen />}
+            {route.name === 'mari-monitor' && <MonitorScreen />}
             {isList && (
               <section className="pane pane--room pane--placeholder" aria-hidden="true">
                 <p>Выберите чат</p>

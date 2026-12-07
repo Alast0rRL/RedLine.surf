@@ -11,6 +11,8 @@ export interface MariSummary {
   drafts_kcal: number;
   channel: MariChannel;
   text: string;
+  /** уведомлять о мониторинге (иначе записи копятся молча); нет в старом сервере Мари */
+  monitor_notify?: boolean;
 }
 
 export interface MariItem {
@@ -84,4 +86,28 @@ export function registerDevice(
   device: { app_id: string; pushkey: string; data: Record<string, string> },
 ): Promise<void> {
   return request<void>(client, '/mari/devices', { method: 'POST', body: JSON.stringify(device) });
+}
+
+/** Проверка мониторинга, которая сейчас не работает. */
+export interface MonitorDown {
+  key: string;
+  title: string;
+  /** с какого времени (unix, с) */
+  since: number | null;
+}
+
+export interface MariMonitor {
+  /** записи мониторинга, новые первыми */
+  items: MariItem[];
+  notify: boolean;
+  status: { down: MonitorDown[]; last_run: number | null };
+}
+
+export function getMonitor(client: MatrixClient, beforeId = 0, limit = 50): Promise<MariMonitor> {
+  const q = new URLSearchParams({ before_id: String(beforeId), limit: String(limit) });
+  return request<MariMonitor>(client, `/mari/monitor?${q.toString()}`);
+}
+
+export function setMonitorNotify(client: MatrixClient, notify: boolean): Promise<{ notify: boolean }> {
+  return request<{ notify: boolean }>(client, '/mari/monitor', { method: 'POST', body: JSON.stringify({ notify }) });
 }

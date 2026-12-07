@@ -36,3 +36,34 @@
 .mari-compose__input { flex: 1; min-width: 0; resize: none; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.04); color: var(--rl-text); border-radius: 14px; padding: 10px 12px; font: inherit; font-size: 14px; line-height: 1.4; max-height: 160px; }
 [data-theme="light"] .mari-compose__input { border-color: rgba(0,0,0,0.12); background: rgba(0,0,0,0.03); }
 .mari-compose__input:focus { outline: none; border-color: rgba(229,57,53,0.6); }
+
+/* ---------- раздел «Мониторинг» ---------- */
+.mari-monitor-card {
+  margin: 0 12px 12px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--rl-surface, var(--surface));
+  border: 1px solid var(--rl-border, var(--border));
+}
+.mari-monitor-card--link { cursor: pointer; }
+.mari-monitor-card--link:active { opacity: 0.85; }
+.mari-monitor-card__row { display: flex; align-items: center; gap: 12px; }
+.mari-monitor-card__row > div:first-child { flex: 1; min-width: 0; }
+.mari-monitor-card__title { font-weight: 600; font-size: 16px; }
+.mari-monitor-card__note { font-size: 13px; opacity: 0.7; margin-top: 2px; }
+.mari-monitor-card__note.is-down { color: var(--rl-accent, var(--accent)); opacity: 1; }
+.mari-monitor-card__chev { font-size: 24px; line-height: 1; opacity: 0.45; }
+.mari-monitor-status { margin-top: 12px; font-weight: 600; }
+.mari-monitor-status.is-down { color: var(--rl-accent, var(--accent)); }
+.mari-monitor-down { font-size: 13px; opacity: 0.8; margin-top: 4px; }
+.mari-monitor-list { padding: 0 12px 16px; }
+.mari-monitor-day { font-size: 12px; font-weight: 600; opacity: 0.55; text-transform: uppercase; letter-spacing: 0.04em; margin: 14px 4px 6px; }
+.mari-monitor-item {
+  display: flex; gap: 10px; align-items: baseline;
+  padding: 10px 12px; margin-bottom: 6px; border-radius: 12px;
+  background: var(--rl-surface, var(--surface));
+}
+.mari-monitor-item.is-bad { box-shadow: inset 3px 0 0 var(--rl-accent, var(--accent)); }
+.mari-monitor-item__time { font-size: 12px; opacity: 0.55; font-variant-numeric: tabular-nums; flex: none; }
+.mari-monitor-item__text { white-space: pre-wrap; word-break: break-word; font-size: 14px; }
+.mari-monitor-more { display: flex; justify-content: center; padding-bottom: 20px; }

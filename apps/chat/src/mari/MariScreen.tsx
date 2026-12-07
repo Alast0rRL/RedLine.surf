@@ -3,7 +3,8 @@ import { useClient } from '../state/MatrixContext';
 import { navigate } from '../hooks/useHashRoute';
 import { Button, Card, Icon } from '../components/ui';
 import { getPushDescriptor } from '../lib/push';
-import { MariAuthError, getFeed, getSummary, registerDevice, sendMessage, setChannel, waitFeed, type MariChannel, type MariItem, type MariSummary } from './api';
+import { MariAuthError, getFeed, getMonitor, getSummary, registerDevice, sendMessage, setChannel, setMonitorNotify, waitFeed, type MariChannel, type MariItem, type MariMonitor, type MariSummary } from './api';
+import { MonitorSwitch, monitorStatusText } from './MonitorScreen';
 import '../styles/mari.css';
 
 const KIND_ICON: Partial<Record<MariItem['kind'], string>> = {
@@ -51,6 +52,31 @@ export function MariScreen() {
   const [error, setError] = useState<string | null>(null);
   const [authError, setAuthError] = useState(false);
   const [channelBusy, setChannelBusy] = useState(false);
+  // раздел «Мониторинг»: переключатель и состояние (история — на своём экране)
+  const [monitor, setMonitor] = useState<MariMonitor | null>(null);
+  const [monitorBusy, setMonitorBusy] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    // старый сервер Мари без раздела отвечает ошибкой — тогда секцию просто не показываем
+    getMonitor(client, 0, 1).then((m) => alive && setMonitor(m), () => {});
+    return () => { alive = false; };
+  }, [client]);
+
+  const onMonitorNotify = async (notify: boolean) => {
+    if (!monitor) return;
+    setMonitorBusy(true);
+    setMonitor({ ...monitor, notify });
+    try {
+      const r = await setMonitorNotify(client, notify);
+      setMonitor((m) => (m ? { ...m, notify: r.notify } : m));
+    } catch (e) {
+      setMonitor((m) => (m ? { ...m, notify: !notify } : m));
+      setError(e instanceof Error ? e.message : 'Не удалось переключить мониторинг');
+    } finally {
+      setMonitorBusy(false);
+    }
+  };
   const lastId = useRef(0);
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -234,8 +260,29 @@ export function MariScreen() {
               </Card>
             )}
 
+            {monitor && (
+              <div
+                className="mari-monitor-card mari-monitor-card--link"
+                role="button"
+                tabIndex={0}
+                onClick={() => navigate.mariMonitor()}
+                onKeyDown={(e) => { if (e.key === 'Enter') navigate.mariMonitor(); }}
+              >
+                <div className="mari-monitor-card__row">
+                  <div>
+                    <div className="mari-monitor-card__title">Мониторинг</div>
+                    <div className={`mari-monitor-card__note${monitor.status.down.length ? ' is-down' : ''}`}>
+                      {monitorStatusText(monitor)}{monitor.notify ? '' : ' · без уведомлений'}
+                    </div>
+                  </div>
+                  <MonitorSwitch notify={monitor.notify} onChange={(v) => void onMonitorNotify(v)} busy={monitorBusy} />
+                  <span className="mari-monitor-card__chev" aria-hidden="true">›</span>
+                </div>
+              </div>
+            )}
+
             <div className="mari-feed" aria-live="polite">
-              {items.map((it) => {
+              {items.filter((it) => it.kind !== 'monitor').map((it) => {
                 const own = it.direction === 'in';
                 const icon = KIND_ICON[it.kind];
                 return (
