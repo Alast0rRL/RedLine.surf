@@ -1,0 +1,16 @@
+# Сторож бота «Баги»: новый баг → OpenCode чинит → сборка → push → выкладка chat (scripts/bug-agent.mjs).
+# Сам сторож — root (docker, push через gh); OpenCode и сборка — пользователь bugfix в /var/lib/redline-bugfix/repo.
+[Unit]
+Description=Redline: бот «Баги» → OpenCode → выкладка
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/node /opt/redline/scripts/bug-agent.mjs
+Environment=BUG_AGENT_CONFIG=/etc/redline-bug-agent.json
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target

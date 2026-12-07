@@ -1,0 +1,10 @@
+{
+  "credentials": "/root/keys/redline-bugbot.json",
+  "allowed": ["@admin:redline.surf"],
+  "work": "/var/lib/redline-bugfix",
+  "branch": "feat/monorepo-chat",
+  "deploy": "/opt/redline",
+  "runAs": "bugfix",
+  "model": "opencode/big-pickle",
+  "opencode": "/usr/local/bin/opencode"
+}
