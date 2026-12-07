@@ -50,7 +50,7 @@ fi
 mari=""
 if [ -n "${MARI_OWNER:-}" ]; then
   mari=",
-  \"mariOwner\": $(json_str \"$MARI_OWNER\")"
+  \"mariOwner\": $(json_str "$MARI_OWNER")"
 fi
 
 cat > /usr/share/nginx/html/config.json <<EOF
