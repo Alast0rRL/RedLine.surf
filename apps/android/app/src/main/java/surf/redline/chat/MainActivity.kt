@@ -195,6 +195,13 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         Web.foreground = true
         web.onResume()
+        Updater.check(this)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // свернули — удобный момент поставить скачанное обновление (приложение перезапустится)
+        if (!isChangingConfigurations) Updater.installIfReady(this)
     }
 
     override fun onPause() {
