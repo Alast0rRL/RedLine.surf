@@ -82,8 +82,9 @@ html[data-rl-route-dir] .app__lines { view-transition-name: rl-lines; }
   to { clip-path: inset(var(--rl-cell-t, 50%) var(--rl-cell-r, 0px) var(--rl-cell-b, 50%) var(--rl-cell-l, 0px) round 18px); }
 }
 /* содержимое чата проявляется, пока окно ещё размером со строку — без резкой «вставки» текста */
-@keyframes rl-cell-content-in { from { opacity: 0; } 35% { opacity: 1; } }
-@keyframes rl-cell-content-out { 65% { opacity: 1; } to { opacity: 0; } }
+@keyframes rl-cell-content-in { from { opacity: 0; } 25% { opacity: 1; } }
+/* при закрытии содержимое не гаснет раньше времени — иначе в конце на мгновение оставалась пустая белая карточка */
+@keyframes rl-cell-content-out { 85% { opacity: 1; } to { opacity: 0; } }
 @keyframes rl-dim-out { to { opacity: 0.45; } }
 @keyframes rl-dim-in { from { opacity: 0.45; } }
 

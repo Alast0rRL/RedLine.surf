@@ -46,7 +46,7 @@
   position: fixed; inset: 0; z-index: 10;
   display: flex; flex-direction: column;
   background: rgb(0 0 0 / 0.92); color: #fff;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  padding: var(--safe-top, env(safe-area-inset-top)) env(safe-area-inset-right) max(env(safe-area-inset-bottom), var(--native-inset-bottom, 0px)) env(safe-area-inset-left);
 }
 .photo-crop__stage {
   position: relative; flex: 1; min-height: 0; margin: 16px;
@@ -127,7 +127,7 @@
   position: fixed; inset: 0; z-index: calc(var(--rl-z-overlay) + 5);
   display: flex; flex-direction: column;
   background: #0c0c0e; color: #fff;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  padding: var(--safe-top, env(safe-area-inset-top)) env(safe-area-inset-right) max(env(safe-area-inset-bottom), var(--native-inset-bottom, 0px)) env(safe-area-inset-left);
   animation: asheet-in var(--m-base) var(--m-out);
 }
 @keyframes asheet-in { from { opacity: 0; transform: translateY(24px); } }

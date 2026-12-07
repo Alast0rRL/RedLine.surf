@@ -135,14 +135,20 @@ export function RoomView({ roomId }: { roomId: string }) {
   useEffect(() => {
     const onChange = () => bump((n) => n + 1);
     client.on(ClientEvent.Room, onChange);
+    client.on(ClientEvent.Sync, onChange);
     client.on(RoomEvent.MyMembership, onChange);
-    const t = window.setTimeout(() => setWaited(true), 20000);
+    // комната может появиться без события (кэш, новое «Избранное») — перепроверяем, пока ждём
+    const poll = window.setInterval(onChange, 1500);
+    const t = window.setTimeout(() => setWaited(true), 10000);
     return () => {
       client.off(ClientEvent.Room, onChange);
+      client.off(ClientEvent.Sync, onChange);
       client.off(RoomEvent.MyMembership, onChange);
+      window.clearInterval(poll);
       window.clearTimeout(t);
     };
   }, [client, roomId]);
+  const [joining, setJoining] = useState(false);
   const room = client.getRoom(roomId);
   const [encrypted, setEncrypted] = useState(false);
 
@@ -174,7 +180,35 @@ export function RoomView({ roomId }: { roomId: string }) {
           <Button variant="ghost" icon aria-label="Назад" onClick={() => navigate.list()}><Icon name="back" /></Button>
         </header>
         <div className="empty">
-          <p>{waited || room?.getMyMembership() === KnownMembership.Leave ? 'Чат не найден или вы в нём не состоите' : 'Открываем чат…'}</p>
+          {room?.getMyMembership() === KnownMembership.Invite ? (
+            <>
+              <p>Вас пригласили в «{room.name}»</p>
+              <Button
+                variant="primary"
+                busy={joining}
+                disabled={joining}
+                onClick={() => {
+                  setJoining(true);
+                  client.joinRoom(roomId).then(
+                    () => bump((n) => n + 1),
+                    (e) => {
+                      console.error(e);
+                      setJoining(false);
+                    },
+                  );
+                }}
+              >
+                Принять
+              </Button>
+            </>
+          ) : waited || room?.getMyMembership() === KnownMembership.Leave ? (
+            <>
+              <p>Не получается открыть чат: его нет в списке или вы в нём не состоите</p>
+              <Button variant="primary" onClick={() => navigate.list()}>К чатам</Button>
+            </>
+          ) : (
+            <p>Открываем чат…</p>
+          )}
         </div>
       </section>
     );
