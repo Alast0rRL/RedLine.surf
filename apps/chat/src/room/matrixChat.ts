@@ -39,7 +39,7 @@ import { uploadStore } from '../lib/uploads';
 import { findRenderer, isBotStyled, isBotUser } from '../bots/registry';
 import { askClearHistory } from './ClearHistory';
 import { ensureSavedRoom, getSavedRoomId, SAVED_NAME } from '../lib/saved';
-import type { ChatBackend, ChatMedia, ChatMessage, ChatStatus, ChatTimelineState, ChatUpload } from '../chat/types';
+import type { ChatBackend, ChatButton, ChatMedia, ChatMessage, ChatStatus, ChatTimelineState, ChatUpload } from '../chat/types';
 
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif', 'image/bmp'];
 /** цель пересылки «Избранное» до того, как комната создана */
@@ -168,6 +168,28 @@ function firstUnread(room: Room, me: string): string | null {
 }
 
 /** Лента + действия Matrix как общий ChatBackend. */
+
+/**
+ * Кнопки наших ботов: content['surf.redline.buttons'] = [[{ text, id, tone? }]].
+ * Нажатие — ответ на сообщение с текстом кнопки и content['surf.redline.button'] = id.
+ */
+type RawBotButton = { text?: unknown; id?: unknown; tone?: unknown };
+function botButtons(c: Record<string, unknown>): ChatButton[][] | null {
+  const rows = c['surf.redline.buttons'];
+  if (!Array.isArray(rows)) return null;
+  const out = rows
+    .filter(Array.isArray)
+    .map((row: RawBotButton[]) => row
+      .filter((b) => b && typeof b.text === 'string' && typeof b.id === 'string')
+      .map((b): ChatButton => ({
+        text: b.text as string,
+        kind: 'callback',
+        tone: b.tone === 'primary' || b.tone === 'danger' || b.tone === 'success' ? b.tone : undefined,
+      })))
+    .filter((row) => row.length);
+  return out.length ? out : null;
+}
+
 export function useMatrixChat(client: MatrixClient, room: Room): { state: ChatTimelineState; backend: ChatBackend } {
   const timeline = useTimeline(client, room);
   const me = client.getUserId() ?? '';
@@ -272,6 +294,7 @@ export function useMatrixChat(client: MatrixClient, room: Room): { state: ChatTi
         // в личке собеседник один — аватар у каждого сообщения только шумит (как в Telegram)
         showAvatar: !own && room.getJoinedMemberCount() > 2,
         actionable: canAct(ev),
+        buttons: own ? null : botButtons(c),
       } satisfies ChatMessage;
     });
     eventMap.current = map;
@@ -459,6 +482,14 @@ export function useMatrixChat(client: MatrixClient, room: Room): { state: ChatTi
         } catch {
           return null;
         }
+      },
+
+      async pressButton(m, row, col) {
+        const raw = findEvent(m.id)?.getContent()['surf.redline.buttons'] as RawBotButton[][] | undefined;
+        const b = raw?.[row]?.[col];
+        if (!b || typeof b.text !== 'string' || typeof b.id !== 'string') return null;
+        await sendReply(client, room.roomId, b.text, m.id, { 'surf.redline.button': b.id });
+        return null;
       },
 
       openProfile(senderId) {

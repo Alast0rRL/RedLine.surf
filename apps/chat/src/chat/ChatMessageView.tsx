@@ -186,14 +186,19 @@ export interface ChatMessageViewProps {
   last: boolean;
   entering?: boolean;
   highlight?: string;
+  /** режим выбора: тап/клик и долгое нажатие переключают выбор, меню и медиа не открываются */
+  selecting?: boolean;
+  /** сообщение (или весь его альбом) выбрано */
+  selected?: boolean;
   onMenu(m: ChatMessage, point: MenuPoint): void;
   onReply(m: ChatMessage): void;
   onJump(id: string): void;
   onOpenMedia(m: ChatMessage): void;
+  onToggleSelect(m: ChatMessage): void;
 }
 
 export const ChatMessageView = memo(function ChatMessageView({
-  backend, m, albumItems, first, last, entering, highlight, onMenu, onReply, onJump, onOpenMedia,
+  backend, m, albumItems, first, last, entering, highlight, selecting = false, selected = false, onMenu, onReply, onJump, onOpenMedia, onToggleSelect,
 }: ChatMessageViewProps) {
   const avatar = useBackendAvatar(backend, m.senderId);
   if (m.service) return <div className="state-notice">{m.service}</div>;
@@ -214,6 +219,8 @@ export const ChatMessageView = memo(function ChatMessageView({
   // долгое нажатие (touch/pen); мышь — правая кнопка и кнопка «⋯»
   const press = useRef<{ timer: number; x: number; y: number } | null>(null);
   const lastOpen = useRef(0);
+  // долгое нажатие в режиме выбора уже переключило выбор — следующий клик не учитываем
+  const selectSuppress = useRef(0);
   const cancelPress = () => {
     if (press.current) clearTimeout(press.current.timer);
     press.current = null;
@@ -283,7 +290,25 @@ export const ChatMessageView = memo(function ChatMessageView({
     }
   };
   const onPointerDown = (e: RPointerEvent) => {
-    if (!actionable || e.pointerType === 'mouse' || !e.isPrimary) return;
+    if (!actionable) return;
+    if (selecting) {
+      // в режиме выбора жест не свайпает и не открывает меню — долгое нажатие просто переключает
+      if (!e.isPrimary) return;
+      cancelPress();
+      swipe.current = null;
+      press.current = {
+        x: e.clientX,
+        y: e.clientY,
+        timer: window.setTimeout(() => {
+          press.current = null;
+          selectSuppress.current = Date.now();
+          navigator.vibrate?.(15);
+          onToggleSelect(m);
+        }, LONG_PRESS_MS),
+      };
+      return;
+    }
+    if (e.pointerType === 'mouse' || !e.isPrimary) return;
     cancelPress();
     const x = e.clientX;
     const y = e.clientY;
@@ -308,6 +333,11 @@ export const ChatMessageView = memo(function ChatMessageView({
     if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > MOVE_TOLERANCE) cancelPress();
   };
   const onContextMenu = (e: RMouseEvent) => {
+    if (selecting) {
+      // в режиме выбора контекстное меню не открываем
+      e.preventDefault();
+      return;
+    }
     if (!actionable) return;
     e.preventDefault();
     cancelPress();
@@ -320,6 +350,13 @@ export const ChatMessageView = memo(function ChatMessageView({
       e.preventDefault();
       e.stopPropagation();
     }
+  };
+  // клик/тап в режиме выбора переключает сообщение (ссылки и медиа не срабатывают)
+  const onSelectClick = (e: RMouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (Date.now() - selectSuppress.current < 600) return;
+    onToggleSelect(m);
   };
   const onDotsClick = (e: RMouseEvent<HTMLButtonElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -367,10 +404,16 @@ export const ChatMessageView = memo(function ChatMessageView({
 
   return (
     <div
-      className={`msg${m.own ? ' msg--own' : ''}${first ? ' msg--first' : ''}${last ? ' msg--last' : ''}${botStyled ? ' msg--bot' : ''}${entering ? ' msg--enter' : ''}`}
+      className={`msg${m.own ? ' msg--own' : ''}${first ? ' msg--first' : ''}${last ? ' msg--last' : ''}${botStyled ? ' msg--bot' : ''}${entering ? ' msg--enter' : ''}${selecting ? ' msg--selecting' : ''}${selected ? ' msg--selected' : ''}`}
       data-evid={m.id}
       data-ts={m.ts}
+      onClickCapture={selecting ? onSelectClick : undefined}
     >
+      {selecting && (
+        <span className={`msg__select${selected ? ' is-on' : ''}`} aria-hidden="true">
+          {selected && <Icon name="check" size={16} strokeWidth={3} />}
+        </span>
+      )}
       {!m.own && showAvatar && (
         <div className="msg__avatar">
           {last && (
@@ -424,7 +467,7 @@ export const ChatMessageView = memo(function ChatMessageView({
           </div>
         )}
       </div>
-      {actionable && (
+      {actionable && !selecting && (
         <button type="button" className="msg__more" aria-label="Действия с сообщением" aria-haspopup="menu" onClick={onDotsClick}>
           ⋯
         </button>

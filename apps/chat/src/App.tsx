@@ -206,7 +206,7 @@ function AppContent() {
         return;
       }
       if (e.data?.type === 'open-route' && typeof e.data.route === 'string') {
-        location.hash = e.data.route;
+        location.hash = e.data.route.replace(/^\/?#?/, '');
       }
     };
     navigator.serviceWorker?.addEventListener('message', onMessage);

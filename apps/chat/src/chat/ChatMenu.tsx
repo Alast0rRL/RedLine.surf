@@ -28,6 +28,7 @@ interface MenuProps {
   onEdit(m: ChatMessage): void;
   onForward(m: ChatMessage): void;
   onDelete(m: ChatMessage): void;
+  onSelect(m: ChatMessage): void;
 }
 
 type Item = { key: string; label: string; icon: ReactNode; danger?: boolean; run: () => void };
@@ -36,6 +37,7 @@ const PATHS = {
   reply: 'M9 14L4 9l5-5M4 9h10a6 6 0 0 1 6 6v3',
   forward: 'M15 14l5-5-5-5M20 9H10a6 6 0 0 0-6 6v3',
   download: 'M12 3v12M7 10l5 5 5-5M5 21h14',
+  select: 'M5 12l5 5L20 7',
 } as const;
 
 function Svg({ d }: { d: string }) {
@@ -46,7 +48,7 @@ function Svg({ d }: { d: string }) {
   );
 }
 
-function useMenuItems({ backend, m, onReply, onEdit, onForward, onDelete }: MenuProps): Item[] {
+function useMenuItems({ backend, m, onReply, onEdit, onForward, onDelete, onSelect }: MenuProps): Item[] {
   const items: Item[] = [];
   items.push({ key: 'reply', label: 'Ответить', icon: <Svg d={PATHS.reply} />, run: () => onReply(m) });
   if (backend.canEdit(m)) items.push({ key: 'edit', label: 'Изменить', icon: <ExtraIcon name="edit" size={22} />, run: () => onEdit(m) });
@@ -106,6 +108,10 @@ function useMenuItems({ backend, m, onReply, onEdit, onForward, onDelete }: Menu
     });
   }
   items.push({ key: 'forward', label: 'Переслать', icon: <Svg d={PATHS.forward} />, run: () => onForward(m) });
+  // выбор нескольких сообщений доступен только для обычных (не служебных и не заглушек)
+  if (!m.service && !m.placeholder) {
+    items.push({ key: 'select', label: 'Выбрать', icon: <Svg d={PATHS.select} />, run: () => onSelect(m) });
+  }
   const save = backend.saveToSaved?.bind(backend);
   if (save) {
     items.push({
@@ -371,7 +377,14 @@ function MenuPopover({ backend, m, point, onClose, items }: MenuProps & { items:
 
 /* ---------------- пересылка ---------------- */
 
-export function ChatForwardDialog({ backend, m, onClose }: { backend: ChatBackend; m: ChatMessage; onClose: () => void }) {
+export function ChatForwardDialog({ backend, messages, onClose, onDone }: {
+  backend: ChatBackend;
+  /** сообщения для пересылки; отправляются по порядку времени */
+  messages: ChatMessage[];
+  onClose: () => void;
+  /** операция прошла успешно (режим выбора можно выключить) */
+  onDone?: () => void;
+}) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [targets, setTargets] = useState<ChatForwardTarget[]>([]);
@@ -397,8 +410,10 @@ export function ChatForwardDialog({ backend, m, onClose }: { backend: ChatBacken
     if (busyId) return;
     setBusyId(targetId);
     try {
-      await backend.forward(m.id, targetId);
+      const ordered = [...messages].sort((a, b) => a.ts - b.ts);
+      for (const msg of ordered) await backend.forward(msg.id, targetId);
       toast(targets.find((t) => t.id === targetId)?.saved ? 'Сохранено в «Избранное»' : 'Переслано');
+      onDone?.();
       onClose();
     } catch (e) {
       console.warn('forward failed', e);
@@ -434,15 +449,35 @@ export function ChatForwardDialog({ backend, m, onClose }: { backend: ChatBacken
 
 /* ---------------- удаление ---------------- */
 
-export function ChatDeleteDialog({ backend, m, onClose }: { backend: ChatBackend; m: ChatMessage; onClose: () => void }) {
+/** Правильное окончание для «N сообщений». */
+function messagesWord(n: number): string {
+  const a = n % 100;
+  const b = n % 10;
+  if (a >= 11 && a <= 14) return 'сообщений';
+  if (b === 1) return 'сообщение';
+  if (b >= 2 && b <= 4) return 'сообщения';
+  return 'сообщений';
+}
+
+export function ChatDeleteDialog({ backend, messages, onClose, onDone }: {
+  backend: ChatBackend;
+  /** сообщения для удаления; удаляются по порядку времени */
+  messages: ChatMessage[];
+  onClose: () => void;
+  /** операция прошла успешно (режим выбора можно выключить) */
+  onDone?: () => void;
+}) {
   const [busy, setBusy] = useState(false);
-  const canAll = backend.canDeleteForAll(m);
+  const n = messages.length;
+  const canAll = messages.every((m) => backend.canDeleteForAll(m));
   const onlyAll = !!backend.deleteOnlyForAll;
   const confirm = async (forAll: boolean) => {
     if (busy) return;
     setBusy(true);
     try {
-      await backend.deleteMessage(m.id, forAll);
+      const ordered = [...messages].sort((a, b) => a.ts - b.ts);
+      for (const msg of ordered) await backend.deleteMessage(msg.id, forAll);
+      onDone?.();
       onClose();
     } catch (e) {
       console.warn('delete failed', e);
@@ -451,16 +486,19 @@ export function ChatDeleteDialog({ backend, m, onClose }: { backend: ChatBackend
       setBusy(false);
     }
   };
+  const title = n === 1
+    ? (onlyAll ? 'Удалить сообщение у всех?' : 'Удалить сообщение?')
+    : `Удалить ${n} ${messagesWord(n)}?`;
   return (
     <Modal
       open
       onClose={onClose}
-      title={onlyAll ? 'Удалить сообщение у всех?' : 'Удалить сообщение?'}
+      title={title}
       actions={
         onlyAll ? (
           <>
             <Button variant="ghost" onClick={onClose}>Отмена</Button>
-            <Button variant="primary" busy={busy} disabled={busy} onClick={() => void confirm(true)}>Удалить</Button>
+            {canAll && <Button variant="primary" busy={busy} disabled={busy} onClick={() => void confirm(true)}>Удалить</Button>}
           </>
         ) : (
           <>

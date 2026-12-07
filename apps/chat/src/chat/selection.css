@@ -1,0 +1,97 @@
+/* ============ Режим выбора сообщений ============ */
+
+/* строка целиком: слева место под кружок, выбранная — подсвечена */
+.msg--selecting {
+  cursor: pointer;
+  padding-left: 2.25rem;
+  border-radius: 12px;
+  transition: background var(--m-fast) var(--m-out);
+}
+.msg--selecting:hover { background: rgb(var(--chat-tint-rgb) / 0.06); }
+.msg--selected { background: rgb(var(--rl-red-500-rgb) / 0.14); }
+.msg--selected:hover { background: rgb(var(--rl-red-500-rgb) / 0.18); }
+.msg--selected .bubble { border-color: rgb(var(--rl-red-500-rgb) / 0.5); }
+.msg--selecting .msg__avatar { display: none; }
+.msg--selecting .msg__more { display: none; }
+
+/* круглая галочка слева, как в Telegram */
+.msg__select {
+  position: absolute;
+  left: 0.25rem;
+  top: 50%;
+  translate: 0 -50%;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 2px solid var(--rl-color-border-strong);
+  border-radius: 50%;
+  background: var(--chat-solid);
+  color: #fff;
+  transition: background var(--m-fast) var(--m-out), border-color var(--m-fast) var(--m-out);
+}
+.msg__select.is-on {
+  border-color: var(--rl-color-accent);
+  background: var(--rl-color-accent);
+}
+
+/* панель действий поверх нижней части ленты */
+.select-bar {
+  position: absolute;
+  left: var(--rl-space-2);
+  right: var(--rl-space-2);
+  bottom: var(--rl-space-2);
+  z-index: 6;
+  max-width: 720px;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--rl-color-border-strong);
+  border-radius: 16px;
+  background: var(--chat-float);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.3);
+}
+.select-bar__head { display: flex; align-items: center; justify-content: space-between; gap: var(--rl-space-2); padding-left: var(--rl-space-2); }
+.select-bar__count { font-size: var(--rl-text-sm); font-weight: var(--rl-weight-black); }
+.select-bar__close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--rl-color-text-muted);
+  cursor: pointer;
+}
+.select-bar__close:hover, .select-bar__close:focus-visible { background: rgb(var(--chat-tint-rgb) / 0.12); color: var(--rl-color-text); }
+.select-bar__actions { display: flex; gap: 6px; }
+.select-bar__btn {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 6px 4px;
+  border: 1px solid var(--rl-color-border-strong);
+  border-radius: 12px;
+  background: var(--chat-card);
+  color: var(--rl-color-text);
+  font: inherit;
+  font-size: var(--rl-text-xs);
+  line-height: 1.2;
+  cursor: pointer;
+}
+.select-bar__btn:hover:not(:disabled), .select-bar__btn:focus-visible { background: rgb(var(--chat-tint-rgb) / 0.12); }
+.select-bar__btn:disabled { opacity: 0.5; cursor: default; }
+.select-bar__btn--danger { color: var(--rl-red-400); }

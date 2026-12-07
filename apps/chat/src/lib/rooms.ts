@@ -115,7 +115,11 @@ export async function leaveRoom(client: MatrixClient, roomId: string): Promise<v
 /** Личный чат с человеком: существующий или новый (как в «Новом чате»). */
 export async function openDm(client: MatrixClient, userId: string): Promise<string> {
   const existing = findExistingDm(client, userId);
-  if (existing) return existing;
+  if (existing) {
+    // найденный по составу чат запоминаем в m.direct, чтобы дальше он находился сразу
+    addDirect(client, userId, existing).catch(() => {});
+    return existing;
+  }
   const { room_id: roomId } = await client.createRoom({
     is_direct: true,
     invite: [userId],

@@ -50,7 +50,8 @@ data class Incoming(
             msgtype = get("msgtype"),
             voice = get("voice") == "true",
             call = get("call") == "true",
-            mari = get("mari") == "true",
+            // старые сборки шлюза/сервера могли не ставить флаг — узнаём Мари и по типу/служебной комнате
+            mari = get("mari") == "true" || get("type") == "surf.redline.mari" || get("room_id") == "!mari:redline",
             body = get("body"),
             unread = get("unread")?.toIntOrNull(),
             isDirect = get("is_direct")?.let { it == "true" },
@@ -61,7 +62,9 @@ data class Incoming(
 }
 
 object Notifier {
-    const val CH_MESSAGES = "messages"
+    // звук канала Android не даёт поменять после создания — новый id для «капли»
+    const val CH_MESSAGES = "messages_drop_v1"
+    private val OLD_CHANNELS = listOf("messages")
     const val CH_CALLS = "calls"
     const val CH_ONGOING = "ongoing_call"
     const val CH_OTHER = "other"
@@ -79,6 +82,13 @@ object Notifier {
         val messages = NotificationChannel(CH_MESSAGES, "Сообщения", NotificationManager.IMPORTANCE_HIGH).apply {
             description = "Новые сообщения в чатах"
             group = "chat"
+            setSound(
+                Uri.parse("android.resource://${ctx.packageName}/${R.raw.drop}"),
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build(),
+            )
             enableVibration(true)
             vibrationPattern = longArrayOf(0, 60, 80, 60)
             enableLights(true)
@@ -123,6 +133,7 @@ object Notifier {
         val other = NotificationChannel(CH_OTHER, "Прочее", NotificationManager.IMPORTANCE_DEFAULT).apply {
             group = "chat"
         }
+        OLD_CHANNELS.forEach { nm.deleteNotificationChannel(it) }
         nm.createNotificationChannels(listOf(messages, calls, ongoing, mari, other))
     }
 
@@ -135,7 +146,8 @@ object Notifier {
     fun handle(ctx: Context, m: Incoming, network: Boolean) {
         val roomId = m.roomId
         if (m.mari) {
-            if (!Web.foreground) showMari(ctx, m)
+            // веб-часть Мари сама не звучит — показываем со своим звуком и при открытом приложении
+            showMari(ctx, m)
             return
         }
         // пуш без события = изменился счётчик (прочитано на другом устройстве)

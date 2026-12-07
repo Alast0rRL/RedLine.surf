@@ -33,7 +33,12 @@ function decode(part: string): string {
   }
 }
 
-function parse(hash: string): Route {
+/** Служебный room_id, который сервер Мари кладёт в пуш: такой комнаты в Matrix нет — это вкладка Мари. */
+const MARI_PUSH_ROOM = '!mari:redline';
+
+function parse(rawHash: string): Route {
+  // маршрут из уведомления приходит как «/#/mari» → в адресе «#/#/mari»; приводим к «#/mari»
+  const hash = rawHash.replace(/^#\/?#/, '#');
   const join = hash.match(/^#\/join\/([A-Za-z0-9_-]{16,64})$/);
   if (join) return { name: 'join', code: join[1] };
   const link = parseLink(hash);
@@ -47,7 +52,7 @@ function parse(hash: string): Route {
   const u = hash.match(/^#\/user\/([^/]+)$/);
   if (u) return { name: 'user', userId: decode(u[1]) };
   const m = hash.match(/^#\/room\/(.+)$/);
-  if (m) return { name: 'room', roomId: decode(m[1]) };
+  if (m) return decode(m[1]) === MARI_PUSH_ROOM ? { name: 'mari' } : { name: 'room', roomId: decode(m[1]) };
   if (hash === '#/tg') return { name: 'tg' };
   if (hash === '#/tg/connect') return { name: 'tg-connect' };
   const tg = hash.match(/^#\/tg\/(-?\d+)$/);

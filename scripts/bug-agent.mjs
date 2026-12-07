@@ -7,7 +7,9 @@
 //  - OpenCode работает от пользователя bugfix в своей копии репозитория (не в /opt/redline), без root;
 //  - если сборка чата прошла — коммит в ветку, push, git pull в /opt/redline и пересборка контейнера chat;
 //  - перед выкладкой образ сохраняется тегом before-bug-<коммит> — ответ «откати» на итог возвращает его;
-//  - ответ «ок» на итог удаляет из чата сам баг и итог (исправленное не висит).
+//  - ответ «ок» на итог удаляет из чата сам баг и итог (исправленное не висит);
+//  - кнопка «Остановить» под «Взял в работу» (или слово «стоп») убивает OpenCode, ничего не выкладывает
+//    и ставит сторож на паузу; «Включить» (или «старт») снимает паузу.
 //
 // Запуск: systemd redline-bug-agent.service (deploy/bug-agent/). Настройки — /etc/redline-bug-agent.json.
 import fs from 'node:fs';
@@ -52,12 +54,23 @@ async function api(method, p, body) {
   return r;
 }
 let txn = 0;
-async function send(roomId, body, replyTo) {
+/** buttons — кнопки Redline Chat: [[{ text, id, tone }]]; нажатие приходит ответом с content['surf.redline.button']. */
+async function send(roomId, body, replyTo, buttons) {
   const content = { msgtype: 'm.text', body };
+  if (buttons) content['surf.redline.buttons'] = buttons;
   if (replyTo) content['m.relates_to'] = { 'm.in_reply_to': { event_id: replyTo } };
   const r = await api('PUT', `/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/send/m.room.message/a${Date.now()}${txn++}`, content);
   return (await r.json()).event_id;
 }
+/** Заменить текст своего сообщения (и убрать кнопки). */
+async function edit(roomId, eventId, body) {
+  const nc = { msgtype: 'm.text', body };
+  await api('PUT', `/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/send/m.room.message/e${Date.now()}${txn++}`, {
+    msgtype: 'm.text', body: `* ${body}`, 'm.new_content': nc, 'm.relates_to': { rel_type: 'm.replace', event_id: eventId },
+  }).catch((e) => log('не изменил', eventId, e.message));
+}
+const STOP_BTN = [[{ text: 'Остановить', id: 'stop', tone: 'danger' }]];
+const START_BTN = [[{ text: 'Включить', id: 'start', tone: 'primary' }]];
 async function redact(roomId, eventId) {
   try {
     await api('PUT', `/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/redact/${encodeURIComponent(eventId)}/x${Date.now()}${txn++}`, { reason: 'Исправлено' });
@@ -73,16 +86,27 @@ async function download(mxc, dir, name) {
 }
 
 // ---------- команды ----------
+/** Запущенные сейчас процессы работы над багом — «Остановить» убивает их группы. */
+const children = new Set();
+let stopRequested = false;
+function killChildren() {
+  for (const p of children) {
+    try { process.kill(-p.pid, 'SIGKILL'); } catch { try { p.kill('SIGKILL'); } catch { /* уже нет */ } }
+  }
+}
 function run(cmd, args, { cwd, as, timeout = 15 * 60_000, input } = {}) {
-  const full = as ? ['runuser', ['-u', as, '--', cmd, ...args]] : [cmd, args];
+  // runuser лежит в /usr/sbin — PATH ограниченного окружения его не видит, поэтому полный путь
+  const full = as ? ['/usr/sbin/runuser', ['-u', as, '--', cmd, ...args]] : [cmd, args];
   return new Promise((resolve) => {
-    const p = spawn(full[0], full[1], { cwd, env: as ? { PATH: '/usr/local/bin:/usr/bin:/bin', HOME: path.join(WORK, 'home'), LANG: 'C.UTF-8' } : process.env });
+    const p = spawn(full[0], full[1], { cwd, detached: true, env: as ? { PATH: '/usr/local/bin:/usr/bin:/bin', HOME: path.join(WORK, 'home'), LANG: 'C.UTF-8' } : process.env });
+    children.add(p);
+    p.on('error', (e) => { children.delete(p); resolve({ code: -1, out: `не запустился ${full[0]}: ${e.message}` }); });
     let out = '';
     p.stdout.on('data', (d) => { out += d; if (out.length > 400_000) out = out.slice(-200_000); });
     p.stderr.on('data', (d) => { out += d; if (out.length > 400_000) out = out.slice(-200_000); });
     if (input) p.stdin.end(input); else p.stdin.end();
-    const t = setTimeout(() => { out += '\n[таймаут]'; p.kill('SIGKILL'); }, timeout);
-    p.on('close', (code) => { clearTimeout(t); resolve({ code, out: out.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '') }); });
+    const t = setTimeout(() => { out += '\n[таймаут]'; try { process.kill(-p.pid, 'SIGKILL'); } catch { p.kill('SIGKILL'); } }, timeout);
+    p.on('close', (code) => { clearTimeout(t); children.delete(p); resolve({ code, out: out.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '') }); });
   });
 }
 const git = (args, opts = {}) => run('git', args, { cwd: REPO, as: RUN_AS, ...opts });
@@ -133,8 +157,12 @@ async function handleBug(task) {
   const id = first.replace(/[^\w]/g, '').slice(-10);
   const dir = path.join(FILES, id);
   fs.mkdirSync(dir, { recursive: true });
-  const ack = await send(roomId, 'Взял в работу: OpenCode чинит, потом сборка и выкладка. Обычно 5–30 минут.', first);
+  const ackText = 'Взял в работу: OpenCode чинит, потом сборка и выкладка. Обычно 5–30 минут.';
+  const ack = await send(roomId, ackText, first, STOP_BTN);
+  current = { roomId, ack, ackText };
+  stopRequested = false;
   const progress = [ack];
+  const checkStop = () => { if (stopRequested) throw new Error('STOPPED'); };
   try {
     const base = await freshRepo();
     const texts = [];
@@ -157,6 +185,7 @@ async function handleBug(task) {
     let agent = await run(OPENCODE, ['run', '--dir', REPO, '-m', MODEL, '--auto', '--title', `bug ${id}`, ...fileArgs, '--', PROMPT(bug, summaryFile)],
       { cwd: REPO, as: RUN_AS, timeout: AGENT_TIMEOUT_MS });
     log('opencode готов', id, agent.code);
+    checkStop();
 
     let files = await changedFiles();
     const bad = files.filter((f) => !EDITABLE.some((re) => re.test(f)));
@@ -165,6 +194,7 @@ async function handleBug(task) {
     if (!files.length) throw new Error(`OpenCode ничего не изменил. Его вывод: ${summary()}`);
 
     let b = await build();
+    checkStop();
     if (b.code) {
       log('сборка упала, вторая попытка', id);
       agent = await run(OPENCODE, ['run', '--dir', REPO, '-m', MODEL, '--auto', '-c', '--',
@@ -172,10 +202,15 @@ async function handleBug(task) {
       { cwd: REPO, as: RUN_AS, timeout: AGENT_TIMEOUT_MS });
       files = await changedFiles();
       if (files.some((f) => !EDITABLE.some((re) => re.test(f)))) throw new Error('OpenCode полез не туда — правку отбросил.');
+      checkStop();
       b = await build();
+      checkStop();
       if (b.code) throw new Error(`Сборка не прошла и после второй попытки:\n${tail(b.out, 700)}`);
     }
 
+    checkStop();
+    current = null; // дальше коммит и выкладка — их не обрываем на полпути
+    await edit(roomId, ack, 'Взял в работу: правка готова, выкладываю.');
     const text = summary();
     const title = (texts[0] || 'скриншот').split('\n')[0].slice(0, 60);
     await git(['add', '-A', '--', 'apps/chat', 'apps/android', 'packages/redline-ui']);
@@ -211,8 +246,15 @@ async function handleBug(task) {
     state.results[resultId] = { roomId, bugs: events.map((e) => e.event_id), sha, web, extra: progress, at: Date.now() };
     save();
   } catch (e) {
-    log('ошибка', id, e.message);
+    current = null;
     await git(['reset', '-q', '--hard']).catch(() => {});
+    if (stopRequested || e.message === 'STOPPED') {
+      log('остановлено', id);
+      await edit(roomId, ack, 'Остановлено по кнопке — ничего не выложено, баг остался в чате.');
+      return;
+    }
+    log('ошибка', id, e.message);
+    await edit(roomId, ack, ackText.split(':')[0] + ': не вышло, ответ ниже.');
     await send(roomId, `Не справился сам: ${String(e.message).slice(0, 1500)}\n\nБаг оставляю в чате — разберём вручную.`, first).catch(() => {});
   }
 }
@@ -266,6 +308,31 @@ async function accept(resultId, r, replyEvent) {
   save();
 }
 
+// ---------- стоп / пауза ----------
+let current = null;
+let pausedNoteAt = 0; // { roomId, ack, ackText } — баг, над которым идёт работа (до коммита)
+
+async function stopAll(roomId, replyTo) {
+  state.paused = true;
+  save();
+  pending.clear();
+  const had = !!current;
+  if (current) { stopRequested = true; killChildren(); }
+  log('стоп по кнопке, работа шла:', had);
+  await redact(roomId, replyTo); // нажатие кнопки в чате не нужно
+  await send(roomId, had
+    ? 'Остановил OpenCode: правку отбросил, ничего не выкладываю. Новые баги не беру, пока не включите.'
+    : 'Сторож на паузе: новые баги не беру, пока не включите.', null, START_BTN);
+}
+
+async function resume(roomId, replyTo) {
+  state.paused = false;
+  save();
+  log('пауза снята');
+  await redact(roomId, replyTo);
+  await send(roomId, 'Сторож включён: новые баги снова беру в работу.', null);
+}
+
 // ---------- цикл ----------
 const FILTER = encodeURIComponent(JSON.stringify({
   room: { timeline: { limit: 50, types: ['m.room.message'] }, state: { lazy_load_members: true, types: [] }, ephemeral: { types: [] }, account_data: { types: [] } },
@@ -277,6 +344,16 @@ async function onEvent(roomId, e) {
   const c = e.content || {};
   if (c['m.relates_to']?.rel_type === 'm.replace') return; // правки сообщений не считаем новым багом
   if (!ALLOWED.has(e.sender)) { log('чужой отправитель, пропуск', e.sender); return; }
+  const btn = c['surf.redline.button'];
+  const cmd = String(c.body || '').trim().toLowerCase();
+  if (btn === 'stop' || /^(стоп|stop|останови(ть)?)$/.test(cmd)) return stopAll(roomId, e.event_id);
+  if (btn === 'start' || /^(старт|start|включи(ть)?)$/.test(cmd)) return resume(roomId, e.event_id);
+  if (state.paused) {
+    if (Date.now() - pausedNoteAt < 120_000) return; // текст + скриншоты подряд — одно напоминание
+    pausedNoteAt = Date.now();
+    await send(roomId, 'Сторож на паузе — баг оставил в чате, разберём вручную.', e.event_id, START_BTN).catch(() => {});
+    return;
+  }
   const replyTo = c['m.relates_to']?.['m.in_reply_to']?.event_id;
   const r = replyTo && state.results[replyTo];
   if (r) {
@@ -291,7 +368,7 @@ async function onEvent(roomId, e) {
 }
 
 async function tick() {
-  if (busy) return;
+  if (busy || state.paused) return;
   for (const [sender, p] of pending) {
     if (Date.now() - p.at < DEBOUNCE_MS) continue;
     pending.delete(sender);

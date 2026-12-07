@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { formatDay, formatDuration, sameDay } from '../lib/events';
-import { Button, Icon } from '../components/ui';
+import { Button, Icon, toast } from '../components/ui';
 import { FileGlyph, formatSize } from '../room/FileMessage';
 import { ChatMessageView } from './ChatMessageView';
 import { ChatMediaViewer } from './ChatMediaViewer';
@@ -10,9 +10,12 @@ import { flyFromComposer, holdFlightTarget } from '../lib/sendFlight';
 import { reducedMotion } from '../lib/motion';
 import type { ChatBackend, ChatMessage, ChatTimelineState, ChatUpload } from './types';
 import '../room/room.css';
+import './selection.css';
 
 const GROUP_GAP_MS = 5 * 60 * 1000;
 const NEAR_BOTTOM_PX = 120;
+// стрелка «Переслать» для панели выбора (та же, что в меню сообщения)
+const FORWARD_ICON = 'M15 14l5-5-5-5M20 9H10a6 6 0 0 0-6 6v3';
 
 // Отправляемое сообщение может сменить id на настоящий — запоминаем его по содержимому
 const pendingKey = (m: ChatMessage) => `p:${m.own ? 1 : 0}:${m.ts}:${m.text}:${String(m.media?.ref ?? '')}`;
@@ -155,11 +158,91 @@ export function ChatTimeline({ backend, state, onReply, onEdit, highlight = null
   }, [messages, state.messages]);
 
   const [menu, setMenu] = useState<{ m: ChatMessage; point: MenuPoint } | null>(null);
-  const [forwarding, setForwarding] = useState<ChatMessage | null>(null);
-  const [deleting, setDeleting] = useState<ChatMessage | null>(null);
+  const [forwarding, setForwarding] = useState<ChatMessage[] | null>(null);
+  const [deleting, setDeleting] = useState<ChatMessage[] | null>(null);
   const [viewer, setViewer] = useState<number | null>(null);
+  // null — режим выбора выключен; иначе id выбранных сообщений (включая все элементы альбомов)
+  const [selected, setSelected] = useState<Set<string> | null>(null);
   const openMenu = useCallback((m: ChatMessage, point: MenuPoint) => setMenu({ m, point }), []);
   const closeMenu = useCallback(() => setMenu(null), []);
+
+  // id отрисованного сообщения -> все id его альбома (для выбора альбома целиком)
+  const groupIdsOf = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const it of renderItems) {
+      map.set(it.m.id, it.albumItems ? it.albumItems.map((x) => x.id) : [it.m.id]);
+    }
+    return map;
+  }, [renderItems]);
+
+  const selectable = (m: ChatMessage) => !m.service && !m.placeholder;
+
+  const enterSelection = useCallback((m: ChatMessage) => {
+    setSelected(new Set(groupIdsOf.get(m.id) ?? [m.id]));
+  }, [groupIdsOf]);
+
+  const toggleSelect = useCallback((m: ChatMessage) => {
+    setSelected((prev) => {
+      if (!prev) return prev;
+      const ids = groupIdsOf.get(m.id) ?? [m.id];
+      const next = new Set(prev);
+      const allSelected = ids.every((id) => next.has(id));
+      if (allSelected) ids.forEach((id) => next.delete(id));
+      else ids.forEach((id) => next.add(id));
+      return next.size ? next : null;
+    });
+  }, [groupIdsOf]);
+
+  const closeSelection = useCallback(() => setSelected(null), []);
+
+  // На ПК Esc выключает режим выбора (диалоги закрываются сами и не дают сбросить выбор раньше них)
+  useEffect(() => {
+    if (!selected) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || forwarding || deleting) return;
+      e.preventDefault();
+      setSelected(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selected, forwarding, deleting]);
+
+  // выбранные сообщения по порядку времени (для счётчика, копирования, пересылки и удаления)
+  const selectedMessages = useMemo(
+    () => (selected ? messages.filter((m) => selected.has(m.id)).sort((a, b) => a.ts - b.ts) : []),
+    [messages, selected],
+  );
+
+  // сообщение исчезло из ленты (например, удалено) — убираем его из выбора
+  useEffect(() => {
+    if (!selected) return;
+    const alive = new Set(messages.map((m) => m.id));
+    setSelected((prev) => {
+      if (!prev) return prev;
+      const next = new Set<string>();
+      let changed = false;
+      for (const id of prev) {
+        if (alive.has(id)) next.add(id);
+        else changed = true;
+      }
+      if (!changed) return prev;
+      return next.size ? next : null;
+    });
+  }, [messages, selected]);
+
+  const copySelected = useCallback(() => {
+    const text = selectedMessages.map((m) => m.text.trim()).filter(Boolean).join('\n\n');
+    if (!text) {
+      toast('Нет текста для копирования', { variant: 'error' });
+      return;
+    }
+    navigator.clipboard?.writeText(text).then(
+      () => toast('Скопировано'),
+      () => toast('Не удалось скопировать', { variant: 'error' }),
+    );
+  }, [selectedMessages]);
+
+  const canDeleteSelected = selectedMessages.length > 0 && selectedMessages.every((m) => backend.canDelete(m));
 
   const mediaItems = useMemo(
     () => messages.filter((m) => !!m.media && (m.media.kind === 'image' || m.media.kind === 'video' || m.media.kind === 'sticker')),
@@ -430,10 +513,13 @@ export function ChatTimeline({ backend, state, onReply, onEdit, highlight = null
                 last={!sameAsNext}
                 entering={entering.has(m.id)}
                 highlight={highlightId === m.id ? highlight?.query : undefined}
+                selecting={!!selected && selectable(m)}
+                selected={!!selected && (groupIdsOf.get(m.id) ?? [m.id]).every((id) => selected.has(id))}
                 onMenu={openMenu}
                 onReply={onReply}
                 onJump={jumpOrReveal}
                 onOpenMedia={openMedia}
+                onToggleSelect={toggleSelect}
               />
             </Fragment>
           );
@@ -442,11 +528,39 @@ export function ChatTimeline({ backend, state, onReply, onEdit, highlight = null
       </div>
     </div>
     {floatDay && <div className={`day-float${floatOn && !floatHide ? ' is-on' : ''}`} aria-hidden="true"><span>{floatDay}</span></div>}
-    {far && (
+    {far && !selected && (
       <button type="button" className="jump-bottom" onClick={jumpToBottom} aria-label={unseen > 0 ? `Вниз, новых сообщений: ${unseen}` : 'Вниз'}>
         <Icon name="chevronUp" size={22} />
         {unseen > 0 && <span className="jump-bottom__badge">{unseen > 99 ? '99+' : unseen}</span>}
       </button>
+    )}
+    {selected && (
+      <div className="select-bar" role="toolbar" aria-label="Действия с выбранными сообщениями">
+        <div className="select-bar__head">
+          <span className="select-bar__count">Выбрано: {selectedMessages.length}</span>
+          <button type="button" className="select-bar__close" onClick={closeSelection} aria-label="Отмена" title="Отмена">
+            <Icon name="close" size={20} />
+          </button>
+        </div>
+        <div className="select-bar__actions">
+          <button type="button" className="select-bar__btn" onClick={copySelected}>
+            <Icon name="copy" size={20} />
+            <span>Копировать</span>
+          </button>
+          <button type="button" className="select-bar__btn" disabled={!selectedMessages.length} onClick={() => setForwarding(selectedMessages)}>
+            <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d={FORWARD_ICON} />
+            </svg>
+            <span>Переслать</span>
+          </button>
+          {canDeleteSelected && (
+            <button type="button" className="select-bar__btn select-bar__btn--danger" onClick={() => setDeleting(selectedMessages)}>
+              <Icon name="trash" size={20} />
+              <span>Удалить</span>
+            </button>
+          )}
+        </div>
+      </div>
     )}
     {menu && (
       <ChatMenu
@@ -456,12 +570,13 @@ export function ChatTimeline({ backend, state, onReply, onEdit, highlight = null
         onClose={closeMenu}
         onReply={onReply}
         onEdit={onEdit}
-        onForward={setForwarding}
-        onDelete={setDeleting}
+        onForward={(m) => setForwarding([m])}
+        onDelete={(m) => setDeleting([m])}
+        onSelect={enterSelection}
       />
     )}
-    {forwarding && <ChatForwardDialog backend={backend} m={forwarding} onClose={() => setForwarding(null)} />}
-    {deleting && <ChatDeleteDialog backend={backend} m={deleting} onClose={() => setDeleting(null)} />}
+    {forwarding && <ChatForwardDialog backend={backend} messages={forwarding} onClose={() => setForwarding(null)} onDone={closeSelection} />}
+    {deleting && <ChatDeleteDialog backend={backend} messages={deleting} onClose={() => setDeleting(null)} onDone={closeSelection} />}
     {viewer !== null && mediaItems.length > 0 && (
       <ChatMediaViewer backend={backend} items={mediaItems} index={viewer} onClose={() => setViewer(null)} />
     )}

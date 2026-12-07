@@ -31,7 +31,21 @@ export function findExistingDm(client: MatrixClient, userId: string): string | n
     const room = client.getRoom(roomId);
     if (room?.getMyMembership() === 'join' && room.getMember(userId)?.membership !== 'leave') return roomId;
   }
-  return null;
+  // Чат, который создал собеседник, в наш m.direct не попадает — ищем по составу комнаты,
+  // иначе из профиля создаётся второй чат с тем же человеком.
+  const me = client.getUserId();
+  let best: { id: string; ts: number; joined: boolean } | null = null;
+  for (const room of client.getRooms()) {
+    if (room.getMyMembership() !== 'join' || room.currentState.getStateEvents('m.room.name', '')) continue;
+    const members = room.getMembers().filter((m) => m.membership === 'join' || m.membership === 'invite');
+    if (members.length !== 2 || !members.some((m) => m.userId === me)) continue;
+    const peer = members.find((m) => m.userId === userId);
+    if (!peer) continue;
+    const joined = peer.membership === 'join';
+    const ts = room.getLastActiveTimestamp();
+    if (!best || (joined && !best.joined) || (joined === best.joined && ts > best.ts)) best = { id: room.roomId, ts, joined };
+  }
+  return best?.id ?? null;
 }
 
 /** E2E включено всегда: и в личных, и в групповых чатах. */
