@@ -1,4 +1,4 @@
-# Выложить подписанный apps/android/Redline.apk как обновление для всех установленных приложений.
+﻿# Выложить подписанный apps/android/Redline.apk как обновление для всех установленных приложений.
 # Приложение (Updater.kt) смотрит https://chat.redline.surf/download/android/latest.json и ставит новое само.
 #   .\scripts\publish-apk.ps1 -Notes "что нового"           — только канал автообновления
 #   .\scripts\publish-apk.ps1 -Notes "…" -Download          — плюс кнопка «Скачать приложение» (download/redline.apk)
