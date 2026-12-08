@@ -23,7 +23,7 @@ import {
 } from '../api';
 import { useRedHeadPush } from '../usePush';
 import { RedHeadAvatar } from './RedHeadAvatar';
-import { Room3D } from './Room3D';
+import { CodeRain } from './CodeRain';
 import './rh3.css';
 
 /*
@@ -494,8 +494,10 @@ export function RedHeadHome() {
 
   return (
     <section className="pane pane--room rh3" aria-label="RedHead">
-      {/* 3D-комната на весь экран — фоном за шапкой, сценой и кнопками */}
-      <Room3D />
+      {/* фон на весь экран: картинка «цифрового пространства» (сетка пола), поверх — живой падающий код */}
+      <div className="rh3-room rh3-room--img" aria-hidden="true">
+        <CodeRain />
+      </div>
       <header className="topbar topbar--room rh3-top">
         <Button variant="ghost" icon aria-label="Назад" className="topbar__back" onClick={() => navigate.back('#/')}>
           <Icon name="back" />

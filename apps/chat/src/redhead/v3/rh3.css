@@ -1,10 +1,23 @@
 /* RedHead 3.0 — главный экран (RedHeadHome.tsx). Грузится только вместе с разделом RedHead (ленивый кусок). */
 
 .rh3 { display: flex; flex-direction: column; min-height: 0; position: relative; overflow: hidden; }
-/* 3D-комната (Room3D.tsx) — слой под всем экраном; шапка, сцена и низ — поверх неё */
-.rh3-room { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
-.rh3-room canvas { display: block; width: 100%; height: 100%; }
-.rh3-room--flat .rh3-rain { top: 0; left: 0; width: 100%; height: 100%; }
+/* Фон — слой под всем экраном: картинка «цифрового пространства» (чёрное с красной сеткой пола),
+   поверх — живой падающий код (CodeRain) над горизонтом и красное свечение за RedHead.
+   Шапка, сцена и низ — поверх фона. */
+.rh3-room { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.rh3-room--img { background: #050003 url(/redhead/room.webp) center bottom / cover no-repeat; }
+.rh3-room--img::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 60% 38% at 50% 52%, rgb(var(--rl-red-500-rgb) / 0.22), transparent 70%);
+}
+.rh3-room--img .rh3-rain {
+  top: 0; left: 0; width: 100%; height: 100%;
+  opacity: 0.45;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12%, #000 52%, transparent 68%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 12%, #000 52%, transparent 68%);
+}
 .rh3 > .rh3-top, .rh3 > .rh3-body, .rh3 > .rh3-dock, .rh3 > .rh3-state { position: relative; z-index: 1; }
 .rh3-top { flex: none; }
 .rh3-body {
@@ -84,7 +97,7 @@
   position: absolute;
   left: 50%;
   bottom: 0;
-  height: 80%;
+  height: 88%;
   transform: translateX(-50%);
   display: flex;
   align-items: flex-end;
@@ -235,27 +248,29 @@
 .rh3-tasks__due { flex: none; font-size: 12px; color: var(--rl-color-text-muted); }
 .rh3-tasks li.is-overdue .rh3-tasks__due { color: var(--rl-red-500); font-weight: var(--rl-weight-semibold); }
 
-/* ---------- место RedHead: пока дышащее красное «сердце» (реалистичная RedHead — этап 4) ---------- */
-.rh3-avatar { position: relative; height: 100%; aspect-ratio: 200 / 320; display: flex; align-items: center; justify-content: center; }
+/* ---------- RedHead: фото-героиня (public/redhead/redhead.webp), за ней дышит красное свечение ---------- */
+.rh3-avatar { position: relative; height: 100%; aspect-ratio: 864 / 1152; display: flex; align-items: flex-end; justify-content: center; }
 .rh3-avatar__halo {
   position: absolute;
-  width: 120%;
+  left: 50%;
+  top: 4%;
+  width: 115%;
   aspect-ratio: 1;
+  translate: -50% 0;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgb(var(--rl-red-500-rgb) / 0.20), rgb(var(--rl-red-500-rgb) / 0.06) 60%, transparent);
+  background: radial-gradient(closest-side, rgb(var(--rl-red-500-rgb) / 0.34), rgb(var(--rl-red-500-rgb) / 0.10) 60%, transparent);
   animation: rh3-glow 5s ease-in-out infinite;
 }
-.rh3-avatar__core {
+.rh3-avatar__img {
   position: relative;
-  width: 42%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, var(--rl-red-400), var(--rl-red-600) 70%);
-  box-shadow: 0 0 40px rgb(var(--rl-red-500-rgb) / 0.45), inset 0 -8px 20px rgb(0 0 0 / 0.18);
-  animation: rh3-breathe 4.2s ease-in-out infinite;
+  display: block;
+  height: 100%;
+  width: auto;
+  user-select: none;
+  /* красная подсветка по контуру — чтобы не выглядела вклеенной в красную комнату */
+  filter: drop-shadow(0 0 1px rgb(var(--rl-red-500-rgb) / 0.9)) drop-shadow(0 0 14px rgb(var(--rl-red-500-rgb) / 0.45));
 }
-.rh3-avatar.is-strict .rh3-avatar__core { animation-duration: 1.6s; }
-@keyframes rh3-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+.rh3-avatar.is-strict .rh3-avatar__halo { animation-duration: 1.6s; }
 @keyframes rh3-glow { 0%, 100% { opacity: .7; transform: scale(1); } 50% { opacity: 1; transform: scale(1.05); } }
 
 /* ---------- режим правки раскладки ---------- */
@@ -397,6 +412,6 @@
 @keyframes rh3-up { from { opacity: 0; transform: translate(-50%, 8px); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .rh3-slot > *, .rh3-avatar__core, .rh3-avatar__halo, .rh3-mic__ring,
+  .rh3-slot > *, .rh3-avatar__halo, .rh3-mic__ring,
   .rh3-slot.is-editing > *, .rh3-thought--monitor.is-down .rh3-bell { animation: none; }
 }
