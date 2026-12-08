@@ -20,38 +20,47 @@
 .mari3-modes .chat-switch__lit > span { flex: 1 1 auto; padding: 0 10px; font-size: 13px; white-space: nowrap; }
 .mari3-counter { text-align: center; font-size: 14px; color: var(--rl-color-text-muted); min-height: 1.4em; }
 
-/* ---------- сцена: Мари в центре, модули вокруг ---------- */
+/* ---------- сцена: Мари крупно в центре, мысли-облачка поверх неё по краям ---------- */
+/* Высота сцены — сколько остаётся на экране под режимом и над кнопкой микрофона, но не меньше 460px.
+   Места модулей абсолютные: пустое место ничего не занимает, Мари не сжимается из-за сетки. */
 .mari3-stage {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(110px, 1.15fr) minmax(0, 1fr);
-  grid-template-rows: auto repeat(3, minmax(92px, auto));
-  grid-template-areas:
-    "top top top"
-    "tl  av  tr"
-    "ml  av  mr"
-    "bl  av  br";
-  gap: 10px 8px;
-  align-items: center;
+  position: relative;
+  flex: none;
+  height: clamp(460px, calc(100dvh - 300px), 680px);
 }
-.mari3-slot--top { grid-area: top; }
-.mari3-slot--tl { grid-area: tl; }
-.mari3-slot--tr { grid-area: tr; }
-.mari3-slot--ml { grid-area: ml; }
-.mari3-slot--mr { grid-area: mr; }
-.mari3-slot--bl { grid-area: bl; }
-.mari3-slot--br { grid-area: br; }
-.mari3-avatar-cell { grid-area: av; align-self: stretch; display: flex; align-items: flex-end; justify-content: center; min-height: 300px; }
+.mari3-avatar-cell {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  height: 80%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+}
 
-.mari3-slot { position: relative; min-width: 0; display: flex; justify-content: center; }
-.mari3-slot.is-empty:not(.is-editing) { pointer-events: none; }
+.mari3-slot { position: absolute; z-index: 1; display: flex; justify-content: center; }
+/* над головой — фраза; по бокам — по три места: у головы, у плеч, у пояса */
+.mari3-slot--top { top: 0; left: 50%; transform: translateX(-50%); width: min(78%, 340px); }
+.mari3-slot--tl, .mari3-slot--ml, .mari3-slot--bl { left: 0; width: 34%; justify-content: flex-start; }
+.mari3-slot--tr, .mari3-slot--mr, .mari3-slot--br { right: 0; width: 34%; justify-content: flex-end; }
+.mari3-slot--tl, .mari3-slot--tr { top: 15%; }
+.mari3-slot--ml, .mari3-slot--mr { top: 45%; }
+.mari3-slot--bl, .mari3-slot--br { bottom: 3%; }
+/* широкие места под сценой — обычный поток (там подробный список задач) */
+.mari3-slot--w1, .mari3-slot--w2 { position: relative; z-index: auto; }
+
+.mari3-slot.is-empty:not(.is-editing) { display: none; }
 /* мысли «плавают»: у каждого места своя задержка, чтобы не качались хором */
-.mari3-slot > .mari3-thought { animation: mari3-float 6s ease-in-out infinite; }
-.mari3-slot--tr > .mari3-thought { animation-delay: -1.5s; }
-.mari3-slot--ml > .mari3-thought { animation-delay: -3s; }
-.mari3-slot--mr > .mari3-thought { animation-delay: -4.5s; }
-.mari3-slot--bl > .mari3-thought { animation-delay: -2.2s; }
-.mari3-slot--br > .mari3-thought { animation-delay: -3.7s; }
-@keyframes mari3-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+.mari3-slot > .mari3-thought, .mari3-slot > .mari3-water250 { animation: mari3-float 6s ease-in-out infinite; }
+.mari3-slot--tr > * { animation-delay: -1.5s !important; }
+.mari3-slot--ml > * { animation-delay: -3s !important; }
+.mari3-slot--mr > * { animation-delay: -4.5s !important; }
+.mari3-slot--bl > * { animation-delay: -2.2s !important; }
+.mari3-slot--br > * { animation-delay: -3.7s !important; }
+.mari3-slot--w1 > .mari3-thought, .mari3-slot--w2 > .mari3-thought { animation: none; }
+@keyframes mari3-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
 
 /* ---------- модуль-«мысль» ---------- */
 .mari3-thought {
@@ -60,12 +69,14 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px;
-  border-radius: 18px;
-  background: var(--rl-color-surface-raised);
-  box-shadow: inset 0 0 0 1px var(--rl-color-border);
+  padding: 8px 10px;
+  border-radius: 20px;
+  background: rgb(var(--rl-color-bg-rgb) / 0.72);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: inset 0 0 0 1px var(--rl-color-border), 0 6px 20px rgb(0 0 0 / 0.06);
   color: var(--rl-color-text);
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.3;
 }
 /* «пузырьки мысли» — две точки, ведущие к Мари; у левых модулей справа, у правых слева */
@@ -83,14 +94,14 @@
 .mari3-slot--tl .mari3-thought::after, .mari3-slot--ml .mari3-thought::after, .mari3-slot--bl .mari3-thought::after { right: -6px; }
 .mari3-slot--tr .mari3-thought::after, .mari3-slot--mr .mari3-thought::after, .mari3-slot--br .mari3-thought::after { left: -6px; }
 .mari3-thought--loading { justify-content: center; color: var(--rl-color-text-muted); min-height: 60px; }
-.mari3-thought--food, .mari3-thought--water { flex-direction: column; text-align: center; gap: 4px; }
+.mari3-thought--food, .mari3-thought--water { flex-direction: column; text-align: center; gap: 2px; width: auto; min-width: 96px; max-width: 100%; }
 .mari3-thought__text { display: flex; flex-direction: column; min-width: 0; }
 .mari3-thought__label { font-weight: var(--rl-weight-semibold); }
 .mari3-thought__sub { color: var(--rl-color-text-muted); font-size: 12px; overflow-wrap: anywhere; }
 .mari3-thought--phrase {
   justify-content: center;
   text-align: center;
-  font-size: 14px;
+  font-size: 15px;
   padding: 10px 14px;
   border-radius: 20px;
 }
@@ -109,7 +120,7 @@
 }
 
 /* кольца еды и воды */
-.mari3-ring { position: relative; width: 56px; height: 56px; flex: none; }
+.mari3-ring { position: relative; width: 50px; height: 50px; flex: none; }
 .mari3-ring svg { width: 100%; height: 100%; display: block; }
 .mari3-ring__bg, .mari3-ring__fg { fill: none; stroke-width: 5; }
 .mari3-ring__bg { stroke: var(--rl-color-border); }
@@ -119,11 +130,13 @@
 
 /* кнопка +250 мл — круглая капля */
 .mari3-water250 {
-  width: 84px;
-  height: 84px;
+  width: 76px;
+  height: 76px;
   border: 0;
   border-radius: 50%;
-  background: rgb(74 163 223 / 0.16);
+  background: rgb(74 163 223 / 0.18);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
   box-shadow: inset 0 0 0 1px rgb(74 163 223 / 0.45);
   color: var(--rl-color-text);
   font: inherit;
@@ -141,14 +154,14 @@
 .mari3-water250__unit { font-size: 11px; color: var(--rl-color-text-muted); }
 
 /* мониторинг: точка-светофор */
-.mari3-thought--monitor { cursor: pointer; }
+.mari3-thought--monitor { cursor: pointer; width: auto; max-width: 100%; }
 .mari3-dot { width: 12px; height: 12px; flex: none; border-radius: 50%; background: var(--rl-green-500); box-shadow: 0 0 0 4px rgb(34 197 94 / 0.18); }
 .mari3-thought--monitor.is-warn .mari3-dot { background: var(--rl-yellow-500); box-shadow: 0 0 0 4px rgb(234 179 8 / 0.2); }
 .mari3-thought--monitor.is-down .mari3-dot { background: var(--rl-red-500); box-shadow: 0 0 0 4px rgb(var(--rl-red-500-rgb) / 0.25); animation: mari3-pulse 1.4s ease-in-out infinite; }
 @keyframes mari3-pulse { 50% { box-shadow: 0 0 0 8px rgb(var(--rl-red-500-rgb) / 0); } }
 
 /* задачи — подробный список */
-.mari3-thought--tasks { flex-direction: column; align-items: stretch; gap: 6px; padding: 12px 14px; }
+.mari3-thought--tasks { flex-direction: column; align-items: stretch; gap: 6px; padding: 12px 14px; font-size: 14px; border-radius: 18px; }
 .mari3-tasks__head { display: flex; justify-content: space-between; align-items: baseline; }
 .mari3-tasks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .mari3-tasks li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--rl-color-border); }
@@ -158,7 +171,7 @@
 .mari3-tasks li.is-overdue .mari3-tasks__due { color: var(--rl-red-500); font-weight: var(--rl-weight-semibold); }
 
 /* ---------- живая Мари (пока заглушка: дышит и моргает) ---------- */
-.mari3-avatar { position: relative; width: 100%; max-width: 190px; aspect-ratio: 200 / 320; }
+.mari3-avatar { position: relative; height: 100%; aspect-ratio: 200 / 320; }
 .mari3-avatar__halo {
   position: absolute;
   inset: 18% -10% 0;
@@ -203,6 +216,8 @@
 }
 .mari3-chip--ghost { background: transparent; color: var(--rl-color-text-muted); box-shadow: inset 0 0 0 1px var(--rl-color-border); }
 .mari3-slot.is-editing { min-height: 64px; border-radius: 18px; cursor: pointer; }
+.mari3-slot--tl.is-empty, .mari3-slot--tr.is-empty, .mari3-slot--ml.is-empty, .mari3-slot--mr.is-empty, .mari3-slot--bl.is-empty, .mari3-slot--br.is-empty { height: 72px; }
+.mari3-slot--top.is-empty { height: 48px; }
 .mari3-slot.is-editing > * { animation: mari3-wiggle 0.5s ease-in-out infinite alternate; }
 .mari3-slot.is-editing.is-empty { box-shadow: inset 0 0 0 1.5px var(--rl-color-border-strong); border: 0; }
 .mari3-slot.is-editing.is-empty { background: repeating-linear-gradient(45deg, transparent 0 6px, rgb(var(--rl-red-500-rgb) / 0.05) 6px 12px); }
@@ -317,6 +332,6 @@
 @keyframes mari3-up { from { opacity: 0; transform: translate(-50%, 8px); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .mari3-slot > .mari3-thought, .mari3-avatar__body, .mari3-avatar__halo, .mari3-mic__ring,
+  .mari3-slot > *, .mari3-avatar__body, .mari3-avatar__halo, .mari3-mic__ring,
   .mari3-slot.is-editing > *, .mari3-thought--monitor.is-down .mari3-dot { animation: none; }
 }

@@ -127,6 +127,15 @@ function agoText(iso: string | null, now: number): string {
   return h < 24 ? `${h} ч назад` : 'больше суток назад';
 }
 
+/** «Чат chat.redline.surf» → «Чат»: в маленьком облачке адреса не нужны (полные — в разделе мониторинга). */
+function shortTitle(title: string): string {
+  const short = title
+    .replace(/\(?\b[\w-]+(\.[\w-]+)+(:\d+)?\)?/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return short || title;
+}
+
 const liters = (ml: number): string => `${(ml / 1000).toFixed(ml % 1000 === 0 ? 0 : 1).replace('.', ',')} л`;
 
 /** Кольцо прогресса: доля value/goal, цвет — через CSS-класс модуля. */
@@ -374,7 +383,7 @@ export function MariHome() {
         const mon = data.monitor;
         const text =
           mon.level === 'down'
-            ? `Лежит: ${mon.down.map((d) => d.title).join(', ')}`
+            ? `${mon.down.length > 1 ? `Лежат ${mon.down.length}` : 'Лежит'}: ${mon.down.map((d) => shortTitle(d.title)).join(', ')}`
             : mon.level === 'warn'
               ? `Работает · падало ${agoText(mon.last_incident_at, now)}`
               : 'Всё работает';
@@ -425,7 +434,7 @@ export function MariHome() {
 
   const slotEl = (slot: Slot) => {
     const m = bySlot(slot);
-    if (!m && !editing) return <div key={slot} className={`mari3-slot mari3-slot--${slot} is-empty`} />;
+    if (!m && !editing) return null;
     return (
       <div
         key={slot}
@@ -519,6 +528,9 @@ export function MariHome() {
           )}
 
           <div className="mari3-stage">
+            <div className="mari3-avatar-cell">
+              <MariAvatar mood={data?.water && data.water.next_at && untilText(data.water.next_at, now) === 'сейчас' ? 'strict' : 'calm'} />
+            </div>
             {slotEl('top')}
             {slotEl('tl')}
             {slotEl('tr')}
@@ -526,9 +538,6 @@ export function MariHome() {
             {slotEl('mr')}
             {slotEl('bl')}
             {slotEl('br')}
-            <div className="mari3-avatar-cell">
-              <MariAvatar mood={data?.water && data.water.next_at && untilText(data.water.next_at, now) === 'сейчас' ? 'strict' : 'calm'} />
-            </div>
           </div>
           {slotEl('w1')}
           {slotEl('w2')}
