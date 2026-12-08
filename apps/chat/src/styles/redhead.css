@@ -19,7 +19,9 @@
 .rh-channel__btn.is-active { background: var(--rl-red-500, #e53935); color: #fff; }
 .rh-channel__btn:disabled { opacity: .6; cursor: default; }
 .rh-feed { display: flex; flex-direction: column; gap: 8px; padding: 4px 0; }
-.rh-msg { display: flex; }
+.rh-msg { display: flex; flex-wrap: wrap; }
+/* кнопка-ответ под сообщением RedHead (как inline-кнопка в Telegram): своей строкой под пузырём */
+.rh-msg__actions { width: 100%; display: flex; margin-top: 6px; }
 .rh-msg--own { justify-content: flex-end; }
 .rh-msg--bot { justify-content: flex-start; }
 .rh-msg__bubble { max-width: min(78%, 680px); padding: 10px 12px 6px; border-radius: 16px; font-size: 14px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }

@@ -118,14 +118,13 @@ export function RedHeadScreen() {
     };
   }, [client, authError, takeItems]);
 
-  const onSend = async () => {
-    const value = text.trim();
+  const sendText = async (value: string, fromInput: boolean) => {
     if (!value || sending) return;
     setSending(true);
     setError(null);
     try {
       const res = await sendMessage(client, value);
-      setText('');
+      if (fromInput) setText('');
       takeItems(res.items ?? []);
     } catch (e) {
       if (e instanceof RedHeadAuthError) setAuthError(true);
@@ -134,6 +133,17 @@ export function RedHeadScreen() {
       setSending(false);
     }
   };
+  const onSend = () => sendText(text.trim(), true);
+
+  // Под последним «выпей цинк» — кнопка «Принял», как inline-кнопка в Telegram (владелец, 09.12.2026).
+  // Пропадает, как только сервер ответил «Цинк принят» / «уже отмечен».
+  const visible = items.filter((it) => it.kind !== 'monitor');
+  let zincAt = -1;
+  visible.forEach((it, i) => {
+    if (it.direction !== 'in' && /выпей цинк/i.test(it.text)) zincAt = i;
+  });
+  const zincId =
+    zincAt >= 0 && !visible.slice(zincAt + 1).some((it) => /цинк (принят|уже отмечен)/i.test(it.text)) ? visible[zincAt].id : null;
 
   const onPhoto = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -179,9 +189,7 @@ export function RedHeadScreen() {
           <div className="rh-state">Нет доступа</div>
         ) : (
           <div className="rh-feed" aria-live="polite">
-            {items
-              .filter((it) => it.kind !== 'monitor')
-              .map((it) => {
+            {visible.map((it) => {
                 const own = it.direction === 'in';
                 const icon = KIND_ICON[it.kind];
                 return (
@@ -191,6 +199,13 @@ export function RedHeadScreen() {
                       <span className="rh-msg__text">{it.text}</span>
                       <span className="rh-msg__time">{fmtTime(it.at)}</span>
                     </div>
+                    {it.id === zincId && (
+                      <div className="rh-msg__actions">
+                        <Button variant="secondary" size="sm" disabled={sending} onClick={() => void sendText('принял цинк', false)}>
+                          💊 Принял цинк
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 );
               })}
