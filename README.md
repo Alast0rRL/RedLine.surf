@@ -1,10 +1,12 @@
-# RedHead
+# Redline
 
-Форк [Redline](https://github.com/Alast0rRL/RedLine.surf): тот же мессенджер, но в центре — RedHead (бывшая Мари v3).
+Монорепо домашнего сервера [redline.surf](https://redline.surf).
 
 ```
-apps/site/            сайт Minecraft-сервера minecraft.redline.surf (FastAPI + Jinja + Tailwind)
-apps/chat/            семейный мессенджер — PWA-клиент Matrix (React + matrix-js-sdk)
+apps/site/            Redline Minecraft — сайт сервера minecraft.redline.surf (FastAPI + Jinja + Tailwind)
+apps/chat/            Redline Chat — семейный мессенджер, PWA-клиент Matrix (React + matrix-js-sdk)
+apps/chat/src/redhead/ RedHead — личная помощница владельца, раздел чата (виден только ему)
+apps/android/         Android-оболочка чата (Kotlin)
 apps/push-gateway/    push-шлюз Matrix → Web Push
 packages/redline-ui/  дизайн-система: токены, красные линии, компоненты
 deploy/               docker-compose: сайт + Continuwuity + push-шлюз + клиент
