@@ -22,15 +22,13 @@ import {
   type RedHeadWater,
 } from '../api';
 import { useRedHeadPush } from '../usePush';
-import { RedHeadAvatar } from './RedHeadAvatar';
-import { CodeRain } from './CodeRain';
 import './rh3.css';
 
 /*
  * Главный экран помощницы RedHead — бывшая RedHead 3.0 (SPEC RedHead 3.0, раздел 3; имя сменил владелец
  * 08.12.2026). Сверху режим (выпадающий список) и счётчики «до дома / до вахты» и «до сессии»,
- * под ними — модули ровной сеткой в две колонки (фраза RedHead — последней строкой), ниже — сама RedHead,
- * поверх её низа — кнопка микрофона и кнопка чата. Экран всегда тёмный, от темы приложения не зависит.
+ * под ними — модули ровной сеткой в две колонки (фраза RedHead — последней строкой);
+ * внизу — кнопка микрофона и кнопка чата. Фон и цвета — общие для мессенджера (линии и волны, светлая/тёмная тема).
  * Модули можно переставлять и прятать (режим правки — кнопка с карандашом); раскладка хранится
  * на сервере RedHead (PUT /mari/layout) и одинакова на телефоне и в браузере.
  */
@@ -533,11 +531,7 @@ export function RedHeadHome() {
         : `до сессии ${days(session.days ?? 0)}`;
 
   return (
-    <section className="pane pane--room rh3" data-theme="dark" aria-label="RedHead">
-      {/* фон на весь экран: картинка «цифрового пространства» (сетка пола), поверх — живой падающий код */}
-      <div className="rh3-room rh3-room--img" aria-hidden="true">
-        <CodeRain />
-      </div>
+    <section className="pane pane--room rh3" aria-label="RedHead">
       <header className="topbar topbar--room rh3-top">
         <Button variant="ghost" icon aria-label="Назад" className="topbar__back" onClick={() => navigate.back('#/')}>
           <Icon name="back" />
@@ -620,11 +614,6 @@ export function RedHeadHome() {
 
           {/* блоки ровной сеткой в две колонки над RedHead */}
           <div className="rh3-grid">{GRID_ORDER.map((sl) => slotEl(sl))}</div>
-          <div className="rh3-stage">
-            <div className="rh3-avatar-cell">
-              <RedHeadAvatar mood={data?.water && data.water.next_at && untilText(data.water.next_at, now) === 'сейчас' ? 'strict' : 'calm'} />
-            </div>
-          </div>
         </div>
       )}
 
