@@ -16,7 +16,7 @@ export interface AppConfig {
   botUsers: string[];
   /** Кнопки звонков показываются только когда заданы адреса LiveKit */
   calls: boolean;
-  /** MXID владельца, которому доступен раздел «Мари». Пусто — раздел скрыт */
+  /** MXID владельца, которому доступен раздел «RedHead». Пусто — раздел скрыт */
   mariOwner: string;
 }
 

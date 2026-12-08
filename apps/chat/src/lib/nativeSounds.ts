@@ -14,7 +14,7 @@ export function nativeSoundsAvailable(): boolean {
   return typeof nativeApi?.setSound === 'function';
 }
 
-/** Текущий звук канала в приложении (для Мари выбор хранится только там). */
+/** Текущий звук канала в приложении (для RedHead выбор хранится только там). */
 export function nativeSoundId(kind: SoundKind): string | null {
   return nativeApi?.soundId?.(KIND[kind]) ?? null;
 }

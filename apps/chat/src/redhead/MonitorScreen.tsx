@@ -2,8 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { useClient } from '../state/MatrixContext';
 import { navigate } from '../hooks/useHashRoute';
 import { Button, Icon, toast } from '../components/ui';
-import { MariAuthError, getMonitor, setMonitorNotify, type MariItem, type MariMonitor } from './api';
-import '../styles/mari.css';
+import { RedHeadAuthError, getMonitor, setMonitorNotify, type RedHeadItem, type RedHeadMonitor } from './api';
+import '../styles/redhead.css';
 
 const PAGE = 50;
 
@@ -34,8 +34,8 @@ function fmtSince(sec: number | null): string {
   return d.toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
-/** Состояние сейчас: что лежит (или «всё работает»). Общее для карточки на экране Мари и истории. */
-export function monitorStatusText(m: Pick<MariMonitor, 'status'> | null): string {
+/** Состояние сейчас: что лежит (или «всё работает»). Общее для карточки на экране RedHead и истории. */
+export function monitorStatusText(m: Pick<RedHeadMonitor, 'status'> | null): string {
   if (!m) return '';
   if (m.status.last_run == null) return 'Мониторинг на сервере не запущен';
   const down = m.status.down;
@@ -63,15 +63,15 @@ export function MonitorSwitch({ notify, onChange, busy }: { notify: boolean; onC
 
 export function MonitorScreen() {
   const client = useClient();
-  const [data, setData] = useState<MariMonitor | null>(null);
-  const [items, setItems] = useState<MariItem[]>([]);
+  const [data, setData] = useState<RedHeadMonitor | null>(null);
+  const [items, setItems] = useState<RedHeadItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [atEnd, setAtEnd] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const fail = useCallback((e: unknown) => {
-    setError(e instanceof MariAuthError ? 'Нет доступа' : e instanceof Error ? e.message : 'Не удалось загрузить мониторинг');
+    setError(e instanceof RedHeadAuthError ? 'Нет доступа' : e instanceof Error ? e.message : 'Не удалось загрузить мониторинг');
   }, []);
 
   useEffect(() => {
@@ -116,43 +116,43 @@ export function MonitorScreen() {
   };
 
   return (
-    <section className="pane pane--room mari-pane" aria-label="Мониторинг">
+    <section className="pane pane--room rh-pane" aria-label="Мониторинг">
       <header className="topbar topbar--room">
-        <Button variant="ghost" icon aria-label="Назад" className="topbar__back" onClick={() => navigate.back('#/mari')}>
+        <Button variant="ghost" icon aria-label="Назад" className="topbar__back" onClick={() => navigate.back('#/redhead')}>
           <Icon name="back" />
         </Button>
         <span className="topbar__title">
           <span className="topbar__name">Мониторинг</span>
-          <span className="topbar__sub">Мари следит за серверами</span>
+          <span className="topbar__sub">RedHead следит за серверами</span>
         </span>
       </header>
 
-      <div className="mari-body">
-        {error && <div className="mari-state">{error}</div>}
+      <div className="rh-body">
+        {error && <div className="rh-state">{error}</div>}
         {data && (
-          <div className="mari-monitor-card">
-            <div className="mari-monitor-card__row">
+          <div className="rh-monitor-card">
+            <div className="rh-monitor-card__row">
               <div>
-                <div className="mari-monitor-card__title">Уведомлять</div>
-                <div className="mari-monitor-card__note">
+                <div className="rh-monitor-card__title">Уведомлять</div>
+                <div className="rh-monitor-card__note">
                   {data.notify ? 'Сбои и восстановление приходят уведомлением' : 'Без уведомлений — всё молча пишется в историю'}
                 </div>
               </div>
               <MonitorSwitch notify={data.notify} onChange={(v) => void toggle(v)} busy={busy} />
             </div>
-            <div className={`mari-monitor-status${data.status.down.length ? ' is-down' : ''}`}>
+            <div className={`rh-monitor-status${data.status.down.length ? ' is-down' : ''}`}>
               {monitorStatusText(data)}
             </div>
             {data.status.down.map((d) => (
-              <div key={d.key} className="mari-monitor-down">
+              <div key={d.key} className="rh-monitor-down">
                 {d.title}{d.since ? ` — с ${fmtSince(d.since)}` : ''}
               </div>
             ))}
           </div>
         )}
 
-        {data && !items.length && <div className="mari-state">История пока пустая</div>}
-        <div className="mari-monitor-list">
+        {data && !items.length && <div className="rh-state">История пока пустая</div>}
+        <div className="rh-monitor-list">
           {items.map((it, i) => {
             const day = fmtDay(it.at);
             const showDay = i === 0 || fmtDay(items[i - 1].at) !== day;
@@ -160,17 +160,17 @@ export function MonitorScreen() {
             const bad = /🔴|⚠️|🔐/.test(text);
             return (
               <div key={it.id}>
-                {showDay && <div className="mari-monitor-day">{day}</div>}
-                <div className={`mari-monitor-item${bad ? ' is-bad' : ''}`}>
-                  <span className="mari-monitor-item__time">{fmtTime(it.at)}</span>
-                  <span className="mari-monitor-item__text">{text}</span>
+                {showDay && <div className="rh-monitor-day">{day}</div>}
+                <div className={`rh-monitor-item${bad ? ' is-bad' : ''}`}>
+                  <span className="rh-monitor-item__time">{fmtTime(it.at)}</span>
+                  <span className="rh-monitor-item__text">{text}</span>
                 </div>
               </div>
             );
           })}
         </div>
         {items.length > 0 && !atEnd && (
-          <div className="mari-monitor-more">
+          <div className="rh-monitor-more">
             <Button variant="ghost" size="sm" busy={loadingMore} onClick={() => void more()}>Показать раньше</Button>
           </div>
         )}

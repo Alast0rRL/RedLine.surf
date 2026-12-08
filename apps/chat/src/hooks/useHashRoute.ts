@@ -22,9 +22,9 @@ export type Route =
   | { name: 'tg' }
   | { name: 'tg-connect' }
   | { name: 'tg-chat'; peerId: number }
-  | { name: 'mari' }
-  | { name: 'mari-chat' }
-  | { name: 'mari-monitor' };
+  | { name: 'redhead' }
+  | { name: 'redhead-chat' }
+  | { name: 'redhead-monitor' };
 
 /** Битый `%` в адресе не должен ронять приложение: берём часть как есть. */
 function decode(part: string): string {
@@ -35,8 +35,8 @@ function decode(part: string): string {
   }
 }
 
-/** Служебный room_id, который сервер Мари кладёт в пуш: такой комнаты в Matrix нет — это вкладка Мари. */
-const MARI_PUSH_ROOM = '!mari:redline';
+/** Служебный room_id, который сервер RedHead кладёт в пуш: такой комнаты в Matrix нет — это вкладка RedHead. */
+const REDHEAD_PUSH_ROOM = '!mari:redline';
 
 function parse(rawHash: string): Route {
   // маршрут из уведомления приходит как «/#/mari» → в адресе «#/#/mari»; приводим к «#/mari»
@@ -54,14 +54,14 @@ function parse(rawHash: string): Route {
   const u = hash.match(/^#\/user\/([^/]+)$/);
   if (u) return { name: 'user', userId: decode(u[1]) };
   const m = hash.match(/^#\/room\/(.+)$/);
-  if (m) return decode(m[1]) === MARI_PUSH_ROOM ? { name: 'mari' } : { name: 'room', roomId: decode(m[1]) };
+  if (m) return decode(m[1]) === REDHEAD_PUSH_ROOM ? { name: 'redhead' } : { name: 'room', roomId: decode(m[1]) };
   if (hash === '#/tg') return { name: 'tg' };
   if (hash === '#/tg/connect') return { name: 'tg-connect' };
   const tg = hash.match(/^#\/tg\/(-?\d+)$/);
   if (tg) return { name: 'tg-chat', peerId: Number(tg[1]) };
-  if (hash === '#/mari') return { name: 'mari' };
-  if (hash === '#/mari/monitor') return { name: 'mari-monitor' };
-  if (hash === '#/mari/chat') return { name: 'mari-chat' };
+  if (hash === '#/redhead' || hash === '#/mari') return { name: 'redhead' };
+  if (hash === '#/redhead/monitor' || hash === '#/mari/monitor') return { name: 'redhead-monitor' };
+  if (hash === '#/redhead/chat' || hash === '#/mari/chat') return { name: 'redhead-chat' };
   if (hash === '#/settings') return { name: 'settings' };
   if (hash === '#/people') return { name: 'people' };
   if (hash === '#/roles' || hash === '#/mc-players') return { name: 'roles' };
@@ -199,17 +199,17 @@ export const navigate = {
     history.pushState({ rlFromList: true }, '', '#/tg/connect');
     window.dispatchEvent(new HashChangeEvent('hashchange'));
   },
-  mari: () => {
-    history.pushState({ rlFromList: true }, '', '#/mari');
+  redhead: () => {
+    history.pushState({ rlFromList: true }, '', '#/redhead');
     window.dispatchEvent(new HashChangeEvent('hashchange'));
   },
-  mariMonitor: () => {
-    history.pushState({ rlFromList: true }, '', '#/mari/monitor');
+  redheadMonitor: () => {
+    history.pushState({ rlFromList: true }, '', '#/redhead/monitor');
     window.dispatchEvent(new HashChangeEvent('hashchange'));
   },
-  /** Окно чата Мари (текст и фото) — открывается кнопкой сбоку на главном экране Мари. */
-  mariChat: () => {
-    history.pushState({ rlFromList: true }, '', '#/mari/chat');
+  /** Окно чата RedHead (текст и фото) — открывается кнопкой сбоку на главном экране RedHead. */
+  redheadChat: () => {
+    history.pushState({ rlFromList: true }, '', '#/redhead/chat');
     window.dispatchEvent(new HashChangeEvent('hashchange'));
   },
   /** Назад из информации/профиля: шаг истории, иначе — запасной экран. */

@@ -237,7 +237,7 @@ function RowMenu({ menu, onClose, onToggle, onLeave }: { menu: MenuState; onClos
 /** Волна строк списка уже была в этой сессии. */
 let listRevealed = false;
 
-export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings, onMari, follow }: {
+export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings, onRedHead, follow }: {
   onClose: () => void;
   /** Открыто свайпом от края: панель ведёт этот палец (touch.identifier и откуда он начал). */
   follow?: { id: number; x0: number } | null;
@@ -245,8 +245,8 @@ export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings, onMari, f
   onNewChat?: () => void;
   /** Вкладка Telegram: подключение и выход из аккаунта TG */
   onTgSettings?: () => void;
-  /** Раздел Мари (только для владельца) */
-  onMari?: () => void;
+  /** Раздел RedHead (только для владельца) */
+  onRedHead?: () => void;
 }) {
   const theme = useTheme();
   const admin = useMyAdmin();
@@ -395,8 +395,8 @@ export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings, onMari, f
             <Icon name="plus" size={20} /> Новый чат
           </button>
         )}
-        {onMari && (
-          <button type="button" className="side-menu__item" onClick={item(onMari)}>
+        {onRedHead && (
+          <button type="button" className="side-menu__item" onClick={item(onRedHead)}>
             <Icon name="bot" size={20} /> RedHead
           </button>
         )}
@@ -440,7 +440,7 @@ export function ChatList({ activeRoomId }: { activeRoomId?: string }) {
   const canInvite = useCanInvite();
   const [inviting, setInviting] = useState(false);
   const [sideMenu, setSideMenu] = useState<false | true | { id: number; x0: number }>(false);
-  const isMariOwner = client.getUserId() === getConfig().mariOwner && !!getConfig().mariOwner;
+  const isRedHeadOwner = client.getUserId() === getConfig().mariOwner && !!getConfig().mariOwner;
   const scrollRef = useRef<HTMLDivElement>(null);
   // волна строк — один раз за сессию и когда строки уже есть: раньше она шла при каждом монтировании
   // списка (возврат из чата) и обрывалась на полпути, если список перерисовывался раньше её конца
@@ -650,7 +650,7 @@ export function ChatList({ activeRoomId }: { activeRoomId?: string }) {
           follow={typeof sideMenu === 'object' ? sideMenu : null}
           onInvite={canInvite ? () => setInviting(true) : null}
           onNewChat={() => setNewChat(true)}
-          onMari={isMariOwner ? () => navigate.mari() : undefined}
+          onRedHead={isRedHeadOwner ? () => navigate.redhead() : undefined}
         />
       )}
     </section>

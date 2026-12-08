@@ -20,7 +20,7 @@ interface PushPayload {
   test?: boolean;
   /** приглашение в звонок */
   call?: boolean;
-  /** уведомление от Мари — отдельный звук и маршрут */
+  /** уведомление от RedHead — отдельный звук и маршрут */
   mari?: boolean;
   event_id?: string;
   room_id?: string;
@@ -80,9 +80,9 @@ self.addEventListener('push', (event) => {
         return;
       }
       const isCall = p.call === true || (typeof p.type === 'string' && (p.type.startsWith('m.call.') || p.type === 'surf.redline.call'));
-      const isMari = p.mari === true;
+      const isRedHead = p.mari === true;
       // push без события — только счётчик (прочитали на другом устройстве): убираем уведомления, своё не показываем
-      if (!p.event_id && !isCall && !isMari) {
+      if (!p.event_id && !isCall && !isRedHead) {
         if (p.unread === 0) (await self.registration.getNotifications()).forEach((n) => n.close());
         return;
       }
@@ -91,13 +91,13 @@ self.addEventListener('push', (event) => {
       const windows = all.filter((w) => w.url.startsWith(self.location.origin));
       if (windows.some((w) => w.visibilityState === 'visible' && w.focused)) return;
 
-      if (isMari) {
-        await self.registration.showNotification('Мари', {
+      if (isRedHead) {
+        await self.registration.showNotification('RedHead', {
           body: p.body || 'Новое сообщение',
           tag: 'mari',
           icon: '/icons/icon-192.png',
           badge: '/icons/badge-96.png',
-          data: { route: '/#/mari', mari: true },
+          data: { route: '/#/redhead', mari: true },
           ...({ renotify: true, vibrate: [300, 150, 300] } as object),
         });
         return;

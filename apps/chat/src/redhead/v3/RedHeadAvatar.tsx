@@ -5,11 +5,11 @@
  *
  * mood: calm — обычное дыхание; strict — чаще и ярче (например, пора пить воду).
  */
-export function MariAvatar({ mood = 'calm' }: { mood?: 'calm' | 'strict' }) {
+export function RedHeadAvatar({ mood = 'calm' }: { mood?: 'calm' | 'strict' }) {
   return (
-    <div className={`mari3-avatar is-${mood}`} role="img" aria-label="RedHead">
-      <span className="mari3-avatar__halo" aria-hidden="true" />
-      <span className="mari3-avatar__core" aria-hidden="true" />
+    <div className={`rh3-avatar is-${mood}`} role="img" aria-label="RedHead">
+      <span className="rh3-avatar__halo" aria-hidden="true" />
+      <span className="rh3-avatar__core" aria-hidden="true" />
     </div>
   );
 }

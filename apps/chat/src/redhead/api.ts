@@ -1,21 +1,21 @@
 import type { MatrixClient } from 'matrix-js-sdk';
 
-export type MariChannel = 'tg' | 'redline' | 'both';
+export type RedHeadChannel = 'tg' | 'redline' | 'both';
 
-export interface MariSummary {
+export interface RedHeadSummary {
   day: string;
   water_ml: number;
   water_goal_ml: number;
   kcal: number;
   kcal_goal: number | null;
   drafts_kcal: number;
-  channel: MariChannel;
+  channel: RedHeadChannel;
   text: string;
-  /** уведомлять о мониторинге (иначе записи копятся молча); нет в старом сервере Мари */
+  /** уведомлять о мониторинге (иначе записи копятся молча); нет в старом сервере RedHead */
   monitor_notify?: boolean;
 }
 
-export interface MariItem {
+export interface RedHeadItem {
   id: number;
   at: string;
   direction: 'in' | 'out';
@@ -23,15 +23,15 @@ export interface MariItem {
   text: string;
 }
 
-export interface MariFeed {
-  items: MariItem[];
+export interface RedHeadFeed {
+  items: RedHeadItem[];
   last_id: number;
 }
 
-export class MariAuthError extends Error {
+export class RedHeadAuthError extends Error {
   constructor() {
     super('Нет доступа');
-    this.name = 'MariAuthError';
+    this.name = 'RedHeadAuthError';
   }
 }
 
@@ -45,7 +45,7 @@ async function request<T>(client: MatrixClient, path: string, init?: RequestInit
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
   });
-  if (res.status === 401) throw new MariAuthError();
+  if (res.status === 401) throw new RedHeadAuthError();
   if (!res.ok) {
     const text = await res.text().catch(() => '');
     throw new Error(text || `HTTP ${res.status}`);
@@ -53,13 +53,13 @@ async function request<T>(client: MatrixClient, path: string, init?: RequestInit
   return (await res.json()) as T;
 }
 
-export function getSummary(client: MatrixClient): Promise<MariSummary> {
-  return request<MariSummary>(client, '/mari/summary');
+export function getSummary(client: MatrixClient): Promise<RedHeadSummary> {
+  return request<RedHeadSummary>(client, '/mari/summary');
 }
 
-export function getFeed(client: MatrixClient, afterId: number, limit = 50): Promise<MariFeed> {
+export function getFeed(client: MatrixClient, afterId: number, limit = 50): Promise<RedHeadFeed> {
   const q = new URLSearchParams({ after_id: String(afterId), limit: String(limit) });
-  return request<MariFeed>(client, `/mari/feed?${q.toString()}`);
+  return request<RedHeadFeed>(client, `/mari/feed?${q.toString()}`);
 }
 
 export function waitFeed(client: MatrixClient, since: number, timeout = 25): Promise<{ last_id: number }> {
@@ -67,15 +67,15 @@ export function waitFeed(client: MatrixClient, since: number, timeout = 25): Pro
   return request<{ last_id: number }>(client, `/mari/wait?${q.toString()}`);
 }
 
-export function sendMessage(client: MatrixClient, text: string): Promise<{ items: MariItem[] }> {
-  return request<{ items: MariItem[] }>(client, '/mari/message', {
+export function sendMessage(client: MatrixClient, text: string): Promise<{ items: RedHeadItem[] }> {
+  return request<{ items: RedHeadItem[] }>(client, '/mari/message', {
     method: 'POST',
     body: JSON.stringify({ text }),
   });
 }
 
-export function setChannel(client: MatrixClient, value: MariChannel): Promise<{ channel: MariChannel }> {
-  return request<{ channel: MariChannel }>(client, '/mari/channel', {
+export function setChannel(client: MatrixClient, value: RedHeadChannel): Promise<{ channel: RedHeadChannel }> {
+  return request<{ channel: RedHeadChannel }>(client, '/mari/channel', {
     method: 'POST',
     body: JSON.stringify({ value }),
   });
@@ -96,38 +96,38 @@ export interface MonitorDown {
   since: number | null;
 }
 
-export interface MariMonitor {
+export interface RedHeadMonitor {
   /** записи мониторинга, новые первыми */
-  items: MariItem[];
+  items: RedHeadItem[];
   notify: boolean;
   status: { down: MonitorDown[]; last_run: number | null };
 }
 
-export function getMonitor(client: MatrixClient, beforeId = 0, limit = 50): Promise<MariMonitor> {
+export function getMonitor(client: MatrixClient, beforeId = 0, limit = 50): Promise<RedHeadMonitor> {
   const q = new URLSearchParams({ before_id: String(beforeId), limit: String(limit) });
-  return request<MariMonitor>(client, `/mari/monitor?${q.toString()}`);
+  return request<RedHeadMonitor>(client, `/mari/monitor?${q.toString()}`);
 }
 
 export function setMonitorNotify(client: MatrixClient, notify: boolean): Promise<{ notify: boolean }> {
   return request<{ notify: boolean }>(client, '/mari/monitor', { method: 'POST', body: JSON.stringify({ notify }) });
 }
 
-// ---------- Мари 3.0: главный экран (SPEC Мари 3.0, раздел 3) ----------
+// ---------- RedHead 3.0: главный экран (SPEC RedHead 3.0, раздел 3) ----------
 
 /** Режим дня. «session» сервер пока не принимает — появится на этапе 2. */
-export type MariMode = 'night' | 'vahta' | 'session' | 'home';
+export type RedHeadMode = 'night' | 'vahta' | 'session' | 'home';
 
 /** Одна задача на сегодня или просроченная (Google Tasks, только чтение). */
-export type MariTask = { title: string; due: string | null; overdue: boolean; days_overdue: number };
+export type RedHeadTask = { title: string; due: string | null; overdue: boolean; days_overdue: number };
 
 /** Всё для главного экрана одним запросом: GET /mari/dashboard. Любая часть может прийти пустой. */
-export type MariDashboard = {
-  mode: Exclude<MariMode, 'session'>;
+export type RedHeadDashboard = {
+  mode: Exclude<RedHeadMode, 'session'>;
   counter: { label: string; days: number | null };
   /** Учебная сессия по календарю: null — календарь недоступен; none — события «Сессия» нет. */
   session: { state: 'none' | 'upcoming' | 'active'; days: number | null; first: string | null; last: string | null } | null;
   food: { kcal: number; kcal_goal: number | null; protein: number | null; fat: number | null; carbs: number | null; drafts_kcal: number };
-  water: MariWater;
+  water: RedHeadWater;
   monitor: {
     level: 'ok' | 'warn' | 'down';
     down: MonitorDown[];
@@ -137,43 +137,43 @@ export type MariDashboard = {
     notify: boolean;
     last_run: number | null;
   };
-  tasks: { items: MariTask[]; error: string | null };
+  tasks: { items: RedHeadTask[]; error: string | null };
   phrase: string;
 };
 
 /** Вода за день и когда следующее напоминание (ISO UTC или null). */
-export type MariWater = { ml: number; goal_ml: number; next_at: string | null };
+export type RedHeadWater = { ml: number; goal_ml: number; next_at: string | null };
 
-/** Раскладка модулей вокруг Мари: какой модуль в каком месте экрана. */
-export type MariLayout = { slots: { id: string; slot: string }[] };
+/** Раскладка модулей вокруг RedHead: какой модуль в каком месте экрана. */
+export type RedHeadLayout = { slots: { id: string; slot: string }[] };
 
-export function getDashboard(client: MatrixClient): Promise<MariDashboard> {
-  return request<MariDashboard>(client, '/mari/dashboard');
+export function getDashboard(client: MatrixClient): Promise<RedHeadDashboard> {
+  return request<RedHeadDashboard>(client, '/mari/dashboard');
 }
 
-export function addWater(client: MatrixClient, ml: number): Promise<{ water: MariWater; undo_id: number }> {
+export function addWater(client: MatrixClient, ml: number): Promise<{ water: RedHeadWater; undo_id: number }> {
   return request(client, '/mari/water', { method: 'POST', body: JSON.stringify({ ml }) });
 }
 
-export function undoWater(client: MatrixClient, undoId: number): Promise<{ water: MariWater }> {
+export function undoWater(client: MatrixClient, undoId: number): Promise<{ water: RedHeadWater }> {
   return request(client, '/mari/water/undo', { method: 'POST', body: JSON.stringify({ undo_id: undoId }) });
 }
 
 /** Сменить режим. Ошибка сервера (например, «Сессия» до этапа 2) приходит как Error с текстом JSON. */
-export function setMode(client: MatrixClient, mode: MariMode): Promise<{ mode: MariDashboard['mode'] }> {
+export function setMode(client: MatrixClient, mode: RedHeadMode): Promise<{ mode: RedHeadDashboard['mode'] }> {
   return request(client, '/mari/mode', { method: 'POST', body: JSON.stringify({ mode }) });
 }
 
-export function getLayout(client: MatrixClient): Promise<{ layout: MariLayout | null }> {
+export function getLayout(client: MatrixClient): Promise<{ layout: RedHeadLayout | null }> {
   return request(client, '/mari/layout');
 }
 
-export function putLayout(client: MatrixClient, layout: MariLayout): Promise<{ layout: MariLayout }> {
+export function putLayout(client: MatrixClient, layout: RedHeadLayout): Promise<{ layout: RedHeadLayout }> {
   return request(client, '/mari/layout', { method: 'PUT', body: JSON.stringify({ layout }) });
 }
 
 /** Фото еды: multipart, поле image. Content-Type не ставим — его с границей задаёт сам браузер. */
-export async function sendPhoto(client: MatrixClient, file: Blob): Promise<{ items: MariItem[] }> {
+export async function sendPhoto(client: MatrixClient, file: Blob): Promise<{ items: RedHeadItem[] }> {
   const token = client.getAccessToken();
   const form = new FormData();
   form.append('image', file, 'photo.jpg');
@@ -182,12 +182,12 @@ export async function sendPhoto(client: MatrixClient, file: Blob): Promise<{ ite
     body: form,
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
-  if (res.status === 401) throw new MariAuthError();
+  if (res.status === 401) throw new RedHeadAuthError();
   if (!res.ok) throw new Error(apiError(await res.text().catch(() => ''), res.status));
-  return (await res.json()) as { items: MariItem[] };
+  return (await res.json()) as { items: RedHeadItem[] };
 }
 
-/** Текст ошибки для человека: сервер Мари отвечает {"error": "..."}; иначе — как есть. */
+/** Текст ошибки для человека: сервер RedHead отвечает {"error": "..."}; иначе — как есть. */
 export function apiError(raw: string, status?: number): string {
   try {
     const j = JSON.parse(raw) as { error?: unknown };

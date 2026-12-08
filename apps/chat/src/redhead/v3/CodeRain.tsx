@@ -110,5 +110,5 @@ export function CodeRain() {
     };
   }, []);
 
-  return <canvas ref={ref} className="mari3-rain" aria-hidden="true" />;
+  return <canvas ref={ref} className="rh3-rain" aria-hidden="true" />;
 }

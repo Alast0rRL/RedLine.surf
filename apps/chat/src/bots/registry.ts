@@ -3,7 +3,7 @@ import type { MatrixEvent } from 'matrix-js-sdk';
 import { getConfig } from '../config';
 
 /**
- * Точка расширения для ботов (Мари и будущие).
+ * Точка расширения для ботов (RedHead и будущие).
  *
  * Бот — обычный пользователь Matrix. Клиент узнаёт его по списку `botUsers`
  * из config.json и рисует его сообщения карточкой: m.notice и форматированный

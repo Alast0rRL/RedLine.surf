@@ -242,6 +242,6 @@ export function Room3D() {
     };
   }, [fallback]);
 
-  if (fallback) return <div className="mari3-room mari3-room--flat"><CodeRain /></div>;
-  return <div ref={host} className="mari3-room" aria-hidden="true" />;
+  if (fallback) return <div className="rh3-room rh3-room--flat"><CodeRain /></div>;
+  return <div ref={host} className="rh3-room" aria-hidden="true" />;
 }

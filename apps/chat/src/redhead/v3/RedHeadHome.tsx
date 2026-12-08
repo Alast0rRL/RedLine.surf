@@ -4,7 +4,7 @@ import { navigate } from '../../hooks/useHashRoute';
 import { Button, Icon, toast } from '../../components/ui';
 import { ExtraIcon } from '../../components/extraIcons';
 import {
-  MariAuthError,
+  RedHeadAuthError,
   addWater,
   apiError,
   getDashboard,
@@ -14,30 +14,30 @@ import {
   putLayout,
   setMode,
   undoWater,
-  type MariChannel,
-  type MariDashboard,
-  type MariLayout,
-  type MariMode,
-  type MariTask,
-  type MariWater,
+  type RedHeadChannel,
+  type RedHeadDashboard,
+  type RedHeadLayout,
+  type RedHeadMode,
+  type RedHeadTask,
+  type RedHeadWater,
 } from '../api';
-import { useMariPush } from '../usePush';
-import { MariAvatar } from './MariAvatar';
+import { useRedHeadPush } from '../usePush';
+import { RedHeadAvatar } from './RedHeadAvatar';
 import { Room3D } from './Room3D';
-import './mari3.css';
+import './rh3.css';
 
 /*
- * Главный экран помощницы RedHead — бывшая Мари 3.0 (SPEC Мари 3.0, раздел 3; имя сменил владелец
+ * Главный экран помощницы RedHead — бывшая RedHead 3.0 (SPEC RedHead 3.0, раздел 3; имя сменил владелец
  * 08.12.2026). Сверху режим (выпадающий список) и счётчики «до дома / до вахты» и «до сессии»,
  * в центре — RedHead, вокруг неё модули-«мысли», снизу — большая кнопка микрофона и кнопка чата.
  * Модули можно переставлять и прятать (режим правки — кнопка с карандашом); раскладка хранится
- * на сервере Мари (PUT /mari/layout) и одинакова на телефоне и в браузере.
+ * на сервере RedHead (PUT /mari/layout) и одинакова на телефоне и в браузере.
  */
 
-/** Места на сцене: над головой, по три с каждой стороны от Мари и две широкие полосы под ней. */
+/** Места на сцене: над головой, по три с каждой стороны от RedHead и две широкие полосы под ней. */
 const SLOTS = ['top', 'tl', 'tr', 'ml', 'mr', 'bl', 'br', 'w1', 'w2'] as const;
 type Slot = (typeof SLOTS)[number];
-/** Широкие места: туда помещается подробный список задач; узкие — у плеч Мари. */
+/** Широкие места: туда помещается подробный список задач; узкие — у плеч RedHead. */
 const WIDE: ReadonlySet<Slot> = new Set(['top', 'w1', 'w2']);
 
 /** Модули первой версии (SPEC 3.3). Новые (сон, здоровье, умный дом) добавятся сюда же. */
@@ -61,14 +61,14 @@ const DEFAULT_LAYOUT: Record<ModuleId, Slot | null> = {
 };
 
 /** Режимы дня — пункты выпадающего списка вверху (владелец: «выпадающий список, а не желейный переключатель»). */
-const MODE_OPTIONS: { id: MariMode; label: string }[] = [
+const MODE_OPTIONS: { id: RedHeadMode; label: string }[] = [
   { id: 'night', label: 'Ночная вахта' },
   { id: 'vahta', label: 'Вахта' },
   { id: 'session', label: 'Сессия' },
   { id: 'home', label: 'Дом' },
 ];
 
-const CHANNELS: [MariChannel, string][] = [
+const CHANNELS: [RedHeadChannel, string][] = [
   ['tg', 'Telegram'],
   ['redline', 'Redline'],
   ['both', 'Оба'],
@@ -80,7 +80,7 @@ const UNDO_MS = 6_000; // сколько висит плашка «Записа�
 type Placement = Record<ModuleId, Slot | null>;
 
 /** Раскладка с сервера → какой модуль где. Неизвестные модули и места отбрасываются. */
-function fromServer(layout: MariLayout | null): Placement {
+function fromServer(layout: RedHeadLayout | null): Placement {
   if (!layout || !Array.isArray(layout.slots)) return { ...DEFAULT_LAYOUT };
   const out = Object.fromEntries(Object.keys(MODULES).map((k) => [k, null])) as Placement;
   for (const { id, slot } of layout.slots) {
@@ -89,7 +89,7 @@ function fromServer(layout: MariLayout | null): Placement {
   return out;
 }
 
-function toServer(p: Placement): MariLayout {
+function toServer(p: Placement): RedHeadLayout {
   return {
     slots: (Object.entries(p) as [ModuleId, Slot | null][])
       .filter(([, s]) => s !== null)
@@ -144,7 +144,7 @@ function shortTitle(title: string): string {
  * (раньше «😤 Вода! Сейчас.» висело часами рядом с «пить через 8 мин»): лежит сервер → пора воды →
  * ответ RedHead за последние полчаса или приветствие (их даёт сервер в data.phrase).
  */
-function phraseText(d: MariDashboard, now: number): string {
+function phraseText(d: RedHeadDashboard, now: number): string {
   if (d.monitor.level === 'down' && d.monitor.down.length) return `${shortTitle(d.monitor.down[0].title)} лежит — слежу`;
   if (untilText(d.water.next_at, now) === 'сейчас') return 'Пора выпить воды';
   return d.phrase;
@@ -158,11 +158,11 @@ function Ring({ value, goal, children }: { value: number; goal: number | null; c
   const len = 2 * Math.PI * r;
   const frac = goal && goal > 0 ? Math.min(1, value / goal) : 0;
   return (
-    <span className="mari3-ring">
+    <span className="rh3-ring">
       <svg viewBox="0 0 52 52" aria-hidden="true">
-        <circle className="mari3-ring__bg" cx="26" cy="26" r={r} />
+        <circle className="rh3-ring__bg" cx="26" cy="26" r={r} />
         <circle
-          className="mari3-ring__fg"
+          className="rh3-ring__fg"
           cx="26"
           cy="26"
           r={r}
@@ -170,23 +170,23 @@ function Ring({ value, goal, children }: { value: number; goal: number | null; c
           transform="rotate(-90 26 26)"
         />
       </svg>
-      <span className="mari3-ring__mid">{children}</span>
+      <span className="rh3-ring__mid">{children}</span>
     </span>
   );
 }
 
-function taskDue(t: MariTask): string {
+function taskDue(t: RedHeadTask): string {
   if (t.overdue) return `просрочено ${t.days_overdue} ${plural(t.days_overdue, 'день', 'дня', 'дней')}`;
   return t.due ? 'сегодня' : 'без срока';
 }
 
-export function MariHome() {
+export function RedHeadHome() {
   const client = useClient();
-  useMariPush(client);
-  const [data, setData] = useState<MariDashboard | null>(null);
+  useRedHeadPush(client);
+  const [data, setData] = useState<RedHeadDashboard | null>(null);
   const [authError, setAuthError] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [mode, setModeState] = useState<MariMode | null>(null);
+  const [mode, setModeState] = useState<RedHeadMode | null>(null);
   const [place, setPlace] = useState<Placement>({ ...DEFAULT_LAYOUT });
   const [editing, setEditing] = useState(false);
   const [picked, setPicked] = useState<ModuleId | null>(null);
@@ -195,7 +195,7 @@ export function MariHome() {
   const [now, setNow] = useState(() => Date.now());
   const undoTimer = useRef(0);
   // канал напоминаний (Telegram / Redline / оба) — настраивается в режиме правки
-  const [channel, setChannelState] = useState<MariChannel | null>(null);
+  const [channel, setChannelState] = useState<RedHeadChannel | null>(null);
 
   // ---------- загрузка данных экрана ----------
   const load = useCallback(async () => {
@@ -206,7 +206,7 @@ export function MariHome() {
       setAuthError(false);
       setLoadError(null);
     } catch (e) {
-      if (e instanceof MariAuthError) setAuthError(true);
+      if (e instanceof RedHeadAuthError) setAuthError(true);
       else setLoadError(apiError(e instanceof Error ? e.message : ''));
     }
     setNow(Date.now());
@@ -227,7 +227,7 @@ export function MariHome() {
   useEffect(() => () => window.clearTimeout(undoTimer.current), []);
 
   // ---------- действия ----------
-  const onMode = async (next: MariMode) => {
+  const onMode = async (next: RedHeadMode) => {
     const prev = mode;
     setModeState(next); // капля едет сразу, сервер догоняет
     try {
@@ -240,7 +240,7 @@ export function MariHome() {
     }
   };
 
-  const setWater = (w: MariWater) => setData((d) => (d ? { ...d, water: w } : d));
+  const setWater = (w: RedHeadWater) => setData((d) => (d ? { ...d, water: w } : d));
 
   const onWater250 = async () => {
     if (waterBusy) return;
@@ -287,11 +287,11 @@ export function MariHome() {
       return;
     }
     if (picked === 'tasks' && !WIDE.has(slot)) {
-      toast('Задачи помещаются только в широкие места: над Мари или под ней');
+      toast('Задачи помещаются только в широкие места: над RedHead или под ней');
       return;
     }
     if (here === 'tasks' && !WIDE.has(place[picked] ?? 'top')) {
-      toast('Задачи помещаются только в широкие места: над Мари или под ней');
+      toast('Задачи помещаются только в широкие места: над RedHead или под ней');
       return;
     }
     setPlace((p) => {
@@ -323,7 +323,7 @@ export function MariHome() {
     getSummary(client).then((s) => setChannelState(s.channel), () => {});
   };
 
-  const onChannel = async (value: MariChannel) => {
+  const onChannel = async (value: RedHeadChannel) => {
     const prev = channel;
     setChannelState(value);
     try {
@@ -351,28 +351,28 @@ export function MariHome() {
 
   // ---------- модули ----------
   const renderModule = (m: ModuleId): ReactNode => {
-    if (!data) return <div className="mari3-thought mari3-thought--loading">…</div>;
+    if (!data) return <div className="rh3-thought rh3-thought--loading">…</div>;
     switch (m) {
       case 'phrase':
-        return <div className="mari3-thought mari3-thought--phrase">{phraseText(data, now)}</div>;
+        return <div className="rh3-thought rh3-thought--phrase">{phraseText(data, now)}</div>;
       case 'food':
         return (
-          <div className="mari3-thought mari3-thought--food">
+          <div className="rh3-thought rh3-thought--food">
             <Ring value={data.food.kcal} goal={data.food.kcal_goal}>{data.food.kcal}</Ring>
-            <span className="mari3-thought__text">
-              <span className="mari3-thought__label">Еда</span>
-              <span className="mari3-thought__sub">из {data.food.kcal_goal ?? '—'} ккал</span>
+            <span className="rh3-thought__text">
+              <span className="rh3-thought__label">Еда</span>
+              <span className="rh3-thought__sub">из {data.food.kcal_goal ?? '—'} ккал</span>
             </span>
           </div>
         );
       case 'water': {
         const until = untilText(data.water.next_at, now);
         return (
-          <div className="mari3-thought mari3-thought--water">
+          <div className="rh3-thought rh3-thought--water">
             <Ring value={data.water.ml} goal={data.water.goal_ml}>{liters(data.water.ml)}</Ring>
-            <span className="mari3-thought__text">
-              <span className="mari3-thought__label">Вода</span>
-              <span className="mari3-thought__sub">{until ? `пить ${until}` : `цель ${liters(data.water.goal_ml)}`}</span>
+            <span className="rh3-thought__text">
+              <span className="rh3-thought__label">Вода</span>
+              <span className="rh3-thought__sub">{until ? `пить ${until}` : `цель ${liters(data.water.goal_ml)}`}</span>
             </span>
           </div>
         );
@@ -381,7 +381,7 @@ export function MariHome() {
         return (
           <button
             type="button"
-            className="mari3-water250"
+            className="rh3-water250"
             disabled={editing || waterBusy}
             onClick={(e) => {
               e.stopPropagation();
@@ -389,8 +389,8 @@ export function MariHome() {
             }}
             aria-label="Добавить 250 мл воды"
           >
-            <span className="mari3-water250__plus">+250</span>
-            <span className="mari3-water250__unit">мл воды</span>
+            <span className="rh3-water250__plus">+250</span>
+            <span className="rh3-water250__unit">мл воды</span>
           </button>
         );
       case 'monitor': {
@@ -406,39 +406,39 @@ export function MariHome() {
               : null;
         return (
           <div
-            className={`mari3-thought mari3-thought--monitor is-${mon.level}`}
+            className={`rh3-thought rh3-thought--monitor is-${mon.level}`}
             role={editing ? undefined : 'button'}
             tabIndex={editing ? undefined : 0}
-            onClick={() => !editing && navigate.mariMonitor()}
-            onKeyDown={(e) => !editing && e.key === 'Enter' && navigate.mariMonitor()}
+            onClick={() => !editing && navigate.redheadMonitor()}
+            onKeyDown={(e) => !editing && e.key === 'Enter' && navigate.redheadMonitor()}
           >
-            <span className="mari3-bell" aria-label={mon.notify ? 'Уведомления о падениях включены' : 'Уведомления о падениях выключены'}>
+            <span className="rh3-bell" aria-label={mon.notify ? 'Уведомления о падениях включены' : 'Уведомления о падениях выключены'}>
               {mon.notify ? <Icon name="bell" /> : <ExtraIcon name="bellOff" size={20} />}
             </span>
-            <span className="mari3-thought__text">
-              <span className="mari3-thought__label">Мониторинг</span>
-              {text && <span className="mari3-thought__sub">{text}</span>}
+            <span className="rh3-thought__text">
+              <span className="rh3-thought__label">Мониторинг</span>
+              {text && <span className="rh3-thought__sub">{text}</span>}
             </span>
           </div>
         );
       }
       case 'tasks':
         return (
-          <div className="mari3-thought mari3-thought--tasks">
-            <div className="mari3-tasks__head">
-              <span className="mari3-thought__label">Задачи на сегодня</span>
-              <span className="mari3-thought__sub">{data.tasks.items.length || ''}</span>
+          <div className="rh3-thought rh3-thought--tasks">
+            <div className="rh3-tasks__head">
+              <span className="rh3-thought__label">Задачи на сегодня</span>
+              <span className="rh3-thought__sub">{data.tasks.items.length || ''}</span>
             </div>
             {data.tasks.error ? (
-              <div className="mari3-thought__sub">{data.tasks.error}</div>
+              <div className="rh3-thought__sub">{data.tasks.error}</div>
             ) : data.tasks.items.length === 0 ? (
-              <div className="mari3-thought__sub">На сегодня задач нет</div>
+              <div className="rh3-thought__sub">На сегодня задач нет</div>
             ) : (
-              <ul className="mari3-tasks">
+              <ul className="rh3-tasks">
                 {data.tasks.items.map((t, i) => (
                   <li key={`${t.title}-${i}`} className={t.overdue ? 'is-overdue' : undefined}>
-                    <span className="mari3-tasks__title">{t.title}</span>
-                    <span className="mari3-tasks__due">{taskDue(t)}</span>
+                    <span className="rh3-tasks__title">{t.title}</span>
+                    <span className="rh3-tasks__due">{taskDue(t)}</span>
                   </li>
                 ))}
               </ul>
@@ -457,14 +457,14 @@ export function MariHome() {
     return (
       <div
         key={slot}
-        className={`mari3-slot mari3-slot--${slot}${m ? '' : ' is-empty'}${editing ? ' is-editing' : ''}${picked && picked === m ? ' is-picked' : ''}`}
+        className={`rh3-slot rh3-slot--${slot}${m ? '' : ' is-empty'}${editing ? ' is-editing' : ''}${picked && picked === m ? ' is-picked' : ''}`}
         onClick={() => onSlotTap(slot)}
       >
-        {m ? renderModule(m) : <span className="mari3-slot__hint">{picked ? 'сюда' : ''}</span>}
+        {m ? renderModule(m) : <span className="rh3-slot__hint">{picked ? 'сюда' : ''}</span>}
         {editing && m && (
           <button
             type="button"
-            className="mari3-slot__hide"
+            className="rh3-slot__hide"
             aria-label={`Убрать «${MODULES[m]}»`}
             onClick={(e) => {
               e.stopPropagation();
@@ -493,14 +493,14 @@ export function MariHome() {
         : `до сессии ${days(session.days ?? 0)}`;
 
   return (
-    <section className="pane pane--room mari3" aria-label="RedHead">
+    <section className="pane pane--room rh3" aria-label="RedHead">
       {/* 3D-комната на весь экран — фоном за шапкой, сценой и кнопками */}
       <Room3D />
-      <header className="topbar topbar--room mari3-top">
+      <header className="topbar topbar--room rh3-top">
         <Button variant="ghost" icon aria-label="Назад" className="topbar__back" onClick={() => navigate.back('#/')}>
           <Icon name="back" />
         </Button>
-        <span className="topbar__title mari3-title">
+        <span className="topbar__title rh3-title">
           <span className="topbar__name">RedHead</span>
         </span>
         <Button
@@ -515,12 +515,12 @@ export function MariHome() {
       </header>
 
       {authError ? (
-        <div className="mari3-state">Нет доступа</div>
+        <div className="rh3-state">Нет доступа</div>
       ) : (
-        <div className="mari3-body">
-          <label className="mari3-mode">
-            <span className="mari3-mode__hint">Режим</span>
-            <select value={mode ?? 'home'} onChange={(e) => void onMode(e.target.value as MariMode)} aria-label="Режим дня">
+        <div className="rh3-body">
+          <label className="rh3-mode">
+            <span className="rh3-mode__hint">Режим</span>
+            <select value={mode ?? 'home'} onChange={(e) => void onMode(e.target.value as RedHeadMode)} aria-label="Режим дня">
               {MODE_OPTIONS.map((o) => (
                 <option key={o.id} value={o.id}>
                   {o.label}
@@ -529,7 +529,7 @@ export function MariHome() {
             </select>
             <Icon name="chevronUp" />
           </label>
-          <div className="mari3-counter">
+          <div className="rh3-counter">
             {loadError ? (
               `Не загрузилось: ${loadError}`
             ) : (
@@ -541,28 +541,28 @@ export function MariHome() {
           </div>
 
           {editing && (
-            <div className="mari3-edit">
+            <div className="rh3-edit">
               <span>Нажмите модуль, потом место. Крестик — убрать.</span>
               {hidden.length > 0 && (
-                <div className="mari3-edit__tray">
+                <div className="rh3-edit__tray">
                   {hidden.map((m) => (
-                    <button key={m} type="button" className="mari3-chip" onClick={() => show(m)}>
+                    <button key={m} type="button" className="rh3-chip" onClick={() => show(m)}>
                       + {MODULES[m]}
                     </button>
                   ))}
                 </div>
               )}
-              <button type="button" className="mari3-chip mari3-chip--ghost" onClick={resetLayout}>
+              <button type="button" className="rh3-chip rh3-chip--ghost" onClick={resetLayout}>
                 Как было по умолчанию
               </button>
               {channel && (
-                <div className="mari3-edit__channel" role="group" aria-label="Куда слать напоминания">
+                <div className="rh3-edit__channel" role="group" aria-label="Куда слать напоминания">
                   <span>Напоминания:</span>
                   {CHANNELS.map(([v, label]) => (
                     <button
                       key={v}
                       type="button"
-                      className={`mari3-chip${channel === v ? '' : ' mari3-chip--ghost'}`}
+                      className={`rh3-chip${channel === v ? '' : ' rh3-chip--ghost'}`}
                       aria-pressed={channel === v}
                       onClick={() => channel !== v && void onChannel(v)}
                     >
@@ -574,9 +574,9 @@ export function MariHome() {
             </div>
           )}
 
-          <div className="mari3-stage">
-            <div className="mari3-avatar-cell">
-              <MariAvatar mood={data?.water && data.water.next_at && untilText(data.water.next_at, now) === 'сейчас' ? 'strict' : 'calm'} />
+          <div className="rh3-stage">
+            <div className="rh3-avatar-cell">
+              <RedHeadAvatar mood={data?.water && data.water.next_at && untilText(data.water.next_at, now) === 'сейчас' ? 'strict' : 'calm'} />
             </div>
             {slotEl('top')}
             {slotEl('tl')}
@@ -592,9 +592,9 @@ export function MariHome() {
       )}
 
       {!authError && (
-        <footer className="mari3-dock">
+        <footer className="rh3-dock">
           {undo && (
-            <div className="mari3-undo" role="status">
+            <div className="rh3-undo" role="status">
               <span>{undo.text}</span>
               <button type="button" onClick={() => void onUndo()}>
                 Отменить
@@ -602,7 +602,7 @@ export function MariHome() {
             </div>
           )}
           <MicButton />
-          <button type="button" className="mari3-chatbtn" aria-label="Чат с RedHead: текст и фото" onClick={() => navigate.mariChat()}>
+          <button type="button" className="rh3-chatbtn" aria-label="Чат с RedHead: текст и фото" onClick={() => navigate.redheadChat()}>
             <Icon name="send" />
           </button>
         </footer>
@@ -612,7 +612,7 @@ export function MariHome() {
 }
 
 /**
- * Большая кнопка микрофона: зажал — Мари слушает. Само распознавание — этап 3 (Whisper на сервере,
+ * Большая кнопка микрофона: зажал — RedHead слушает. Само распознавание — этап 3 (Whisper на сервере,
  * SPEC 5.1), поэтому пока кнопка только откликается анимацией и подсказывает про чат.
  */
 function MicButton() {
@@ -625,7 +625,7 @@ function MicButton() {
   return (
     <button
       type="button"
-      className={`mari3-mic${held ? ' is-held' : ''}`}
+      className={`rh3-mic${held ? ' is-held' : ''}`}
       aria-label="Зажмите и говорите"
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -635,9 +635,9 @@ function MicButton() {
       onPointerCancel={() => setHeld(false)}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <span className="mari3-mic__ring" aria-hidden="true" />
-      <span className="mari3-mic__ring mari3-mic__ring--2" aria-hidden="true" />
-      <span className="mari3-mic__core">
+      <span className="rh3-mic__ring" aria-hidden="true" />
+      <span className="rh3-mic__ring rh3-mic__ring--2" aria-hidden="true" />
+      <span className="rh3-mic__core">
         <Icon name="mic" />
       </span>
     </button>

@@ -463,7 +463,7 @@ a { color: inherit; }
 /* одинаковая лёгкая тень у всех пузырей (красное свечение было только у последнего своего и прыгало при новом сообщении) */
 .bubble { box-shadow: 0 1px 1px rgb(0 0 0 / 0.06); }
 
-/* Бот (Мари и др.): карточка с красной кромкой, HTML-разметка */
+/* Бот (RedHead и др.): карточка с красной кромкой, HTML-разметка */
 .msg--bot .bubble {
   max-width: min(88%, 36rem);
   background: linear-gradient(180deg, rgb(var(--rl-red-500-rgb) / 0.08), transparent 70%), var(--chat-bubble-bot);

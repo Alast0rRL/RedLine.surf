@@ -26,9 +26,9 @@ export default defineConfig({
       },
       manifest: {
         id: '/',
-        name: 'Redline Chat',
-        short_name: 'Redline',
-        description: 'Мессенджер Redline',
+        name: 'RedHead',
+        short_name: 'RedHead',
+        description: 'RedHead — мессенджер и помощница на базе Redline',
         lang: 'ru',
         start_url: '/',
         scope: '/',

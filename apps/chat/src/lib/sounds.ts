@@ -529,7 +529,7 @@ export function previewSound(kind: SoundKind, id: string): () => void {
 
   if (id === 'none') return stop;
   if (id === 'mari') {
-    // звук Мари — готовый файл (тот же, что в Android-приложении)
+    // звук RedHead — готовый файл (тот же, что в Android-приложении)
     const audio = new Audio('/sounds/mari.wav');
     void audio.play().catch(() => {});
     assign({ stop: () => { audio.pause(); audio.currentTime = 0; } } as Playback);

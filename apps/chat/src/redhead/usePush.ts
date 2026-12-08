@@ -4,11 +4,11 @@ import { getPushDescriptor } from '../lib/push';
 import { registerDevice } from './api';
 
 /**
- * Записать это устройство у Мари для push-уведомлений (канал «Мари» со своим звуком, SPEC 0.36).
- * Вызывается при открытии главного экрана и чата Мари; ошибки молча пропускаем — Мари может быть
+ * Записать это устройство у RedHead для push-уведомлений (канал «RedHead» со своим звуком, SPEC 0.36).
+ * Вызывается при открытии главного экрана и чата RedHead; ошибки молча пропускаем — RedHead может быть
  * не настроена, а чату Redline это мешать не должно.
  */
-export function useMariPush(client: MatrixClient): void {
+export function useRedHeadPush(client: MatrixClient): void {
   useEffect(() => {
     let done = false;
     (async () => {
@@ -17,7 +17,7 @@ export function useMariPush(client: MatrixClient): void {
         if (!d || done) return;
         await registerDevice(client, d);
       } catch {
-        /* Мари не настроена или нет push — не мешаем */
+        /* RedHead не настроена или нет push — не мешаем */
       }
     })();
     return () => {

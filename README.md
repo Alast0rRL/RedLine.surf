@@ -1,6 +1,6 @@
-# Redline
+# RedHead
 
-Монорепо домашнего сервера [redline.surf](https://redline.surf).
+Форк [Redline](https://github.com/Alast0rRL/RedLine.surf): тот же мессенджер, но в центре — RedHead (бывшая Мари v3).
 
 ```
 apps/site/            сайт Minecraft-сервера minecraft.redline.surf (FastAPI + Jinja + Tailwind)

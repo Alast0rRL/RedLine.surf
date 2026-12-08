@@ -2,24 +2,24 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent, type Keyboa
 import { useClient } from '../state/MatrixContext';
 import { navigate } from '../hooks/useHashRoute';
 import { Button, Icon } from '../components/ui';
-import { MariAuthError, apiError, getFeed, sendMessage, sendPhoto, waitFeed, type MariItem } from './api';
-import { useMariPush } from './usePush';
-import '../styles/mari.css';
+import { RedHeadAuthError, apiError, getFeed, sendMessage, sendPhoto, waitFeed, type RedHeadItem } from './api';
+import { useRedHeadPush } from './usePush';
+import '../styles/redhead.css';
 
 /*
- * Окно чата Мари (SPEC Мари 3.0, 3.4): открывается кнопкой сбоку на главном экране. Здесь можно
+ * Окно чата RedHead (SPEC RedHead 3.0, 3.4): открывается кнопкой сбоку на главном экране. Здесь можно
  * написать текстом («2 яйца и гречка 150 г», «вода 300», «отмена») или отправить фото еды — снять
  * камерой или выбрать готовое. Сводка, мониторинг и канал напоминаний переехали на главный экран.
  */
 
-const KIND_ICON: Partial<Record<MariItem['kind'], string>> = {
+const KIND_ICON: Partial<Record<RedHeadItem['kind'], string>> = {
   reminder: '⏰',
   vahta: '🦺',
   monitor: '📡',
   plan: '🗓',
 };
 
-const MAX_PHOTO_BYTES = 10 * 1024 * 1024; // столько же принимает сервер Мари (POST /mari/photo)
+const MAX_PHOTO_BYTES = 10 * 1024 * 1024; // столько же принимает сервер RedHead (POST /mari/photo)
 
 function fmtTime(iso: string): string {
   const d = new Date(iso);
@@ -27,7 +27,7 @@ function fmtTime(iso: string): string {
   return d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 }
 
-function mergeItems(prev: MariItem[], next: MariItem[]): MariItem[] {
+function mergeItems(prev: RedHeadItem[], next: RedHeadItem[]): RedHeadItem[] {
   if (!next.length) return prev;
   const seen = new Set(prev.map((i) => i.id));
   const out = prev.slice();
@@ -39,10 +39,10 @@ function mergeItems(prev: MariItem[], next: MariItem[]): MariItem[] {
   return out;
 }
 
-export function MariScreen() {
+export function RedHeadScreen() {
   const client = useClient();
-  useMariPush(client);
-  const [items, setItems] = useState<MariItem[]>([]);
+  useRedHeadPush(client);
+  const [items, setItems] = useState<RedHeadItem[]>([]);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -57,7 +57,7 @@ export function MariScreen() {
 
   // Добавить записи ответа в ленту и сдвинуть «последний номер», чтобы длинный опрос их не повторил.
   const takeItems = useCallback(
-    (next: MariItem[]) => {
+    (next: RedHeadItem[]) => {
       if (!next.length) return;
       setItems((prev) => mergeItems(prev, next));
       lastId.current = Math.max(lastId.current, next[next.length - 1].id);
@@ -78,8 +78,8 @@ export function MariScreen() {
         requestAnimationFrame(() => scrollToBottom(false));
       } catch (e) {
         if (!alive) return;
-        if (e instanceof MariAuthError) setAuthError(true);
-        else setError(e instanceof Error ? e.message : 'Не удалось загрузить Мари');
+        if (e instanceof RedHeadAuthError) setAuthError(true);
+        else setError(e instanceof Error ? e.message : 'Не удалось загрузить RedHead');
       }
     })();
     return () => {
@@ -87,7 +87,7 @@ export function MariScreen() {
     };
   }, [client, scrollToBottom]);
 
-  // Длинный опрос: новые сообщения Мари (напоминания, ответы) появляются сами.
+  // Длинный опрос: новые сообщения RedHead (напоминания, ответы) появляются сами.
   useEffect(() => {
     if (authError) return;
     let alive = true;
@@ -104,7 +104,7 @@ export function MariScreen() {
           }
         } catch (e) {
           if (!alive) return;
-          if (e instanceof MariAuthError) {
+          if (e instanceof RedHeadAuthError) {
             setAuthError(true);
             return;
           }
@@ -128,7 +128,7 @@ export function MariScreen() {
       setText('');
       takeItems(res.items ?? []);
     } catch (e) {
-      if (e instanceof MariAuthError) setAuthError(true);
+      if (e instanceof RedHeadAuthError) setAuthError(true);
       else setError(apiError(e instanceof Error ? e.message : '') || 'Не удалось отправить сообщение');
     } finally {
       setSending(false);
@@ -148,7 +148,7 @@ export function MariScreen() {
     try {
       takeItems((await sendPhoto(client, file)).items ?? []);
     } catch (err) {
-      if (err instanceof MariAuthError) setAuthError(true);
+      if (err instanceof RedHeadAuthError) setAuthError(true);
       else setError(err instanceof Error ? err.message : 'Не удалось отправить фото');
     } finally {
       setSending(false);
@@ -163,9 +163,9 @@ export function MariScreen() {
   };
 
   return (
-    <section className="pane pane--room mari-pane" aria-label="Чат с RedHead">
+    <section className="pane pane--room rh-pane" aria-label="Чат с RedHead">
       <header className="topbar topbar--room">
-        <Button variant="ghost" icon aria-label="Назад" className="topbar__back" onClick={() => navigate.back('#/mari')}>
+        <Button variant="ghost" icon aria-label="Назад" className="topbar__back" onClick={() => navigate.back('#/redhead')}>
           <Icon name="back" />
         </Button>
         <span className="topbar__title">
@@ -174,30 +174,30 @@ export function MariScreen() {
         </span>
       </header>
 
-      <div className="mari-body">
+      <div className="rh-body">
         {authError ? (
-          <div className="mari-state">Нет доступа</div>
+          <div className="rh-state">Нет доступа</div>
         ) : (
-          <div className="mari-feed" aria-live="polite">
+          <div className="rh-feed" aria-live="polite">
             {items
               .filter((it) => it.kind !== 'monitor')
               .map((it) => {
                 const own = it.direction === 'in';
                 const icon = KIND_ICON[it.kind];
                 return (
-                  <div key={it.id} className={`mari-msg ${own ? 'mari-msg--own' : 'mari-msg--bot'}`}>
-                    <div className="mari-msg__bubble">
-                      {icon ? <span className="mari-msg__kind" aria-hidden="true">{icon} </span> : null}
-                      <span className="mari-msg__text">{it.text}</span>
-                      <span className="mari-msg__time">{fmtTime(it.at)}</span>
+                  <div key={it.id} className={`rh-msg ${own ? 'rh-msg--own' : 'rh-msg--bot'}`}>
+                    <div className="rh-msg__bubble">
+                      {icon ? <span className="rh-msg__kind" aria-hidden="true">{icon} </span> : null}
+                      <span className="rh-msg__text">{it.text}</span>
+                      <span className="rh-msg__time">{fmtTime(it.at)}</span>
                     </div>
                   </div>
                 );
               })}
             {sending && (
-              <div className="mari-msg mari-msg--bot mari-msg--thinking">
-                <div className="mari-msg__bubble">
-                  <span className="mari-msg__text">RedHead думает…</span>
+              <div className="rh-msg rh-msg--bot rh-msg--thinking">
+                <div className="rh-msg__bubble">
+                  <span className="rh-msg__text">RedHead думает…</span>
                 </div>
               </div>
             )}
@@ -207,20 +207,20 @@ export function MariScreen() {
       </div>
 
       {!authError && (
-        <div className="mari-compose">
+        <div className="rh-compose">
           {error && (
-            <div className="mari-error" role="status">
+            <div className="rh-error" role="status">
               {error}
             </div>
           )}
-          <div className="mari-compose__row">
+          <div className="rh-compose__row">
             {/* фото еды: на телефоне система сама предложит камеру или галерею */}
             <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => void onPhoto(e)} />
             <Button variant="ghost" icon aria-label="Фото еды" disabled={sending} onClick={() => photoInput.current?.click()}>
               <Icon name="image" />
             </Button>
             <textarea
-              className="mari-compose__input"
+              className="rh-compose__input"
               rows={1}
               placeholder="Напишите RedHead…"
               value={text}

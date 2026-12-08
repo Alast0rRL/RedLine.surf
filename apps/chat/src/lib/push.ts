@@ -144,7 +144,7 @@ export interface PushDescriptor {
   data: Record<string, string>;
 }
 
-/** Текущий pusher этого устройства (для регистрации в сервисах вроде Мари). */
+/** Текущий pusher этого устройства (для регистрации в сервисах вроде RedHead). */
 export async function getPushDescriptor(): Promise<PushDescriptor | null> {
   if (!pushSupported()) return null;
   const { pushGatewayUrl } = getConfig();

@@ -180,14 +180,14 @@ function PushRow() {
 
 type SoundKind = 'ringtone' | 'notify' | 'mari';
 
-/** Звук Мари выбирается только в Android-приложении: в браузере у уведомлений Мари свой звук не задать. */
-const MARI_SOUNDS: { id: string; label: string }[] = [
-  { id: 'mari', label: 'Мари' },
+/** Звук RedHead выбирается только в Android-приложении: в браузере у уведомлений RedHead свой звук не задать. */
+const REDHEAD_SOUNDS: { id: string; label: string }[] = [
+  { id: 'mari', label: 'RedHead' },
   ...NOTIFY_SOUNDS,
 ];
 
 function soundOptions(kind: SoundKind) {
-  return kind === 'ringtone' ? RINGTONES : kind === 'mari' ? MARI_SOUNDS : NOTIFY_SOUNDS;
+  return kind === 'ringtone' ? RINGTONES : kind === 'mari' ? REDHEAD_SOUNDS : NOTIFY_SOUNDS;
 }
 
 function currentSoundId(kind: SoundKind): string {
@@ -230,7 +230,7 @@ function SoundPickerModal({
   const timerRef = useRef<number | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const options = soundOptions(kind);
-  const title = kind === 'ringtone' ? 'Мелодия звонка' : kind === 'mari' ? 'Звук Мари' : 'Звук уведомлений';
+  const title = kind === 'ringtone' ? 'Мелодия звонка' : kind === 'mari' ? 'Звук RedHead' : 'Звук уведомлений';
 
   const stopPreview = () => {
     if (timerRef.current !== null) {
@@ -390,7 +390,7 @@ function SoundsGroup() {
       {nativeSoundsAvailable() && (
         <SettingsRow
           icon="music"
-          label="Звук Мари"
+          label="Звук RedHead"
           value={soundLabel('mari', currentSoundId('mari'))}
           onClick={() => setOpenKind('mari')}
         />
