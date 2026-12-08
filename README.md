@@ -73,3 +73,30 @@ pnpm demo   # http://127.0.0.1:5180/ — все компоненты и живы
 | `red-lines.css/js` | `<rl-red-lines>`: `lines`, `speed`, `brightness`, `disabled`, `no-intro`; пауза в скрытой вкладке и вне экрана, `prefers-reduced-motion` |
 | `components.css` | `.rl-btn`, `.rl-input`, `.rl-card`, `.rl-avatar`, `.rl-badge`, `.rl-modal`, `.rl-toast`, `.rl-skeleton` |
 | `modal.js`, `toast.js` | `openModal/closeModal` для `<dialog>`, `toast(text, {variant})` |
+
+## DNS
+
+Зона `redline.surf` у Regway (NS `dns1`–`dns4.regway.com`), записи правятся в DNS-панели myorderbox.com.
+TTL в панели задаётся сразу для всех записей одного типа: у A-записей сейчас 7200 с.
+
+| Имя | Тип | Значение |
+|---|---|---|
+| `redline.surf` | A | 193.233.248.142 |
+| `www` | A | 193.233.248.142 |
+| `ru` | A | 193.233.248.142 |
+| `de` | A | 130.17.12.42 |
+| `matrix` | A | 193.233.248.142 |
+| `chat` | A | 193.233.248.142 |
+| `turn` | A | 193.233.248.142 |
+| `lk` | A | 193.233.248.142 |
+| `minecraft` | A | 193.233.248.142 |
+| `home` | A | 193.233.248.142 |
+| `dockge.home` | A | 193.233.248.142 |
+| `cloud.home` | A | 193.233.248.142 |
+| `sync.home` | A | 193.233.248.142 |
+| `ai.home` | A | 130.17.12.42 |
+| `dvai.home` | A | 130.17.12.42 |
+| `v6` | AAAA | 2a12:bec4:1bb0:15e5::2 |
+| `server` | AAAA | 2a12:bec4:1bb0:15e5::2 |
+| `ndc` | CNAME | 97a9f1983ef6e67a.topology.gslb.yccdn.ru |
+| `_acme-challenge.ndc` | TXT | 2 записи (валидация сертификата для `ndc`) |
