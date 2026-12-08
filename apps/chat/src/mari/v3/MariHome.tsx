@@ -23,6 +23,7 @@ import {
 } from '../api';
 import { useMariPush } from '../usePush';
 import { MariAvatar } from './MariAvatar';
+import { CodeRain } from './CodeRain';
 import './mari3.css';
 
 /*
@@ -371,7 +372,7 @@ export function MariHome() {
             <Ring value={data.water.ml} goal={data.water.goal_ml}>{liters(data.water.ml)}</Ring>
             <span className="mari3-thought__text">
               <span className="mari3-thought__label">Вода</span>
-              <span className="mari3-thought__sub">{until ? `пить ${until}` : `из ${liters(data.water.goal_ml)}`}</span>
+              <span className="mari3-thought__sub">{until ? `пить ${until}` : `цель ${liters(data.water.goal_ml)}`}</span>
             </span>
           </div>
         );
@@ -572,6 +573,7 @@ export function MariHome() {
           )}
 
           <div className="mari3-stage">
+            <CodeRain />
             <div className="mari3-avatar-cell">
               <MariAvatar mood={data?.water && data.water.next_at && untilText(data.water.next_at, now) === 'сейчас' ? 'strict' : 'calm'} />
             </div>

@@ -60,6 +60,21 @@
   flex: none;
   height: clamp(460px, calc(100dvh - 300px), 680px);
 }
+/* падающий код за RedHead (CodeRain.tsx): до краёв экрана, гуще за ней и растворяется к краям */
+.mari3-rain {
+  position: absolute;
+  top: -8px;
+  bottom: 0;
+  left: calc(-1 * var(--rl-space-3));
+  width: calc(100% + 2 * var(--rl-space-3));
+  height: calc(100% + 8px);
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.55;
+  -webkit-mask-image: radial-gradient(ellipse 70% 62% at 50% 58%, #000 30%, transparent 100%);
+  mask-image: radial-gradient(ellipse 70% 62% at 50% 58%, #000 30%, transparent 100%);
+}
+[data-theme="dark"] .mari3-rain { opacity: 0.7; }
 .mari3-avatar-cell {
   position: absolute;
   left: 50%;
@@ -75,8 +90,18 @@
 .mari3-slot { position: absolute; z-index: 1; display: flex; justify-content: center; }
 /* над головой — фраза; по бокам — по три места: у головы, у плеч, у пояса */
 .mari3-slot--top { top: 0; left: 50%; transform: translateX(-50%); width: min(78%, 340px); }
-.mari3-slot--tl, .mari3-slot--ml, .mari3-slot--bl { left: 0; width: 34%; justify-content: flex-start; }
-.mari3-slot--tr, .mari3-slot--mr, .mari3-slot--br { right: 0; width: 34%; justify-content: flex-end; }
+.mari3-slot--tl, .mari3-slot--ml, .mari3-slot--bl { left: 0; width: 35%; max-width: 150px; justify-content: flex-start; }
+.mari3-slot--tr, .mari3-slot--mr, .mari3-slot--br { right: 0; width: 35%; max-width: 150px; justify-content: flex-end; }
+/* боковые облачка — одной ширины (вся ширина места) и колонкой: кольцо/значок сверху, подпись под ним */
+.mari3-slot--tl > .mari3-thought, .mari3-slot--ml > .mari3-thought, .mari3-slot--bl > .mari3-thought,
+.mari3-slot--tr > .mari3-thought, .mari3-slot--mr > .mari3-thought, .mari3-slot--br > .mari3-thought {
+  width: 100%;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+  gap: 4px;
+  padding: 10px 8px;
+}
 .mari3-slot--tl, .mari3-slot--tr { top: 15%; }
 .mari3-slot--ml, .mari3-slot--mr { top: 45%; }
 .mari3-slot--bl, .mari3-slot--br { bottom: 3%; }
@@ -126,10 +151,12 @@
 .mari3-slot--tl .mari3-thought::after, .mari3-slot--ml .mari3-thought::after, .mari3-slot--bl .mari3-thought::after { right: -6px; }
 .mari3-slot--tr .mari3-thought::after, .mari3-slot--mr .mari3-thought::after, .mari3-slot--br .mari3-thought::after { left: -6px; }
 .mari3-thought--loading { justify-content: center; color: var(--rl-color-text-muted); min-height: 60px; }
-.mari3-thought--food, .mari3-thought--water { flex-direction: column; text-align: center; gap: 2px; width: auto; min-width: 96px; max-width: 100%; }
-.mari3-thought__text { display: flex; flex-direction: column; min-width: 0; }
+.mari3-thought--food, .mari3-thought--water, .mari3-thought--monitor { align-items: center; }
+.mari3-thought__text { display: flex; flex-direction: column; align-items: inherit; min-width: 0; max-width: 100%; }
+/* подпись в одну строку; не влезла — многоточие, но никогда не за рамку облачка */
+.mari3-thought__label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .mari3-thought__label { font-weight: var(--rl-weight-semibold); }
-.mari3-thought__sub { color: var(--rl-color-text-muted); font-size: 12px; overflow-wrap: anywhere; }
+.mari3-thought__sub { color: var(--rl-color-text-muted); font-size: 12px; overflow-wrap: break-word; max-width: 100%; }
 .mari3-thought--phrase {
   justify-content: center;
   text-align: center;
@@ -186,7 +213,7 @@
 .mari3-water250__unit { font-size: 11px; color: var(--rl-color-text-muted); }
 
 /* мониторинг: точка-светофор */
-.mari3-thought--monitor { cursor: pointer; width: auto; max-width: 100%; }
+.mari3-thought--monitor { cursor: pointer; }
 .mari3-bell { width: 30px; height: 30px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--rl-green-500); background: rgb(34 197 94 / 0.14); }
 .mari3-bell svg { width: 18px; height: 18px; }
 .mari3-thought--monitor.is-warn .mari3-bell { color: var(--rl-yellow-500); background: rgb(234 179 8 / 0.16); }
