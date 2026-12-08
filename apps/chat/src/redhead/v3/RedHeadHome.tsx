@@ -29,7 +29,8 @@ import './rh3.css';
 /*
  * Главный экран помощницы RedHead — бывшая RedHead 3.0 (SPEC RedHead 3.0, раздел 3; имя сменил владелец
  * 08.12.2026). Сверху режим (выпадающий список) и счётчики «до дома / до вахты» и «до сессии»,
- * в центре — RedHead, вокруг неё модули-«мысли», снизу — большая кнопка микрофона и кнопка чата.
+ * под ними — модули ровной сеткой в две колонки (фраза RedHead — последней строкой), ниже — сама RedHead,
+ * поверх её низа — кнопка микрофона и кнопка чата. Экран всегда тёмный, от темы приложения не зависит.
  * Модули можно переставлять и прятать (режим правки — кнопка с карандашом); раскладка хранится
  * на сервере RedHead (PUT /mari/layout) и одинакова на телефоне и в браузере.
  */
@@ -148,6 +149,34 @@ function phraseText(d: RedHeadDashboard, now: number): string {
   if (d.monitor.level === 'down' && d.monitor.down.length) return `${shortTitle(d.monitor.down[0].title)} лежит — слежу`;
   if (untilText(d.water.next_at, now) === 'сейчас') return 'Пора выпить воды';
   return d.phrase;
+}
+
+/** Фраза «печатается», как будто RedHead её сейчас говорит; при «меньше движения» — сразу целиком. */
+function Typed({ text }: { text: string }) {
+  const [n, setN] = useState(text.length);
+  useEffect(() => {
+    if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setN(text.length);
+      return;
+    }
+    setN(0);
+    const id = window.setInterval(() => {
+      setN((v) => {
+        if (v >= text.length) {
+          window.clearInterval(id);
+          return v;
+        }
+        return v + 1;
+      });
+    }, 28);
+    return () => window.clearInterval(id);
+  }, [text]);
+  return (
+    <span className="rh3-typed" aria-label={text}>
+      <span aria-hidden="true">{text.slice(0, n)}</span>
+      <span className={`rh3-caret${n >= text.length ? ' is-done' : ''}`} aria-hidden="true" />
+    </span>
+  );
 }
 
 const liters = (ml: number): string => `${(ml / 1000).toFixed(ml % 1000 === 0 ? 0 : 1).replace('.', ',')} л`;
@@ -354,7 +383,12 @@ export function RedHeadHome() {
     if (!data) return <div className="rh3-thought rh3-thought--loading">…</div>;
     switch (m) {
       case 'phrase':
-        return <div className="rh3-thought rh3-thought--phrase">{phraseText(data, now)}</div>;
+        return (
+          <div className="rh3-thought rh3-thought--phrase">
+            <span className="rh3-thought__who">RedHead</span>
+            <Typed text={phraseText(data, now)} />
+          </div>
+        );
       case 'food':
         return (
           <div className="rh3-thought rh3-thought--food">
@@ -451,13 +485,19 @@ export function RedHeadHome() {
   const bySlot = (slot: Slot): ModuleId | null => (Object.keys(place) as ModuleId[]).find((m) => place[m] === slot) ?? null;
   const hidden = (Object.keys(MODULES) as ModuleId[]).filter((m) => place[m] === null);
 
+  /** Порядок мест в сетке сверху вниз: пары по две колонки, потом широкие, фраза её — последней строкой. */
+  const GRID_ORDER: Slot[] = ['tl', 'tr', 'ml', 'mr', 'bl', 'br', 'w1', 'w2', 'top'];
+  const visibleHalves = GRID_ORDER.filter((sl) => !WIDE.has(sl) && (editing || bySlot(sl)));
+  // нечётное число половинок — последняя растягивается на всю строку, без дыры справа
+  const soloSlot = visibleHalves.length % 2 === 1 ? visibleHalves[visibleHalves.length - 1] : null;
+
   const slotEl = (slot: Slot) => {
     const m = bySlot(slot);
     if (!m && !editing) return null;
     return (
       <div
         key={slot}
-        className={`rh3-slot rh3-slot--${slot}${m ? '' : ' is-empty'}${editing ? ' is-editing' : ''}${picked && picked === m ? ' is-picked' : ''}`}
+        className={`rh3-slot rh3-slot--${slot}${WIDE.has(slot) || slot === soloSlot ? ' is-wide' : ''}${m ? '' : ' is-empty'}${editing ? ' is-editing' : ''}${picked && picked === m ? ' is-picked' : ''}`}
         onClick={() => onSlotTap(slot)}
       >
         {m ? renderModule(m) : <span className="rh3-slot__hint">{picked ? 'сюда' : ''}</span>}
@@ -488,12 +528,12 @@ export function RedHeadHome() {
   // «До сессии» — во всех режимах (SPEC 4.1); идёт сессия — «до конца сессии». Нет события — просим создать.
   const session = data?.session;
   const sessionText =
-    !session ? '' : session.state === 'none' ? 'Сессии нет в календаре — добавь событие «Сессия»'
+    !session ? '' : session.state === 'none' ? 'сессии нет в календаре'
       : session.state === 'active' ? `до конца сессии ${days(session.days ?? 0)}`
         : `до сессии ${days(session.days ?? 0)}`;
 
   return (
-    <section className="pane pane--room rh3" aria-label="RedHead">
+    <section className="pane pane--room rh3" data-theme="dark" aria-label="RedHead">
       {/* фон на весь экран: картинка «цифрового пространства» (сетка пола), поверх — живой падающий код */}
       <div className="rh3-room rh3-room--img" aria-hidden="true">
         <CodeRain />
@@ -503,7 +543,9 @@ export function RedHeadHome() {
           <Icon name="back" />
         </Button>
         <span className="topbar__title rh3-title">
-          <span className="topbar__name">RedHead</span>
+          <span className="topbar__name rh3-logo">
+            Red<b>Head</b>
+          </span>
         </span>
         <Button
           variant="ghost"
@@ -576,20 +618,13 @@ export function RedHeadHome() {
             </div>
           )}
 
+          {/* блоки ровной сеткой в две колонки над RedHead */}
+          <div className="rh3-grid">{GRID_ORDER.map((sl) => slotEl(sl))}</div>
           <div className="rh3-stage">
             <div className="rh3-avatar-cell">
               <RedHeadAvatar mood={data?.water && data.water.next_at && untilText(data.water.next_at, now) === 'сейчас' ? 'strict' : 'calm'} />
             </div>
-            {slotEl('top')}
-            {slotEl('tl')}
-            {slotEl('tr')}
-            {slotEl('ml')}
-            {slotEl('mr')}
-            {slotEl('bl')}
-            {slotEl('br')}
           </div>
-          {slotEl('w1')}
-          {slotEl('w2')}
         </div>
       )}
 
