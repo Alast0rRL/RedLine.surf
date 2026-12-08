@@ -22,6 +22,7 @@ import {
   type RedHeadWater,
 } from '../api';
 import { useRedHeadPush } from '../usePush';
+import { MealPromptModal } from './MealPromptModal';
 import './rh3.css';
 
 /*
@@ -223,12 +224,15 @@ export function RedHeadHome() {
   const undoTimer = useRef(0);
   // канал напоминаний (Telegram / Redline / оба) — настраивается в режиме правки
   const [channel, setChannelState] = useState<RedHeadChannel | null>(null);
+  // окно «пора внести еду»: после ответа прячем его сразу, не дожидаясь нового dashboard
+  const [mealHidden, setMealHidden] = useState<string | null>(null);
 
   // ---------- загрузка данных экрана ----------
   const load = useCallback(async () => {
     try {
       const d = await getDashboard(client);
       setData(d);
+      if (!d.meal_due) setMealHidden(null);
       setModeState(d.mode);
       setAuthError(false);
       setLoadError(null);
@@ -615,6 +619,18 @@ export function RedHeadHome() {
           {/* блоки ровной сеткой в две колонки над RedHead */}
           <div className="rh3-grid">{GRID_ORDER.map((sl) => slotEl(sl))}</div>
         </div>
+      )}
+
+      {!authError && !editing && data?.meal_due && mealHidden !== `${data.meal_due.day}:${data.meal_due.key}` && (
+        <MealPromptModal
+          key={`${data.meal_due.day}:${data.meal_due.key}`}
+          client={client}
+          due={data.meal_due}
+          onDone={() => {
+            setMealHidden(`${data.meal_due!.day}:${data.meal_due!.key}`);
+            void load();
+          }}
+        />
       )}
 
       {!authError && (

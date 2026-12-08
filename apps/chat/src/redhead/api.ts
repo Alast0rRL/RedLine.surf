@@ -139,7 +139,12 @@ export type RedHeadDashboard = {
   };
   tasks: { items: RedHeadTask[]; error: string | null };
   phrase: string;
+  /** Окно «пора внести еду»: приём, который ждёт записи (нет поля — старый сервер). */
+  meal_due?: RedHeadMealDue | null;
 };
+
+/** Приём пищи для окна поверх экрана: key и day — для ответов «Позже» / «Не ел». */
+export type RedHeadMealDue = { key: string; day: string; name: string; at: string };
 
 /** Вода за день и когда следующее напоминание (ISO UTC или null). */
 export type RedHeadWater = { ml: number; goal_ml: number; next_at: string | null };
@@ -160,6 +165,16 @@ export function undoWater(client: MatrixClient, undoId: number): Promise<{ water
 }
 
 /** Сменить режим. Ошибка сервера (например, «Сессия» до этапа 2) приходит как Error с текстом JSON. */
+/** «Позже»: окно вернётся через 15 минут. */
+export function mealSnooze(client: MatrixClient, due: RedHeadMealDue): Promise<{ ok: true; until: string }> {
+  return request(client, '/mari/meal/snooze', { method: 'POST', body: JSON.stringify({ key: due.key, day: due.day }) });
+}
+
+/** «Не ел»: окно до следующего приёма не показывать. */
+export function mealSkip(client: MatrixClient, due: RedHeadMealDue): Promise<{ ok: true }> {
+  return request(client, '/mari/meal/skip', { method: 'POST', body: JSON.stringify({ key: due.key, day: due.day }) });
+}
+
 export function setMode(client: MatrixClient, mode: RedHeadMode): Promise<{ mode: RedHeadDashboard['mode'] }> {
   return request(client, '/mari/mode', { method: 'POST', body: JSON.stringify({ mode }) });
 }

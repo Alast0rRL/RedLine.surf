@@ -301,3 +301,21 @@
   .rh3-mic__ring, .rh3-caret,
   .rh3-slot.is-editing > *, .rh3-thought--monitor.is-down .rh3-bell { animation: none; }
 }
+
+/* ---------- окно «пора внести еду» (MealPromptModal) ---------- */
+.rh3-meal { width: min(100% - 2 * var(--rl-space-4), 30rem); }
+.rh3-meal__input { display: flex; align-items: center; gap: var(--rl-space-2); }
+.rh3-meal__input input[type='text'] {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 var(--rl-space-4);
+  border: 1px solid var(--rl-color-border-strong);
+  border-radius: var(--rl-radius-full, 999px);
+  background: var(--rl-color-surface);
+  color: inherit;
+  font: inherit;
+}
+.rh3-meal__input input[type='text']:focus { outline: none; border-color: var(--rl-color-accent, currentColor); }
+.rh3-meal__hint { margin: var(--rl-space-3) 0 0; font-size: var(--rl-text-sm); color: var(--rl-color-text-muted); }
+.rh3-meal .rl-modal__actions > .rl-btn { flex: 1 1 0; }
