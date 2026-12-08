@@ -163,13 +163,13 @@ export function MariScreen() {
   };
 
   return (
-    <section className="pane pane--room mari-pane" aria-label="Чат с Мари">
+    <section className="pane pane--room mari-pane" aria-label="Чат с RedHead">
       <header className="topbar topbar--room">
         <Button variant="ghost" icon aria-label="Назад" className="topbar__back" onClick={() => navigate.back('#/mari')}>
           <Icon name="back" />
         </Button>
         <span className="topbar__title">
-          <span className="topbar__name">Мари</span>
+          <span className="topbar__name">RedHead</span>
           <span className="topbar__sub">текст и фото</span>
         </span>
       </header>
@@ -197,7 +197,7 @@ export function MariScreen() {
             {sending && (
               <div className="mari-msg mari-msg--bot mari-msg--thinking">
                 <div className="mari-msg__bubble">
-                  <span className="mari-msg__text">Мари думает…</span>
+                  <span className="mari-msg__text">RedHead думает…</span>
                 </div>
               </div>
             )}
@@ -222,7 +222,7 @@ export function MariScreen() {
             <textarea
               className="mari-compose__input"
               rows={1}
-              placeholder="Напишите Мари…"
+              placeholder="Напишите RedHead…"
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={onKeyDown}

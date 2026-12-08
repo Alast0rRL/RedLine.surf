@@ -397,7 +397,7 @@ export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings, onMari, f
         )}
         {onMari && (
           <button type="button" className="side-menu__item" onClick={item(onMari)}>
-            <Icon name="bot" size={20} /> Мари
+            <Icon name="bot" size={20} /> RedHead
           </button>
         )}
         {onTgSettings && (

@@ -124,12 +124,16 @@ export type MariTask = { title: string; due: string | null; overdue: boolean; da
 export type MariDashboard = {
   mode: Exclude<MariMode, 'session'>;
   counter: { label: string; days: number | null };
+  /** Учебная сессия по календарю: null — календарь недоступен; none — события «Сессия» нет. */
+  session: { state: 'none' | 'upcoming' | 'active'; days: number | null; first: string | null; last: string | null } | null;
   food: { kcal: number; kcal_goal: number | null; protein: number | null; fat: number | null; carbs: number | null; drafts_kcal: number };
   water: MariWater;
   monitor: {
     level: 'ok' | 'warn' | 'down';
     down: MonitorDown[];
     last_incident_at: string | null;
+    /** Что падало в последний раз («Чат chat.redline.surf»), если известно. */
+    last_incident_title?: string | null;
     notify: boolean;
     last_run: number | null;
   };

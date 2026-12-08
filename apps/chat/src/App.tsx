@@ -326,7 +326,7 @@ function AppContent() {
             {route.name === 'roles' && <Roles />}
             {route.name === 'tg-connect' && <TgConnect />}
             {(route.name === 'mari' || route.name === 'mari-chat' || route.name === 'mari-monitor') && (
-              <Suspense fallback={<section className="pane pane--room pane--placeholder" aria-busy="true"><p>Мари просыпается…</p></section>}>
+              <Suspense fallback={<section className="pane pane--room pane--placeholder" aria-busy="true"><p>RedHead просыпается…</p></section>}>
                 {route.name === 'mari' && <MariHome />}
                 {route.name === 'mari-chat' && <MariScreen />}
                 {route.name === 'mari-monitor' && <MonitorScreen />}

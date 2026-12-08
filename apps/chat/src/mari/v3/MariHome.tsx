@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useClient } from '../../state/MatrixContext';
 import { navigate } from '../../hooks/useHashRoute';
 import { Button, Icon, toast } from '../../components/ui';
-import { SlimeSwitch, type SlimeTab } from '../../components/SlimeSwitch';
+import { ExtraIcon } from '../../components/extraIcons';
 import {
   MariAuthError,
   addWater,
@@ -26,8 +26,9 @@ import { MariAvatar } from './MariAvatar';
 import './mari3.css';
 
 /*
- * Главный экран Мари 3.0 (SPEC Мари 3.0, раздел 3): сверху режим (слайм-переключатель) и счётчик,
- * в центре — Мари, вокруг неё модули-«мысли», снизу — большая кнопка микрофона и кнопка чата.
+ * Главный экран помощницы RedHead — бывшая Мари 3.0 (SPEC Мари 3.0, раздел 3; имя сменил владелец
+ * 08.12.2026). Сверху режим (выпадающий список) и счётчики «до дома / до вахты» и «до сессии»,
+ * в центре — RedHead, вокруг неё модули-«мысли», снизу — большая кнопка микрофона и кнопка чата.
  * Модули можно переставлять и прятать (режим правки — кнопка с карандашом); раскладка хранится
  * на сервере Мари (PUT /mari/layout) и одинакова на телефоне и в браузере.
  */
@@ -40,11 +41,11 @@ const WIDE: ReadonlySet<Slot> = new Set(['top', 'w1', 'w2']);
 
 /** Модули первой версии (SPEC 3.3). Новые (сон, здоровье, умный дом) добавятся сюда же. */
 const MODULES = {
-  phrase: 'Фраза Мари',
+  phrase: 'Фраза RedHead',
   food: 'Еда',
   water: 'Вода',
   water250: '+250 мл',
-  monitor: 'Серверы',
+  monitor: 'Мониторинг',
   tasks: 'Задачи',
 } as const;
 type ModuleId = keyof typeof MODULES;
@@ -58,7 +59,8 @@ const DEFAULT_LAYOUT: Record<ModuleId, Slot | null> = {
   tasks: 'w1',
 };
 
-const MODE_TABS: SlimeTab<MariMode>[] = [
+/** Режимы дня — пункты выпадающего списка вверху (владелец: «выпадающий список, а не желейный переключатель»). */
+const MODE_OPTIONS: { id: MariMode; label: string }[] = [
   { id: 'night', label: 'Ночная вахта' },
   { id: 'vahta', label: 'Вахта' },
   { id: 'session', label: 'Сессия' },
@@ -134,6 +136,17 @@ function shortTitle(title: string): string {
     .replace(/\s+/g, ' ')
     .trim();
   return short || title;
+}
+
+/**
+ * Фраза над головой. Срочное экран говорит сам, по свежим данным, а не повтором старого напоминания
+ * (раньше «😤 Вода! Сейчас.» висело часами рядом с «пить через 8 мин»): лежит сервер → пора воды →
+ * ответ RedHead за последние полчаса или приветствие (их даёт сервер в data.phrase).
+ */
+function phraseText(d: MariDashboard, now: number): string {
+  if (d.monitor.level === 'down' && d.monitor.down.length) return `${shortTitle(d.monitor.down[0].title)} лежит — слежу`;
+  if (untilText(d.water.next_at, now) === 'сейчас') return 'Пора выпить воды';
+  return d.phrase;
 }
 
 const liters = (ml: number): string => `${(ml / 1000).toFixed(ml % 1000 === 0 ? 0 : 1).replace('.', ',')} л`;
@@ -340,7 +353,7 @@ export function MariHome() {
     if (!data) return <div className="mari3-thought mari3-thought--loading">…</div>;
     switch (m) {
       case 'phrase':
-        return <div className="mari3-thought mari3-thought--phrase">«{data.phrase}»</div>;
+        return <div className="mari3-thought mari3-thought--phrase">{phraseText(data, now)}</div>;
       case 'food':
         return (
           <div className="mari3-thought mari3-thought--food">
@@ -381,12 +394,15 @@ export function MariHome() {
         );
       case 'monitor': {
         const mon = data.monitor;
+        // Пишем только когда есть что сказать: лежит сейчас или падало за сутки. Всё в порядке — один
+        // зелёный колокольчик. Перечёркнутый колокольчик — уведомления о падениях выключены.
+        const what = mon.last_incident_title ? `${shortTitle(mon.last_incident_title)} ` : '';
         const text =
           mon.level === 'down'
             ? `${mon.down.length > 1 ? `Лежат ${mon.down.length}` : 'Лежит'}: ${mon.down.map((d) => shortTitle(d.title)).join(', ')}`
             : mon.level === 'warn'
-              ? `Работает · падало ${agoText(mon.last_incident_at, now)}`
-              : 'Всё работает';
+              ? `Падал ${what}${agoText(mon.last_incident_at, now)}`
+              : null;
         return (
           <div
             className={`mari3-thought mari3-thought--monitor is-${mon.level}`}
@@ -395,10 +411,12 @@ export function MariHome() {
             onClick={() => !editing && navigate.mariMonitor()}
             onKeyDown={(e) => !editing && e.key === 'Enter' && navigate.mariMonitor()}
           >
-            <span className="mari3-dot" aria-hidden="true" />
+            <span className="mari3-bell" aria-label={mon.notify ? 'Уведомления о падениях включены' : 'Уведомления о падениях выключены'}>
+              {mon.notify ? <Icon name="bell" /> : <ExtraIcon name="bellOff" size={20} />}
+            </span>
             <span className="mari3-thought__text">
-              <span className="mari3-thought__label">Серверы{mon.notify ? '' : ' · тихо'}</span>
-              <span className="mari3-thought__sub">{text}</span>
+              <span className="mari3-thought__label">Мониторинг</span>
+              {text && <span className="mari3-thought__sub">{text}</span>}
             </span>
           </div>
         );
@@ -460,20 +478,27 @@ export function MariHome() {
   };
 
   // ---------- счётчик под режимом ----------
+  const days = (n: number) => `${n} ${plural(n, 'день', 'дня', 'дней')}`;
   const counter = data
     ? data.counter.days === null
       ? `${data.counter.label}: нет данных календаря`
-      : `${data.counter.label} ${data.counter.days} ${plural(data.counter.days, 'день', 'дня', 'дней')}`
+      : `${data.counter.label} ${days(data.counter.days)}`
     : '';
+  // «До сессии» — во всех режимах (SPEC 4.1); идёт сессия — «до конца сессии». Нет события — просим создать.
+  const session = data?.session;
+  const sessionText =
+    !session ? '' : session.state === 'none' ? 'Сессии нет в календаре — добавь событие «Сессия»'
+      : session.state === 'active' ? `до конца сессии ${days(session.days ?? 0)}`
+        : `до сессии ${days(session.days ?? 0)}`;
 
   return (
-    <section className="pane pane--room mari3" aria-label="Мари">
+    <section className="pane pane--room mari3" aria-label="RedHead">
       <header className="topbar topbar--room mari3-top">
         <Button variant="ghost" icon aria-label="Назад" className="topbar__back" onClick={() => navigate.back('#/')}>
           <Icon name="back" />
         </Button>
-        <span className="topbar__title">
-          <span className="topbar__name">Мари</span>
+        <span className="topbar__title mari3-title">
+          <span className="topbar__name">RedHead</span>
         </span>
         <Button
           variant="ghost"
@@ -490,8 +515,27 @@ export function MariHome() {
         <div className="mari3-state">Нет доступа</div>
       ) : (
         <div className="mari3-body">
-          <SlimeSwitch label="Режим дня" tabs={MODE_TABS} value={mode ?? 'home'} onChange={(m) => void onMode(m)} className="mari3-modes" />
-          <div className="mari3-counter">{loadError ? `Не загрузилось: ${loadError}` : counter}</div>
+          <label className="mari3-mode">
+            <span className="mari3-mode__hint">Режим</span>
+            <select value={mode ?? 'home'} onChange={(e) => void onMode(e.target.value as MariMode)} aria-label="Режим дня">
+              {MODE_OPTIONS.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            <Icon name="chevronUp" />
+          </label>
+          <div className="mari3-counter">
+            {loadError ? (
+              `Не загрузилось: ${loadError}`
+            ) : (
+              <>
+                <span>{counter}</span>
+                {sessionText && <span className={session?.state === 'none' ? 'is-warn' : undefined}>{sessionText}</span>}
+              </>
+            )}
+          </div>
 
           {editing && (
             <div className="mari3-edit">
@@ -555,7 +599,7 @@ export function MariHome() {
             </div>
           )}
           <MicButton />
-          <button type="button" className="mari3-chatbtn" aria-label="Чат с Мари: текст и фото" onClick={() => navigate.mariChat()}>
+          <button type="button" className="mari3-chatbtn" aria-label="Чат с RedHead: текст и фото" onClick={() => navigate.mariChat()}>
             <Icon name="send" />
           </button>
         </footer>
