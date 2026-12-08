@@ -23,6 +23,7 @@ export type Route =
   | { name: 'tg-connect' }
   | { name: 'tg-chat'; peerId: number }
   | { name: 'mari' }
+  | { name: 'mari-chat' }
   | { name: 'mari-monitor' };
 
 /** Битый `%` в адресе не должен ронять приложение: берём часть как есть. */
@@ -60,6 +61,7 @@ function parse(rawHash: string): Route {
   if (tg) return { name: 'tg-chat', peerId: Number(tg[1]) };
   if (hash === '#/mari') return { name: 'mari' };
   if (hash === '#/mari/monitor') return { name: 'mari-monitor' };
+  if (hash === '#/mari/chat') return { name: 'mari-chat' };
   if (hash === '#/settings') return { name: 'settings' };
   if (hash === '#/people') return { name: 'people' };
   if (hash === '#/roles' || hash === '#/mc-players') return { name: 'roles' };
@@ -203,6 +205,11 @@ export const navigate = {
   },
   mariMonitor: () => {
     history.pushState({ rlFromList: true }, '', '#/mari/monitor');
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  },
+  /** Окно чата Мари (текст и фото) — открывается кнопкой сбоку на главном экране Мари. */
+  mariChat: () => {
+    history.pushState({ rlFromList: true }, '', '#/mari/chat');
     window.dispatchEvent(new HashChangeEvent('hashchange'));
   },
   /** Назад из информации/профиля: шаг истории, иначе — запасной экран. */

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactElement } from 'react';
+import { Suspense, lazy, useEffect, useState, type ReactElement } from 'react';
 import { useMatrix } from './state/MatrixContext';
 import { attach as attachCall, detach as detachCall } from './call/CallManager';
 import { CallOverlay } from './call/CallOverlay';
@@ -26,8 +26,11 @@ import { UserProfile } from './screens/UserProfile';
 import { TgDetail, TgListPage } from './tg/TgArea';
 import { ListPager } from './components/ListPager';
 import { TgConnect } from './tg/TgConnect';
-import { MariScreen } from './mari/MariScreen';
-import { MonitorScreen } from './mari/MonitorScreen';
+// Мари — надстройка только для владельца (SPEC Мари 3.0, раздел 2): её код и стили грузятся отдельным
+// куском лишь при открытии раздела, остальным пользователям Redline он не скачивается вовсе.
+const MariHome = lazy(() => import('./mari/v3/MariHome').then((m) => ({ default: m.MariHome })));
+const MariScreen = lazy(() => import('./mari/MariScreen').then((m) => ({ default: m.MariScreen })));
+const MonitorScreen = lazy(() => import('./mari/MonitorScreen').then((m) => ({ default: m.MonitorScreen })));
 import { isTgConnected } from './tg/client';
 import { useTgVersion } from './tg/hooks';
 import { PushPrompt } from './components/PushPrompt';
@@ -322,8 +325,13 @@ function AppContent() {
             {route.name === 'people' && <People />}
             {route.name === 'roles' && <Roles />}
             {route.name === 'tg-connect' && <TgConnect />}
-            {route.name === 'mari' && <MariScreen />}
-            {route.name === 'mari-monitor' && <MonitorScreen />}
+            {(route.name === 'mari' || route.name === 'mari-chat' || route.name === 'mari-monitor') && (
+              <Suspense fallback={<section className="pane pane--room pane--placeholder" aria-busy="true"><p>Мари просыпается…</p></section>}>
+                {route.name === 'mari' && <MariHome />}
+                {route.name === 'mari-chat' && <MariScreen />}
+                {route.name === 'mari-monitor' && <MonitorScreen />}
+              </Suspense>
+            )}
             {isList && (
               <section className="pane pane--room pane--placeholder" aria-hidden="true">
                 <p>Выберите чат</p>
