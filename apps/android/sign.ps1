@@ -27,7 +27,10 @@ $out = Join-Path $PSScriptRoot 'Redline.apk'
 foreach ($f in $java, $signer, $ks, $unsigned) { '{0}  {1}' -f (Test-Path -LiteralPath $f), $f }
 & (Join-Path $tools 'zipalign.exe') -f -p 4 $unsigned $aligned
 if ($LASTEXITCODE -ne 0) { throw 'zipalign не удался' }
-& $java -jar $signer sign --ks $ks --ks-key-alias redline --out $out $aligned
+# пароль ключа из ~\keys\redline-chat.pass (вне git), если файла нет — apksigner спросит сам
+$pass = Join-Path $env:USERPROFILE 'keys\redline-chat.pass'
+$passArgs = if (Test-Path -LiteralPath $pass) { @('--ks-pass', "file:$pass", '--key-pass', "file:$pass") } else { @() }
+& $java -jar $signer sign --ks $ks --ks-key-alias redline @passArgs --out $out $aligned
 if ($LASTEXITCODE -ne 0) { throw 'Подпись не удалась' }
 & $java -jar $signer verify --print-certs $out | Select-String 'SHA-256'
 "Готово: $out"
