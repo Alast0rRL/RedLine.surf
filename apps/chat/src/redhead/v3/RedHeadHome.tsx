@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import type { MatrixClient } from 'matrix-js-sdk';
 import { useClient } from '../../state/MatrixContext';
 import { navigate } from '../../hooks/useHashRoute';
 import { Button, Icon, toast } from '../../components/ui';
@@ -23,6 +24,7 @@ import {
 } from '../api';
 import { useRedHeadPush } from '../usePush';
 import { MealPromptModal } from './MealPromptModal';
+import { OPEN_SIDE_MENU } from '../../screens/ChatList';
 import './rh3.css';
 
 /*
@@ -217,6 +219,16 @@ function readCache(): RedHeadDashboard | null {
     return raw ? { ...(JSON.parse(raw) as RedHeadDashboard), meal_due: null } : null;
   } catch {
     return null;
+  }
+}
+
+/** Фоновая загрузка при старте приложения (владелец, 09.12.2026): экран RedHead открывается
+ *  уже с цифрами. Ошибки молча: откроет экран — загрузит сам и покажет, что не так. */
+export async function prefetchRedHead(client: MatrixClient): Promise<void> {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(await getDashboard(client)));
+  } catch {
+    /* сеть или нет доступа — не страшно */
   }
 }
 
@@ -554,8 +566,8 @@ export function RedHeadHome() {
   return (
     <section className="pane pane--room rh3" aria-label="RedHead">
       <header className="topbar topbar--room rh3-top">
-        <Button variant="ghost" icon aria-label="Назад" className="topbar__back" onClick={() => navigate.back('#/')}>
-          <Icon name="back" />
+        <Button variant="ghost" icon aria-label="Меню" onClick={() => window.dispatchEvent(new Event(OPEN_SIDE_MENU))}>
+          <Icon name="menu" />
         </Button>
         <span className="topbar__title rh3-title">
           <span className="topbar__name rh3-logo">

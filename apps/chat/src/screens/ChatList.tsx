@@ -5,7 +5,7 @@ import { useClient } from '../state/MatrixContext';
 import { useRoomList, type RoomSummary } from '../hooks/useRoomList';
 import { useSecurityState } from '../hooks/useSecurityState';
 import { usePinUnlock } from '../hooks/usePinUnlock';
-import { navigate } from '../hooks/useHashRoute';
+import { navigate, skipNextRouteTransition } from '../hooks/useHashRoute';
 import { getClearedTs } from '../lib/clear';
 import { formatListTime, previewText } from '../lib/events';
 import { sweepExpiredInvites } from '../lib/invites';
@@ -237,6 +237,9 @@ function RowMenu({ menu, onClose, onToggle, onLeave }: { menu: MenuState; onClos
 /** Волна строк списка уже была в этой сессии. */
 let listRevealed = false;
 
+/** Открыть боковое меню с любого экрана: window.dispatchEvent(new Event(OPEN_SIDE_MENU)). */
+export const OPEN_SIDE_MENU = 'rl:open-side-menu';
+
 export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings, onRedHead, follow }: {
   onClose: () => void;
   /** Открыто свайпом от края: панель ведёт этот палец (touch.identifier и откуда он начал). */
@@ -376,8 +379,16 @@ export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings, onRedHead
   const item = (fn: () => void) => () => {
     void settle(false).then(fn);
   };
+  // RedHead — наоборот: экран открывается сразу, без перехода, а меню уезжает уже поверх него
+  // (владелец, 09.12.2026: «закрывается — и оп, уже интерфейс»). Меню в портале, поэтому
+  // список чатов под ним может спрятаться, а панель доедет до конца.
+  const now = (fn: () => void) => () => {
+    skipNextRouteTransition();
+    fn();
+    void settle(false);
+  };
 
-  return (
+  return createPortal(
     <>
       <div ref={backdrop} className="side-menu-backdrop" onClick={close} {...touch} />
       <nav ref={nav} className="side-menu" aria-label="Меню" {...touch}>
@@ -396,7 +407,7 @@ export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings, onRedHead
           </button>
         )}
         {onRedHead && (
-          <button type="button" className="side-menu__item" onClick={item(onRedHead)}>
+          <button type="button" className="side-menu__item" onClick={now(onRedHead)}>
             <Icon name="bot" size={20} /> RedHead
           </button>
         )}
@@ -424,7 +435,8 @@ export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings, onRedHead
           </a>
         )}
       </nav>
-    </>
+    </>,
+    document.body,
   );
 }
 
@@ -440,6 +452,12 @@ export function ChatList({ activeRoomId }: { activeRoomId?: string }) {
   const canInvite = useCanInvite();
   const [inviting, setInviting] = useState(false);
   const [sideMenu, setSideMenu] = useState<false | true | { id: number; x0: number }>(false);
+  // боковое меню открывают и с других экранов (кнопка в RedHead): событие OPEN_SIDE_MENU
+  useEffect(() => {
+    const open = () => setSideMenu(true);
+    window.addEventListener(OPEN_SIDE_MENU, open);
+    return () => window.removeEventListener(OPEN_SIDE_MENU, open);
+  }, []);
   const isRedHeadOwner = client.getUserId() === getConfig().mariOwner && !!getConfig().mariOwner;
   const scrollRef = useRef<HTMLDivElement>(null);
   // волна строк — один раз за сессию и когда строки уже есть: раньше она шла при каждом монтировании

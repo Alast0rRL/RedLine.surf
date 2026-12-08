@@ -9,6 +9,7 @@ import { Waves } from './components/Waves';
 import { useSmoothWheelSelector } from './hooks/useSmoothWheel';
 import { useNativeEvents } from './hooks/useNativeEvents';
 import { isPinUser } from './lib/pin';
+import { getConfig } from './config';
 import { ThemeToggle } from './components/ThemeToggle';
 import { McRegister } from './screens/McRegister';
 import { SplashOverlay } from './screens/Splash';
@@ -164,6 +165,18 @@ function AppContent() {
   const { status, error, progress, client } = useMatrix();
   const [splashMounted, setSplashMounted] = useState(true);
   const [splashReady, setSplashReady] = useState(false);
+
+  // RedHead грузится в фоне, как только приложение готово (владелец, 09.12.2026): код экрана и его
+  // данные — к моменту, когда откроют меню, всё уже на месте. Только у владельца RedHead.
+  useEffect(() => {
+    if (status !== 'ready' || !client) return;
+    const owner = getConfig().mariOwner;
+    if (!owner || client.getUserId() !== owner) return;
+    const t = window.setTimeout(() => {
+      void import('./redhead/v3/RedHeadHome').then((m) => m.prefetchRedHead(client)).catch(() => {});
+    }, 1500);
+    return () => window.clearTimeout(t);
+  }, [status, client]);
 
   // Показываем оверлей на boot/starting/fatal; на ready/logged-out запускаем выход.
   useEffect(() => {
