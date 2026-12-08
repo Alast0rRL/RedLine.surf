@@ -23,7 +23,7 @@ import {
 } from '../api';
 import { useMariPush } from '../usePush';
 import { MariAvatar } from './MariAvatar';
-import { CodeRain } from './CodeRain';
+import { Room3D } from './Room3D';
 import './mari3.css';
 
 /*
@@ -56,7 +56,7 @@ const DEFAULT_LAYOUT: Record<ModuleId, Slot | null> = {
   food: 'tl',
   water: 'tr',
   water250: 'mr',
-  monitor: 'bl',
+  monitor: 'ml', // выше, слева от RedHead — просьба владельца 08.12.2026
   tasks: 'w1',
 };
 
@@ -494,6 +494,8 @@ export function MariHome() {
 
   return (
     <section className="pane pane--room mari3" aria-label="RedHead">
+      {/* 3D-комната на весь экран — фоном за шапкой, сценой и кнопками */}
+      <Room3D />
       <header className="topbar topbar--room mari3-top">
         <Button variant="ghost" icon aria-label="Назад" className="topbar__back" onClick={() => navigate.back('#/')}>
           <Icon name="back" />
@@ -573,7 +575,6 @@ export function MariHome() {
           )}
 
           <div className="mari3-stage">
-            <CodeRain />
             <div className="mari3-avatar-cell">
               <MariAvatar mood={data?.water && data.water.next_at && untilText(data.water.next_at, now) === 'сейчас' ? 'strict' : 'calm'} />
             </div>

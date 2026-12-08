@@ -1,6 +1,11 @@
 /* Мари 3.0 — главный экран (MariHome.tsx). Грузится только вместе с разделом Мари (ленивый кусок). */
 
-.mari3 { display: flex; flex-direction: column; min-height: 0; }
+.mari3 { display: flex; flex-direction: column; min-height: 0; position: relative; overflow: hidden; }
+/* 3D-комната (Room3D.tsx) — слой под всем экраном; шапка, сцена и низ — поверх неё */
+.mari3-room { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.mari3-room canvas { display: block; width: 100%; height: 100%; }
+.mari3-room--flat .mari3-rain { top: 0; left: 0; width: 100%; height: 100%; }
+.mari3 > .mari3-top, .mari3 > .mari3-body, .mari3 > .mari3-dock, .mari3 > .mari3-state { position: relative; z-index: 1; }
 .mari3-top { flex: none; }
 .mari3-body {
   flex: 1;
