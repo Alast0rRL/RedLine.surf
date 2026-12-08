@@ -208,13 +208,25 @@ function taskDue(t: RedHeadTask): string {
   return t.due ? 'сегодня' : 'без срока';
 }
 
+/** Последний dashboard в localStorage: экран сразу рисует прошлые цифры, свежие приходят следом
+ *  (иначе при медленной сети секунды видны пустые блоки «…»). Окно еды из кэша не открываем. */
+const CACHE_KEY = 'rh.dashboard';
+function readCache(): RedHeadDashboard | null {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    return raw ? { ...(JSON.parse(raw) as RedHeadDashboard), meal_due: null } : null;
+  } catch {
+    return null;
+  }
+}
+
 export function RedHeadHome() {
   const client = useClient();
   useRedHeadPush(client);
-  const [data, setData] = useState<RedHeadDashboard | null>(null);
+  const [data, setData] = useState<RedHeadDashboard | null>(readCache);
   const [authError, setAuthError] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [mode, setModeState] = useState<RedHeadMode | null>(null);
+  const [mode, setModeState] = useState<RedHeadMode | null>(() => readCache()?.mode ?? null);
   const [place, setPlace] = useState<Placement>({ ...DEFAULT_LAYOUT });
   const [editing, setEditing] = useState(false);
   const [picked, setPicked] = useState<ModuleId | null>(null);
@@ -232,6 +244,11 @@ export function RedHeadHome() {
     try {
       const d = await getDashboard(client);
       setData(d);
+      try {
+        localStorage.setItem(CACHE_KEY, JSON.stringify(d));
+      } catch {
+        /* нет места — не страшно */
+      }
       if (!d.meal_due) setMealHidden(null);
       setModeState(d.mode);
       setAuthError(false);
