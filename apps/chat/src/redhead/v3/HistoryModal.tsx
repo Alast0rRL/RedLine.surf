@@ -1,0 +1,178 @@
+import { useEffect, useState } from 'react';
+import type { MatrixClient } from 'matrix-js-sdk';
+import { Button, Modal } from '../../components/ui';
+import { apiError, getHistory, type RedHeadHistory, type RedHeadHistoryKind } from '../api';
+
+/*
+ * История еды или воды: нажатие на модуль «Еда» / «Вода» на главном экране RedHead
+ * (SPEC 3.3: «Еда — нажатие — подробно (БЖУ, приёмы)»). Сверху — полоски за 7 дней (нажатие
+ * на полоску открывает тот день), стрелки листают по дню, ниже — записи выбранного дня.
+ */
+
+const WEEKDAY = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+const MONTH = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+
+const parseDay = (s: string) => {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+const fmtDay = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const shiftDay = (s: string, n: number) => {
+  const d = parseDay(s);
+  d.setDate(d.getDate() + n);
+  return fmtDay(d);
+};
+
+function dayTitle(day: string, today: string): string {
+  if (day === today) return 'Сегодня';
+  if (day === shiftDay(today, -1)) return 'Вчера';
+  const d = parseDay(day);
+  return `${WEEKDAY[d.getDay()]}, ${d.getDate()} ${MONTH[d.getMonth()]}`;
+}
+
+const liters = (ml: number) => `${(ml / 1000).toFixed(ml % 1000 === 0 ? 0 : 1).replace('.', ',')} л`;
+const fmt1 = (n: number) => String(Math.round(n));
+
+export function HistoryModal({
+  client,
+  kind,
+  onClose,
+}: {
+  client: MatrixClient;
+  kind: RedHeadHistoryKind;
+  onClose: () => void;
+}) {
+  // day === null — сегодня (дату «сегодня» знает только сервер: пояс владельца)
+  const [day, setDay] = useState<string | null>(null);
+  const [data, setData] = useState<RedHeadHistory | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    setError(null);
+    getHistory(client, kind, day ?? undefined)
+      .then((h) => alive && setData(h))
+      .catch((e: unknown) => alive && setError(apiError(e instanceof Error ? e.message : '', 0) || 'Не загрузилось'));
+    return () => {
+      alive = false;
+    };
+  }, [client, kind, day]);
+
+  const goal = data ? (data.kind === 'food' ? data.goal_kcal : data.goal_ml) : null;
+  const max = data ? Math.max(goal ?? 0, ...data.days.map((d) => d.value), 1) : 1;
+  const isToday = !!data && data.day === data.today;
+
+  return (
+    <Modal open onClose={onClose} title={kind === 'food' ? 'Еда — история' : 'Вода — история'} className="rh3-hist">
+      {!data && !error && <p className="rh3-hist__empty">Загружаю…</p>}
+      {error && !data && <p className="rh3-hist__empty">{error}</p>}
+      {data && (
+        <>
+          <div className={`rh3-hist__week rh3-hist__week--${kind}`} role="list">
+            {data.days.map((d) => {
+              const short = parseDay(d.day);
+              return (
+                <button
+                  key={d.day}
+                  type="button"
+                  role="listitem"
+                  className={`rh3-hist__bar${d.day === data.day ? ' is-current' : ''}${goal && d.value >= goal ? ' is-done' : ''}`}
+                  onClick={() => setDay(d.day === data.today ? null : d.day)}
+                  aria-label={`${dayTitle(d.day, data.today)}: ${kind === 'food' ? `${d.value} ккал` : `${d.value} мл`}`}
+                >
+                  <span className="rh3-hist__col">
+                    <span className="rh3-hist__fill" style={{ height: `${Math.round((d.value / max) * 100)}%` }} />
+                    {goal ? <span className="rh3-hist__goal" style={{ bottom: `${Math.round((goal / max) * 100)}%` }} /> : null}
+                  </span>
+                  <span className="rh3-hist__wd">{WEEKDAY[short.getDay()]}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="rh3-hist__nav">
+            <Button variant="ghost" size="sm" aria-label="Предыдущий день" onClick={() => setDay(shiftDay(data.day, -1))}>
+              ‹
+            </Button>
+            <div className="rh3-hist__day">
+              <strong>{dayTitle(data.day, data.today)}</strong>
+              <span>
+                {data.kind === 'food'
+                  ? `${data.total.kcal}${data.goal_kcal ? ` из ${data.goal_kcal}` : ''} ккал`
+                  : `${liters(data.days[data.days.length - 1].value)} из ${liters(data.goal_ml)}`}
+              </span>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label="Следующий день"
+              disabled={isToday}
+              onClick={() => {
+                const next = shiftDay(data.day, 1);
+                setDay(next === data.today ? null : next);
+              }}
+            >
+              ›
+            </Button>
+          </div>
+          {error && <p className="rh3-hist__empty">{error}</p>}
+
+          {data.kind === 'food' ? (
+            <>
+              <div className="rh3-hist__macros">
+                <span>Б {fmt1(data.total.protein)} г</span>
+                <span>Ж {fmt1(data.total.fat)} г</span>
+                <span>У {fmt1(data.total.carbs)} г</span>
+                {data.total.drafts_kcal > 0 && <span className="is-muted">+{data.total.drafts_kcal} ккал ждут</span>}
+              </div>
+              {data.meals.length === 0 ? (
+                <p className="rh3-hist__empty">Записей нет</p>
+              ) : (
+                <ul className="rh3-hist__list">
+                  {data.meals.map((m) => (
+                    <li key={m.id} className={m.draft ? 'is-draft' : undefined}>
+                      <div className="rh3-hist__row">
+                        <span className="rh3-hist__time">{m.time}</span>
+                        <span className="rh3-hist__name">
+                          {m.name || 'Приём'}
+                          {m.draft && <em> · черновик</em>}
+                        </span>
+                        <span className="rh3-hist__val">{m.kcal} ккал</span>
+                      </div>
+                      <ul className="rh3-hist__items">
+                        {m.items.map((it, i) => (
+                          <li key={i}>
+                            <span>
+                              {it.name}
+                              {it.grams ? `, ${it.grams} г` : it.qty ? `, ${it.qty}` : ''}
+                            </span>
+                            <span>{it.kcal ?? '?'}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          ) : data.items.length === 0 ? (
+            <p className="rh3-hist__empty">Записей нет</p>
+          ) : (
+            <ul className="rh3-hist__list">
+              {data.items.map((w) => (
+                <li key={w.id}>
+                  <div className="rh3-hist__row">
+                    <span className="rh3-hist__time">{w.time}</span>
+                    <span className="rh3-hist__name">Вода</span>
+                    <span className="rh3-hist__val">{w.ml} мл</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </Modal>
+  );
+}

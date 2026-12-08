@@ -212,3 +212,39 @@ export function apiError(raw: string, status?: number): string {
   }
   return raw || (status ? `HTTP ${status}` : 'Ошибка');
 }
+
+// ---------- История еды и воды (нажатие на модуль «Еда» / «Вода») ----------
+
+export type RedHeadHistoryKind = 'food' | 'water';
+
+/** Итог одного дня для полосок недели: ккал или мл. */
+export type RedHeadHistoryDay = { day: string; value: number };
+
+export type RedHeadMealItem = { name: string; grams: number | null; qty: string; kcal: number | null };
+export type RedHeadMeal = { id: number; time: string; name: string; draft: boolean; kcal: number; items: RedHeadMealItem[] };
+
+export type RedHeadHistory =
+  | {
+      kind: 'food';
+      day: string;
+      today: string;
+      days: RedHeadHistoryDay[];
+      goal_kcal: number | null;
+      total: { kcal: number; protein: number; fat: number; carbs: number; drafts_kcal: number };
+      meals: RedHeadMeal[];
+    }
+  | {
+      kind: 'water';
+      day: string;
+      today: string;
+      days: RedHeadHistoryDay[];
+      goal_ml: number;
+      items: { id: number; time: string; ml: number }[];
+    };
+
+/** История за день (по умолчанию — сегодня) и итоги 7 дней по этот день включительно. */
+export function getHistory(client: MatrixClient, kind: RedHeadHistoryKind, day?: string): Promise<RedHeadHistory> {
+  const q = new URLSearchParams({ kind });
+  if (day) q.set('day', day);
+  return request<RedHeadHistory>(client, `/mari/history?${q.toString()}`);
+}

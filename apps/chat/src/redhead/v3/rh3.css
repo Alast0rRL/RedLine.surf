@@ -319,3 +319,35 @@
 .rh3-meal__input input[type='text']:focus { outline: none; border-color: var(--rl-color-accent, currentColor); }
 .rh3-meal__hint { margin: var(--rl-space-3) 0 0; font-size: var(--rl-text-sm); color: var(--rl-color-text-muted); }
 .rh3-meal .rl-modal__actions > .rl-btn { flex: 1 1 0; }
+
+/* ---------- история еды и воды (HistoryModal) ---------- */
+.rh3-thought--food, .rh3-thought--water { cursor: pointer; }
+.rh3-hist { width: min(100% - 2 * var(--rl-space-4), 30rem); }
+.rh3-hist .rl-modal__body { max-height: min(70vh, 34rem); overflow-y: auto; }
+.rh3-hist__week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-bottom: var(--rl-space-2); }
+.rh3-hist__bar { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0; background: none; border: 0; color: var(--rl-color-text-muted); cursor: pointer; font: inherit; }
+.rh3-hist__col { position: relative; width: 100%; height: 64px; border-radius: 6px; background: var(--rl-color-border); overflow: hidden; }
+.rh3-hist__fill { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 6px; background: var(--rl-red-500); opacity: 0.55; transition: height 0.25s ease; }
+.rh3-hist__week--water .rh3-hist__fill { background: #4aa3df; }
+.rh3-hist__bar.is-current .rh3-hist__fill { opacity: 1; }
+.rh3-hist__bar.is-current { color: var(--rl-color-text); font-weight: var(--rl-weight-semibold); }
+.rh3-hist__goal { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed var(--rl-color-text-subtle); }
+.rh3-hist__wd { font-size: 11px; }
+.rh3-hist__nav { display: flex; align-items: center; justify-content: space-between; gap: var(--rl-space-2); margin: var(--rl-space-2) 0; }
+.rh3-hist__nav .rl-btn { font-size: 1.25rem; min-width: 36px; }
+.rh3-hist__day { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.rh3-hist__day span { font-size: var(--rl-text-xs); color: var(--rl-color-text-subtle); }
+.rh3-hist__macros { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; font-size: 13px; margin-bottom: var(--rl-space-2); }
+.rh3-hist__macros .is-muted { color: var(--rl-color-text-muted); }
+.rh3-hist__list { list-style: none; margin: 0; padding: 0; }
+.rh3-hist__list > li { padding: 8px 0; border-top: 1px solid var(--rl-color-border); }
+.rh3-hist__list > li.is-draft { opacity: 0.7; }
+.rh3-hist__row { display: flex; align-items: baseline; gap: 10px; }
+.rh3-hist__time { flex: none; font-variant-numeric: tabular-nums; color: var(--rl-color-text-muted); font-size: 13px; }
+.rh3-hist__name { flex: 1; min-width: 0; font-weight: var(--rl-weight-semibold); }
+.rh3-hist__name em { font-weight: normal; font-style: normal; color: var(--rl-color-text-muted); font-size: 12px; }
+.rh3-hist__val { flex: none; font-variant-numeric: tabular-nums; }
+.rh3-hist__items { list-style: none; margin: 4px 0 0; padding: 0 0 0 52px; font-size: 13px; color: var(--rl-color-text-subtle); }
+.rh3-hist__items li { display: flex; justify-content: space-between; gap: 10px; padding: 1px 0; }
+.rh3-hist__items li span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.rh3-hist__empty { text-align: center; color: var(--rl-color-text-muted); font-size: 14px; margin: var(--rl-space-3) 0; }

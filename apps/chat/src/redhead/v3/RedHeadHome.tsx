@@ -24,6 +24,7 @@ import {
 } from '../api';
 import { useRedHeadPush } from '../usePush';
 import { MealPromptModal } from './MealPromptModal';
+import { HistoryModal } from './HistoryModal';
 import { OPEN_SIDE_MENU } from '../../screens/ChatList';
 import './rh3.css';
 
@@ -250,6 +251,8 @@ export function RedHeadHome() {
   const [channel, setChannelState] = useState<RedHeadChannel | null>(null);
   // окно «пора внести еду»: после ответа прячем его сразу, не дожидаясь нового dashboard
   const [mealHidden, setMealHidden] = useState<string | null>(null);
+  // история еды или воды — по нажатию на модуль
+  const [history, setHistory] = useState<'food' | 'water' | null>(null);
 
   // ---------- загрузка данных экрана ----------
   const load = useCallback(async () => {
@@ -422,7 +425,13 @@ export function RedHeadHome() {
         );
       case 'food':
         return (
-          <div className="rh3-thought rh3-thought--food">
+          <div
+            className="rh3-thought rh3-thought--food"
+            role={editing ? undefined : 'button'}
+            tabIndex={editing ? undefined : 0}
+            onClick={() => !editing && setHistory('food')}
+            onKeyDown={(e) => !editing && e.key === 'Enter' && setHistory('food')}
+          >
             <Ring value={data.food.kcal} goal={data.food.kcal_goal}>{data.food.kcal}</Ring>
             <span className="rh3-thought__text">
               <span className="rh3-thought__label">Еда</span>
@@ -433,7 +442,13 @@ export function RedHeadHome() {
       case 'water': {
         const until = untilText(data.water.next_at, now);
         return (
-          <div className="rh3-thought rh3-thought--water">
+          <div
+            className="rh3-thought rh3-thought--water"
+            role={editing ? undefined : 'button'}
+            tabIndex={editing ? undefined : 0}
+            onClick={() => !editing && setHistory('water')}
+            onKeyDown={(e) => !editing && e.key === 'Enter' && setHistory('water')}
+          >
             <Ring value={data.water.ml} goal={data.water.goal_ml}>{liters(data.water.ml)}</Ring>
             <span className="rh3-thought__text">
               <span className="rh3-thought__label">Вода</span>
@@ -649,6 +664,8 @@ export function RedHeadHome() {
           <div className="rh3-grid">{GRID_ORDER.map((sl) => slotEl(sl))}</div>
         </div>
       )}
+
+      {history && <HistoryModal client={client} kind={history} onClose={() => setHistory(null)} />}
 
       {!authError && !editing && data?.meal_due && mealHidden !== `${data.meal_due.day}:${data.meal_due.key}` && (
         <MealPromptModal
