@@ -151,6 +151,8 @@ async def run(cfg: Config) -> int:
                 food, cfg.owner_chat_id,
                 on_water=lambda: close_water_reminders(reminders),
                 vahta=vahta,  # «принял цинк» текстом из Redline
+                reminders=reminders, hexes=hexes, plans=plans, calendar=google_calendar,
+                media_dir=cfg.media_dir,  # картинки /hex и файлы заметок
             )
             redline = RedlineService(redline_feed, redline_auth, redline_pusher, redline_dialog, settings,
                                      vahta=vahta, reminders=reminders, calendar=google_calendar,

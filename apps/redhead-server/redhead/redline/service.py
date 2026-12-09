@@ -43,22 +43,30 @@ class RedlineService:
         self.calendar = calendar
         self.tasks = tasks
 
-    async def notify(self, kind: str, text: str, section: str | None = None) -> None:
-        """Положить уведомление в ленту и отправить push. Никогда не бросает исключение."""
+    async def notify(self, kind: str, text: str, section: str | None = None,
+                     actions: list[dict[str, str]] | None = None,
+                     image: str | None = None) -> dict | None:
+        """Положить уведомление в ленту и отправить push. Никогда не бросает исключение.
+
+        actions — кнопки под сообщением, image — имя картинки в media (см. RedlineFeed.add).
+        Возвращает запись ленты (None — запись не удалась)."""
         try:
-            item = await self.feed.add("out", kind, text)
+            item = await self.feed.add("out", kind, text, actions=actions, image=image)
         except Exception:  # noqa: BLE001 — уведомление не должно ломать основной сценарий
             log.exception("Redline notify: не записать в ленту")
-            return
+            return None
         try:
             await self.pusher.send(item["id"], text, section)
         except Exception:  # noqa: BLE001
             log.exception("Redline notify: не отправить push")
+        return item
 
-    async def record(self, kind: str, text: str) -> dict | None:
+    async def record(self, kind: str, text: str,
+                     actions: list[dict[str, str]] | None = None,
+                     image: str | None = None) -> dict | None:
         """Только записать в ленту, без push (история мониторинга). Никогда не бросает исключение."""
         try:
-            return await self.feed.add("out", kind, text)
+            return await self.feed.add("out", kind, text, actions=actions, image=image)
         except Exception:  # noqa: BLE001
             log.exception("Redline record: не записать в ленту")
             return None

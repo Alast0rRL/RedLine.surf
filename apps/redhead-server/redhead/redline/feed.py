@@ -30,9 +30,47 @@ def _exclude_sql(kinds: tuple[str, ...]) -> tuple[str, tuple[str, ...]]:
     return f" AND kind NOT IN ({','.join('?' for _ in kinds)})", tuple(kinds)
 
 
+MAX_ACTIONS = 10  # больше кнопок на одном сообщении не бывает
+MAX_LABEL = 64
+
+
+def _actions_json(actions: list[dict[str, str]] | None) -> str | None:
+    """Проверить и сериализовать кнопки [{label, action}]. Пустой список — как None."""
+    if not actions:
+        return None
+    if not isinstance(actions, list) or len(actions) > MAX_ACTIONS:
+        raise ValueError(f"actions: нужно не больше {MAX_ACTIONS} кнопок")
+    clean: list[dict[str, str]] = []
+    for item in actions:
+        if not isinstance(item, dict):
+            raise ValueError("actions: каждая кнопка — объект {label, action}")
+        label, action = item.get("label"), item.get("action")
+        if not isinstance(label, str) or not label.strip() or len(label) > MAX_LABEL:
+            raise ValueError(f"actions: label — строка 1..{MAX_LABEL} символов")
+        if not isinstance(action, str) or not action or len(action) > 200:
+            raise ValueError("actions: action — строка 1..200 символов")
+        clean.append({"label": label, "action": action})
+    return json.dumps(clean, ensure_ascii=False, separators=(",", ":"))
+
+
+def _item_actions(raw: Any) -> list[dict[str, str]] | None:
+    if not raw:
+        return None
+    try:
+        data = json.loads(raw)
+    except (TypeError, ValueError):
+        return None
+    return data if isinstance(data, list) and data else None
+
+
+def _media_url(name: str | None) -> str | None:
+    return f"/mari/media/{name}" if name else None
+
+
 def _row_to_item(r: Any) -> dict[str, Any]:
     return {"id": r["id"], "at": r["created_at"], "direction": r["direction"],
-            "kind": r["kind"], "text": r["text"]}
+            "kind": r["kind"], "text": r["text"], "actions": _item_actions(r["actions"]),
+            "image": _media_url(r["image"])}
 
 
 class RedlineFeed:
@@ -44,18 +82,31 @@ class RedlineFeed:
         self.lock = lock
         self.clock = clock
 
-    async def add(self, direction: str, kind: str, text: str) -> dict[str, Any]:
-        """Добавить запись в ленту и вернуть её как словарь {id, at, direction, kind, text}."""
+    async def add(self, direction: str, kind: str, text: str,
+                  actions: list[dict[str, str]] | None = None,
+                  image: str | None = None) -> dict[str, Any]:
+        """Добавить запись в ленту и вернуть её как словарь {id, at, direction, kind, text, actions, image}."""
         created_at = to_iso(self.clock())
         text = _clip(text)
+        raw_actions = _actions_json(actions)
         async with self.lock:
             cur = await self.db.execute(
-                "INSERT INTO redline_messages(created_at, direction, kind, text) VALUES (?, ?, ?, ?)",
-                (created_at, direction, kind, text),
+                "INSERT INTO redline_messages(created_at, direction, kind, text, actions, image) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (created_at, direction, kind, text, raw_actions, image),
             )
             await self.db.commit()
             item_id = int(cur.lastrowid)
-        return {"id": item_id, "at": created_at, "direction": direction, "kind": kind, "text": text}
+        return {"id": item_id, "at": created_at, "direction": direction, "kind": kind, "text": text,
+                "actions": _item_actions(raw_actions), "image": _media_url(image)}
+
+    async def clear_actions(self, item_id: int) -> bool:
+        """Убрать кнопки у записи (нажатие обработано или устарело). False — записи нет."""
+        async with self.lock:
+            cur = await self.db.execute(
+                "UPDATE redline_messages SET actions = NULL WHERE id = ? AND actions IS NOT NULL", (item_id,))
+            await self.db.commit()
+            return bool(cur.rowcount)
 
     async def list(self, after_id: int = 0, limit: int = 50,
                    exclude_kinds: tuple[str, ...] = ()) -> list[dict[str, Any]]:
@@ -71,7 +122,7 @@ class RedlineFeed:
         if after_id == 0:
             # Берём хвост (последние limit) и разворачиваем в порядок по возрастанию id
             cur = await self.db.execute(
-                "SELECT id, created_at, direction, kind, text FROM redline_messages "
+                "SELECT id, created_at, direction, kind, text, actions, image FROM redline_messages "
                 f"WHERE 1=1{skip} ORDER BY id DESC LIMIT ?",
                 (*skip_args, limit),
             )
@@ -79,7 +130,7 @@ class RedlineFeed:
             rows.reverse()
         else:
             cur = await self.db.execute(
-                "SELECT id, created_at, direction, kind, text FROM redline_messages "
+                "SELECT id, created_at, direction, kind, text, actions, image FROM redline_messages "
                 f"WHERE id > ?{skip} ORDER BY id ASC LIMIT ?",
                 (after_id, *skip_args, limit),
             )
@@ -93,7 +144,7 @@ class RedlineFeed:
         """
         limit = max(1, min(int(limit), MAX_LIMIT))
         before_id = max(0, int(before_id))
-        sql = "SELECT id, created_at, direction, kind, text FROM redline_messages WHERE kind = ?"
+        sql = "SELECT id, created_at, direction, kind, text, actions, image FROM redline_messages WHERE kind = ?"
         args: list[Any] = [kind]
         if before_id > 0:
             sql += " AND id < ?"

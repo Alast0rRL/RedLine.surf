@@ -292,6 +292,7 @@ async def redline_client(db, food_env, aiohttp_client, aiohttp_server, tmp_path)
     client.pushes = pushes
     client.monitor_state = tmp_path / "monitor.json"
     client.water_closed = water_closed
+    client.media_root = tmp_path / "media"
     yield client
     await auth.close()
     await pusher.close()
@@ -488,7 +489,7 @@ async def test_api_monitor_history_toggle_and_status(redline_client):
     await redline_client.redline.record("monitor", "второе")
     d = await (await redline_client.get(url, headers=MATRIX_H)).json()
     assert [x["text"] for x in d["items"]] == ["второе", "первое"]  # новые первыми
-    assert set(d["items"][0]) == {"id", "at", "direction", "kind", "text"}
+    assert set(d["items"][0]) == {"id", "at", "direction", "kind", "text", "actions", "image"}
     d = await (await redline_client.get(f"{url}?before_id={d['items'][0]['id']}&limit=5", headers=MATRIX_H)).json()
     assert [x["text"] for x in d["items"]] == ["первое"]
 
@@ -512,3 +513,82 @@ async def test_api_monitor_history_toggle_and_status(redline_client):
     for bad in ({"notify": "yes"}, {}, {"notify": 1}):
         r = await redline_client.post(url, json=bad, headers=MATRIX_H)
         assert r.status == 400 and "notify" in (await r.json())["error"]
+
+
+# ------------------------------------------------------- действия и медиа
+
+async def test_feed_actions_and_image(db):
+    feed = RedlineFeed(db, asyncio.Lock(), clock=Clock())
+    actions = [{"label": "Выпил", "action": "rv:d:1"}, {"label": "Пропустить", "action": "rv:z:1"}]
+    item = await feed.add("out", "reminder", "пора пить", actions=actions, image="hex1.png")
+    assert item["actions"] == actions
+    assert item["image"] == "/mari/media/hex1.png"
+    # пустые/битые кнопки не сохраняются
+    plain = await feed.add("out", "reply", "текст", actions=[], image=None)
+    assert plain["actions"] is None and plain["image"] is None
+    await feed.clear_actions(item["id"])
+    after = (await feed.list(after_id=item["id"] - 1))[0]
+    assert after["actions"] is None
+
+
+async def test_api_action_runs_and_clears(redline_client):
+    item = await redline_client.redline.feed.add(
+        "out", "reply", "текст с кнопками", actions=[{"label": "Вода", "action": "w:add:250"}])
+    r = await redline_client.post("/api/v1/redline/action",
+                                  json={"item_id": item["id"], "action": "w:add:250"}, headers=MATRIX_H)
+    assert r.status == 200
+    data = await r.json()
+    assert data["cleared"] == item["id"]
+    assert len(data["items"]) == 1 and "250" in data["items"][0]["text"]
+    assert data["items"][0]["actions"] is None
+    # кнопки у исходного сообщения убраны
+    fresh = (await redline_client.redline.feed.list(after_id=item["id"] - 1))[0]
+    assert fresh["actions"] is None
+
+
+async def test_api_action_validation_and_stale(redline_client):
+    r = await redline_client.post("/api/v1/redline/action", json={"action": "w:add:250"}, headers=MATRIX_H)
+    assert r.status == 400
+    r = await redline_client.post("/api/v1/redline/action",
+                                  json={"item_id": 1, "action": "xx:yy"}, headers=MATRIX_H)
+    assert r.status == 409
+    assert (await r.json())["error"]
+
+
+async def test_api_note_saves_message_and_file(db, redline_client):
+    from aiohttp import FormData
+    form = FormData()
+    form.add_field("text", "Заметка из Redline: проверка")
+    form.add_field("file", b"\x89PNG\r\n", filename="shot.png", content_type="image/png")
+    r = await redline_client.post("/api/v1/redline/note", data=form, headers=MATRIX_H)
+    assert r.status == 200
+    data = await r.json()
+    assert data["ok"] is True and data["note"].endswith(".md")
+
+    cur = await db.execute("SELECT note_name, kind, status FROM inbox_messages")
+    row = await cur.fetchone()
+    assert row[0] == data["note"] and row[1] == "photo" and row[2] == "pending"
+    cur = await db.execute("SELECT kind, size_bytes, local_path, status FROM inbox_attachments")
+    att = await cur.fetchone()
+    assert att[0] == "photo" and att[1] == 6 and att[3] == "ok"
+    assert list(redline_client.media_root.rglob("*.png"))
+
+
+async def test_api_note_validation(redline_client):
+    r = await redline_client.post("/api/v1/redline/note", json={"text": "x"}, headers=MATRIX_H)
+    assert r.status == 400
+    from aiohttp import FormData
+    form = FormData()
+    form.add_field("text", "")
+    r = await redline_client.post("/api/v1/redline/note", data=form, headers=MATRIX_H)
+    assert r.status == 400
+
+
+async def test_api_media_serves_files_and_blocks_traversal(redline_client):
+    redline_client.media_root.mkdir(parents=True, exist_ok=True)
+    (redline_client.media_root / "hex.png").write_bytes(b"PNGDATA")
+    r = await redline_client.get("/api/v1/redline/media/hex.png", headers=MATRIX_H)
+    assert r.status == 200 and await r.read() == b"PNGDATA"
+    for bad in ("nope.png", "..%2Fsecret", "a%5Cb"):
+        r = await redline_client.get(f"/api/v1/redline/media/{bad}", headers=MATRIX_H)
+        assert r.status == 404

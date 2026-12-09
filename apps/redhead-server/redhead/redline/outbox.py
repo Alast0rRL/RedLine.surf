@@ -48,15 +48,19 @@ class Outbox:
             log.exception("Outbox: ошибка записи в ленту Redline (%s)", kind)
         return True
 
-    async def redline(self, kind: str, text: str, section: str | None = None) -> bool:
+    async def redline(self, kind: str, text: str, section: str | None = None,
+                      actions: list[dict[str, str]] | None = None,
+                      image: str | None = None) -> bool:
         """Отправить уведомление в Redline. True — Redline настроен и попытка выполнена.
 
+        actions/image — кнопки и картинка сообщения (см. RedlineService.notify).
         Исключения не поднимаются: notify() сам их гасит и пишет в лог.
         """
         if self._redline is None:
             return False
         try:
-            await self._redline.notify(kind, text, section or SECTION_BY_KIND.get(kind))
+            await self._redline.notify(kind, text, section or SECTION_BY_KIND.get(kind),
+                                       actions=actions, image=image)
         except Exception:  # noqa: BLE001 — подстраховка: канал не должен ронять цикл
             log.exception("Outbox: ошибка отправки в Redline (%s)", kind)
         return True

@@ -45,8 +45,10 @@ async def _handle(reminders: ReminderService, out, tz: str, outbox: "Outbox | No
     if outbox is None:
         return 0
     text = T.event_text(rem, ev)
-    # Канал только Redline, без кнопок и message_id. Запись в БД — только после успешной отправки.
-    if not await outbox.redline("reminder", text, "water" if rem.kind == "water" else None):
+    # Канал только Redline: кнопки — действиями ленты, message_id не нужен.
+    # Запись в БД — только после успешной отправки.
+    if not await outbox.redline("reminder", text, "water" if rem.kind == "water" else None,
+                                actions=T.event_actions(rem, ev)):
         return 0
     await reminders.mark_sent(ev.id, None)
     return 1

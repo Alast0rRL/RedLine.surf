@@ -29,6 +29,7 @@ from redhead import monitor as monitor_mod
 from redhead.llm.client import LLMUnavailable
 from redhead.redline import dashboard
 from redhead.redline.meal_prompt import MealPrompt
+from redhead.redline.notes import MAX_FILES, MAX_NOTE_TEXT, IncomingFile, NoteService
 from redhead.redline.service import RedlineService
 from redhead.timeutil import fmt_date, parse_date_ru, to_iso
 
@@ -40,6 +41,8 @@ BlockRenderer = Callable[[date], Awaitable[str]]  # дата → Markdown бло
 MAX_BODY = 16 * 1024 * 1024  # запросы забиралки маленькие, но /health несёт двое суток пульса по минутам (сотни КБ); тело читается только после проверки токена
 MAX_REASON = 500
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_MEDIA_RE = re.compile(r"^[A-Za-z0-9._-]+$")  # имя файла в media: без путей и спецсимволов
+MAX_NOTE_FILE = 20 * 1024 * 1024
 # Главный экран Redline: ключ настроек с макетом и пределы загрузки фото.
 REDLINE_LAYOUT_KEY = "redline_layout"
 MAX_LAYOUT_BYTES = 16 * 1024            # макет экрана — небольшой JSON
@@ -363,6 +366,11 @@ def create_app(
     # Окно «пора внести еду» (решение владельца 09.12.2026): состояние в settings, объект без памяти
     meal_prompt = (MealPrompt(redline.dialog.food, redline.settings, redline.vahta)  # type: ignore[union-attr]
                    if redline is not None else None)
+    notes = None
+    if redline is not None:
+        notes = NoteService(db, lock, redline.settings, media_root, redline.dialog.chat_id)
+        redline.dialog.notes = notes  # «заметка: …» из диалога идёт в ту же очередь
+        redline.dialog.media_dir = media_root
 
     async def redline_summary(_: web.Request) -> web.Response:
         """Сводка дня для вкладки «Мари» в Redline: еда/вода/цели + короткий текст."""
@@ -450,7 +458,8 @@ def create_app(
         text = text.strip()
         in_item = await redline.feed.add("in", "text", text)  # type: ignore[union-attr]
         reply = await redline.dialog.reply(text)  # type: ignore[union-attr]
-        out_item = await redline.feed.add("out", "reply", reply)  # type: ignore[union-attr]
+        out_item = await redline.feed.add("out", "reply", reply.text,  # type: ignore[union-attr]
+                                         actions=reply.actions, image=reply.image)
         return web.json_response({"items": [in_item, out_item]})
 
     async def redline_device_save(request: web.Request) -> web.Response:
@@ -689,6 +698,11 @@ def create_app(
             item = await redline.feed.add("out", "reply", text)  # type: ignore[union-attr]
             return web.json_response({"items": [in_item, item]})
 
+        async def out_reply(reply) -> web.Response:
+            item = await redline.feed.add("out", "reply", reply.text,  # type: ignore[union-attr]
+                                          actions=reply.actions, image=reply.image)
+            return web.json_response({"items": [in_item, item]})
+
         try:
             items = await food.estimator.items_from_photo(image)
         except LLMUnavailable:
@@ -705,9 +719,69 @@ def create_app(
         meal = await food.create_meal_from_items(redline.dialog.chat_id, items, after_meal=True)  # type: ignore[union-attr]
         if meal is None:
             return await out("Не нашла на фото еды. Напишите текстом, что это и сколько грамм.")
-        summary = await food.summary(await food.today())
-        text = food_texts.meal_card(meal, summary, await food.settings.tz())
-        return await out(text)
+        return await out_reply(await redline.dialog.meal_reply(meal))  # type: ignore[union-attr]
+
+    async def redline_action(request: web.Request) -> web.Response:
+        """Нажатие кнопки в ленте: выполнить действие, убрать кнопки, положить ответ в ленту.
+
+        Тело: {"item_id": id сообщения с кнопками, "action": "rv:d:12"}. Устаревшее или
+        неизвестное действие — 409 (кнопки у сообщения всё равно убираются клиентом).
+        """
+        data = await _json(request)
+        item_id, action = data.get("item_id"), data.get("action")
+        if isinstance(item_id, bool) or not isinstance(item_id, int) or item_id <= 0:
+            return web.json_response({"error": "item_id: номер сообщения"}, status=400)
+        if not isinstance(action, str) or not (1 <= len(action) <= 200):
+            return web.json_response({"error": "action: строка 1..200"}, status=400)
+        reply = await redline.dialog.handle_action(action)  # type: ignore[union-attr]
+        if reply is None:
+            return web.json_response({"error": "Действие уже не актуально"}, status=409)
+        await redline.feed.clear_actions(item_id)  # type: ignore[union-attr]
+        item = await redline.notify("reply", reply.text, actions=reply.actions, image=reply.image)  # type: ignore[union-attr]
+        return web.json_response({"items": [item] if item else [], "cleared": item_id})
+
+    async def redline_note(request: web.Request) -> web.Response:
+        """Заметка Obsidian из Redline: multipart с полем text и файлами (до 10, по 20 МБ)."""
+        if not (request.content_type or "").startswith("multipart/"):
+            return web.json_response({"error": "Нужен multipart/form-data"}, status=400)
+        try:
+            reader = await request.multipart()
+        except Exception:  # noqa: BLE001 — битая форма от клиента
+            return web.json_response({"error": "Не удалось прочитать форму"}, status=400)
+        text, files = "", []
+        while True:
+            part = await reader.next()
+            if part is None:
+                break
+            if part.name == "text":
+                raw = await _read_limited(part, MAX_NOTE_TEXT * 4)
+                if raw is None:
+                    return web.json_response({"error": "Текст заметки слишком длинный"}, status=400)
+                text = raw.decode("utf-8", errors="replace")
+                continue
+            name = part.filename or part.name or "file"
+            content_type = (part.headers.get("Content-Type") or "application/octet-stream").split(";")[0].strip().lower()
+            blob = await _read_limited(part, MAX_NOTE_FILE)
+            if blob is None:
+                return web.json_response({"error": f"Файл «{name}» больше 20 МБ"}, status=400)
+            files.append(IncomingFile(name, content_type, blob))
+            if len(files) > MAX_FILES:
+                return web.json_response({"error": f"Не больше {MAX_FILES} файлов в заметке"}, status=400)
+        try:
+            note_name = await notes.add(text, files)  # type: ignore[union-attr]
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+        return web.json_response({"ok": True, "note": note_name})
+
+    async def redline_media(request: web.Request) -> web.StreamResponse:
+        """Файл из media по имени (картинки /hex и т. п.). Только простые имена, без путей."""
+        name = request.match_info["name"]
+        if not _MEDIA_RE.match(name) or name in {".", ".."}:
+            raise web.HTTPNotFound()
+        path = (media_root / name).resolve()
+        if not path.is_relative_to(media_root) or not path.is_file():
+            raise web.HTTPNotFound()
+        return web.FileResponse(path)
 
     app = web.Application(middlewares=[auth, redline_auth], client_max_size=MAX_BODY)
     app.router.add_get("/api/v1/health", health)
@@ -743,4 +817,7 @@ def create_app(
         app.router.add_get("/api/v1/redline/layout", redline_layout_get)
         app.router.add_put("/api/v1/redline/layout", redline_layout_put)
         app.router.add_post("/api/v1/redline/photo", redline_photo)
+        app.router.add_post("/api/v1/redline/action", redline_action)
+        app.router.add_post("/api/v1/redline/note", redline_note)
+        app.router.add_get("/api/v1/redline/media/{name}", redline_media)
     return app
