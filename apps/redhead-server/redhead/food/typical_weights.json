@@ -1,0 +1,737 @@
+{
+ "_comment": "Типичный вес одной штуки (куска, ломтика) и обычной порции в граммах — приблизительно, для продуктов, у которых в исходных базах веса нет. Бот подставляет их, только если в базе вес пустой, и показывает принятые граммы на карточке; поправить — «✏️ Изменить порцию» → ⚖️.",
+ "foods": {
+  "Snickers": {
+   "piece_g": 50,
+   "serving_g": null
+  },
+  "Банан": {
+   "piece_g": 120,
+   "serving_g": null
+  },
+  "Вафля": {
+   "piece_g": 25,
+   "serving_g": null
+  },
+  "Выпечка с начинкой (Ozon fresh, по фото)": {
+   "piece_g": 80,
+   "serving_g": null
+  },
+  "Вареники с вишней": {
+   "piece_g": 30,
+   "serving_g": 200
+  },
+  "Вареники с картошкой": {
+   "piece_g": 30,
+   "serving_g": 200
+  },
+  "Баклажаны консервированные": {
+   "piece_g": null,
+   "serving_g": 100
+  },
+  "Кабачки печёные консервированные": {
+   "piece_g": null,
+   "serving_g": 100
+  },
+  "Горошек консервированный": {
+   "piece_g": null,
+   "serving_g": 100
+  },
+  "Кукуруза консервированная": {
+   "piece_g": null,
+   "serving_g": 100
+  },
+  "Фасоль консервированная": {
+   "piece_g": null,
+   "serving_g": 100
+  },
+  "Лечо": {
+   "piece_g": null,
+   "serving_g": 100
+  },
+  "Горох": {
+   "piece_g": null,
+   "serving_g": 100
+  },
+  "Булгур варёный": {
+   "piece_g": null,
+   "serving_g": 200
+  },
+  "Гречка варёная": {
+   "piece_g": null,
+   "serving_g": 200
+  },
+  "Гречка с кетчупом": {
+   "piece_g": null,
+   "serving_g": 200
+  },
+  "Гречка с курицей": {
+   "piece_g": null,
+   "serving_g": 250
+  },
+  "Гречка с тушёнкой": {
+   "piece_g": null,
+   "serving_g": 250
+  },
+  "Гречневый суп": {
+   "piece_g": null,
+   "serving_g": 300
+  },
+  "Грибы жареные": {
+   "piece_g": null,
+   "serving_g": 150
+  },
+  "Жареная картошка с грибами": {
+   "piece_g": null,
+   "serving_g": 250
+  },
+  "Йогурт с малиной": {
+   "piece_g": null,
+   "serving_g": 150
+  },
+  "Картофель варёный": {
+   "piece_g": 100,
+   "serving_g": 200
+  },
+  "Картошка жареная": {
+   "piece_g": null,
+   "serving_g": 200
+  },
+  "Картошка жареная на масле": {
+   "piece_g": null,
+   "serving_g": 200
+  },
+  "Кетчуп": {
+   "piece_g": null,
+   "serving_g": 20
+  },
+  "Контейнер (гречка, рис, курица)": {
+   "piece_g": null,
+   "serving_g": 350
+  },
+  "Копчёная колбаса": {
+   "piece_g": 10,
+   "serving_g": 50
+  },
+  "Котлета паровая": {
+   "piece_g": 80,
+   "serving_g": null
+  },
+  "Куриная котлета паровая": {
+   "piece_g": 80,
+   "serving_g": null
+  },
+  "Красная рыба копчёная": {
+   "piece_g": 15,
+   "serving_g": 50
+  },
+  "Курица варёная": {
+   "piece_g": null,
+   "serving_g": 150
+  },
+  "Курник": {
+   "piece_g": 150,
+   "serving_g": null
+  },
+  "Кускус": {
+   "piece_g": null,
+   "serving_g": 200
+  },
+  "Кускус с маслом": {
+   "piece_g": null,
+   "serving_g": 200
+  },
+  "Лапша «Роллтон»": {
+   "piece_g": 60,
+   "serving_g": 60
+  },
+  "Макароны (сухой вес)": {
+   "piece_g": null,
+   "serving_g": 80
+  },
+  "Макароны варёные": {
+   "piece_g": null,
+   "serving_g": 200
+  },
+  "Макароны варёные с маслом": {
+   "piece_g": null,
+   "serving_g": 200
+  },
+  "Макароны с жареными грибами": {
+   "piece_g": null,
+   "serving_g": 250
+  },
+  "Манная каша": {
+   "piece_g": null,
+   "serving_g": 250
+  },
+  "Мясо по-французски": {
+   "piece_g": null,
+   "serving_g": 200
+  },
+  "Нарезка в упаковке (Ozon fresh, продукт по фото не определён)": {
+   "piece_g": 15,
+   "serving_g": 100
+  },
+  "Оладьи (Ozon fresh, по фото)": {
+   "piece_g": 50,
+   "serving_g": null
+  },
+  "Паста с курицей в сливочном соусе (Ozon fresh)": {
+   "piece_g": null,
+   "serving_g": 300
+  },
+  "Плов": {
+   "piece_g": null,
+   "serving_g": 250
+  },
+  "Плов со свининой и грибами (столовая)": {
+   "piece_g": null,
+   "serving_g": 250
+  },
+  "Пончики мини (Ozon fresh, по фото)": {
+   "piece_g": 20,
+   "serving_g": null
+  },
+  "Рис варёный": {
+   "piece_g": null,
+   "serving_g": 200
+  },
+  "Рис варёный с кетчупом": {
+   "piece_g": null,
+   "serving_g": 200
+  },
+  "Рис варёный с чесноком": {
+   "piece_g": null,
+   "serving_g": 200
+  },
+  "Рис и чечевица": {
+   "piece_g": null,
+   "serving_g": 200
+  },
+  "Рис с кетчупом": {
+   "piece_g": null,
+   "serving_g": 200
+  },
+  "Рис с соевым соусом": {
+   "piece_g": null,
+   "serving_g": 200
+  },
+  "Салат «Белоснежка»": {
+   "piece_g": null,
+   "serving_g": 150
+  },
+  "Салат «Здоровье»": {
+   "piece_g": null,
+   "serving_g": 150
+  },
+  "Салат «Лохматый»": {
+   "piece_g": null,
+   "serving_g": 150
+  },
+  "Салат «Сельдь под шубой» (Creative Kitchen)": {
+   "piece_g": null,
+   "serving_g": 150
+  },
+  "Салат «Цезарь» (столовая)": {
+   "piece_g": null,
+   "serving_g": 200
+  },
+  "Салат «Щётка»": {
+   "piece_g": null,
+   "serving_g": 150
+  },
+  "Салат овощной": {
+   "piece_g": null,
+   "serving_g": 150
+  },
+  "Салаты «Щётка» и «Здоровье»": {
+   "piece_g": null,
+   "serving_g": 150
+  },
+  "Смесь молоко, банан, творог": {
+   "piece_g": null,
+   "serving_g": 300
+  },
+  "Смесь творог, вода, банан": {
+   "piece_g": null,
+   "serving_g": 300
+  },
+  "Спагетти": {
+   "piece_g": null,
+   "serving_g": 200
+  },
+  "Творог с бананом и молоком": {
+   "piece_g": null,
+   "serving_g": 300
+  },
+  "Тыквенный суп-пюре (Ozon fresh)": {
+   "piece_g": null,
+   "serving_g": 300
+  },
+  "Холодец": {
+   "piece_g": null,
+   "serving_g": 150
+  },
+  "Чечевица варёная": {
+   "piece_g": null,
+   "serving_g": 200
+  },
+  "Чизбургер (Мираторг)": {
+   "piece_g": 150,
+   "serving_g": null
+  },
+  "Яблочный пирог": {
+   "piece_g": 100,
+   "serving_g": null
+  },
+  "Рисовая каша на молоке": {
+   "piece_g": null,
+   "serving_g": 250
+  },
+  "Овсянка на молоке": {
+   "piece_g": null,
+   "serving_g": 250
+  },
+  "Овсянка на воде": {
+   "piece_g": null,
+   "serving_g": 250
+  },
+  "Каша": {
+   "piece_g": null,
+   "serving_g": 250
+  },
+  "Картофельное пюре": {
+   "piece_g": null,
+   "serving_g": 200
+  },
+  "Горох вареный": {
+   "piece_g": null,
+   "serving_g": 200
+  },
+  "Кукуруза": {
+   "piece_g": null,
+   "serving_g": 100
+  },
+  "Чечевица": {
+   "piece_g": null,
+   "serving_g": 200
+  },
+  "Фасоль": {
+   "piece_g": null,
+   "serving_g": 150
+  },
+  "Куриная грудка вареная": {
+   "piece_g": 200,
+   "serving_g": 150
+  },
+  "Индейка": {
+   "piece_g": null,
+   "serving_g": 150
+  },
+  "Говядина": {
+   "piece_g": null,
+   "serving_g": 150
+  },
+  "Свинина": {
+   "piece_g": null,
+   "serving_g": 150
+  },
+  "Баранина": {
+   "piece_g": null,
+   "serving_g": 150
+  },
+  "Кролик": {
+   "piece_g": null,
+   "serving_g": 150
+  },
+  "Рыба": {
+   "piece_g": null,
+   "serving_g": 150
+  },
+  "Семга": {
+   "piece_g": null,
+   "serving_g": 150
+  },
+  "Форель": {
+   "piece_g": null,
+   "serving_g": 150
+  },
+  "Скумбрия": {
+   "piece_g": null,
+   "serving_g": 150
+  },
+  "Сельдь": {
+   "piece_g": null,
+   "serving_g": 100
+  },
+  "Тунец": {
+   "piece_g": null,
+   "serving_g": 100
+  },
+  "Креветки": {
+   "piece_g": null,
+   "serving_g": 100
+  },
+  "Кальмар": {
+   "piece_g": null,
+   "serving_g": 100
+  },
+  "Икра": {
+   "piece_g": null,
+   "serving_g": 20
+  },
+  "Омлет": {
+   "piece_g": 75,
+   "serving_g": 150
+  },
+  "Яичница": {
+   "piece_g": 50,
+   "serving_g": 100
+  },
+  "Творог": {
+   "piece_g": null,
+   "serving_g": 150
+  },
+  "Творожная запеканка": {
+   "piece_g": 120,
+   "serving_g": null
+  },
+  "Сырники": {
+   "piece_g": 50,
+   "serving_g": null
+  },
+  "Сыр": {
+   "piece_g": 20,
+   "serving_g": 30
+  },
+  "Молоко": {
+   "piece_g": null,
+   "serving_g": 250
+  },
+  "Кефир": {
+   "piece_g": null,
+   "serving_g": 250
+  },
+  "Ряженка": {
+   "piece_g": null,
+   "serving_g": 250
+  },
+  "Йогурт": {
+   "piece_g": null,
+   "serving_g": 150
+  },
+  "Сметана": {
+   "piece_g": null,
+   "serving_g": 20
+  },
+  "Сгущёнка": {
+   "piece_g": null,
+   "serving_g": 20
+  },
+  "Хлеб": {
+   "piece_g": 30,
+   "serving_g": null
+  },
+  "Лаваш": {
+   "piece_g": 100,
+   "serving_g": null
+  },
+  "Булочка": {
+   "piece_g": 60,
+   "serving_g": null
+  },
+  "Бутерброд": {
+   "piece_g": 60,
+   "serving_g": null
+  },
+  "Торт": {
+   "piece_g": 100,
+   "serving_g": null
+  },
+  "Рулет": {
+   "piece_g": 50,
+   "serving_g": null
+  },
+  "Халва": {
+   "piece_g": null,
+   "serving_g": 50
+  },
+  "Шоколад": {
+   "piece_g": null,
+   "serving_g": 25
+  },
+  "Мороженое": {
+   "piece_g": 80,
+   "serving_g": null
+  },
+  "Пицца": {
+   "piece_g": 100,
+   "serving_g": 300
+  },
+  "Шаурма": {
+   "piece_g": 300,
+   "serving_g": null
+  },
+  "Бургер": {
+   "piece_g": 200,
+   "serving_g": null
+  },
+  "Наггетсы": {
+   "piece_g": 17,
+   "serving_g": null
+  },
+  "Круггетсы": {
+   "piece_g": 15,
+   "serving_g": null
+  },
+  "Картофель фри": {
+   "piece_g": null,
+   "serving_g": 100
+  },
+  "Чипсы": {
+   "piece_g": null,
+   "serving_g": 30
+  },
+  "Колбаса": {
+   "piece_g": 15,
+   "serving_g": 50
+  },
+  "Ветчина": {
+   "piece_g": 15,
+   "serving_g": 50
+  },
+  "Бекон": {
+   "piece_g": 15,
+   "serving_g": 30
+  },
+  "Мясо тушеное": {
+   "piece_g": null,
+   "serving_g": 150
+  },
+  "Гуляш": {
+   "piece_g": null,
+   "serving_g": 200
+  },
+  "Шашлык": {
+   "piece_g": null,
+   "serving_g": 200
+  },
+  "Мясо": {
+   "piece_g": null,
+   "serving_g": 150
+  },
+  "Пельмени": {
+   "piece_g": 12,
+   "serving_g": 200
+  },
+  "Салат": {
+   "piece_g": null,
+   "serving_g": 150
+  },
+  "Капуста": {
+   "piece_g": null,
+   "serving_g": 100
+  },
+  "Суп": {
+   "piece_g": null,
+   "serving_g": 300
+  },
+  "Борщ": {
+   "piece_g": null,
+   "serving_g": 300
+  },
+  "Рагу": {
+   "piece_g": null,
+   "serving_g": 250
+  },
+  "Баклажаны": {
+   "piece_g": 250,
+   "serving_g": null
+  },
+  "Кабачки": {
+   "piece_g": 300,
+   "serving_g": null
+  },
+  "Перец": {
+   "piece_g": 150,
+   "serving_g": null
+  },
+  "Лук": {
+   "piece_g": 80,
+   "serving_g": null
+  },
+  "Чеснок": {
+   "piece_g": 5,
+   "serving_g": null
+  },
+  "Помидор": {
+   "piece_g": 120,
+   "serving_g": null
+  },
+  "Огурец": {
+   "piece_g": 100,
+   "serving_g": null
+  },
+  "Морковь": {
+   "piece_g": 80,
+   "serving_g": null
+  },
+  "Свёкла": {
+   "piece_g": 200,
+   "serving_g": null
+  },
+  "Авокадо": {
+   "piece_g": 150,
+   "serving_g": null
+  },
+  "Грибы": {
+   "piece_g": null,
+   "serving_g": 100
+  },
+  "Оливки": {
+   "piece_g": 4,
+   "serving_g": 30
+  },
+  "Маслины": {
+   "piece_g": 4,
+   "serving_g": 30
+  },
+  "Яблоко": {
+   "piece_g": 150,
+   "serving_g": null
+  },
+  "Апельсин": {
+   "piece_g": 180,
+   "serving_g": null
+  },
+  "Мандарин": {
+   "piece_g": 70,
+   "serving_g": null
+  },
+  "Виноград": {
+   "piece_g": null,
+   "serving_g": 150
+  },
+  "Арбуз": {
+   "piece_g": 300,
+   "serving_g": null
+  },
+  "Дыня": {
+   "piece_g": 200,
+   "serving_g": null
+  },
+  "Орехи": {
+   "piece_g": null,
+   "serving_g": 30
+  },
+  "Грецкий орех": {
+   "piece_g": 5,
+   "serving_g": 30
+  },
+  "Миндаль": {
+   "piece_g": 1.2,
+   "serving_g": 30
+  },
+  "Арахис": {
+   "piece_g": null,
+   "serving_g": 30
+  },
+  "Фундук": {
+   "piece_g": null,
+   "serving_g": 30
+  },
+  "Фисташки": {
+   "piece_g": null,
+   "serving_g": 30
+  },
+  "Кешью": {
+   "piece_g": null,
+   "serving_g": 30
+  },
+  "Семечки": {
+   "piece_g": null,
+   "serving_g": 30
+  },
+  "Кунжут": {
+   "piece_g": null,
+   "serving_g": 10
+  },
+  "Сухофрукты": {
+   "piece_g": null,
+   "serving_g": 30
+  },
+  "Изюм": {
+   "piece_g": null,
+   "serving_g": 30
+  },
+  "Курага": {
+   "piece_g": 8,
+   "serving_g": 30
+  },
+  "Чернослив": {
+   "piece_g": 8,
+   "serving_g": 30
+  },
+  "Финики": {
+   "piece_g": 8,
+   "serving_g": 30
+  },
+  "Инжир": {
+   "piece_g": 20,
+   "serving_g": 30
+  },
+  "Масло сливочное": {
+   "piece_g": null,
+   "serving_g": 10
+  },
+  "Масло растительное": {
+   "piece_g": null,
+   "serving_g": 10
+  },
+  "Майонез": {
+   "piece_g": null,
+   "serving_g": 15
+  },
+  "Варенье": {
+   "piece_g": null,
+   "serving_g": 20
+  },
+  "Сахар": {
+   "piece_g": 5,
+   "serving_g": 5
+  },
+  "Мёд": {
+   "piece_g": null,
+   "serving_g": 15
+  },
+  "Люля-кебаб": {
+   "piece_g": 100,
+   "serving_g": null
+  },
+  "Беляш": {
+   "piece_g": 120,
+   "serving_g": null
+  },
+  "Домашняя еда": {
+   "piece_g": null,
+   "serving_g": 300
+  },
+  "Молочная каша": {
+   "piece_g": null,
+   "serving_g": 250
+  },
+  "Кисломолочные продукты": {
+   "piece_g": null,
+   "serving_g": 250
+  },
+  "Овощи свежие": {
+   "piece_g": 100,
+   "serving_g": 150
+  },
+  "Фрукты": {
+   "piece_g": null,
+   "serving_g": 150
+  }
+ }
+}

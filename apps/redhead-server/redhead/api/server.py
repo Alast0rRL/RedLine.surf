@@ -1,0 +1,746 @@
+"""HTTP-API доставки (только для забиралки на ноутбуке), SPEC 5.2, и приём плана на день (SPEC 0.13).
+
+Слушает адрес из .env (127.0.0.1 или IP в приватной сети Tailscale/WireGuard), в интернет
+не публикуется. Каждый запрос — с заголовком «Authorization: Bearer <DELIVERY_TOKEN>».
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import hmac
+import logging
+import re
+import time
+from collections.abc import Awaitable, Callable
+from datetime import date
+from pathlib import Path
+
+import aiosqlite
+from aiohttp import web
+
+from redhead.bot import food_texts
+from redhead.daily.dirty import ack_dirty, list_dirty
+from redhead.daily.render import render_block
+from redhead.inbox import queue
+from redhead.hex.score import MED_ITEMS
+from redhead.hex.service import HexService, parse_value
+from redhead.plans.service import PlanService
+from redhead import monitor as monitor_mod
+from redhead.llm.client import LLMUnavailable
+from redhead.redline import dashboard
+from redhead.redline.meal_prompt import MealPrompt
+from redhead.redline.service import RedlineService
+from redhead.timeutil import fmt_date, parse_date_ru, to_iso
+
+log = logging.getLogger(__name__)
+
+ErrorReporter = Callable[[str, str], Awaitable[None]]  # (дата, причина) → сообщить владельцу
+DeliveredHook = Callable[[list[int]], Awaitable[None]]  # id доставленных заметок → убрать из чата
+BlockRenderer = Callable[[date], Awaitable[str]]  # дата → Markdown блока «# Мари» из данных БД
+MAX_BODY = 16 * 1024 * 1024  # запросы забиралки маленькие, но /health несёт двое суток пульса по минутам (сотни КБ); тело читается только после проверки токена
+MAX_REASON = 500
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+# Главный экран Redline: ключ настроек с макетом и пределы загрузки фото.
+REDLINE_LAYOUT_KEY = "redline_layout"
+MAX_LAYOUT_BYTES = 16 * 1024            # макет экрана — небольшой JSON
+MAX_LAYOUT_SLOTS = 30                   # больше 30 ячеек на главном экране не бывает
+MAX_PHOTO_BYTES = 10 * 1024 * 1024      # фото тарелки — не больше 10 МБ
+PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp"}
+# Долгий опрос (/inbox/wait): сколько максимум держать запрос и как часто проверять БД.
+# 25 с — меньше, чем ждут при остановке сервера (aiohttp ждёт обработчики до 60 с), и меньше
+# типичных таймаутов простоя у сетевого оборудования. Проверка раз в секунду — это один
+# лёгкий SELECT к SQLite; задержка доставки из-за неё — не больше секунды.
+MAX_WAIT_SECONDS = 25
+WAIT_POLL_SECONDS = 1.0
+
+
+async def _read_limited(part, limit: int) -> bytes | None:
+    """Прочитать поле multipart не больше limit байт; превышение → None (не держим мегабайты зря)."""
+    buf = bytearray()
+    while True:
+        chunk = await part.read_chunk(64 * 1024)
+        if not chunk:
+            return bytes(buf)
+        buf.extend(chunk)
+        if len(buf) > limit:
+            return None
+
+
+def _valid_layout(layout: object) -> bool:
+    """Макет главного экрана: объект с slots — списком до 30 мест {id (≤40), slot (≤20)}."""
+    if not isinstance(layout, dict):
+        return False
+    slots = layout.get("slots")
+    if not isinstance(slots, list) or len(slots) > MAX_LAYOUT_SLOTS:
+        return False
+    for item in slots:
+        if not isinstance(item, dict):
+            return False
+        item_id, slot = item.get("id"), item.get("slot")
+        if not isinstance(item_id, str) or len(item_id) > 40:
+            return False
+        if not isinstance(slot, str) or len(slot) > 20:
+            return False
+    return True
+
+
+def create_app(
+    db: aiosqlite.Connection,
+    token: str,
+    media_dir: Path,
+    report_error: ErrorReporter,
+    db_lock: asyncio.Lock | None = None,
+    on_delivered: DeliveredHook | None = None,
+    block_renderer: BlockRenderer | None = None,
+    plans: PlanService | None = None,
+    hexes: HexService | None = None,
+    redline: RedlineService | None = None,
+    monitor_state: Path | None = None,
+) -> web.Application:
+    """on_delivered — вызывается в фоне после подтверждения доставки (удаление из чата).
+    Ответ забиралке не ждёт его: Telegram может отвечать медленно, а ack важнее.
+    block_renderer — рендер блока «# Мари» с данными еды и воды; None — пустой каркас (как на этапе 1).
+    plans — сервис плана на день (POST /plan); None — эндпоинт отвечает 404.
+    hexes — шестиугольник здоровья (POST /hex, SPEC 0.14); None — эндпоинт отвечает 404.
+    redline — второй канал Redline (SPEC 0.36): свои маршруты /api/v1/redline/* с Matrix-токеном.
+    monitor_state — файл состояния мониторинга (DATA_DIR/monitor.json) для статуса раздела «Мониторинг»;
+    None — мониторинг выключен, статус пустой."""
+    if len(token) < 24:
+        raise ValueError("DELIVERY_TOKEN пустой или слишком короткий")
+    expected = f"Bearer {token}".encode()
+    lock = db_lock or asyncio.Lock()
+    last_denied_log = [-1e9]  # время последней записи об отказе (список — чтобы менять из замыкания)
+    # Ссылки на фоновые задачи on_delivered: без них asyncio может удалить задачу до завершения
+    background: set[asyncio.Task] = set()
+
+    async def _run_delivered(ids: list[int]) -> None:
+        try:
+            await on_delivered(ids)  # type: ignore[misc]
+        except Exception:  # noqa: BLE001 — фоновая задача не должна падать молча
+            log.exception("Ошибка обработки доставленных заметок")
+    media_root = media_dir.resolve()
+
+    @web.middleware
+    async def auth(request: web.Request, handler):
+        # Маршруты Redline живут в том же приложении, но авторизуются Matrix-токеном владельца,
+        # а не DELIVERY_TOKEN забиралки. Поэтому здесь их пропускаем — их проверит свой middleware.
+        if request.path.startswith("/api/v1/redline/"):
+            return await handler(request)
+        given = request.headers.get("Authorization", "").encode()
+        # compare_digest — сравнение за постоянное время (защита от подбора по времени ответа)
+        if not hmac.compare_digest(given, expected):
+            # Не чаще раза в минуту — чтобы перебор не забивал журнал
+            now = time.monotonic()
+            if now - last_denied_log[0] > 60:
+                last_denied_log[0] = now
+                log.warning("API: отказ в доступе с %s (следующие отказы минуту не пишутся)", request.remote)
+            return web.json_response({"error": "unauthorized"}, status=401)
+        return await handler(request)
+
+    async def health(_: web.Request) -> web.Response:
+        return web.json_response({"ok": True})
+
+    async def pending(request: web.Request) -> web.Response:
+        try:
+            limit = max(1, min(100, int(request.query.get("limit", "20"))))
+            after_id = max(0, int(request.query.get("after_id", "0")))
+        except ValueError:
+            raise web.HTTPBadRequest(text="bad limit/after_id")
+        return web.json_response({"items": await queue.list_pending(db, limit, after_id)})
+
+    async def inbox_wait(request: web.Request) -> web.Response:
+        """Долгий опрос: ответить, как только изменится отпечаток очереди (или по таймауту).
+
+        Параметры: since — отпечаток, который забиралка уже видела (пусто — ответить сразу),
+        timeout — сколько ждать, секунд (0…MAX_WAIT_SECONDS). Ответ: {"state": новый отпечаток}.
+        Если он равен since — ничего не изменилось, забиралка просто спросит снова.
+        """
+        since = request.query.get("since", "")
+        try:
+            timeout = max(0.0, min(MAX_WAIT_SECONDS, float(request.query.get("timeout", "0"))))
+        except ValueError:
+            raise web.HTTPBadRequest(text="bad timeout")
+        deadline = time.monotonic() + timeout
+        while True:
+            state = await queue.change_state(db)
+            if state != since or time.monotonic() >= deadline:
+                return web.json_response({"state": state})
+            await asyncio.sleep(WAIT_POLL_SECONDS)
+
+    async def attachment(request: web.Request) -> web.StreamResponse:
+        try:
+            att_id = int(request.match_info["id"])
+        except ValueError:
+            raise web.HTTPNotFound()
+        rel = await queue.attachment_path(db, att_id)
+        if rel is None:
+            raise web.HTTPNotFound()
+        path = (media_root / rel).resolve()
+        # Защита: файл обязан лежать в папке медиа
+        if not path.is_relative_to(media_root) or not path.is_file():
+            raise web.HTTPNotFound()
+        return web.FileResponse(path, headers={"Content-Type": "application/octet-stream"})
+
+    async def _json(request: web.Request) -> dict:
+        try:
+            data = await request.json()
+        except Exception:
+            raise web.HTTPBadRequest(text="bad json")
+        if not isinstance(data, dict):
+            raise web.HTTPBadRequest(text="bad json")
+        return data
+
+    async def inbox_ack(request: web.Request) -> web.Response:
+        data = await _json(request)
+        ids = data.get("ids")
+        if not isinstance(ids, list) or not all(isinstance(i, int) for i in ids) or len(ids) > 1000:
+            raise web.HTTPBadRequest(text="ids must be a list of int")
+        async with lock:
+            acked, unknown = await queue.ack(db, ids)
+        log.info("API: доставлено заметок %s, неизвестных %s", len(acked), len(unknown))
+        if on_delivered and acked:
+            task = asyncio.create_task(_run_delivered(list(acked)))
+            background.add(task)
+            task.add_done_callback(background.discard)
+        return web.json_response({"acked": acked, "unknown": unknown})
+
+    async def daily_dirty(_: web.Request) -> web.Response:
+        items = []
+        for d, v in await list_dirty(db):
+            block = await block_renderer(d) if block_renderer else render_block(d)
+            items.append({"date": d.isoformat(), "file_name": f"{fmt_date(d)}.md", "version": v,
+                          "block_markdown": block})
+        return web.json_response({"items": items})
+
+    async def daily_ack(request: web.Request) -> web.Response:
+        data = await _json(request)
+        items = data.get("items")
+        if not isinstance(items, list) or len(items) > 1000:
+            raise web.HTTPBadRequest(text="items must be a list")
+        pairs = []
+        for it in items:
+            if not (isinstance(it, dict) and isinstance(it.get("date"), str) and _DATE_RE.match(it["date"])
+                    and isinstance(it.get("version"), int)):
+                raise web.HTTPBadRequest(text="bad item")
+            pairs.append((it["date"], it["version"]))
+        async with lock:
+            acked = await ack_dirty(db, pairs)
+        return web.json_response({"acked": acked})
+
+    async def daily_error(request: web.Request) -> web.Response:
+        data = await _json(request)
+        day, reason = data.get("date"), data.get("reason")
+        if not (isinstance(day, str) and _DATE_RE.match(day) and isinstance(reason, str)):
+            raise web.HTTPBadRequest(text="bad error report")
+        try:
+            date.fromisoformat(day)
+        except ValueError:
+            raise web.HTTPBadRequest(text="bad date")
+        await report_error(day, reason[:MAX_REASON])
+        return web.json_response({"ok": True})
+
+    async def plan(request: web.Request) -> web.Response:
+        """План на день от вечернего кайдзена (SPEC 0.13).
+
+        Тело: {"text": str, "date": "ДД.ММ.ГГГГ", "send_time": "ЧЧ:ММ" (необязательно), "force": bool}.
+        Ответ 200: {"status": queued | updated | already_sent, "send_at": "ДД.ММ.ГГГГ ЧЧ:ММ", "message": ...};
+        ошибка ввода — 400 {"error": понятный текст по-русски}.
+        """
+        if plans is None:
+            raise web.HTTPNotFound()
+        data = await _json(request)
+        text, day_raw = data.get("text"), data.get("date")
+        send_time, force = data.get("send_time"), data.get("force", False)
+        if not isinstance(text, str) or not isinstance(day_raw, str)                 or not (send_time is None or isinstance(send_time, str)) or not isinstance(force, bool):
+            return web.json_response({"error": "нужны text (строка) и date (ДД.ММ.ГГГГ); send_time — "
+                                               "строка ЧЧ:ММ, force — true/false"}, status=400)
+        try:
+            day = parse_date_ru(day_raw)
+            res = await plans.save(day, text, send_time or None, force)
+        except ValueError as exc:
+            msg = str(exc)
+            if msg.startswith("time data") or "does not match" in msg or "out of range" in msg:
+                msg = "дата нужна в виде ДД.ММ.ГГГГ"  # ошибка strptime — по-английски, переводим
+            return web.json_response({"error": msg}, status=400)
+        when = res.send_at.strftime("%d.%m.%Y %H:%M")
+        message = {"queued": f"план в очереди, придёт {when}",
+                   "updated": f"план обновлён, придёт с пометкой «обновлённый» {when} (или сразу, если время прошло)",
+                   "already_sent": "этот план уже отправлен; повторить — с force"}[res.status]
+        log.info("API: план на %s — %s", fmt_date(day), res.status)  # текст плана в журнал не пишем
+        return web.json_response({"status": res.status, "send_at": when, "message": message})
+
+    async def hex_metrics(request: web.Request) -> web.Response:
+        """Показатели дня для шестиугольника от вечернего кайдзена (SPEC 0.14).
+
+        Тело: {"date": "ДД.ММ.ГГГГ", "metrics": {"veg_fruit_g": 320, "sleep_start": "23:40", ...},
+               "med": {"pressure": "ДД.ММ.ГГГГ", ...}} — metrics и med необязательны, но хоть одно нужно.
+        Показатель заменяет прежний за этот день; null — удалить. Имена и пределы — mari/hex/score.py.
+        Ответ 200: {"status": "ok", "saved": [...], "message": ...}; ошибка ввода — 400 {"error": ...},
+        при ошибке не записывается ничего из запроса.
+        """
+        if hexes is None:
+            raise web.HTTPNotFound()
+        data = await _json(request)
+        day_raw, metrics, med = data.get("date"), data.get("metrics") or {}, data.get("med") or {}
+        if not isinstance(day_raw, str) or not isinstance(metrics, dict) or not isinstance(med, dict) \
+                or not (metrics or med):
+            return web.json_response({"error": "нужны date (ДД.ММ.ГГГГ) и metrics и/или med (объекты)"}, status=400)
+        try:
+            try:
+                day = parse_date_ru(day_raw)
+            except ValueError:
+                raise ValueError("дата нужна в виде ДД.ММ.ГГГГ") from None
+            med_dates = {}
+            for key, raw in med.items():
+                if key not in MED_ITEMS:
+                    raise ValueError(f"неизвестный пункт медицины «{key}»; можно: {', '.join(MED_ITEMS)}")
+                try:
+                    med_dates[key] = parse_date_ru(raw) if isinstance(raw, str) else None
+                except ValueError:
+                    med_dates[key] = None
+                if med_dates[key] is None:
+                    raise ValueError(f"med.{key}: дата нужна в виде ДД.ММ.ГГГГ")
+            # Сначала проверка всего (save_metrics проверяет показатели до записи), потом запись
+            await hexes.check_day(day)
+            for key, value in metrics.items():
+                if value is not None:
+                    parse_value(key, value)
+            if med_dates:
+                await hexes.set_med(med_dates)
+            saved = await hexes.save_metrics(day, metrics, "kaizen") if metrics else []
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+        names = saved + [f"med.{k}" for k in med_dates]
+        log.info("API: шестиугольник за %s — %s показателей", fmt_date(day), len(names))
+        return web.json_response({"status": "ok", "saved": names,
+                                  "message": f"записано за {fmt_date(day)}: {len(names)} показателей"})
+
+    async def health_ingest(request: web.Request) -> web.Response:
+        """Данные часов из Health Connect от приложения HC Webhook (SPEC 0.15): сон, шаги, пульс, тренировки.
+
+        Тело — JSON приложения как есть (формат: github.com/mcnaveen/health-connect-webhook, docs/webhook.md);
+        нужные типы берутся, остальные игнорируются. Всегда 200, если тело — JSON-объект: приложение считает
+        успехом только 2xx и иначе шлёт то же снова. Ответ: {"status": "ok", "days": {день: [показатели]}}.
+        """
+        if hexes is None:
+            raise web.HTTPNotFound()
+        data = await _json(request)
+        # Сколько записей каждого типа пришло — чтобы по журналу было видно, что телефон не шлёт
+        # сон или пульс (23.11.2026 приходили только шаги). Только счётчики, без самих данных.
+        counts = {k: len(v) for k, v in data.items() if isinstance(v, list) and v} if isinstance(data, dict) else {}
+        days = await hexes.ingest_health(data)
+        log.info("API: данные часов — %s; обновлены дни %s",
+                 ", ".join(f"{k} {n}" for k, n in sorted(counts.items())) or "пусто", ", ".join(days) or "—")
+        return web.json_response({"status": "ok", "days": days})
+
+    # ------------------------------------------------------------------ Redline (SPEC 0.36)
+    # Отдельный middleware: доступ по Matrix access token владельца (whoami на homeserver),
+    # а не по DELIVERY_TOKEN. Токен никогда не пишем в журнал.
+    last_redline_denied = [-1e9]
+
+    @web.middleware
+    async def redline_auth(request: web.Request, handler):
+        if not request.path.startswith("/api/v1/redline/"):
+            return await handler(request)
+        if redline is None:
+            raise web.HTTPNotFound()
+        auth_header = request.headers.get("Authorization", "")
+        token = auth_header.removeprefix("Bearer ").strip() if auth_header.startswith("Bearer ") else ""
+        if not token or not await redline.auth.check(token):
+            now = time.monotonic()
+            if now - last_redline_denied[0] > 60:
+                last_redline_denied[0] = now
+                log.warning("API Redline: отказ в доступе с %s (следующие отказы минуту не пишутся)", request.remote)
+            return web.json_response({"error": "unauthorized"}, status=401)
+        return await handler(request)
+
+    async def _monitor_notify() -> bool:
+        """Включены ли уведомления мониторинга (всё, кроме "off", — да)."""
+        return await redline.settings.get("monitor_notify") != "off"  # type: ignore[union-attr]
+
+    # Кэш задач Google на 5 минут: главный экран перерисовывается часто, а Tasks — сеть.
+    tasks_cache = dashboard.TasksCache()
+    # Окно «пора внести еду» (решение владельца 09.12.2026): состояние в settings, объект без памяти
+    meal_prompt = (MealPrompt(redline.dialog.food, redline.settings, redline.vahta)  # type: ignore[union-attr]
+                   if redline is not None else None)
+
+    async def redline_summary(_: web.Request) -> web.Response:
+        """Сводка дня для вкладки «Мари» в Redline: еда/вода/цели + короткий текст."""
+        food = redline.dialog.food  # type: ignore[union-attr]
+        day = await food.today()
+        s = await food.summary(day)
+        return web.json_response({
+            "day": day.isoformat(),
+            "water_ml": s.water_ml,
+            "water_goal_ml": s.water_goal_ml,
+            "kcal": s.eaten.kcal,
+            "kcal_goal": s.norms.kcal if s.norms else None,
+            "drafts_kcal": s.drafts.kcal,
+            "channel": await redline.channel(),  # type: ignore[union-attr]
+            "monitor_notify": await _monitor_notify(),
+            "text": food_texts.today_short(s),
+        })
+
+    async def redline_feed(request: web.Request) -> web.Response:
+        """Лента сообщений: после after_id (или хвост, если after_id == 0)."""
+        try:
+            after_id = max(0, int(request.query.get("after_id", "0")))
+            limit = max(1, min(200, int(request.query.get("limit", "50"))))
+        except ValueError:
+            raise web.HTTPBadRequest(text="bad after_id/limit")
+        # Мониторинг живёт в своём разделе и в общую ленту Мари не попадает
+        items = await redline.feed.list(after_id=after_id, limit=limit,  # type: ignore[union-attr]
+                                        exclude_kinds=("monitor",))
+        last = await redline.feed.last_id(exclude_kinds=("monitor",))  # type: ignore[union-attr]
+        return web.json_response({"items": items, "last_id": last})
+
+    async def redline_wait(request: web.Request) -> web.Response:
+        """Долгий опрос ленты: ответить, как только появился новый id (или по таймауту)."""
+        try:
+            since = max(0, int(request.query.get("since", "0")))
+            timeout = max(0.0, min(MAX_WAIT_SECONDS, float(request.query.get("timeout", "0"))))
+        except ValueError:
+            raise web.HTTPBadRequest(text="bad since/timeout")
+        deadline = time.monotonic() + timeout
+        while True:
+            last = await redline.feed.last_id(exclude_kinds=("monitor",))  # type: ignore[union-attr]
+            if last != since or time.monotonic() >= deadline:
+                return web.json_response({"last_id": last})
+            await asyncio.sleep(WAIT_POLL_SECONDS)
+
+    async def redline_monitor(request: web.Request) -> web.Response:
+        """Раздел «Мониторинг»: история (новые первыми), переключатель уведомлений и текущий статус."""
+        try:
+            before_id = max(0, int(request.query.get("before_id", "0")))
+            limit = max(1, min(200, int(request.query.get("limit", "50"))))
+        except ValueError:
+            raise web.HTTPBadRequest(text="bad before_id/limit")
+        items = await redline.feed.list_kind("monitor", before_id=before_id, limit=limit)  # type: ignore[union-attr]
+        down: list[dict] = []
+        last_run = None
+        if monitor_state is not None:
+            state = monitor_mod.load_state(monitor_state)
+            lr = state.get("last_run")
+            last_run = float(lr) if isinstance(lr, (int, float)) else None
+            for key, c in (state.get("checks") or {}).items():
+                if isinstance(c, dict) and c.get("down"):
+                    down.append({"key": key, "title": monitor_mod.TITLES.get(key, key),
+                                 "since": c.get("since")})
+        return web.json_response({"items": items, "notify": await _monitor_notify(),
+                                  "status": {"down": down, "last_run": last_run}})
+
+    async def redline_monitor_set(request: web.Request) -> web.Response:
+        """Включить/выключить уведомления мониторинга: {"notify": true|false}."""
+        try:
+            data = await _json(request)
+        except web.HTTPBadRequest:
+            return web.json_response({"error": "Ожидается JSON вида {\"notify\": true|false}"}, status=400)
+        value = data.get("notify")
+        if not isinstance(value, bool):
+            return web.json_response({"error": "notify: true или false"}, status=400)
+        await redline.settings.set("monitor_notify", "on" if value else "off")  # type: ignore[union-attr]
+        return web.json_response({"notify": value})
+
+    async def redline_message(request: web.Request) -> web.Response:
+        """Сообщение владельца из Redline → записать в ленту, ответить, вернуть обе записи."""
+        data = await _json(request)
+        text = data.get("text")
+        if not isinstance(text, str) or not (1 <= len(text.strip()) <= 2000):
+            return web.json_response({"error": "text: нужна строка от 1 до 2000 символов"}, status=400)
+        text = text.strip()
+        in_item = await redline.feed.add("in", "text", text)  # type: ignore[union-attr]
+        reply = await redline.dialog.reply(text)  # type: ignore[union-attr]
+        out_item = await redline.feed.add("out", "reply", reply)  # type: ignore[union-attr]
+        return web.json_response({"items": [in_item, out_item]})
+
+    async def redline_device_save(request: web.Request) -> web.Response:
+        """Зарегистрировать устройство для push (как setPusher у Matrix-клиента)."""
+        data = await _json(request)
+        app_id = data.get("app_id")
+        pushkey = data.get("pushkey")
+        dev_data = data.get("data")
+        if not isinstance(app_id, str) or not (1 <= len(app_id) <= 64):
+            return web.json_response({"error": "app_id: строка 1..64"}, status=400)
+        if not isinstance(pushkey, str) or not (1 <= len(pushkey) <= 4096):
+            return web.json_response({"error": "pushkey: строка 1..4096"}, status=400)
+        if not isinstance(dev_data, dict):
+            return web.json_response({"error": "data: нужен объект"}, status=400)
+        # Ограничиваем размер data по сериализованному JSON, чтобы не класть в БД мегабайты
+        raw = json.dumps(dev_data, ensure_ascii=False, separators=(",", ":"))
+        if len(raw.encode("utf-8")) > 4096:
+            return web.json_response({"error": "data: слишком большой (макс 4096 байт JSON)"}, status=400)
+        await redline.feed.save_device(app_id, pushkey, dev_data)  # type: ignore[union-attr]
+        return web.json_response({"ok": True})
+
+    async def redline_device_delete(request: web.Request) -> web.Response:
+        """Удалить устройство для push."""
+        data = await _json(request)
+        pushkey = data.get("pushkey")
+        if not isinstance(pushkey, str) or not (1 <= len(pushkey) <= 4096):
+            return web.json_response({"error": "pushkey: строка 1..4096"}, status=400)
+        await redline.feed.delete_devices([pushkey])  # type: ignore[union-attr]
+        return web.json_response({"ok": True})
+
+    async def redline_channel(_: web.Request) -> web.Response:
+        """Канал уведомлений всегда Redline (эндпоинт оставлен для совместимости)."""
+        return web.json_response({"channel": "redline"})
+
+    # ------------------------------------------------------------------ главный экран Redline
+    async def redline_dashboard(_: web.Request) -> web.Response:
+        """Один JSON для всего главного экрана: режим, счётчик, еда, вода, мониторинг, задачи, фраза.
+
+        Каждая часть собирается независимо (см. mari/redline/dashboard.py): сбой одной части
+        (календарь, Google Tasks, файл мониторинга) не ломает весь ответ — там будет null/пусто.
+        """
+        result = await dashboard.build_dashboard(
+            food=redline.dialog.food,  # type: ignore[union-attr]
+            settings=redline.settings,  # type: ignore[union-attr]
+            vahta=redline.vahta,  # type: ignore[union-attr]
+            reminders=redline.reminders,  # type: ignore[union-attr]
+            calendar=redline.calendar,  # type: ignore[union-attr]
+            tasks=redline.tasks,  # type: ignore[union-attr]
+            tasks_cache=tasks_cache,
+            feed=redline.feed,  # type: ignore[union-attr]
+            monitor_state=monitor_state,
+        )
+        try:  # окно «пора внести еду»: сбой не должен ронять экран
+            due = await meal_prompt.current()  # type: ignore[union-attr]
+            result["meal_due"] = due.to_json() if due is not None else None
+        except Exception:  # noqa: BLE001
+            log.exception("API Redline: окно еды")
+            result["meal_due"] = None
+        return web.json_response(result)
+
+    # ------------------------------------------------------------------ окно «пора внести еду»
+    async def _meal_args(request: web.Request) -> tuple[str, str]:
+        data = await _json(request)
+        key, day = data.get("key"), data.get("day")
+        if not isinstance(key, str) or not isinstance(day, str) or not (1 <= len(key) <= 32) or len(day) != 10:
+            raise web.HTTPBadRequest(text="key и day (YYYY-MM-DD) обязательны")
+        return key, day
+
+    async def redline_meal_snooze(request: web.Request) -> web.Response:
+        """«Позже»: окно спрятать на 15 минут. 409 — приём уже не ждёт (внесён или кончился)."""
+        key, day = await _meal_args(request)
+        until = await meal_prompt.snooze(key, day)  # type: ignore[union-attr]
+        if until is None:
+            return web.json_response({"error": "Этот приём уже не ждёт записи"}, status=409)
+        return web.json_response({"ok": True, "until": to_iso(until)})
+
+    async def redline_meal_skip(request: web.Request) -> web.Response:
+        """«Не ел»: окно до следующего приёма не показывать (на вахте — и проверку закрыть)."""
+        key, day = await _meal_args(request)
+        if not await meal_prompt.skip(key, day):  # type: ignore[union-attr]
+            return web.json_response({"error": "Этот приём уже не ждёт записи"}, status=409)
+        return web.json_response({"ok": True})
+
+    async def _water_response() -> dict:
+        """Блок воды для ответа /water и /water/undo: сводка дня + ближайшее напоминание."""
+        food = redline.dialog.food  # type: ignore[union-attr]
+        summary = await food.summary(await food.today())
+        next_at = await dashboard.compute_next_water(food.clock(), redline.settings,  # type: ignore[union-attr]
+                                                     redline.vahta, redline.reminders)  # type: ignore[union-attr]
+        return dashboard.water_block(summary, next_at)
+
+    async def redline_history(request: web.Request) -> web.Response:
+        """История еды или воды: ?kind=food|water&day=YYYY-MM-DD (по умолчанию — сегодня)."""
+        kind = request.query.get("kind", "")
+        if kind not in ("food", "water"):
+            return web.json_response({"error": "kind: food или water"}, status=400)
+        food = redline.dialog.food  # type: ignore[union-attr]
+        raw = request.query.get("day")
+        try:
+            day = date.fromisoformat(raw) if raw else await food.today()
+        except ValueError:
+            return web.json_response({"error": "day: дата YYYY-MM-DD"}, status=400)
+        if day > await food.today():
+            return web.json_response({"error": "Будущее ещё не наступило"}, status=400)
+        return web.json_response(await dashboard.history_block(food, kind, day))
+
+    async def redline_water(request: web.Request) -> web.Response:
+        """Записать воду из Redline как обычную запись воды: то же, что «вода 300» в ленте.
+
+        Тело: {"ml": 50..2000}. Помимо записи закрываем ждущие напоминания о воде (хук on_water
+        из диалога — тот же путь, что у текстового сообщения). Ответ: {"water": {...}, "undo_id": id}.
+        """
+        data = await _json(request)
+        ml = data.get("ml")
+        if isinstance(ml, bool) or not isinstance(ml, int) or not 50 <= ml <= 2000:
+            return web.json_response({"error": "ml: целое число от 50 до 2000 мл"}, status=400)
+        food = redline.dialog.food  # type: ignore[union-attr]
+        water = await food.add_water(ml)
+        # Как в RedlineDialog._reply для «вода N»: закрываем напоминания о воде (вода уже записана)
+        hook = redline.dialog.on_water  # type: ignore[union-attr]
+        if hook is not None:
+            try:
+                await hook()
+            except Exception:  # noqa: BLE001 — вода сохранена, напоминание вторично
+                log.exception("API Redline: не удалось закрыть напоминания о воде")
+        return web.json_response({"water": await _water_response(), "undo_id": water.id})
+
+    async def redline_water_undo(request: web.Request) -> web.Response:
+        """Отменить запись воды по undo_id (та же отмена, что «↩️ Отменить» в Telegram)."""
+        data = await _json(request)
+        raw = data.get("undo_id")
+        if isinstance(raw, bool):
+            raise web.HTTPBadRequest(text="undo_id: нужен номер записи воды")
+        try:
+            water_id = int(raw)
+        except (TypeError, ValueError):
+            return web.json_response({"error": "undo_id: нужен номер записи воды"}, status=400)
+        food = redline.dialog.food  # type: ignore[union-attr]
+        removed = await food.delete_water(water_id)
+        if removed is None:
+            return web.json_response({"error": "Запись воды не найдена или уже удалена"}, status=404)
+        return web.json_response({"water": await _water_response()})
+
+    async def redline_mode(request: web.Request) -> web.Response:
+        """Переключить режим: home | vahta | night — те же функции, что у карточки /vahta.
+
+        home — выключить вахту (пояс вернётся прежний), vahta — включить с дневной сменой,
+        night — включить с ночной. Смена и включение сами переключают часовой пояс вахты.
+        """
+        data = await _json(request)
+        mode = data.get("mode")
+        if mode == "session":
+            return web.json_response({"error": "Режим «Сессия» появится на этапе 2"}, status=400)
+        if mode not in ("home", "vahta", "night"):
+            return web.json_response({"error": "mode: home | vahta | night"}, status=400)
+        vahta = redline.vahta  # type: ignore[union-attr]
+        if vahta is None:
+            return web.json_response({"error": "Режим вахты не подключён"}, status=400)
+        if mode == "home":
+            if await vahta.is_on():
+                await vahta.disable()  # закроет открытые проверки и вернёт прежний пояс
+        else:
+            if not await vahta.is_on():
+                await vahta.enable()
+            target = "night" if mode == "night" else "day"
+            if (await vahta.shift()).key != target:
+                await vahta.set_shift(target)
+        return web.json_response({"mode": dashboard.mode_value(await vahta.is_on(), await vahta.shift())})
+
+    async def redline_layout_get(_: web.Request) -> web.Response:
+        """Макет главного экрана из настроек (JSON или null, если не задан/испорчен)."""
+        raw = await redline.settings.get(REDLINE_LAYOUT_KEY)  # type: ignore[union-attr]
+        layout = None
+        if raw:
+            try:
+                layout = json.loads(raw)
+            except ValueError:
+                layout = None
+        return web.json_response({"layout": layout})
+
+    async def redline_layout_put(request: web.Request) -> web.Response:
+        """Сохранить макет главного экрана. Проверка: объект с slots (≤30 мест {id≤40, slot≤20}).
+
+        Тело не больше 16 КБ — макет экрана небольшой, это защита от случайной мегабайтной отправки.
+        """
+        if request.content_length is not None and request.content_length > MAX_LAYOUT_BYTES:
+            return web.json_response({"error": "Макет слишком большой (макс 16 КБ)"}, status=400)
+        data = await _json(request)
+        layout = data.get("layout")
+        if not _valid_layout(layout):
+            return web.json_response(
+                {"error": "layout: объект с slots — до 30 мест, у каждого id (до 40 символов) и "
+                          "slot (до 20 символов)"}, status=400)
+        raw = json.dumps(layout, ensure_ascii=False, separators=(",", ":"))
+        if len(raw.encode("utf-8")) > MAX_LAYOUT_BYTES:
+            return web.json_response({"error": "Макет слишком большой (макс 16 КБ)"}, status=400)
+        await redline.settings.set(REDLINE_LAYOUT_KEY, raw)  # type: ignore[union-attr]
+        return web.json_response({"layout": layout})
+
+    async def redline_photo(request: web.Request) -> web.Response:
+        """Фото еды (multipart, поле image; JPEG/PNG/WebP ≤10 МБ) → порция и две записи в ленту.
+
+        Успех: items = [«📷 Фото еды» от владельца, ответ Мари с карточкой порции]. Если модель
+        с «зрением» недоступна или еды не видно — 200 и текстовый ответ Мари (как в Telegram).
+        Поле caption принимается, но пока не используется: оценщик принимает только картинку.
+        """
+        if not (request.content_type or "").startswith("multipart/"):
+            return web.json_response({"error": "Нужен multipart/form-data с полем image"}, status=400)
+        try:
+            reader = await request.multipart()
+        except Exception:  # noqa: BLE001 — битая форма от клиента
+            return web.json_response({"error": "Не удалось прочитать форму"}, status=400)
+        image: bytes | None = None
+        content_type = ""
+        while True:
+            part = await reader.next()
+            if part is None:
+                break
+            if part.name == "image":
+                content_type = (part.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+                image = await _read_limited(part, MAX_PHOTO_BYTES)
+                if image is None:
+                    return web.json_response({"error": "Фото больше 10 МБ"}, status=400)
+            else:
+                await part.read()  # caption и прочее: дочитываем, но не используем
+        if not image:
+            return web.json_response({"error": "Поле image с фотографией обязательно"}, status=400)
+        if content_type not in PHOTO_TYPES:
+            return web.json_response({"error": "Фото должно быть JPEG, PNG или WebP"}, status=400)
+
+        food = redline.dialog.food  # type: ignore[union-attr]
+        # Запись «фото пришло» — как «in» у текстового сообщения (kind=photo)
+        in_item = await redline.feed.add("in", "photo", "📷 Фото еды")  # type: ignore[union-attr]
+
+        async def out(text: str) -> web.Response:
+            item = await redline.feed.add("out", "reply", text)  # type: ignore[union-attr]
+            return web.json_response({"items": [in_item, item]})
+
+        try:
+            items = await food.estimator.items_from_photo(image)
+        except LLMUnavailable:
+            # Как ответ бота: модель для фото не настроена (LLM_VISION_MODEL)
+            return await out(
+                "На фото не нашла ни списка товаров, ни этикетки. Чтобы считать фото тарелки, нужна "
+                "модель с «зрением» (LLM_VISION_MODEL на сервере, см. README). Пока можно написать "
+                "текстом: «хочу гречка 150 г и котлета».")
+        except Exception:  # noqa: BLE001 — внутренняя ошибка оценщика не должна давать 500
+            log.exception("API Redline: фото не распознано")
+            return await out("Не получилось посчитать фото: внутренняя ошибка, попробуйте ещё раз.")
+        if not items:
+            return await out("Не нашла на фото еды. Напишите текстом, что это и сколько грамм.")
+        meal = await food.create_meal_from_items(redline.dialog.chat_id, items, after_meal=True)  # type: ignore[union-attr]
+        if meal is None:
+            return await out("Не нашла на фото еды. Напишите текстом, что это и сколько грамм.")
+        summary = await food.summary(await food.today())
+        text = food_texts.meal_card(meal, summary, await food.settings.tz())
+        return await out(text)
+
+    app = web.Application(middlewares=[auth, redline_auth], client_max_size=MAX_BODY)
+    app.router.add_get("/api/v1/health", health)
+    app.router.add_get("/api/v1/inbox/pending", pending)
+    app.router.add_get("/api/v1/inbox/wait", inbox_wait)
+    app.router.add_get("/api/v1/inbox/attachments/{id}", attachment)
+    app.router.add_post("/api/v1/inbox/ack", inbox_ack)
+    app.router.add_get("/api/v1/daily/dirty", daily_dirty)
+    app.router.add_post("/api/v1/daily/ack", daily_ack)
+    app.router.add_post("/api/v1/daily/error", daily_error)
+    app.router.add_post("/plan", plan)  # путь — как просил владелец (SPEC 0.13)
+    app.router.add_post("/health", health_ingest)  # часы через Health Connect (SPEC 0.15)
+    app.router.add_post("/hex", hex_metrics)  # рядом с /plan: его тоже шлёт кайдзен (SPEC 0.14)
+    # Канал Redline (SPEC 0.36): регистрируем только когда сервис передан
+    if redline is not None:
+        app.router.add_get("/api/v1/redline/summary", redline_summary)
+        app.router.add_get("/api/v1/redline/feed", redline_feed)
+        app.router.add_get("/api/v1/redline/wait", redline_wait)
+        app.router.add_get("/api/v1/redline/monitor", redline_monitor)
+        app.router.add_post("/api/v1/redline/monitor", redline_monitor_set)
+        app.router.add_post("/api/v1/redline/message", redline_message)
+        app.router.add_post("/api/v1/redline/devices", redline_device_save)
+        app.router.add_delete("/api/v1/redline/devices", redline_device_delete)
+        app.router.add_post("/api/v1/redline/channel", redline_channel)
+        # Главный экран и действия с него (дашборд, вода, режим, макет, фото)
+        app.router.add_get("/api/v1/redline/dashboard", redline_dashboard)
+        app.router.add_get("/api/v1/redline/history", redline_history)
+        app.router.add_post("/api/v1/redline/water", redline_water)
+        app.router.add_post("/api/v1/redline/water/undo", redline_water_undo)
+        app.router.add_post("/api/v1/redline/meal/snooze", redline_meal_snooze)
+        app.router.add_post("/api/v1/redline/meal/skip", redline_meal_skip)
+        app.router.add_post("/api/v1/redline/mode", redline_mode)
+        app.router.add_get("/api/v1/redline/layout", redline_layout_get)
+        app.router.add_put("/api/v1/redline/layout", redline_layout_put)
+        app.router.add_post("/api/v1/redline/photo", redline_photo)
+    return app

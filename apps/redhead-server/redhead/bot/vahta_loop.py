@@ -1,0 +1,108 @@
+"""Фоновая проверка еды на вахте (SPEC 0.17): раз в 30 секунд спрашивает у VahtaService, что пора сделать.
+
+* send — уведомление в Redline через outbox.redline("vahta", text);
+* eaten / expire — проверка закрывается молча (итог виден в экране RedHead).
+
+Redline не умеет inline-кнопок: действия приходят текстом или кнопками экрана.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+from typing import TYPE_CHECKING
+
+from redhead.vahta.service import CHECKS_BY_KEY, WATER_ML, Meal, VahtaService
+
+if TYPE_CHECKING:
+    from redhead.redline.outbox import Outbox
+
+log = logging.getLogger(__name__)
+
+TICK_SEC = 30  # как у напоминаний
+
+
+def nag_text(meal: Meal, sends: int) -> str:
+    """Текст напоминания. sends — сколько уже отправлено: с каждым разом Мари строже
+    (владелец просил «ругаться и повторять, чтобы внёс еду»; вода повторяется так же).
+    Цинк — спокойнее: это не учёт, а таблетка."""
+    if meal.kind == "water":
+        # Вода: 4 уровня — от спокойной просьбы до короткого «Сейчас.», как у напоминаний еды.
+        if sends == 0:
+            return f"💧 {meal.deadline:%H:%M} — Мари ждёт: стакан воды {WATER_ML} мл."
+        if sends == 1:
+            return f"💧 Всё ещё жду стакан воды ({WATER_ML} мл)."
+        if sends == 2:
+            return f"😤 Вода! Стакан {WATER_ML} мл — выпей, я жду."
+        return "😤 Вода! Сейчас."
+    if meal.kind == "start":
+        return f"🍽 {meal.name} — приятного аппетита! Внеси, что ешь."
+    if meal.kind == "zinc":
+        if sends == 0:
+            return "💊 Обед внесён — выпей цинк (Цинк Хелат, 1 таблетка) прямо во время еды."
+        return f"💊 Цинк ещё не принят — выпей таблетку. (напоминание №{sends + 1})"
+    name = meal.name.lower()
+    deadline = meal.deadline.strftime("%H:%M")
+    if sends == 0:
+        return f"🍽 {meal.name} должен быть внесён до {deadline}, а в учёте пусто. Внеси, что съел."
+    if sends == 1:
+        return f"🍽 Всё ещё жду {name}. Что ты съел? Внеси еду."
+    if sends == 2:
+        return f"😠 {meal.name} так и не внесён! Без учёта я не вижу, сколько ты съел. Внеси еду."
+    return f"😡 Внеси еду. Внеси еду. Внеси еду. ({meal.name}, напоминание №{sends + 1})"
+
+
+def closed_text(meal: Meal, status: str) -> str:
+    """Итог проверки после закрытия."""
+    if meal.kind == "water":
+        return {"taken": f"💧 Вода {meal.deadline:%H:%M}: ✅ выпил {WATER_ML} мл",
+                "eaten": f"💧 Вода {meal.deadline:%H:%M}: ✅ записана",
+                "skipped": f"💧 Вода {meal.deadline:%H:%M}: 🙅 пропущено",
+                "expired": f"💧 Вода {meal.deadline:%H:%M}: ⌛ без ответа"}.get(status, "💧 Вода")
+    if meal.kind == "zinc":
+        return {"taken": "💊 Цинк: ✅ принят", "skipped": "💊 Цинк: 🙅 пропущен",
+                "expired": "💊 Цинк: ⌛ так и не принят"}.get(status, "💊 Цинк")
+    if meal.kind == "start" and status != "eaten":  # дедлайн приёма: дальше напоминает сама проверка
+        return f"🍽 {meal.name} — приятного аппетита! Внеси, что ешь."
+    return {
+        "eaten": f"🍽 {meal.name}: ✅ внесено",
+        "skipped": f"🍽 {meal.name}: 🙅 не ел",
+        "expired": f"🍽 {meal.name}: ⌛ так и не внесено",
+    }.get(status, f"🍽 {meal.name}")
+
+
+async def vahta_tick(vahta: VahtaService, outbox: "Outbox | None" = None) -> int:
+    """Один проход. Возвращает, сколько сообщений отправлено (для тестов)."""
+    sent = 0
+    for out in await vahta.due():
+        try:
+            sent += await _handle(vahta, out, outbox)
+        except Exception:  # noqa: BLE001 — ошибка одной проверки не мешает остальным
+            log.exception("Ошибка проверки еды на вахте %s", out.check.id)
+    return sent
+
+
+async def _handle(vahta: VahtaService, out, outbox: "Outbox | None") -> int:
+    c, meal = out.check, out.meal
+    if out.action in ("eaten", "expire"):
+        status = "eaten" if out.action == "eaten" else "expired"
+        await vahta.close(c.id, status)
+        log.info("Вахта: %s %s — %s", c.local_date, c.meal, status)
+        return 0
+    if outbox is None:
+        return 0
+    # Канал только Redline, без кнопок и message_id. Запись в БД только после успешной отправки.
+    if not await outbox.redline("vahta", nag_text(meal, c.sends)):
+        return 0
+    await vahta.mark_sent(c.id, None)
+    return 1
+
+
+async def vahta_loop(vahta: VahtaService, outbox: "Outbox | None" = None) -> None:
+    while True:
+        try:
+            await vahta_tick(vahta, outbox)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 — цикл не должен умирать из-за одной ошибки
+            log.exception("Ошибка фоновой задачи вахты")
+        await asyncio.sleep(TICK_SEC)

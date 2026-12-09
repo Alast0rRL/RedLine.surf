@@ -1,0 +1,360 @@
+"""Сервис еды и воды: черновик → подтверждение, автоподтверждение, правка, удаление,
+«досчитать позже», итоги, пометка дат для ежедневной заметки (SPEC 7.2, 7.3, 7.7, 13)."""
+from datetime import date, datetime, timedelta, timezone
+
+import pytest
+
+from redhead.daily.dirty import list_dirty
+from redhead.food.base import FoodBase, seed_foods
+from redhead.food.estimate import FoodEstimator, LLMEstimate, LLMParse, LLMItem
+from redhead.food.service import FoodService, meal_name_for
+from redhead.llm.client import LLMUnavailable
+from redhead.settings_repo import Settings
+
+# 01.11.2026 08:30 по Екатеринбургу (UTC+5)
+T0 = datetime(2026, 11, 1, 3, 30, tzinfo=timezone.utc)
+DAY = date(2026, 11, 1)
+
+
+class Clock:
+    def __init__(self, t):
+        self.t = t
+
+    def __call__(self):
+        return self.t
+
+
+class FakeLLM:
+    """Заглушка модели: отвечает заранее заданным или «недоступна»."""
+    configured = True
+
+    def __init__(self, answers=None, down=False):
+        self.answers = answers or {}
+        self.down = down
+        self.calls = []
+
+    async def ask_json(self, system, user, model_cls):
+        self.calls.append((model_cls.__name__, user))
+        if self.down:
+            raise LLMUnavailable("нет связи")
+        return self.answers.get((model_cls.__name__, user))
+
+
+@pytest.fixture
+async def env(db):
+    await seed_foods(db)
+    settings = Settings(db, "Asia/Yekaterinburg")
+    for k, v in {"sex": "m", "age": "30", "height_cm": "175", "weight_kg": "70"}.items():
+        await settings.set(k, v)
+    llm = FakeLLM()
+    base = FoodBase(db)
+    clock = Clock(T0)
+    svc = FoodService(db, settings, base, FoodEstimator(db, base, llm, settings.lock), clock)
+    return svc, llm, clock, settings
+
+
+async def test_acceptance_phrase_from_base_without_llm(env):
+    svc, llm, _, _ = env
+    meal = await svc.create_meal(111, "хочу 2 яйца и гречку 150 г", after_meal=False)
+    assert meal.status == "draft" and meal.meal_name == "Завтрак" and meal.local_time == "08:30"
+    eggs, buckwheat = meal.entries
+    assert (eggs.pos.product, eggs.pos.qty_text, eggs.pos.grams) == ("Яйцо", "2 шт (110 г)", 110)
+    assert eggs.pos.nutrients.kcal == 171 and eggs.pos.source == "base"  # 155 × 1.1 = 170.5 → 171
+    assert buckwheat.pos.nutrients.kcal == 165
+    assert meal.total.kcal == 336
+    assert llm.calls == []  # всё нашлось в базе — модель не спрашивали
+    # Черновик в итоги не входит, но виден отдельно
+    s = await svc.summary(DAY)
+    assert s.eaten.kcal == 0 and s.drafts.kcal == 336 and s.norms.kcal == 1583
+    assert [d for d, _ in await svc.db.execute_fetchall("SELECT date, version FROM daily_notes_dirty")] == ["2026-11-01"]
+
+
+async def test_phrase_without_separators_keeps_every_item(env):
+    """Сообщение владельца 01.11.2026: раньше из трёх продуктов на карточке оставались одни сосиски."""
+    svc, llm, _, _ = env
+    llm.down = True  # без модели — запасной разбор
+    meal = await svc.create_meal(111, "2 жареных яйца 4 сосиски 2 кусочка омлета с сыром в лаваше",
+                                 after_meal=False)
+    eggs, sausages, omelet = meal.entries
+    assert (eggs.pos.product, eggs.pos.qty_text) == ("Яйцо", "2 шт (110 г)")
+    assert (sausages.pos.product, sausages.pos.qty_text) == ("Сосиски", "4 шт (200 г)")
+    # У омлета в исходной базе веса куска нет — берётся типичный (75 г), граммы видны на карточке
+    assert (omelet.pos.product, omelet.pos.qty_text) == ("Омлет", "2 шт (150 г)")
+    assert omelet.pos.nutrients.kcal == 263  # 175 ккал/100 г × 1,5 = 262,5 → 263
+
+
+def test_week_water_average_over_recorded_days():
+    """Проверка 01.11.2026: при одном дне учёта /week показывал «150 мл в день» вместо 1050."""
+    from redhead.bot.food_texts import week_text
+    from redhead.food.calc import Nutrients
+    from redhead.food.service import DaySummary
+    empty = Nutrients(0, 0, 0, 0)
+    days = [DaySummary(DAY - timedelta(days=6 - i), empty, empty, 0, 2000, None) for i in range(6)]
+    days.append(DaySummary(DAY, Nutrients(981, 55.6, 40, 100), empty, 1050, 2000, None))
+    assert "Вода в среднем: 1050 мл в день (цель 2000)" in week_text(days)
+
+
+async def test_confirm_once(env):
+    svc, *_ = env
+    meal = await svc.create_meal(111, "хочу гречку 150 г", after_meal=False)
+    assert (await svc.confirm(meal.id)).status == "confirmed"
+    assert await svc.confirm(meal.id) is None  # повторное нажатие ничего не делает
+    assert (await svc.summary(DAY)).eaten.kcal == 165
+
+
+async def test_after_meal_is_confirmed_at_once(env):
+    svc, *_ = env
+    meal = await svc.create_meal(111, "съел гречку 150 г", after_meal=True)
+    assert meal.status == "confirmed" and meal.auto_confirm_at is None
+    assert (await svc.summary(DAY)).eaten.kcal == 165
+
+
+async def test_auto_confirm_after_timeout_survives_restart(env, db):
+    svc, _, clock, settings = env
+    meal = await svc.create_meal(111, "хочу гречку 150 г", after_meal=False)
+    assert meal.auto_confirm_at == T0 + timedelta(minutes=60)
+    clock.t = T0 + timedelta(minutes=59)
+    assert await svc.auto_confirm_due() == []
+    # «Перезапуск»: новый сервис на той же БД видит тот же таймер
+    base = FoodBase(db)
+    svc2 = FoodService(db, settings, base, FoodEstimator(db, base, None, settings.lock), Clock(T0 + timedelta(minutes=61)))
+    done = await svc2.auto_confirm_due()
+    assert [m.id for m in done] == [meal.id] and done[0].status == "auto_confirmed"
+    assert await svc2.auto_confirm_due() == []  # второй раз не подтверждает
+    assert (await svc2.summary(DAY)).eaten.kcal == 165
+
+
+async def test_cancel_draft(env):
+    svc, *_ = env
+    meal = await svc.create_meal(111, "хочу гречку 150 г", after_meal=False)
+    assert (await svc.cancel(meal.id)).status == "cancelled"
+    assert await svc.day_entries(DAY) == []
+    assert await svc.auto_confirm_due() == []
+
+
+async def test_scale_and_grams(env):
+    svc, *_ = env
+    meal = await svc.create_meal(111, "хочу 4 яйца и гречку 150 г", after_meal=False)
+    meal = await svc.scale(meal.id, 0.5)
+    eggs, buckwheat = meal.entries
+    assert eggs.pos.qty_text == "2 шт (110 г)" and buckwheat.pos.grams == 75
+    meal = await svc.set_grams(buckwheat.id, 200)
+    assert meal.entries[1].pos.qty_text == "200 г" and meal.entries[1].pos.nutrients.kcal == 220
+    with pytest.raises(ValueError):
+        await svc.set_grams(buckwheat.id, 0)
+
+
+async def test_remove_entries_draft_and_confirmed(env):
+    svc, *_ = env
+    draft = await svc.create_meal(111, "хочу 2 яйца и гречку 150 г", after_meal=False)
+    draft = await svc.remove_entry(draft.entries[0].id)
+    assert [e.pos.product for e in draft.entries] == ["Гречка варёная"]
+    draft = await svc.remove_entry(draft.entries[0].id)
+    assert draft.status == "cancelled"  # убрали всё — порция отменена
+
+    eaten = await svc.create_meal(111, "съел гречку 150 г", after_meal=True)
+    entry_id = eaten.entries[0].id
+    await svc.remove_entry(entry_id)
+    # Мягкое удаление: строка осталась со статусом deleted (для таблицы), в итогах её нет
+    row = await (await svc.db.execute("SELECT status FROM food_entries WHERE id = ?", (entry_id,))).fetchone()
+    assert row[0] == "deleted" and (await svc.summary(DAY)).eaten.kcal == 0
+    assert (await svc.get_meal(eaten.id)).status == "deleted"
+
+
+async def test_unknown_product_estimated_by_llm(env):
+    svc, llm, _, _ = env
+    llm.answers[("LLMParse", "хочу боул с тофу")] = LLMParse(items=[LLMItem(name="боул с тофу")])
+    llm.answers[("LLMEstimate", "боул с тофу")] = LLMEstimate(kcal=150, p=8, f=6, c=15, serving_g=300)
+    meal = await svc.create_meal(111, "хочу боул с тофу", after_meal=False)
+    e = meal.entries[0]
+    assert e.pos.source == "llm" and e.pos.qty_text == "1 порция (300 г)" and e.pos.nutrients.kcal == 450
+    # Повтор — из кэша, модель второй раз не спрашиваем
+    llm.calls.clear()
+    await svc.create_meal(111, "хочу боул с тофу", after_meal=False)
+    assert ("LLMEstimate", "боул с тофу") not in llm.calls
+    # «Запомнить продукт» — только после подтверждения (SPEC 7.3), потом он в базе
+    assert await svc.remember(e.id) is None
+    await svc.confirm(meal.id)
+    assert (await svc.remember(e.id)).name == "Боул с тофу"
+    assert (await svc.base.lookup("боул с тофу")).food.kcal == 150
+
+
+async def test_llm_down_marks_pending_then_recalc(env):
+    svc, llm, _, _ = env
+    llm.down = True
+    meal = await svc.create_meal(111, "хочу 200 г киноа и гречку 100 г", after_meal=False)
+    quinoa, buckwheat = meal.entries
+    assert quinoa.pos.source == "pending" and quinoa.pos.nutrients is None and quinoa.pos.grams == 200
+    assert buckwheat.pos.source == "base"  # известное считается по базе (SPEC 5.3)
+    assert await svc.recalc_pending() == []  # всё ещё нет модели — ждём
+    llm.down = False
+    llm.answers[("LLMEstimate", "Киноа")] = LLMEstimate(kcal=120, p=4.4, f=1.9, c=21.3)
+    done = await svc.recalc_pending()
+    assert [e.pos.nutrients.kcal for e in done] == [240] and done[0].pos.source == "llm"
+
+
+async def test_nothing_parsed(env):
+    svc, *_ = env
+    assert await svc.create_meal(111, "хочу", after_meal=False) is None
+
+
+async def test_water_and_summary(env):
+    svc, *_ = env
+    await svc.add_water(250)
+    w = await svc.add_water(500)
+    s = await svc.summary(DAY)
+    assert s.water_ml == 750 and s.water_goal_ml == 2000
+    await svc.delete_water(w.id)
+    assert (await svc.summary(DAY)).water_ml == 250
+    assert await svc.delete_water(w.id) is None
+    with pytest.raises(ValueError):
+        await svc.add_water(0)
+
+
+async def test_local_day_by_timezone(env):
+    svc, _, clock, settings = env
+    # 20:30 UTC 31.10 — в Екатеринбурге уже 01:30 01.11
+    clock.t = datetime(2026, 10, 31, 20, 30, tzinfo=timezone.utc)
+    w = await svc.add_water(250)
+    assert (w.local_date, w.local_time) == ("2026-11-01", "01:30")
+    await settings.set("tz", "Europe/Moscow")
+    w = await svc.add_water(250)
+    assert (w.local_date, w.local_time) == ("2026-10-31", "23:30")
+    dirty = [d.isoformat() for d, _ in await list_dirty(svc.db)]
+    assert dirty == ["2026-10-31", "2026-11-01"]
+
+
+async def test_week(env):
+    svc, *_ = env
+    await svc.create_meal(111, "съел гречку 150 г", after_meal=True)
+    week = await svc.week(DAY)
+    assert len(week) == 7 and week[-1].day == DAY and week[-1].eaten.kcal == 165 and week[0].eaten.kcal == 0
+
+
+def test_meal_names():
+    assert [meal_name_for(t) for t in ("08:00", "12:30", "18:00", "23:10", "03:00")] == [
+        "Завтрак", "Обед", "Ужин", "Перекус", "Завтрак"]
+
+
+async def test_sync_version_bumps_on_change(env):
+    svc, *_ = env
+    meal = await svc.create_meal(111, "съел гречку 150 г", after_meal=True)
+    eid = meal.entries[0].id
+    v1 = (await (await svc.db.execute("SELECT sync_version FROM food_entries WHERE id=?", (eid,))).fetchone())[0]
+    await svc.set_grams(eid, 100)
+    v2 = (await (await svc.db.execute("SELECT sync_version FROM food_entries WHERE id=?", (eid,))).fetchone())[0]
+    assert v2 > v1 and svc.changed.is_set()
+
+
+async def test_garbage_estimate_not_retried_for_a_day(env):
+    svc, llm, clock, _ = env
+    meal = await svc.create_meal(111, "хочу 100 г квазинета", after_meal=False)
+    assert meal.entries[0].pos.source == "pending"
+    n = len(llm.calls)
+    assert await svc.recalc_pending() == [] and len(llm.calls) == n  # сутки не спрашиваем
+    # Прошли сутки (метка неудачи в кэше состарилась)
+    await svc.db.execute("UPDATE llm_cache SET created_at = '2000-01-01T00:00:00+00:00' WHERE key LIKE 'fail3:%'")
+    await svc.db.commit()
+    await svc.recalc_pending()
+    assert len(llm.calls) == n + 1
+
+
+async def test_order_list_not_reparsed_by_model(env):
+    """Список заказа модель не переразбирает: «обед: плов, салат, хлеб, 495 г» — одна позиция,
+    а не три по 495 г (проверка владельцем 01.11.2026). Неизвестное оценивает модель."""
+    svc, llm, _, _ = env
+    llm.answers[("LLMEstimate", "Комплексный обед: плов куриный, салат витаминный, хлеб")] = LLMEstimate(
+        kcal=170, p=7, f=6, c=22)
+    meal = await svc.create_meal(111, "Комплексный обед: плов куриный, салат витаминный, хлеб, 495 г, "
+                                      "Домашний очаг\n159 ₽\nСалат Сельдь под шубой 250 г, Creative Kitchen",
+                                 after_meal=True)
+    assert [c[0] for c in llm.calls] == ["LLMEstimate"]          # без LLMParse
+    lunch, salad = meal.entries
+    assert (lunch.pos.grams, lunch.pos.nutrients.kcal, lunch.pos.source) == (495, 842, "llm")
+    assert salad.pos.product == "Салат «Сельдь под шубой» (Creative Kitchen)" and salad.pos.grams == 250
+
+
+async def test_pieces_without_piece_weight_use_serving(env):
+    """Завтрак владельца 02.11.2026: «Овощи свежие — 2 шт» и «Капучино — 2 шт» были без граммов.
+    Теперь у овощей вес штуки 100 г, а капучино без веса штуки считается обычными порциями."""
+    svc, llm, _, _ = env
+    text = "3 яйца, сосиска, 2 овощи, 2 капучино"
+    llm.answers[("LLMParse", text)] = LLMParse(items=[
+        LLMItem(name="яйцо", amount=3, unit="pcs"), LLMItem(name="сосиска", amount=1, unit="pcs"),
+        LLMItem(name="овощи свежие", amount=2, unit="pcs"), LLMItem(name="капучино", amount=2, unit="pcs")])
+    llm.answers[("LLMEstimate", "капучино")] = LLMEstimate(kcal=45, p=2.5, f=2.3, c=3.5, piece_g=None, serving_g=200)
+    meal = await svc.create_meal(111, text, after_meal=False)
+    veg, cap = meal.entries[2], meal.entries[3]
+    assert (veg.pos.product, veg.pos.qty_text, veg.pos.nutrients.kcal) == ("Овощи свежие", "2 шт (200 г)", 60)
+    assert (cap.pos.product, cap.pos.qty_text, cap.pos.nutrients.kcal) == ("Капучино", "2 шт (400 г)", 180)
+
+
+# ------------------------------------------------------------------ фото (решение владельца 03.11.2026)
+
+class FakeVision(FakeLLM):
+    """Модель с «зрением»: запоминает, пришла ли картинка."""
+
+    async def ask_json(self, system, user, model_cls, image=None, image_mime="image/jpeg"):
+        self.calls.append((model_cls.__name__, image))
+        if self.down:
+            raise LLMUnavailable("нет связи")
+        return self.answers.get(model_cls.__name__)
+
+
+async def test_meal_from_store_items_uses_base_and_keeps_weight(env):
+    svc, _, _, _ = env
+    from redhead.food.parse import ParsedItem
+    meal = await svc.create_meal_from_items(111, [ParsedItem("гречка", 200, "g")], after_meal=True)
+    (e,) = meal.entries
+    assert meal.status == "confirmed" and e.pos.source == "base" and e.pos.grams == 200
+    assert await svc.create_meal_from_items(111, [], after_meal=True) is None
+
+
+async def test_photo_items_from_vision_model(db):
+    from redhead.food.estimate import LLMItem, LLMParse
+    await seed_foods(db)
+    settings = Settings(db, "UTC")
+    base = FoodBase(db)
+    vision = FakeVision({"LLMParse": LLMParse(items=[LLMItem(name="гречка варёная", amount=180, unit="g")])})
+    est = FoodEstimator(db, base, None, settings.lock, vision=vision)
+    items = await est.items_from_photo(b"jpeg")
+    assert [(i.name, i.amount) for i in items] == [("гречка варёная", 180)]
+    assert vision.calls == [("LLMParse", b"jpeg")]
+
+
+async def test_photo_without_vision_model_is_unavailable(db):
+    settings = Settings(db, "UTC")
+    est = FoodEstimator(db, FoodBase(db), None, settings.lock)
+    with pytest.raises(LLMUnavailable):
+        await est.items_from_photo(b"jpeg")
+
+
+async def test_label_recalculates_entry_and_remembers_product(env):
+    svc, llm, _, _ = env
+    llm.down = True  # продукта нет в базе, модель недоступна → «досчитать позже»
+    meal = await svc.create_meal(111, "хочу Гречотто со сливками 200 г", after_meal=False)
+    (e,) = meal.entries
+    assert e.pos.source == "pending"
+    food, meal2 = await svc.apply_label(e.id, 150, 5, 6, 19)
+    (e2,) = meal2.entries
+    assert e2.pos.source == "base" and e2.pos.grams == 200 and e2.pos.nutrients.kcal == 300
+    assert food.source == "user"
+    # Следующий раз — сразу из базы, без модели
+    meal3 = await svc.create_meal(111, "хочу Гречотто со сливками 100 г", after_meal=False)
+    assert meal3.entries[0].pos.source == "base" and meal3.entries[0].pos.nutrients.kcal == 150
+
+
+async def test_label_keeps_grams_set_by_owner(env):
+    svc, llm, _, _ = env
+    llm.down = True
+    meal = await svc.create_meal(111, "хочу Лазанья мясная 310 г", after_meal=False)
+    (e,) = meal.entries
+    await svc.set_grams(e.id, 155)
+    _, meal2 = await svc.apply_label(e.id, 200, 10, 10, 15)
+    assert meal2.entries[0].pos.grams == 155 and meal2.entries[0].pos.nutrients.kcal == 310
+
+
+async def test_remember_label_without_entry(env):
+    svc, _, _, _ = env
+    food = await svc.remember_label("Йогурт АктиБио клубника", 75, 2.7, 1.5, 12.5)
+    assert food.name == "Йогурт АктиБио клубника" and food.kcal == 75

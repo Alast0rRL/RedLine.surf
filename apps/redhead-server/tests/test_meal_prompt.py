@@ -1,0 +1,95 @@
+"""Окно «пора внести еду» на экране RedHead (владелец, 09.12.2026): mari/redline/meal_prompt.py."""
+from __future__ import annotations
+
+from datetime import timedelta
+
+from redhead.redline.meal_prompt import PROMPT_AT_VAHTA, MealPrompt, vahta_slots
+from redhead.vahta.service import VahtaService
+from tests.test_redline import MATRIX_H, T0, food_env, redline_client  # noqa: F401 — фикстуры
+
+# T0 — 01.11.2026 08:30 по Екатеринбургу: идёт окно завтрака (показ с 8:00)
+
+
+async def _prompt(db, food, settings, clock) -> MealPrompt:
+    return MealPrompt(food, settings, VahtaService(db, settings, clock))
+
+
+async def test_breakfast_due_at_home(db, food_env):  # noqa: F811
+    food, settings, clock = food_env
+    p = await _prompt(db, food, settings, clock)
+    due = await p.current()
+    assert due is not None and due.slot.key == "h_breakfast"
+    assert due.to_json()["name"] == "Завтрак" and due.to_json()["day"] == "2026-11-01"
+    clock.t = T0 - timedelta(minutes=45)  # 7:45 — ещё рано
+    assert await p.current() is None
+
+
+async def test_eaten_hides_window(db, food_env):  # noqa: F811
+    food, settings, clock = food_env
+    p = await _prompt(db, food, settings, clock)
+    await food.create_meal(111, "гречка 150 г", after_meal=True)
+    assert await p.current() is None
+
+
+async def test_snooze_15_minutes(db, food_env):  # noqa: F811
+    food, settings, clock = food_env
+    p = await _prompt(db, food, settings, clock)
+    assert await p.snooze("h_breakfast", "2026-11-01") is not None
+    assert await p.current() is None
+    clock.t = T0 + timedelta(minutes=16)
+    assert (await p.current()).slot.key == "h_breakfast"
+    # ответ на приём, который не висит, — отказ
+    assert await p.snooze("h_lunch", "2026-11-01") is None
+
+
+async def test_skip_until_next_meal(db, food_env):  # noqa: F811
+    food, settings, clock = food_env
+    p = await _prompt(db, food, settings, clock)
+    assert await p.skip("h_breakfast", "2026-11-01")
+    assert await p.current() is None
+    clock.t = T0 + timedelta(hours=5)  # 13:30 — обед
+    assert (await p.current()).slot.key == "h_lunch"
+
+
+async def test_push_once_per_show(db, food_env):  # noqa: F811
+    food, settings, clock = food_env
+    p = await _prompt(db, food, settings, clock)
+    assert (await p.push_due()).slot.key == "h_breakfast"
+    assert await p.push_due() is None
+    await p.snooze("h_breakfast", "2026-11-01")
+    assert await p.push_due() is None  # спрятано
+    clock.t = T0 + timedelta(minutes=16)
+    assert await p.push_due() is not None  # снова показали после «Позже»
+    assert await p.push_due() is None
+
+
+async def test_no_push_on_vahta(db, food_env):  # noqa: F811
+    food, settings, clock = food_env
+    vahta = VahtaService(db, settings, clock)
+    await vahta.enable()
+    p = MealPrompt(food, settings, vahta)
+    assert await p.push_due() is None
+
+
+def test_vahta_slots_cover_prompt_times():
+    for shift in ("day", "night"):
+        for slot in vahta_slots(shift):
+            assert slot.key in PROMPT_AT_VAHTA
+
+
+async def test_api_dashboard_and_buttons(redline_client):  # noqa: F811
+    c = redline_client
+    r = await c.get("/api/v1/redline/dashboard", headers=MATRIX_H)
+    due = (await r.json())["meal_due"]
+    assert due["key"] == "h_breakfast" and due["name"] == "Завтрак"
+    body = {"key": due["key"], "day": due["day"]}
+    r = await c.post("/api/v1/redline/meal/snooze", json=body, headers=MATRIX_H)
+    assert r.status == 200 and (await r.json())["until"]
+    r = await c.get("/api/v1/redline/dashboard", headers=MATRIX_H)
+    assert (await r.json())["meal_due"] is None
+    r = await c.post("/api/v1/redline/meal/skip", json=body, headers=MATRIX_H)
+    assert r.status == 200
+    r = await c.post("/api/v1/redline/meal/skip", json={"key": "x"}, headers=MATRIX_H)
+    assert r.status == 400
+    r = await c.post("/api/v1/redline/meal/skip", json=body)  # без токена Matrix
+    assert r.status == 401

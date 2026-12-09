@@ -1,0 +1,2845 @@
+[
+ {
+  "name": "Snickers",
+  "kcal": 488.0,
+  "p": 8.0,
+  "f": 24.0,
+  "c": 60.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Баклажаны консервированные",
+  "kcal": 90.0,
+  "p": 1.7,
+  "f": 7.0,
+  "c": 5.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 3,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Банан",
+  "kcal": 89.0,
+  "p": 1.1,
+  "f": 0.3,
+  "c": 23.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 4,
+  "source": "kaizen",
+  "synonyms": [
+   "банан"
+  ]
+ },
+ {
+  "name": "Булгур варёный",
+  "kcal": 90.0,
+  "p": 3.0,
+  "f": 0.3,
+  "c": 19.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 2,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Вареники с вишней",
+  "kcal": 180.0,
+  "p": 4.0,
+  "f": 2.4,
+  "c": 35.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Вареники с картошкой",
+  "kcal": 150.0,
+  "p": 3.2,
+  "f": 3.6,
+  "c": 26.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 6,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Вафля",
+  "kcal": 530.0,
+  "p": 5.0,
+  "f": 26.0,
+  "c": 62.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Выпечка с начинкой (Ozon fresh, по фото)",
+  "kcal": 265.0,
+  "p": 7.5,
+  "f": 10.0,
+  "c": 36.3,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Горох",
+  "kcal": 55.0,
+  "p": 3.5,
+  "f": 0.2,
+  "c": 9.5,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 4,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Горошек консервированный",
+  "kcal": 55.0,
+  "p": 3.5,
+  "f": 0.2,
+  "c": 9.5,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 5,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Гречка варёная",
+  "kcal": 110.0,
+  "p": 4.2,
+  "f": 1.1,
+  "c": 21.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 10,
+  "source": "kaizen",
+  "synonyms": [
+   "гречк"
+  ]
+ },
+ {
+  "name": "Гречка с кетчупом",
+  "kcal": 117.5,
+  "p": 4.3,
+  "f": 1.1,
+  "c": 22.8,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Гречка с курицей",
+  "kcal": 128.4,
+  "p": 9.9,
+  "f": 3.5,
+  "c": 14.8,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 2,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Гречка с тушёнкой",
+  "kcal": 146.7,
+  "p": 7.7,
+  "f": 6.3,
+  "c": 14.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Гречневый суп",
+  "kcal": 45.0,
+  "p": 2.0,
+  "f": 1.5,
+  "c": 6.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 2,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Грибы жареные",
+  "kcal": 120.0,
+  "p": 3.5,
+  "f": 10.0,
+  "c": 3.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Жареная картошка с грибами",
+  "kcal": 160.0,
+  "p": 3.0,
+  "f": 10.0,
+  "c": 15.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 3,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Йогурт с малиной",
+  "kcal": 80.0,
+  "p": 2.9,
+  "f": 2.5,
+  "c": 11.8,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Кабачки печёные консервированные",
+  "kcal": 90.0,
+  "p": 1.2,
+  "f": 7.0,
+  "c": 7.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Картофель варёный",
+  "kcal": 82.2,
+  "p": 2.0,
+  "f": 0.4,
+  "c": 17.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 8,
+  "source": "kaizen",
+  "synonyms": [
+   "картошк",
+   "картоф",
+   "кортоф"
+  ]
+ },
+ {
+  "name": "Картошка жареная",
+  "kcal": 190.0,
+  "p": 2.8,
+  "f": 9.6,
+  "c": 23.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 2,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Картошка жареная на масле",
+  "kcal": 190.0,
+  "p": 2.8,
+  "f": 9.5,
+  "c": 23.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Кетчуп",
+  "kcal": 100.0,
+  "p": 1.3,
+  "f": 0.0,
+  "c": 23.3,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": [
+   "кечуп"
+  ]
+ },
+ {
+  "name": "Контейнер (гречка, рис, курица)",
+  "kcal": 126.3,
+  "p": 8.6,
+  "f": 2.9,
+  "c": 16.6,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 14,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Копчёная колбаса",
+  "kcal": 449.6,
+  "p": 24.0,
+  "f": 38.0,
+  "c": 1.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 5,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Котлета паровая",
+  "kcal": 152.4,
+  "p": 16.2,
+  "f": 7.6,
+  "c": 4.8,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 3,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Красная рыба копчёная",
+  "kcal": 200.0,
+  "p": 23.0,
+  "f": 12.0,
+  "c": 0.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Кукуруза консервированная",
+  "kcal": 80.0,
+  "p": 2.5,
+  "f": 1.0,
+  "c": 15.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 16,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Куриная котлета паровая",
+  "kcal": 152.4,
+  "p": 16.2,
+  "f": 7.6,
+  "c": 4.8,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Курица варёная",
+  "kcal": 165.1,
+  "p": 26.0,
+  "f": 6.5,
+  "c": 0.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 8,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Курник",
+  "kcal": 250.0,
+  "p": 8.0,
+  "f": 13.0,
+  "c": 25.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 6,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Кускус",
+  "kcal": 140.0,
+  "p": 4.0,
+  "f": 3.0,
+  "c": 24.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Кускус с маслом",
+  "kcal": 140.0,
+  "p": 4.0,
+  "f": 3.0,
+  "c": 24.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Лапша «Роллтон»",
+  "kcal": 466.7,
+  "p": 8.3,
+  "f": 20.0,
+  "c": 63.3,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Лечо",
+  "kcal": 60.0,
+  "p": 1.2,
+  "f": 3.0,
+  "c": 7.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 5,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Макароны (сухой вес)",
+  "kcal": 350.0,
+  "p": 12.0,
+  "f": 1.5,
+  "c": 71.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 2,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Макароны варёные",
+  "kcal": 140.0,
+  "p": 5.0,
+  "f": 1.0,
+  "c": 28.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 5,
+  "source": "kaizen",
+  "synonyms": [
+   "макарон"
+  ]
+ },
+ {
+  "name": "Макароны варёные с маслом",
+  "kcal": 169.8,
+  "p": 5.0,
+  "f": 4.0,
+  "c": 28.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Макароны с жареными грибами",
+  "kcal": 130.0,
+  "p": 4.0,
+  "f": 5.0,
+  "c": 18.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 3,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Манная каша",
+  "kcal": 98.0,
+  "p": 3.0,
+  "f": 3.2,
+  "c": 15.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Мясо по-французски",
+  "kcal": 230.0,
+  "p": 14.0,
+  "f": 17.5,
+  "c": 4.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Нарезка в упаковке (Ozon fresh, продукт по фото не определён)",
+  "kcal": 156.0,
+  "p": 20.0,
+  "f": 8.0,
+  "c": 1.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Оладьи (Ozon fresh, по фото)",
+  "kcal": 237.0,
+  "p": 6.0,
+  "f": 9.0,
+  "c": 33.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Паста с курицей в сливочном соусе (Ozon fresh)",
+  "kcal": 169.6,
+  "p": 7.8,
+  "f": 6.5,
+  "c": 19.6,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Плов",
+  "kcal": 190.0,
+  "p": 7.0,
+  "f": 9.0,
+  "c": 20.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 3,
+  "source": "kaizen",
+  "synonyms": [
+   "плов"
+  ]
+ },
+ {
+  "name": "Плов со свининой и грибами (столовая)",
+  "kcal": 215.2,
+  "p": 8.0,
+  "f": 11.0,
+  "c": 21.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Пончики мини (Ozon fresh, по фото)",
+  "kcal": 355.3,
+  "p": 4.7,
+  "f": 16.7,
+  "c": 46.7,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Рис варёный",
+  "kcal": 116.0,
+  "p": 2.2,
+  "f": 0.5,
+  "c": 25.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 9,
+  "source": "kaizen",
+  "synonyms": [
+   "рис"
+  ]
+ },
+ {
+  "name": "Рис варёный с кетчупом",
+  "kcal": 121.0,
+  "p": 2.3,
+  "f": 0.5,
+  "c": 26.2,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Рис варёный с чесноком",
+  "kcal": 116.0,
+  "p": 2.2,
+  "f": 0.5,
+  "c": 25.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Рис и чечевица",
+  "kcal": 116.0,
+  "p": 5.9,
+  "f": 0.5,
+  "c": 22.3,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Рис с кетчупом",
+  "kcal": 122.0,
+  "p": 2.3,
+  "f": 0.5,
+  "c": 26.4,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Рис с соевым соусом",
+  "kcal": 121.3,
+  "p": 2.7,
+  "f": 0.5,
+  "c": 25.8,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 2,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Салат «Белоснежка»",
+  "kcal": 135.0,
+  "p": 4.0,
+  "f": 11.0,
+  "c": 5.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 3,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Салат «Здоровье»",
+  "kcal": 90.0,
+  "p": 1.0,
+  "f": 7.5,
+  "c": 4.5,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Салат «Лохматый»",
+  "kcal": 135.2,
+  "p": 4.0,
+  "f": 11.0,
+  "c": 5.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Салат «Сельдь под шубой» (Creative Kitchen)",
+  "kcal": 190.0,
+  "p": 4.8,
+  "f": 15.2,
+  "c": 8.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": [
+   "шуб",
+   "сельд шуб",
+   "селедк шуб"
+  ]
+ },
+ {
+  "name": "Салат «Цезарь» (столовая)",
+  "kcal": 172.0,
+  "p": 9.0,
+  "f": 12.0,
+  "c": 7.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Салат «Щётка»",
+  "kcal": 50.0,
+  "p": 1.0,
+  "f": 2.0,
+  "c": 7.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Салат овощной",
+  "kcal": 90.0,
+  "p": 1.0,
+  "f": 7.5,
+  "c": 4.5,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 8,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Салаты «Щётка» и «Здоровье»",
+  "kcal": 70.0,
+  "p": 1.0,
+  "f": 4.8,
+  "c": 5.8,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Смесь молоко, банан, творог",
+  "kcal": 82.8,
+  "p": 6.0,
+  "f": 2.4,
+  "c": 9.2,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 2,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Смесь творог, вода, банан",
+  "kcal": 57.0,
+  "p": 5.0,
+  "f": 1.0,
+  "c": 7.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 2,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Сосиски",
+  "kcal": 220.0,
+  "p": 11.0,
+  "f": 19.0,
+  "c": 1.6,
+  "piece_g": 50,
+  "serving_g": null,
+  "samples": 2,
+  "source": "kaizen",
+  "synonyms": [
+   "сосиск"
+  ]
+ },
+ {
+  "name": "Спагетти",
+  "kcal": 140.0,
+  "p": 5.0,
+  "f": 1.0,
+  "c": 28.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Творог с бананом и молоком",
+  "kcal": 88.8,
+  "p": 6.4,
+  "f": 2.6,
+  "c": 9.8,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Тыквенный суп-пюре (Ozon fresh)",
+  "kcal": 55.0,
+  "p": 1.0,
+  "f": 2.7,
+  "c": 6.7,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Фасоль консервированная",
+  "kcal": 95.0,
+  "p": 6.5,
+  "f": 0.4,
+  "c": 15.5,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 11,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Холодец",
+  "kcal": 120.0,
+  "p": 15.0,
+  "f": 6.0,
+  "c": 1.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 2,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Чечевица варёная",
+  "kcal": 115.8,
+  "p": 9.0,
+  "f": 0.4,
+  "c": 20.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 8,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Чизбургер (Мираторг)",
+  "kcal": 260.9,
+  "p": 12.2,
+  "f": 12.2,
+  "c": 26.1,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Яблочный пирог",
+  "kcal": 250.0,
+  "p": 3.0,
+  "f": 10.0,
+  "c": 37.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "kaizen",
+  "synonyms": []
+ },
+ {
+  "name": "Рисовая каша на молоке",
+  "kcal": 94,
+  "p": 2.9,
+  "f": 1.6,
+  "c": 17.5,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "table",
+  "synonyms": [
+   "рис молок",
+   "рис молочн"
+  ]
+ },
+ {
+  "name": "Овсянка на молоке",
+  "kcal": 102,
+  "p": 3.2,
+  "f": 4.1,
+  "c": 14.2,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 1,
+  "source": "table",
+  "synonyms": [
+   "овсян"
+  ]
+ },
+ {
+  "name": "Овсянка на воде",
+  "kcal": 88,
+  "p": 3.0,
+  "f": 1.5,
+  "c": 15.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": []
+ },
+ {
+  "name": "Каша",
+  "kcal": 100,
+  "p": 3.5,
+  "f": 2.0,
+  "c": 17.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "каш"
+  ]
+ },
+ {
+  "name": "Картофельное пюре",
+  "kcal": 90,
+  "p": 2.5,
+  "f": 1.5,
+  "c": 16.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "пюре"
+  ]
+ },
+ {
+  "name": "Горох вареный",
+  "kcal": 80,
+  "p": 5.0,
+  "f": 0.5,
+  "c": 14.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "горох"
+  ]
+ },
+ {
+  "name": "Кукуруза",
+  "kcal": 80,
+  "p": 3.0,
+  "f": 1.0,
+  "c": 16.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "кукуруз"
+  ]
+ },
+ {
+  "name": "Чечевица",
+  "kcal": 110,
+  "p": 9.0,
+  "f": 0.5,
+  "c": 20.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "чечевиц"
+  ]
+ },
+ {
+  "name": "Фасоль",
+  "kcal": 120,
+  "p": 8.0,
+  "f": 0.5,
+  "c": 22.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "фасол"
+  ]
+ },
+ {
+  "name": "Куриная грудка вареная",
+  "kcal": 165,
+  "p": 31.0,
+  "f": 3.5,
+  "c": 0.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "курин",
+   "куриц"
+  ]
+ },
+ {
+  "name": "Индейка",
+  "kcal": 170,
+  "p": 25.0,
+  "f": 7.0,
+  "c": 0.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "индейк"
+  ]
+ },
+ {
+  "name": "Говядина",
+  "kcal": 250,
+  "p": 26.0,
+  "f": 15.0,
+  "c": 0.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "говяд"
+  ]
+ },
+ {
+  "name": "Свинина",
+  "kcal": 260,
+  "p": 27.0,
+  "f": 17.0,
+  "c": 0.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "свинин"
+  ]
+ },
+ {
+  "name": "Баранина",
+  "kcal": 210,
+  "p": 17.0,
+  "f": 15.0,
+  "c": 0.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "баран"
+  ]
+ },
+ {
+  "name": "Кролик",
+  "kcal": 175,
+  "p": 22.0,
+  "f": 9.0,
+  "c": 0.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "крол"
+  ]
+ },
+ {
+  "name": "Рыба",
+  "kcal": 130,
+  "p": 22.0,
+  "f": 4.0,
+  "c": 0.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "рыб"
+  ]
+ },
+ {
+  "name": "Семга",
+  "kcal": 200,
+  "p": 20.0,
+  "f": 13.0,
+  "c": 0.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "семг"
+  ]
+ },
+ {
+  "name": "Форель",
+  "kcal": 140,
+  "p": 20.0,
+  "f": 6.0,
+  "c": 0.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "форел"
+  ]
+ },
+ {
+  "name": "Скумбрия",
+  "kcal": 180,
+  "p": 19.0,
+  "f": 11.0,
+  "c": 0.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "скумбр"
+  ]
+ },
+ {
+  "name": "Сельдь",
+  "kcal": 160,
+  "p": 18.0,
+  "f": 10.0,
+  "c": 0.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "сельд",
+   "селедк"
+  ]
+ },
+ {
+  "name": "Тунец",
+  "kcal": 130,
+  "p": 26.0,
+  "f": 3.0,
+  "c": 0.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "тун"
+  ]
+ },
+ {
+  "name": "Креветки",
+  "kcal": 85,
+  "p": 18.0,
+  "f": 1.0,
+  "c": 0.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "креветк"
+  ]
+ },
+ {
+  "name": "Кальмар",
+  "kcal": 92,
+  "p": 18.0,
+  "f": 2.0,
+  "c": 0.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "кальмар"
+  ]
+ },
+ {
+  "name": "Икра",
+  "kcal": 250,
+  "p": 25.0,
+  "f": 16.0,
+  "c": 1.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "икр"
+  ]
+ },
+ {
+  "name": "Яйцо",
+  "kcal": 155,
+  "p": 13.0,
+  "f": 11.0,
+  "c": 1.0,
+  "piece_g": 55,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "яйц"
+  ]
+ },
+ {
+  "name": "Омлет",
+  "kcal": 175,
+  "p": 12.0,
+  "f": 13.0,
+  "c": 1.5,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "омлет"
+  ]
+ },
+ {
+  "name": "Яичница",
+  "kcal": 150,
+  "p": 10.0,
+  "f": 11.0,
+  "c": 1.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "яичниц"
+  ]
+ },
+ {
+  "name": "Творог",
+  "kcal": 120,
+  "p": 16.0,
+  "f": 5.0,
+  "c": 3.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "творог"
+  ]
+ },
+ {
+  "name": "Творожная запеканка",
+  "kcal": 180,
+  "p": 14.0,
+  "f": 6.0,
+  "c": 16.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "творожн",
+   "запеканк"
+  ]
+ },
+ {
+  "name": "Сырники",
+  "kcal": 220,
+  "p": 14.0,
+  "f": 10.0,
+  "c": 20.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "сырник"
+  ]
+ },
+ {
+  "name": "Сыр",
+  "kcal": 350,
+  "p": 25.0,
+  "f": 28.0,
+  "c": 1.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "сыр"
+  ]
+ },
+ {
+  "name": "Молоко",
+  "kcal": 60,
+  "p": 3.0,
+  "f": 3.0,
+  "c": 4.5,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "молок"
+  ]
+ },
+ {
+  "name": "Кефир",
+  "kcal": 40,
+  "p": 3.0,
+  "f": 1.0,
+  "c": 4.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "кефир"
+  ]
+ },
+ {
+  "name": "Ряженка",
+  "kcal": 55,
+  "p": 3.0,
+  "f": 2.0,
+  "c": 4.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "ряженк"
+  ]
+ },
+ {
+  "name": "Йогурт",
+  "kcal": 80,
+  "p": 4.0,
+  "f": 2.0,
+  "c": 12.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "йогурт"
+  ]
+ },
+ {
+  "name": "Сметана",
+  "kcal": 200,
+  "p": 2.5,
+  "f": 20.0,
+  "c": 3.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "сметан"
+  ]
+ },
+ {
+  "name": "Сгущёнка",
+  "kcal": 325,
+  "p": 7.0,
+  "f": 8.0,
+  "c": 55.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "сгущенк"
+  ]
+ },
+ {
+  "name": "Хлеб",
+  "kcal": 280,
+  "p": 8.0,
+  "f": 3.0,
+  "c": 50.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "хлеб",
+   "тост"
+  ]
+ },
+ {
+  "name": "Лаваш",
+  "kcal": 280,
+  "p": 8.0,
+  "f": 3.0,
+  "c": 50.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "лаваш"
+  ]
+ },
+ {
+  "name": "Булочка",
+  "kcal": 300,
+  "p": 7.0,
+  "f": 8.0,
+  "c": 52.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "булочк",
+   "круасан"
+  ]
+ },
+ {
+  "name": "Пирожок",
+  "kcal": 280,
+  "p": 8.0,
+  "f": 12.0,
+  "c": 36.0,
+  "piece_g": 80,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "пирожк",
+   "пирож"
+  ]
+ },
+ {
+  "name": "Бутерброд",
+  "kcal": 280,
+  "p": 10.0,
+  "f": 12.0,
+  "c": 30.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "бутерброд"
+  ]
+ },
+ {
+  "name": "Печенье",
+  "kcal": 450,
+  "p": 7.0,
+  "f": 20.0,
+  "c": 65.0,
+  "piece_g": 30,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "печеньк",
+   "печень",
+   "печенб"
+  ]
+ },
+ {
+  "name": "Вафли",
+  "kcal": 350,
+  "p": 6.0,
+  "f": 15.0,
+  "c": 48.0,
+  "piece_g": 25,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "вафл"
+  ]
+ },
+ {
+  "name": "Кекс",
+  "kcal": 350,
+  "p": 5.0,
+  "f": 15.0,
+  "c": 50.0,
+  "piece_g": 50,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "кекс"
+  ]
+ },
+ {
+  "name": "Торт",
+  "kcal": 350,
+  "p": 5.0,
+  "f": 15.0,
+  "c": 50.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "торт"
+  ]
+ },
+ {
+  "name": "Рулет",
+  "kcal": 300,
+  "p": 5.0,
+  "f": 10.0,
+  "c": 50.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "рулет"
+  ]
+ },
+ {
+  "name": "Пряник",
+  "kcal": 350,
+  "p": 5.0,
+  "f": 8.0,
+  "c": 70.0,
+  "piece_g": 40,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "пряник"
+  ]
+ },
+ {
+  "name": "Зефир",
+  "kcal": 300,
+  "p": 1.0,
+  "f": 0.0,
+  "c": 75.0,
+  "piece_g": 35,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "зефир"
+  ]
+ },
+ {
+  "name": "Халва",
+  "kcal": 520,
+  "p": 12.0,
+  "f": 30.0,
+  "c": 55.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "халв"
+  ]
+ },
+ {
+  "name": "Шоколад",
+  "kcal": 550,
+  "p": 6.0,
+  "f": 35.0,
+  "c": 50.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "шоколад"
+  ]
+ },
+ {
+  "name": "Мороженое",
+  "kcal": 200,
+  "p": 4.0,
+  "f": 11.0,
+  "c": 24.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "морожен"
+  ]
+ },
+ {
+  "name": "Пицца",
+  "kcal": 270,
+  "p": 12.0,
+  "f": 10.0,
+  "c": 30.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "пицц"
+  ]
+ },
+ {
+  "name": "Шаурма",
+  "kcal": 250,
+  "p": 12.0,
+  "f": 15.0,
+  "c": 20.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "шаурм"
+  ]
+ },
+ {
+  "name": "Бургер",
+  "kcal": 250,
+  "p": 15.0,
+  "f": 12.0,
+  "c": 22.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "бургер"
+  ]
+ },
+ {
+  "name": "Наггетсы",
+  "kcal": 300,
+  "p": 15.0,
+  "f": 20.0,
+  "c": 12.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "наггетс"
+  ]
+ },
+ {
+  "name": "Круггетсы",
+  "kcal": 250,
+  "p": 12.0,
+  "f": 19.0,
+  "c": 8.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "круггетс",
+   "кругетс"
+  ]
+ },
+ {
+  "name": "Картофель фри",
+  "kcal": 300,
+  "p": 3.0,
+  "f": 15.0,
+  "c": 35.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "фри"
+  ]
+ },
+ {
+  "name": "Чипсы",
+  "kcal": 500,
+  "p": 5.0,
+  "f": 30.0,
+  "c": 55.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "чипс"
+  ]
+ },
+ {
+  "name": "Колбаса",
+  "kcal": 280,
+  "p": 12.0,
+  "f": 24.0,
+  "c": 3.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "колбас"
+  ]
+ },
+ {
+  "name": "Ветчина",
+  "kcal": 270,
+  "p": 18.0,
+  "f": 22.0,
+  "c": 1.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "ветчин"
+  ]
+ },
+ {
+  "name": "Бекон",
+  "kcal": 500,
+  "p": 10.0,
+  "f": 52.0,
+  "c": 0.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "бекон"
+  ]
+ },
+ {
+  "name": "Мясо тушеное",
+  "kcal": 180,
+  "p": 16.0,
+  "f": 12.0,
+  "c": 3.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "тушен"
+  ]
+ },
+ {
+  "name": "Котлета",
+  "kcal": 200,
+  "p": 14.0,
+  "f": 15.0,
+  "c": 8.0,
+  "piece_g": 80,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "котлет"
+  ]
+ },
+ {
+  "name": "Гуляш",
+  "kcal": 200,
+  "p": 18.0,
+  "f": 13.0,
+  "c": 5.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "гуляш"
+  ]
+ },
+ {
+  "name": "Шашлык",
+  "kcal": 250,
+  "p": 20.0,
+  "f": 18.0,
+  "c": 2.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "шашлык"
+  ]
+ },
+ {
+  "name": "Мясо",
+  "kcal": 200,
+  "p": 20.0,
+  "f": 12.0,
+  "c": 0.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "мяс"
+  ]
+ },
+ {
+  "name": "Пельмени",
+  "kcal": 220,
+  "p": 12.0,
+  "f": 10.0,
+  "c": 22.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "пельмен"
+  ]
+ },
+ {
+  "name": "Вареники",
+  "kcal": 200,
+  "p": 8.0,
+  "f": 5.0,
+  "c": 35.0,
+  "piece_g": 30,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "вареник"
+  ]
+ },
+ {
+  "name": "Оладьи",
+  "kcal": 200,
+  "p": 6.0,
+  "f": 8.0,
+  "c": 28.0,
+  "piece_g": 50,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "оладь"
+  ]
+ },
+ {
+  "name": "Блины",
+  "kcal": 200,
+  "p": 6.0,
+  "f": 8.0,
+  "c": 28.0,
+  "piece_g": 50,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "блин"
+  ]
+ },
+ {
+  "name": "Манты",
+  "kcal": 200,
+  "p": 12.0,
+  "f": 8.0,
+  "c": 22.0,
+  "piece_g": 60,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "мант"
+  ]
+ },
+ {
+  "name": "Хинкали",
+  "kcal": 220,
+  "p": 14.0,
+  "f": 10.0,
+  "c": 20.0,
+  "piece_g": 80,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "хинкал"
+  ]
+ },
+ {
+  "name": "Голубцы",
+  "kcal": 160,
+  "p": 10.0,
+  "f": 8.0,
+  "c": 14.0,
+  "piece_g": 150,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "голубц"
+  ]
+ },
+ {
+  "name": "Салат",
+  "kcal": 90,
+  "p": 5.0,
+  "f": 5.0,
+  "c": 8.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "салат"
+  ]
+ },
+ {
+  "name": "Капуста",
+  "kcal": 30,
+  "p": 1.5,
+  "f": 0.2,
+  "c": 5.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "капуст"
+  ]
+ },
+ {
+  "name": "Суп",
+  "kcal": 40,
+  "p": 2.0,
+  "f": 1.0,
+  "c": 5.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "суп"
+  ]
+ },
+ {
+  "name": "Борщ",
+  "kcal": 60,
+  "p": 3.0,
+  "f": 2.0,
+  "c": 8.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "борщ"
+  ]
+ },
+ {
+  "name": "Рагу",
+  "kcal": 120,
+  "p": 8.0,
+  "f": 7.0,
+  "c": 8.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "рагу"
+  ]
+ },
+ {
+  "name": "Баклажаны",
+  "kcal": 25,
+  "p": 1.0,
+  "f": 0.2,
+  "c": 5.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "баклажан"
+  ]
+ },
+ {
+  "name": "Кабачки",
+  "kcal": 20,
+  "p": 1.0,
+  "f": 0.3,
+  "c": 4.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "кабачк"
+  ]
+ },
+ {
+  "name": "Перец",
+  "kcal": 30,
+  "p": 1.5,
+  "f": 0.3,
+  "c": 6.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "перец"
+  ]
+ },
+ {
+  "name": "Лук",
+  "kcal": 40,
+  "p": 1.5,
+  "f": 0.1,
+  "c": 9.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "лук"
+  ]
+ },
+ {
+  "name": "Чеснок",
+  "kcal": 140,
+  "p": 6.5,
+  "f": 0.5,
+  "c": 30.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "чеснок"
+  ]
+ },
+ {
+  "name": "Помидор",
+  "kcal": 20,
+  "p": 1.0,
+  "f": 0.2,
+  "c": 4.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "помидор"
+  ]
+ },
+ {
+  "name": "Огурец",
+  "kcal": 15,
+  "p": 0.7,
+  "f": 0.1,
+  "c": 3.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "огурец"
+  ]
+ },
+ {
+  "name": "Морковь",
+  "kcal": 35,
+  "p": 1.0,
+  "f": 0.2,
+  "c": 8.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "морков"
+  ]
+ },
+ {
+  "name": "Свёкла",
+  "kcal": 45,
+  "p": 1.5,
+  "f": 0.1,
+  "c": 10.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "свекл"
+  ]
+ },
+ {
+  "name": "Авокадо",
+  "kcal": 160,
+  "p": 2.0,
+  "f": 15.0,
+  "c": 2.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "авокадо"
+  ]
+ },
+ {
+  "name": "Грибы",
+  "kcal": 25,
+  "p": 3.0,
+  "f": 0.5,
+  "c": 2.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "гриб"
+  ]
+ },
+ {
+  "name": "Оливки",
+  "kcal": 120,
+  "p": 1.0,
+  "f": 12.0,
+  "c": 1.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "оливк"
+  ]
+ },
+ {
+  "name": "Маслины",
+  "kcal": 150,
+  "p": 1.5,
+  "f": 15.0,
+  "c": 1.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "маслин"
+  ]
+ },
+ {
+  "name": "Яблоко",
+  "kcal": 50,
+  "p": 0.3,
+  "f": 0.2,
+  "c": 12.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "яблок"
+  ]
+ },
+ {
+  "name": "Апельсин",
+  "kcal": 40,
+  "p": 1.0,
+  "f": 0.2,
+  "c": 9.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "апельсин"
+  ]
+ },
+ {
+  "name": "Мандарин",
+  "kcal": 40,
+  "p": 1.0,
+  "f": 0.2,
+  "c": 9.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "мандарин"
+  ]
+ },
+ {
+  "name": "Виноград",
+  "kcal": 70,
+  "p": 0.5,
+  "f": 0.2,
+  "c": 17.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "виноград"
+  ]
+ },
+ {
+  "name": "Арбуз",
+  "kcal": 30,
+  "p": 0.6,
+  "f": 0.2,
+  "c": 7.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "арбуз"
+  ]
+ },
+ {
+  "name": "Дыня",
+  "kcal": 35,
+  "p": 0.8,
+  "f": 0.2,
+  "c": 8.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "дын"
+  ]
+ },
+ {
+  "name": "Орехи",
+  "kcal": 600,
+  "p": 15.0,
+  "f": 55.0,
+  "c": 10.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "орех"
+  ]
+ },
+ {
+  "name": "Грецкий орех",
+  "kcal": 650,
+  "p": 15.0,
+  "f": 60.0,
+  "c": 10.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "грецк"
+  ]
+ },
+ {
+  "name": "Миндаль",
+  "kcal": 580,
+  "p": 20.0,
+  "f": 50.0,
+  "c": 15.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "миндал"
+  ]
+ },
+ {
+  "name": "Арахис",
+  "kcal": 550,
+  "p": 26.0,
+  "f": 47.0,
+  "c": 10.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "арахис"
+  ]
+ },
+ {
+  "name": "Фундук",
+  "kcal": 650,
+  "p": 15.0,
+  "f": 60.0,
+  "c": 10.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "фундук"
+  ]
+ },
+ {
+  "name": "Фисташки",
+  "kcal": 560,
+  "p": 20.0,
+  "f": 45.0,
+  "c": 17.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "фисташк"
+  ]
+ },
+ {
+  "name": "Кешью",
+  "kcal": 550,
+  "p": 18.0,
+  "f": 44.0,
+  "c": 30.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "кешью"
+  ]
+ },
+ {
+  "name": "Семечки",
+  "kcal": 580,
+  "p": 20.0,
+  "f": 50.0,
+  "c": 10.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "семечк"
+  ]
+ },
+ {
+  "name": "Кунжут",
+  "kcal": 570,
+  "p": 18.0,
+  "f": 50.0,
+  "c": 12.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "кунжут"
+  ]
+ },
+ {
+  "name": "Сухофрукты",
+  "kcal": 280,
+  "p": 3.0,
+  "f": 0.5,
+  "c": 65.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "сухофрукт"
+  ]
+ },
+ {
+  "name": "Изюм",
+  "kcal": 300,
+  "p": 3.0,
+  "f": 0.5,
+  "c": 70.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "изюм"
+  ]
+ },
+ {
+  "name": "Курага",
+  "kcal": 240,
+  "p": 5.0,
+  "f": 0.5,
+  "c": 55.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "кураг"
+  ]
+ },
+ {
+  "name": "Чернослив",
+  "kcal": 240,
+  "p": 2.5,
+  "f": 0.5,
+  "c": 57.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "чернослив"
+  ]
+ },
+ {
+  "name": "Финики",
+  "kcal": 280,
+  "p": 2.0,
+  "f": 0.5,
+  "c": 65.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "финик"
+  ]
+ },
+ {
+  "name": "Инжир",
+  "kcal": 250,
+  "p": 3.0,
+  "f": 1.0,
+  "c": 58.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "инжир"
+  ]
+ },
+ {
+  "name": "Масло сливочное",
+  "kcal": 720,
+  "p": 0.5,
+  "f": 81.0,
+  "c": 0.5,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "масл"
+  ]
+ },
+ {
+  "name": "Масло растительное",
+  "kcal": 900,
+  "p": 0.0,
+  "f": 100.0,
+  "c": 0.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "масл растител",
+   "масл подсолн",
+   "масл оливков"
+  ]
+ },
+ {
+  "name": "Майонез",
+  "kcal": 680,
+  "p": 1.0,
+  "f": 75.0,
+  "c": 1.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "майонез"
+  ]
+ },
+ {
+  "name": "Варенье",
+  "kcal": 250,
+  "p": 0.5,
+  "f": 0.0,
+  "c": 65.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "варень"
+  ]
+ },
+ {
+  "name": "Сахар",
+  "kcal": 390,
+  "p": 0.0,
+  "f": 0.0,
+  "c": 100.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "сахар"
+  ]
+ },
+ {
+  "name": "Мёд",
+  "kcal": 320,
+  "p": 0.3,
+  "f": 0.0,
+  "c": 80.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "мед"
+  ]
+ },
+ {
+  "name": "Люля-кебаб",
+  "kcal": 280,
+  "p": 15.0,
+  "f": 24.0,
+  "c": 3.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "люля"
+  ]
+ },
+ {
+  "name": "Беляш",
+  "kcal": 280,
+  "p": 12.0,
+  "f": 18.0,
+  "c": 20.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "беляш"
+  ]
+ },
+ {
+  "name": "Домашняя еда",
+  "kcal": 200,
+  "p": 15.0,
+  "f": 12.0,
+  "c": 8.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "домашн"
+  ]
+ },
+ {
+  "name": "Молочная каша",
+  "kcal": 150,
+  "p": 5.0,
+  "f": 8.0,
+  "c": 15.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "молочн"
+  ]
+ },
+ {
+  "name": "Кисломолочные продукты",
+  "kcal": 80,
+  "p": 4.0,
+  "f": 3.0,
+  "c": 8.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "кисломолочн"
+  ]
+ },
+ {
+  "name": "Кофе",
+  "kcal": 2,
+  "p": 0.1,
+  "f": 0.0,
+  "c": 0.0,
+  "piece_g": null,
+  "serving_g": 200,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "кофе"
+  ]
+ },
+ {
+  "name": "Чай",
+  "kcal": 2,
+  "p": 0.0,
+  "f": 0.0,
+  "c": 0.5,
+  "piece_g": null,
+  "serving_g": 250,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "чай"
+  ]
+ },
+ {
+  "name": "Сок",
+  "kcal": 50,
+  "p": 0.5,
+  "f": 0.0,
+  "c": 12.0,
+  "piece_g": null,
+  "serving_g": 250,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "сок"
+  ]
+ },
+ {
+  "name": "Компот",
+  "kcal": 50,
+  "p": 0.0,
+  "f": 0.0,
+  "c": 12.0,
+  "piece_g": null,
+  "serving_g": 250,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "компот"
+  ]
+ },
+ {
+  "name": "Квас",
+  "kcal": 27,
+  "p": 0.0,
+  "f": 0.0,
+  "c": 6.0,
+  "piece_g": null,
+  "serving_g": 330,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "квас"
+  ]
+ },
+ {
+  "name": "Лимонад",
+  "kcal": 45,
+  "p": 0.0,
+  "f": 0.0,
+  "c": 11.0,
+  "piece_g": null,
+  "serving_g": 330,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "лимонад"
+  ]
+ },
+ {
+  "name": "Пиво",
+  "kcal": 45,
+  "p": 0.5,
+  "f": 0.0,
+  "c": 3.5,
+  "piece_g": null,
+  "serving_g": 500,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "пиво"
+  ]
+ },
+ {
+  "name": "Водка",
+  "kcal": 240,
+  "p": 0.0,
+  "f": 0.0,
+  "c": 0.0,
+  "piece_g": null,
+  "serving_g": 50,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "водк"
+  ]
+ },
+ {
+  "name": "Вино",
+  "kcal": 85,
+  "p": 0.0,
+  "f": 0.0,
+  "c": 2.5,
+  "piece_g": null,
+  "serving_g": 200,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "вино"
+  ]
+ },
+ {
+  "name": "Овощи свежие",
+  "kcal": 30,
+  "p": 1.5,
+  "f": 0.2,
+  "c": 5.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "овощ"
+  ]
+ },
+ {
+  "name": "Фрукты",
+  "kcal": 60,
+  "p": 0.5,
+  "f": 0.2,
+  "c": 13.0,
+  "piece_g": null,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "фрукт"
+  ]
+ },
+ {
+  "name": "Онигири",
+  "kcal": 180,
+  "p": 4.0,
+  "f": 1.5,
+  "c": 35.0,
+  "piece_g": 160,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "онигири",
+   "онигир"
+  ]
+ },
+ {
+  "name": "Суши (нигири)",
+  "kcal": 150,
+  "p": 6.0,
+  "f": 2.0,
+  "c": 26.0,
+  "piece_g": 40,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "нигири"
+  ]
+ },
+ {
+  "name": "Ролл",
+  "kcal": 170,
+  "p": 7.0,
+  "f": 5.0,
+  "c": 24.0,
+  "piece_g": 40,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "ролл"
+  ]
+ },
+ {
+  "name": "Суши (сет)",
+  "kcal": 165,
+  "p": 6.5,
+  "f": 4.0,
+  "c": 25.0,
+  "piece_g": 50,
+  "serving_g": null,
+  "samples": 0,
+  "source": "v1",
+  "synonyms": [
+   "суши"
+  ]
+ }
+]
