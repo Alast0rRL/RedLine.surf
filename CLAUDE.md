@@ -9,7 +9,7 @@
 | Подпроект | Где | Что |
 |---|---|---|
 | **Redline Chat** | `apps/chat`, `apps/android`, `apps/push-gateway` | семейный мессенджер на Matrix (PWA + своя Android-оболочка), push-шлюз |
-| **RedHead** | `apps/chat/src/redhead`, `apps/chat/src/styles/redhead.css` | личная помощница владельца (бывшая «Мари») — надстройка чата, видна **только владельцу** (`mariOwner` в конфиге) |
+| **RedHead** | `apps/chat/src/redhead`, `apps/chat/src/styles/redhead.css`, сервер `apps/redhead-server` (Python) | личная помощница владельца (бывшая «Мари») — надстройка чата, видна **только владельцу** (`mariOwner` в конфиге) |
 | **Redline Minecraft** | `apps/site` | сайт `minecraft.redline.surf` (FastAPI + Jinja + Tailwind) |
 
 Общее: `packages/redline-ui` (дизайн-система), `deploy/` (docker compose дома), `scripts/` (бот «Баги», выкладка APK).
@@ -17,18 +17,23 @@
 ## Соседние папки (все в `C:\Users\Hunter\Documents\Code`)
 | Папка | Что это |
 |---|---|
-| `Mari-v.2` | **бэкенд RedHead**: Python-бот Мари (GitHub `Alast0rRL/Mari-v.2`), API, напоминания, мониторинг. Там же ТЗ `SPEC.md` — источник истины по экрану RedHead (раздел 3 и «Изменения 3.0.1») |
+| `Mari-v.2` | **бывший** бэкенд RedHead — Telegram-бот Мари. **Выключен 09.12.2026**, код перенесён в `apps/redhead-server`; в Мари больше не править. Её `SPEC.md` пока остаётся ТЗ по экрану RedHead (раздел 3 и «Изменения 3.0.1») |
 | `Mari`, `mari-backup` | старьё — не менять и не запускать |
 | `infra` | карта серверов, доступы, выкатка — смотреть туда, прежде чем гадать про хосты |
 
 ## RedHead: как связан с сервером
+- Сервер — `apps/redhead-server` (пакет `redhead`, Python, без Telegram): еда, вода, напоминания, вахта, планы, здоровье,
+  мониторинг, таблица Google, заметки Obsidian (очередь для забиралки на ПК). Запуск `python -m redhead run`, тесты `pytest -q`.
 - Клиент ходит на `/mari/<name>` (`apps/chat/src/redhead/api.ts`) → Caddy (`deploy/proxy/Caddyfile.snippet`) →
-  API Мари `/api/v1/redline/<name>` (`Mari-v.2/mari/api/server.py`). Доступ — по токену Matrix (`whoami` + `REDLINE_OWNER_MXID`).
-- Пуши от Мари идут через `apps/push-gateway`, служебная «комната» `!mari:redline`, маршрут `#/redhead` (понимает и старый `#/mari`).
-- **Специально оставлено «mari» ради совместимости с сервером:** пути API `/mari/*`, поле `mari` в пушах и `!mari:redline`,
-  `mariOwner` / `MARI_OWNER`, звук и канал уведомлений `mari` (Android), `rl.mariSound.name`, события `surf.redline.mari.*`.
-  Менять только вместе с `Mari-v.2` и push-шлюзом.
-- Выкатка бэкенда — из `Mari-v.2`: `MARI_SSH=maksim@home bash tools/deploy.sh`.
+  `127.0.0.1:8765` (контейнер `redhead`, сеть хоста) `/api/v1/redline/<name>`. Доступ — по токену Matrix (`whoami` + `REDLINE_OWNER_MXID`).
+- Всё общение — в чате RedHead: команды текстом («помощь» — список), кнопки под сообщениями (`POST /mari/action`), пуши через `apps/push-gateway`
+  (поле `section` открывает раздел: `#/redhead/water|food|monitor`).
+- Дома: настройки `/etc/redhead/redhead.env` (вне git, секреты не печатать), данные — том `redline-chat_redhead-data`,
+  модель — служба `redhead-opencode` (127.0.0.1:4096). Перенос с Мари и откат — `deploy/redhead/migrate-from-mari.sh cutover|rollback`.
+- **Специально оставлено «mari» ради совместимости:** пути API `/mari/*`, поле `mari` в пушах и `!mari:redline`, `mariOwner` / `MARI_OWNER`,
+  звук и канал уведомлений `mari` (Android), `rl.mariSound.name`, события `surf.redline.mari.*`, `redline_bot_mxid=@mari:redline.surf`.
+  Переименовывать — одним изменением клиента, шлюза, сервера и APK.
+- Выкатка сервера: `cd /opt/redline/deploy && docker compose up -d --build redhead` (после `git pull`/bundle).
 
 ## Выкатка
 - Дома `/opt/redline` (checkout `main`), compose `/opt/redline/deploy`, проект `redline-chat`. Подробно — `deploy/README.md`,
