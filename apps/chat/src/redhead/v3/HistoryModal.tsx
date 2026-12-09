@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { MatrixClient } from 'matrix-js-sdk';
-import { Button, Modal } from '../../components/ui';
-import { apiError, getHistory, type RedHeadHistory, type RedHeadHistoryKind } from '../api';
+import { Button, Modal, toast } from '../../components/ui';
+import { addWater, apiError, getHistory, type RedHeadHistory, type RedHeadHistoryKind, type RedHeadWater } from '../api';
 
 /*
  * История еды или воды: нажатие на модуль «Еда» / «Вода» на главном экране RedHead
@@ -38,15 +38,20 @@ export function HistoryModal({
   client,
   kind,
   onClose,
+  onWater,
 }: {
   client: MatrixClient;
   kind: RedHeadHistoryKind;
   onClose: () => void;
+  /** вода записана из окна — главный экран обновляет кольцо */
+  onWater?: (w: RedHeadWater) => void;
 }) {
   // day === null — сегодня (дату «сегодня» знает только сервер: пояс владельца)
   const [day, setDay] = useState<string | null>(null);
   const [data, setData] = useState<RedHeadHistory | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -57,14 +62,42 @@ export function HistoryModal({
     return () => {
       alive = false;
     };
-  }, [client, kind, day]);
+  }, [client, kind, day, reload]);
+
+  const onAdd = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const r = await addWater(client, 250);
+      onWater?.(r.water);
+      setDay(null); // запись всегда в сегодня — показываем сегодня
+      setReload((n) => n + 1);
+      toast('+250 мл');
+    } catch (e) {
+      toast(apiError(e instanceof Error ? e.message : '', 0) || 'Не записалось', { variant: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const goal = data ? (data.kind === 'food' ? data.goal_kcal : data.goal_ml) : null;
   const max = data ? Math.max(goal ?? 0, ...data.days.map((d) => d.value), 1) : 1;
   const isToday = !!data && data.day === data.today;
 
   return (
-    <Modal open onClose={onClose} title={kind === 'food' ? 'Еда — история' : 'Вода — история'} className="rh3-hist">
+    <Modal
+      open
+      onClose={onClose}
+      title={kind === 'food' ? 'Еда — история' : 'Вода — история'}
+      className="rh3-hist"
+      actions={
+        kind === 'water' ? (
+          <Button variant="primary" size="sm" disabled={busy} onClick={() => void onAdd()}>
+            +250 мл
+          </Button>
+        ) : undefined
+      }
+    >
       {!data && !error && <p className="rh3-hist__empty">Загружаю…</p>}
       {error && !data && <p className="rh3-hist__empty">{error}</p>}
       {data && (

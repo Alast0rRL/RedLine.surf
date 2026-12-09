@@ -27,3 +27,10 @@ test('обычное уведомление не получает флаг mari'
   }, undefined);
   assert.equal(p.mari, undefined);
 });
+
+test('раздел RedHead из уведомления Мари передаётся дальше, мусор — нет', () => {
+  const base = { type: 'surf.redline.mari', content: { msgtype: 'm.notice', body: 'Пора пить воду', section: 'water' } };
+  assert.equal(buildPayloadObject(base, undefined).section, 'water');
+  assert.equal(buildPayloadObject({ ...base, content: { body: 'x', section: '../evil' } }, undefined).section, undefined);
+  assert.equal(buildPayloadObject({ type: 'm.room.message', content: { body: 'x', section: 'water' } }, undefined).section, undefined);
+});

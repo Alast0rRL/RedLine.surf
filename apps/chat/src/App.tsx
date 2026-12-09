@@ -340,7 +340,7 @@ function AppContent() {
             {route.name === 'tg-connect' && <TgConnect />}
             {(route.name === 'redhead' || route.name === 'redhead-chat' || route.name === 'redhead-monitor') && (
               <Suspense fallback={<section className="pane pane--room pane--placeholder" aria-busy="true"><p>RedHead просыпается…</p></section>}>
-                {route.name === 'redhead' && <RedHeadHome />}
+                {route.name === 'redhead' && <RedHeadHome route={route} />}
                 {route.name === 'redhead-chat' && <RedHeadScreen />}
                 {route.name === 'redhead-monitor' && <MonitorScreen />}
               </Suspense>

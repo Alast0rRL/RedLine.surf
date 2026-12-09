@@ -32,6 +32,8 @@ function buildPayloadObject(n, realm) {
     || (typeof n.type === 'string' && /^m\.call\./.test(n.type));
   // уведомление от личного ассистента Мари — клиент показывает свой звук/маршрут
   const mari = n.type === 'surf.redline.mari' ? true : undefined;
+  // раздел экрана RedHead, который откроет нажатие (water, food, monitor) — только короткое слово
+  const section = mari && typeof content.section === 'string' && /^[a-z]{1,20}$/.test(content.section) ? content.section : undefined;
   return {
     event_id: n.event_id,
     room_id: n.room_id,
@@ -48,6 +50,7 @@ function buildPayloadObject(n, realm) {
     // мир аккаунта (из data pusher'а): по клику открыть нужный сервер
     realm: realm === 'mc' ? 'mc' : undefined,
     mari,
+    section,
   };
 }
 

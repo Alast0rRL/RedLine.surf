@@ -233,7 +233,11 @@ export async function prefetchRedHead(client: MatrixClient): Promise<void> {
   }
 }
 
-export function RedHeadHome() {
+/** route — маршрут экрана: route.open из уведомления сразу открывает историю воды или еды. */
+/** Заменить адрес без записи в историю и без hashchange. */
+const history_replace = (hash: string) => window.history.replaceState(window.history.state, '', hash);
+
+export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food' | 'water' } } = {}) {
   const client = useClient();
   useRedHeadPush(client);
   const [data, setData] = useState<RedHeadDashboard | null>(readCache);
@@ -253,6 +257,17 @@ export function RedHeadHome() {
   const [mealHidden, setMealHidden] = useState<string | null>(null);
   // история еды или воды — по нажатию на модуль
   const [history, setHistory] = useState<'food' | 'water' | null>(null);
+  // Нажали на уведомление (#/redhead/water, #/redhead/food): открыть нужный раздел. Зависим от объекта
+  // маршрута — повторное нажатие на такое же уведомление даёт новый объект и снова открывает окно.
+  // Адрес сразу возвращаем на #/redhead, чтобы перезагрузка не открывала окно ещё раз.
+  // «Пора внести еду»: если ждёт окно приёма — оно и откроется само, историю поверх не кладём.
+  useEffect(() => {
+    const open = route?.open;
+    if (!open) return;
+    history_replace('#/redhead');
+    setHistory(open === 'food' && data?.meal_due ? null : open);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route]);
 
   // ---------- загрузка данных экрана ----------
   const load = useCallback(async () => {
@@ -665,7 +680,7 @@ export function RedHeadHome() {
         </div>
       )}
 
-      {history && <HistoryModal client={client} kind={history} onClose={() => setHistory(null)} />}
+      {history && <HistoryModal client={client} kind={history} onClose={() => setHistory(null)} onWater={setWater} />}
 
       {!authError && !editing && data?.meal_due && mealHidden !== `${data.meal_due.day}:${data.meal_due.key}` && (
         <MealPromptModal

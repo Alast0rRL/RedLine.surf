@@ -35,11 +35,16 @@ data class Incoming(
     val voice: Boolean,
     val call: Boolean,
     val mari: Boolean,
+    /** раздел RedHead, который открыть по нажатию: water, food, monitor (или null — главный экран) */
+    val section: String?,
     val body: String?,
     val unread: Int?,
     val isDirect: Boolean?,
 ) {
     companion object {
+        /** Разделы, которые умеет открыть веб-часть (#/redhead/<раздел>). */
+        val REDHEAD_SECTIONS = setOf("water", "food", "monitor")
+
         fun from(get: (String) -> String?) = Incoming(
             eventId = get("event_id"),
             roomId = get("room_id"),
@@ -52,6 +57,7 @@ data class Incoming(
             call = get("call") == "true",
             // старые сборки шлюза/сервера могли не ставить флаг — узнаём Мари и по типу/служебной комнате
             mari = get("mari") == "true" || get("type") == "surf.redline.mari" || get("room_id") == "!mari:redline",
+            section = get("section")?.takeIf { it in REDHEAD_SECTIONS },
             body = get("body"),
             unread = get("unread")?.toIntOrNull(),
             isDirect = get("is_direct")?.let { it == "true" },
@@ -180,7 +186,7 @@ object Notifier {
         val open = PendingIntent.getActivity(
             ctx,
             "mari".hashCode(),
-            openRouteIntent(ctx, "/#/mari"),
+            openRouteIntent(ctx, m.section?.let { "/#/redhead/$it" } ?: "/#/redhead"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val n = NotificationCompat.Builder(ctx, Sounds.channel(ctx, Sounds.MARI))

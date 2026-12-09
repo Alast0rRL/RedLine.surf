@@ -21,8 +21,8 @@ android {
         applicationId 'surf.redline.chat'
         minSdk 26
         targetSdk 36
-        versionCode 9
-        versionName '2.0.7'
+        versionCode 10
+        versionName '2.0.8'
         buildConfigField 'String', 'APP_URL', '"https://chat.redline.surf/"'
         buildConfigField 'String', 'APP_HOST', '"chat.redline.surf"'
         buildConfigField 'boolean', 'HAS_FIREBASE', hasFirebase.toString()

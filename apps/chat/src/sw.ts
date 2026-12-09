@@ -15,6 +15,9 @@ self.addEventListener('message', (e) => {
 });
 
 /* ---------- push ---------- */
+/** Разделы RedHead, которые умеет открыть нажатие на уведомление (маршруты #/redhead/<раздел>). */
+const REDHEAD_SECTIONS = new Set(['water', 'food', 'monitor']);
+
 interface PushPayload {
   /** тестовый push из /api/push/test — показываем всегда */
   test?: boolean;
@@ -22,6 +25,8 @@ interface PushPayload {
   call?: boolean;
   /** уведомление от RedHead — отдельный звук и маршрут */
   mari?: boolean;
+  /** раздел экрана RedHead, который открыть по нажатию: water, food, monitor */
+  section?: string;
   event_id?: string;
   room_id?: string;
   type?: string;
@@ -97,7 +102,7 @@ self.addEventListener('push', (event) => {
           tag: 'mari',
           icon: '/icons/icon-192.png',
           badge: '/icons/badge-96.png',
-          data: { route: '/#/redhead', mari: true },
+          data: { route: REDHEAD_SECTIONS.has(p.section ?? '') ? `/#/redhead/${p.section}` : '/#/redhead', mari: true },
           ...({ renotify: true, vibrate: [300, 150, 300] } as object),
         });
         return;
