@@ -36,6 +36,12 @@ if owner:
 open(dst, "w", encoding="utf-8").write("\n".join(out) + "\n")
 print("redhead.env: ключей", sum(1 for l in out if "=" in l and not l.startswith("#")), "владелец:", "да" if owner else "нет")
 PY
+  # Номер владельца надёжнее взять из самих данных: в еде Мари ровно один chat_id
+  if ! grep -q '^OWNER_CHAT_ID=[0-9]' /etc/redhead/redhead.env; then
+    owner=$(sqlite3 -readonly /var/lib/mari/mari.db "select distinct chat_id from food_meals" | head -1)
+    sed -i '/^OWNER_CHAT_ID=/d' /etc/redhead/redhead.env
+    [ -n "$owner" ] && echo "OWNER_CHAT_ID=$owner" >> /etc/redhead/redhead.env
+  fi
   chown root:"$UID_RH" /etc/redhead/redhead.env && chmod 640 /etc/redhead/redhead.env
   install -m 600 -o root -g root /etc/mari/opencode.env /etc/redhead/opencode.env
   # OpenCode: своя копия бинарника, пользователя и данных (вход в модель лежит в data)
