@@ -2,14 +2,28 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent, type Keyboa
 import { useClient } from '../state/MatrixContext';
 import { navigate } from '../hooks/useHashRoute';
 import { Button, Icon } from '../components/ui';
-import { RedHeadAuthError, apiError, getFeed, sendMessage, sendPhoto, waitFeed, type RedHeadItem } from './api';
+import {
+  RedHeadAuthError,
+  apiError,
+  doAction,
+  fetchMedia,
+  getFeed,
+  sendMessage,
+  sendNote,
+  sendPhoto,
+  waitFeed,
+  type RedHeadItem,
+} from './api';
+import type { MatrixClient } from 'matrix-js-sdk';
 import { useRedHeadPush } from './usePush';
 import '../styles/redhead.css';
 
 /*
  * Окно чата RedHead (SPEC RedHead 3.0, 3.4): открывается кнопкой сбоку на главном экране. Здесь можно
  * написать текстом («2 яйца и гречка 150 г», «вода 300», «отмена») или отправить фото еды — снять
- * камерой или выбрать готовое. Сводка, мониторинг и канал напоминаний переехали на главный экран.
+ * камерой или выбрать готовое. Сводка и мониторинг — на главном экране.
+ * Под сообщениями RedHead — кнопки (напоминания, вахта, порция еды): POST /mari/action.
+ * Скрепка — заметка в Obsidian: текст из поля + файлы уходят в POST /mari/note.
  */
 
 const KIND_ICON: Partial<Record<RedHeadItem['kind'], string>> = {
@@ -20,6 +34,32 @@ const KIND_ICON: Partial<Record<RedHeadItem['kind'], string>> = {
 };
 
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024; // столько же принимает сервер RedHead (POST /mari/photo)
+const MAX_NOTE_FILES = 10; // столько же принимает POST /mari/note
+const MAX_NOTE_FILE_BYTES = 20 * 1024 * 1024;
+
+/** Картинка ленты (/hex и т. п.): грузим с токеном, показываем blob-адрес. */
+function FeedImage({ client, url }: { client: MatrixClient; url: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    let blob: string | null = null;
+    fetchMedia(client, url).then(
+      (b) => {
+        blob = b;
+        if (alive) setSrc(b);
+        else URL.revokeObjectURL(b);
+      },
+      () => alive && setFailed(true),
+    );
+    return () => {
+      alive = false;
+      if (blob) URL.revokeObjectURL(blob);
+    };
+  }, [client, url]);
+  if (failed) return <span className="rh-msg__img-err">Картинка не загрузилась</span>;
+  return src ? <img className="rh-msg__img" src={src} alt="" /> : <span className="rh-msg__img rh-msg__img--wait" />;
+}
 
 function fmtTime(iso: string): string {
   const d = new Date(iso);
@@ -32,7 +72,12 @@ function mergeItems(prev: RedHeadItem[], next: RedHeadItem[]): RedHeadItem[] {
   const seen = new Set(prev.map((i) => i.id));
   const out = prev.slice();
   for (const it of next) {
-    if (seen.has(it.id)) continue;
+    if (seen.has(it.id)) {
+      // тот же элемент пришёл ещё раз (например, с уже снятыми кнопками) — берём свежую версию
+      const i = out.findIndex((p) => p.id === it.id);
+      if (i >= 0) out[i] = it;
+      continue;
+    }
     seen.add(it.id);
     out.push(it);
   }
@@ -50,6 +95,7 @@ export function RedHeadScreen() {
   const lastId = useRef(0);
   const bottomRef = useRef<HTMLDivElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
+  const noteInput = useRef<HTMLInputElement>(null);
 
   const scrollToBottom = useCallback((smooth = true) => {
     bottomRef.current?.scrollIntoView({ block: 'end', behavior: smooth ? 'smooth' : 'auto' });
@@ -165,6 +211,57 @@ export function RedHeadScreen() {
     }
   };
 
+  // Кнопка под сообщением: сразу прячем все кнопки этого сообщения, ответ RedHead добавляем в ленту.
+  const clearActions = (id: number) => setItems((prev) => prev.map((p) => (p.id === id ? { ...p, actions: null } : p)));
+  const onAction = async (it: RedHeadItem, action: string) => {
+    if (sending) return;
+    setSending(true);
+    setError(null);
+    try {
+      const res = await doAction(client, it.id, action);
+      clearActions(res.cleared ?? it.id);
+      takeItems(res.items ?? []);
+    } catch (e) {
+      if (e instanceof RedHeadAuthError) setAuthError(true);
+      else {
+        const msg = apiError(e instanceof Error ? e.message : '');
+        // 409 «уже не актуально» — кнопки больше не нужны
+        if (/не актуально/i.test(msg)) clearActions(it.id);
+        setError(msg || 'Не получилось');
+      }
+    } finally {
+      setSending(false);
+    }
+  };
+
+  // Скрепка: заметка в Obsidian — текст из поля (если есть) и выбранные файлы.
+  const onNoteFiles = async (e: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (!files.length || sending) return;
+    if (files.length > MAX_NOTE_FILES) {
+      setError(`Не больше ${MAX_NOTE_FILES} файлов в заметке`);
+      return;
+    }
+    const big = files.find((f) => f.size > MAX_NOTE_FILE_BYTES);
+    if (big) {
+      setError(`Файл «${big.name}» больше 20 МБ`);
+      return;
+    }
+    setSending(true);
+    setError(null);
+    try {
+      const res = await sendNote(client, text.trim(), files);
+      setText('');
+      takeItems(res.items ?? []); // «📎 файлы» и «Сохранила в заметки»
+    } catch (err) {
+      if (err instanceof RedHeadAuthError) setAuthError(true);
+      else setError(err instanceof Error ? err.message : 'Не удалось сохранить заметку');
+    } finally {
+      setSending(false);
+    }
+  };
+
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
@@ -197,9 +294,20 @@ export function RedHeadScreen() {
                     <div className="rh-msg__bubble">
                       {icon ? <span className="rh-msg__kind" aria-hidden="true">{icon} </span> : null}
                       <span className="rh-msg__text">{it.text}</span>
+                      {it.image && <FeedImage client={client} url={it.image} />}
                       <span className="rh-msg__time">{fmtTime(it.at)}</span>
                     </div>
-                    {it.id === zincId && (
+                    {!own && it.actions && it.actions.length > 0 && (
+                      <div className="rh-msg__actions">
+                        {it.actions.map((a) => (
+                          <Button key={a.action} variant="secondary" size="sm" disabled={sending} onClick={() => void onAction(it, a.action)}>
+                            {a.label}
+                          </Button>
+                        ))}
+                      </div>
+                    )}
+                    {/* старые «выпей цинк» без кнопок с сервера — прежняя кнопка текстом */}
+                    {it.id === zincId && !it.actions && (
                       <div className="rh-msg__actions">
                         <Button variant="secondary" size="sm" disabled={sending} onClick={() => void sendText('принял цинк', false)}>
                           💊 Принял цинк
@@ -234,10 +342,15 @@ export function RedHeadScreen() {
             <Button variant="ghost" icon aria-label="Фото еды" disabled={sending} onClick={() => photoInput.current?.click()}>
               <Icon name="image" />
             </Button>
+            {/* заметка в Obsidian: текст из поля + файлы */}
+            <input ref={noteInput} type="file" multiple hidden onChange={(e) => void onNoteFiles(e)} />
+            <Button variant="ghost" icon aria-label="В заметки (файлы)" title="В заметки Obsidian" disabled={sending} onClick={() => noteInput.current?.click()}>
+              <span aria-hidden="true">📎</span>
+            </Button>
             <textarea
               className="rh-compose__input"
               rows={1}
-              placeholder="Напишите RedHead…"
+              placeholder="Напишите RedHead… («помощь» — список команд)"
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={onKeyDown}

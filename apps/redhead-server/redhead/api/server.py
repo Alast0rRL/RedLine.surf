@@ -737,7 +737,9 @@ def create_app(
         if reply is None:
             return web.json_response({"error": "Действие уже не актуально"}, status=409)
         await redline.feed.clear_actions(item_id)  # type: ignore[union-attr]
-        item = await redline.notify("reply", reply.text, actions=reply.actions, image=reply.image)  # type: ignore[union-attr]
+        # Ответ на нажатие — только в ленту, без пуша: владелец и так смотрит на экран
+        item = await redline.feed.add("out", "reply", reply.text,  # type: ignore[union-attr]
+                                      actions=reply.actions, image=reply.image)
         return web.json_response({"items": [item] if item else [], "cleared": item_id})
 
     async def redline_note(request: web.Request) -> web.Response:
@@ -771,7 +773,14 @@ def create_app(
             note_name = await notes.add(text, files)  # type: ignore[union-attr]
         except ValueError as exc:
             return web.json_response({"error": str(exc)}, status=400)
-        return web.json_response({"ok": True, "note": note_name})
+        # В ленту: что ушло в заметки и подтверждение — как у текстовой «заметка: …»
+        shown = text.strip() or ""
+        if files:
+            names = ", ".join(f.name for f in files)
+            shown = f"{shown}\n📎 {names}" if shown else f"📎 {names}"
+        in_item = await redline.feed.add("in", "text", shown or "📎 заметка")  # type: ignore[union-attr]
+        out_item = await redline.feed.add("out", "reply", "📝 Сохранила в заметки")  # type: ignore[union-attr]
+        return web.json_response({"ok": True, "note": note_name, "items": [in_item, out_item]})
 
     async def redline_media(request: web.Request) -> web.StreamResponse:
         """Файл из media по имени (картинки /hex и т. п.). Только простые имена, без путей."""

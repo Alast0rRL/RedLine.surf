@@ -19,9 +19,15 @@ export interface RedHeadItem {
   id: number;
   at: string;
   direction: 'in' | 'out';
-  kind: 'text' | 'reply' | 'reminder' | 'vahta' | 'monitor' | 'plan' | 'photo';
+  kind: 'text' | 'reply' | 'reminder' | 'vahta' | 'monitor' | 'plan' | 'photo' | 'food';
   text: string;
+  /** кнопки под сообщением (как inline-кнопки Telegram); null — нет или уже нажали */
+  actions?: RedHeadAction[] | null;
+  /** картинка к сообщению (например /hex): адрес /mari/media/<имя>, грузится с токеном */
+  image?: string | null;
 }
+
+export type RedHeadAction = { label: string; action: string };
 
 export interface RedHeadFeed {
   items: RedHeadItem[];
@@ -247,4 +253,33 @@ export function getHistory(client: MatrixClient, kind: RedHeadHistoryKind, day?:
   const q = new URLSearchParams({ kind });
   if (day) q.set('day', day);
   return request<RedHeadHistory>(client, `/mari/history?${q.toString()}`);
+}
+
+// ---------- Кнопки под сообщениями, заметки, картинки ----------
+
+/** Нажать кнопку под сообщением: сервер выполняет действие и снимает кнопки с item_id.
+ *  409 — действие уже не актуально (кнопку нажали раньше или событие закрыто). */
+export function doAction(client: MatrixClient, itemId: number, action: string): Promise<{ items: RedHeadItem[]; cleared: number }> {
+  return request(client, '/mari/action', { method: 'POST', body: JSON.stringify({ item_id: itemId, action }) });
+}
+
+/** Заметка в Obsidian с файлами: multipart, поля text и file (до 10 файлов по 20 МБ). */
+export async function sendNote(client: MatrixClient, text: string, files: File[]): Promise<{ ok: true; note: string; items?: RedHeadItem[] }> {
+  const token = client.getAccessToken();
+  const form = new FormData();
+  if (text) form.append('text', text);
+  for (const f of files) form.append('file', f, f.name);
+  const res = await fetch('/mari/note', { method: 'POST', body: form, headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (res.status === 401) throw new RedHeadAuthError();
+  if (!res.ok) throw new Error(apiError(await res.text().catch(() => ''), res.status));
+  return (await res.json()) as { ok: true; note: string; items?: RedHeadItem[] };
+}
+
+/** Картинка ленты: <img> не умеет слать токен, поэтому берём файл fetch'ем и отдаём blob-адрес. */
+export async function fetchMedia(client: MatrixClient, url: string): Promise<string> {
+  const token = client.getAccessToken();
+  const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (res.status === 401) throw new RedHeadAuthError();
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return URL.createObjectURL(await res.blob());
 }

@@ -21,7 +21,10 @@
 .rh-feed { display: flex; flex-direction: column; gap: 8px; padding: 4px 0; }
 .rh-msg { display: flex; flex-wrap: wrap; }
 /* кнопка-ответ под сообщением RedHead (как inline-кнопка в Telegram): своей строкой под пузырём */
-.rh-msg__actions { width: 100%; display: flex; margin-top: 6px; }
+.rh-msg__actions { width: 100%; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.rh-msg__img { display: block; max-width: min(100%, 320px); margin-top: 6px; border-radius: 10px; }
+.rh-msg__img--wait { width: 200px; height: 140px; background: var(--rl-color-border); }
+.rh-msg__img-err { display: block; font-size: 12px; color: var(--rl-color-text-muted); margin-top: 4px; }
 .rh-msg--own { justify-content: flex-end; }
 .rh-msg--bot { justify-content: flex-start; }
 .rh-msg__bubble { max-width: min(78%, 680px); padding: 10px 12px 6px; border-radius: 16px; font-size: 14px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }

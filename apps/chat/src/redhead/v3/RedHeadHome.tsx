@@ -9,13 +9,10 @@ import {
   addWater,
   apiError,
   getDashboard,
-  getSummary,
-  setChannel,
   getLayout,
   putLayout,
   setMode,
   undoWater,
-  type RedHeadChannel,
   type RedHeadDashboard,
   type RedHeadLayout,
   type RedHeadMode,
@@ -71,11 +68,6 @@ const MODE_OPTIONS: { id: RedHeadMode; label: string }[] = [
   { id: 'home', label: 'Дом' },
 ];
 
-const CHANNELS: [RedHeadChannel, string][] = [
-  ['tg', 'Telegram'],
-  ['redline', 'Redline'],
-  ['both', 'Оба'],
-];
 
 const DASHBOARD_REFRESH_MS = 60_000; // данные экрана обновляются раз в минуту и при возврате в приложение
 const UNDO_MS = 6_000; // сколько висит плашка «Записано · Отменить»
@@ -251,8 +243,6 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
   const [waterBusy, setWaterBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const undoTimer = useRef(0);
-  // канал напоминаний (Telegram / Redline / оба) — настраивается в режиме правки
-  const [channel, setChannelState] = useState<RedHeadChannel | null>(null);
   // окно «пора внести еду»: после ответа прячем его сразу, не дожидаясь нового dashboard
   const [mealHidden, setMealHidden] = useState<string | null>(null);
   // история еды или воды — по нажатию на модуль
@@ -398,18 +388,6 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
 
   const startEdit = () => {
     setEditing(true);
-    getSummary(client).then((s) => setChannelState(s.channel), () => {});
-  };
-
-  const onChannel = async (value: RedHeadChannel) => {
-    const prev = channel;
-    setChannelState(value);
-    try {
-      setChannelState((await setChannel(client, value)).channel);
-    } catch (e) {
-      setChannelState(prev);
-      toast(apiError(e instanceof Error ? e.message : ''), { variant: 'error' });
-    }
   };
 
   const finishEdit = async () => {
@@ -656,22 +634,6 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
               <button type="button" className="rh3-chip rh3-chip--ghost" onClick={resetLayout}>
                 Как было по умолчанию
               </button>
-              {channel && (
-                <div className="rh3-edit__channel" role="group" aria-label="Куда слать напоминания">
-                  <span>Напоминания:</span>
-                  {CHANNELS.map(([v, label]) => (
-                    <button
-                      key={v}
-                      type="button"
-                      className={`rh3-chip${channel === v ? '' : ' rh3-chip--ghost'}`}
-                      aria-pressed={channel === v}
-                      onClick={() => channel !== v && void onChannel(v)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
           )}
 
