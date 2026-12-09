@@ -1,0 +1,23 @@
+# OpenCode для RedHead: текстовая модель (бесплатная Big Pickle) для разбора еды.
+# Слушает только 127.0.0.1:4096; пароль — OPENCODE_SERVER_PASSWORD в /etc/redhead/opencode.env.
+# Ставится скриптом deploy/redhead/migrate-from-mari.sh (бывшая служба mari-opencode).
+[Unit]
+Description=OpenCode server for RedHead
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=redhead-opencode
+EnvironmentFile=/etc/redhead/opencode.env
+Environment=HOME=/var/lib/redhead-opencode/data
+WorkingDirectory=/var/lib/redhead-opencode/work
+ExecStart=/usr/local/bin/redhead-opencode serve --pure --hostname 127.0.0.1 --port 4096
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/redhead-opencode
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

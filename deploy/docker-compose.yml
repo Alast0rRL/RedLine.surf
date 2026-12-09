@@ -96,6 +96,21 @@ services:
       - "127.0.0.1:${SITE_PORT:-8000}:8000"
     # своя сеть по умолчанию: сайту не нужен доступ к чату
 
+  # RedHead — сервер помощницы (apps/redhead-server, бывшая Мари без Telegram).
+  # Сеть хоста: слушает 127.0.0.1:8765 (Caddy /mari/* → сюда), ходит к push-шлюзу 127.0.0.1:8092,
+  # Matrix 127.0.0.1:8008 и OpenCode 127.0.0.1:4096 (служба redhead-opencode, deploy/redhead).
+  # Настройки и пароли — /etc/redhead/redhead.env (вне git), данные — том redhead-data.
+  redhead:
+    build:
+      context: ../apps/redhead-server
+    restart: unless-stopped
+    logging: *default-logging
+    network_mode: host
+    env_file: /etc/redhead/redhead.env
+    volumes:
+      - redhead-data:/data
+      - /var/lib/redline-backup:/var/lib/redline-backup:ro
+
 networks:
   redline:
     # Подсеть зафиксирована: continuwuity.toml разрешает исходящие запросы (к push-шлюзу)
@@ -108,3 +123,4 @@ volumes:
   continuwuity-data:
   push-data:
   site-data:
+  redhead-data:
