@@ -15,6 +15,7 @@ import { getBoundPhone, normalizePhone } from '../lib/phone';
 import { Avatar, Button, Card, Field, Icon, Modal, toast, type IconName } from '../components/ui';
 import { PinInput } from '../components/PinInput';
 import { setThemeMode, useThemeMode, type ThemeMode } from '../lib/theme';
+import { setOpenAnimation, useOpenAnimation, type OpenAnimation } from '../lib/openAnimation';
 import { PhoneSection } from './PhoneSection';
 import { isTgConnected, tgAvailable } from '../tg/client';
 import {
@@ -42,6 +43,11 @@ const THEME_OPTIONS: { mode: ThemeMode; label: string }[] = [
   { mode: 'light', label: 'Светлая' },
   { mode: 'dark', label: 'Тёмная' },
   { mode: 'system', label: 'Авто' },
+];
+
+const OPEN_ANIM_OPTIONS: { mode: OpenAnimation; label: string }[] = [
+  { mode: 'bubble', label: 'Раскрытие' },
+  { mode: 'rise', label: 'Подъём' },
 ];
 
 type SectionKey = 'phone' | 'pin' | 'password';
@@ -113,6 +119,21 @@ function ThemeRow() {
       <div className="segmented segmented--compact" role="group" aria-label="Тема оформления">
         {THEME_OPTIONS.map((o) => (
           <button key={o.mode} type="button" aria-pressed={o.mode === mode} onClick={() => setThemeMode(o.mode)}>
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </SettingsRow>
+  );
+}
+
+function OpenAnimRow() {
+  const mode = useOpenAnimation();
+  return (
+    <SettingsRow icon="chevronUp" label="Анимация открытия чата (временно)">
+      <div className="segmented segmented--compact" role="group" aria-label="Анимация открытия чата">
+        {OPEN_ANIM_OPTIONS.map((o) => (
+          <button key={o.mode} type="button" aria-pressed={o.mode === mode} onClick={() => setOpenAnimation(o.mode)}>
             {o.label}
           </button>
         ))}
@@ -765,6 +786,7 @@ export function Settings() {
         <SettingsGroup title="Общие">
           <PushRow />
           <ThemeRow />
+          <OpenAnimRow />
           {tgAvailable() && (
             <SettingsRow icon="plane" label="Telegram" value={isTgConnected() ? 'Подключён' : 'Подключить'} onClick={() => navigate.tgConnect()} />
           )}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { parseLink, type PersonalLink } from '../lib/pin';
 import { takeBubbleClose, takeBubbleOpen } from '../lib/bubbleOpen';
+import { getOpenAnimation } from '../lib/openAnimation';
 
 export type Route =
   | { name: 'list' }
@@ -116,14 +117,15 @@ export function useHashRoute(): Route {
       }
       // пузырь — только список → чат по нажатию на строку и обратно из такого чата
       const chat = (r: Route) => r.name === 'room' || r.name === 'tg-chat';
+      const rise = getOpenAnimation() === 'rise';
       let dir: string = direction(prev, next);
       if (LIST_ROUTES.has(prev.name) && chat(next)) {
-        if (takeBubbleOpen()) dir = 'open';
+        if (takeBubbleOpen()) dir = rise ? 'rise' : 'open';
       } else if (chat(prev) && LIST_ROUTES.has(next.name)) {
-        if (takeBubbleClose()) dir = 'close';
+        if (takeBubbleClose()) dir = rise ? 'rise-close' : 'close';
       } else if (chat(prev) && chat(next)) {
         // чат → чат (широкий экран, нажали другую строку)
-        if (takeBubbleOpen()) dir = 'open';
+        if (takeBubbleOpen()) dir = rise ? 'rise' : 'open';
       }
       document.documentElement.dataset.rlRouteDir = dir;
       try {

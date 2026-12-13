@@ -118,6 +118,32 @@ html[data-rl-route-dir="close"]::view-transition-group(rl-room) { z-index: 2; }
   html[data-rl-route-dir="close"]::view-transition-new(rl-list) { animation: rl-dim-in calc(var(--m-screen) * 0.75) var(--m-out) both; }
 }
 
+/* --- «подъём»: временный режим (lib/openAnimation.ts). Экран чата въезжает снизу от верха нажатой
+       строки (--rl-cell-t из lib/bubbleOpen.ts) и при закрытии опускается обратно к ней, гаснет.
+       Без пузыря и clip-path: панель просто сдвигается и проявляется. */
+@keyframes rl-rise-grow {
+  from { opacity: 0; transform: translateY(var(--rl-cell-t, 40%)); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes rl-rise-shrink {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(var(--rl-cell-t, 40%)); }
+}
+
+html[data-rl-route-dir="rise"]::view-transition-group(rl-room) {
+  animation: rl-rise-grow 320ms var(--m-out) both;
+  background: var(--chat-bg);
+  z-index: 2;
+}
+html[data-rl-route-dir="rise-close"]::view-transition-group(rl-room) {
+  animation: rl-rise-shrink 260ms var(--m-out) both;
+  background: var(--chat-bg);
+  z-index: 2;
+}
+/* прежний снимок внутри поднимающегося окна не нужен; при закрытии скрываем новый */
+html[data-rl-route-dir="rise"]::view-transition-old(rl-room) { display: none; }
+html[data-rl-route-dir="rise-close"]::view-transition-new(rl-room) { display: none; }
+
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
   ::view-transition-old(*),
