@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { createCallApi } from './call.mjs';
+import { buildPayloadObject } from './server.mjs';
 
 const TOKENS = {
   tokAlice: '@alice:fam',
@@ -38,6 +39,7 @@ const UUID_PARTY = '3f2b8c1e-9a4d-4e6b-8f1a-2c3d4e5f6a7b';
 const sha256hex = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
 let hs, gw, offGw, base, offBase, hsUrl, whoamiCalls = 0;
+let api;
 const statsLogs = [];
 
 async function call(method, route, body, token, target = base, ip) {
@@ -75,7 +77,7 @@ before(async () => {
   hsUrl = `http://127.0.0.1:${hs.address().port}`;
 
   const log = (...args) => statsLogs.push(args);
-  const api = createCallApi({ homeserverUrl: hsUrl, prefix: '/api/call/', realm: 'family', apiKey: API_KEY, apiSecret: SECRET, livekitUrl: LIVEKIT_URL, log });
+  api = createCallApi({ homeserverUrl: hsUrl, prefix: '/api/call/', realm: 'family', apiKey: API_KEY, apiSecret: SECRET, livekitUrl: LIVEKIT_URL, log });
   const mc = createCallApi({ homeserverUrl: hsUrl, prefix: '/mc/api/call/', realm: 'mc', apiKey: API_KEY, apiSecret: SECRET, livekitUrl: LIVEKIT_URL, log });
   const off = createCallApi({ homeserverUrl: hsUrl, prefix: '/api/call/', realm: 'family', log });
   gw = http.createServer(async (req, res) => {
@@ -249,4 +251,102 @@ test('валидная статистика принимается и пишет
   assert.ok(entry);
   assert.equal(entry[0], 'info');
   assert.deepEqual(entry[2], { ...STATS_BODY, user: '@alice:fam', realm: 'family' });
+});
+
+// ---------- ожидающие сигналы звонка (шифрованные комнаты) ----------
+
+const SIGNAL_BODY = { roomId: ROOM, callId: CALL_ID, action: 'invite', video: true };
+
+test('сигнал звонка: без входа и с неверным токеном — 401', async () => {
+  const noToken = await call('POST', '/api/call/signal', SIGNAL_BODY);
+  assert.equal(noToken.status, 401);
+  assert.equal(noToken.json.error, 'Нужен вход');
+  assert.equal((await call('POST', '/api/call/signal', SIGNAL_BODY, 'bad')).status, 401);
+});
+
+test('сигнал звонка: не участник и чужая комната — 403', async () => {
+  assert.equal((await call('POST', '/api/call/signal', SIGNAL_BODY, 'tokBob')).status, 403);
+  assert.equal((await call('POST', '/api/call/signal', { ...SIGNAL_BODY, roomId: OTHER_ROOM }, 'tokAlice')).status, 403);
+});
+
+test('сигнал звонка: неверные поля — 400', async () => {
+  const badBodies = [
+    { ...SIGNAL_BODY, roomId: 'bad' },
+    { ...SIGNAL_BODY, callId: '' },
+    { ...SIGNAL_BODY, callId: 'call/abc!' },
+    { ...SIGNAL_BODY, action: 'dial' },
+    { roomId: ROOM, callId: CALL_ID },
+    { ...SIGNAL_BODY, video: 'yes' },
+  ];
+  for (const bad of badBodies) {
+    const r = await call('POST', '/api/call/signal', bad, 'tokAlice');
+    assert.equal(r.status, 400);
+    assert.equal(r.json.error, 'Неверный запрос');
+  }
+});
+
+test('сигнал звонка: валидный invite сохраняется в ожидающие — 204', async () => {
+  const r = await call('POST', '/api/call/signal', { ...SIGNAL_BODY, callId: 'sig-1' }, 'tokAlice');
+  assert.equal(r.status, 204);
+  const matched = api.signals.match(ROOM, '@alice:fam', 'evt-sig-1');
+  assert.ok(matched);
+  assert.equal(matched.callId, 'sig-1');
+  assert.equal(matched.action, 'invite');
+  assert.equal(matched.video, true);
+});
+
+test('сигнал звонка не требует настроек LiveKit (нет 503)', async () => {
+  const r = await call('POST', '/api/call/signal', { ...SIGNAL_BODY, callId: 'sig-off' }, 'tokAlice', offBase);
+  assert.equal(r.status, 204);
+});
+
+// ---------- payload шифрованного звонка ----------
+
+test('buildPayloadObject: сигнал invite превращает m.room.encrypted в звонок', () => {
+  const p = buildPayloadObject(
+    {
+      type: 'm.room.encrypted',
+      event_id: 'e1',
+      room_id: ROOM,
+      sender: '@alice:fam',
+      counts: { unread: 1 },
+    },
+    undefined,
+    { roomId: ROOM, sender: '@alice:fam', callId: 'c1', action: 'invite', video: true, ts: 0 },
+  );
+  assert.equal(p.type, 'surf.redline.call');
+  assert.equal(p.call, true);
+  assert.equal(p.call_id, 'c1');
+  assert.equal(p.action, 'invite');
+  assert.equal(p.video, 'true');
+  assert.equal(p.lifetime, 45);
+  assert.equal(p.body, 'Входящий звонок');
+});
+
+test('buildPayloadObject: accept/reject/hangup/busy снимают звонок (type есть, call нет)', () => {
+  for (const action of ['accept', 'reject', 'hangup', 'busy']) {
+    const p = buildPayloadObject(
+      { type: 'm.room.encrypted', event_id: 'e', room_id: ROOM, sender: '@alice:fam' },
+      undefined,
+      { roomId: ROOM, sender: '@alice:fam', callId: 'c2', action, video: false, ts: 0 },
+    );
+    assert.equal(p.type, 'surf.redline.call');
+    assert.equal(p.call, undefined);
+    assert.equal(p.action, action);
+    assert.equal(p.call_id, 'c2');
+    assert.equal(p.video, undefined);
+    assert.equal(p.lifetime, 30);
+  }
+});
+
+test('buildPayloadObject: без сигнала шифрованное событие остаётся сообщением', () => {
+  const p = buildPayloadObject(
+    { type: 'm.room.encrypted', event_id: 'e', room_id: ROOM, sender: '@alice:fam' },
+    undefined,
+  );
+  assert.equal(p.type, 'm.room.encrypted');
+  assert.equal(p.call, undefined);
+  assert.equal(p.call_id, undefined);
+  assert.equal(p.action, undefined);
+  assert.equal(p.lifetime, undefined);
 });

@@ -2,7 +2,9 @@ package surf.redline.chat
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.AlertDialog
 import android.app.DownloadManager
+import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -155,6 +157,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState != null) web.restoreState(savedInstanceState)
         if (web.url == null) web.loadUrl(start)
         handleIntent(intent, coldStart = true)
+        maybeAskFullScreenIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -188,6 +191,33 @@ class MainActivity : ComponentActivity() {
                 // ссылка chat.redline.surf (приглашение) пришла в уже открытое приложение
                 !coldStart && intent.data?.let { isOurs(it) } == true -> web.loadUrl(intent.data.toString())
             }
+        }
+    }
+
+    /**
+     * Android 14+: если полноэкранные уведомления запрещены, входящий звонок не развернётся
+     * на заблокированном экране. Один раз за установку при обычном запуске предлагаем включить.
+     */
+    private fun maybeAskFullScreenIntent(intent: Intent?) {
+        if (Build.VERSION.SDK_INT < 34) return
+        if (intent?.action == ACTION_INCOMING_CALL || intent?.action == ACTION_ANSWER_CALL) return
+        val nm = getSystemService(NotificationManager::class.java) ?: return
+        if (nm.canUseFullScreenIntent()) return
+        val prefs = getSharedPreferences("ui", MODE_PRIVATE)
+        if (prefs.getBoolean("asked_full_screen_intent", false)) return
+        prefs.edit().putBoolean("asked_full_screen_intent", true).apply()
+        AlertDialog.Builder(this)
+            .setMessage("Чтобы входящий звонок открывался на заблокированном экране, разрешите полноэкранные уведомления")
+            .setPositiveButton("Открыть настройки") { _, _ -> openFullScreenIntentSettings() }
+            .setNegativeButton("Позже", null)
+            .show()
+    }
+
+    private fun openFullScreenIntentSettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName")))
+        } catch (_: ActivityNotFoundException) {
+            openNotificationSettings()
         }
     }
 

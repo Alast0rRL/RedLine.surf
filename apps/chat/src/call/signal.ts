@@ -55,7 +55,36 @@ function readSignal(raw: unknown): CallSignal | null {
   return c as CallSignal;
 }
 
+/** Сколько ждём шлюз, прежде чем отправить сигнал без его подтверждения. */
+const GATEWAY_TIMEOUT_MS = 1200;
+
+/**
+ * Уведомляем шлюз о сигнале, чтобы он превратил зашифрованный push в звонок.
+ * Ошибки и зависания игнорируем: звонок не должен зависеть от шлюза.
+ */
+async function notifyGateway(client: MatrixClient, roomId: string, content: CallSignal): Promise<void> {
+  try {
+    await fetch('/api/call/signal', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${client.getAccessToken() ?? ''}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        roomId,
+        callId: content.call_id,
+        action: content.action,
+        video: !!content.video,
+      }),
+      signal: AbortSignal.timeout(GATEWAY_TIMEOUT_MS),
+    });
+  } catch {
+    // Намеренно проглатываем: сигнал в Matrix уйдёт в любом случае.
+  }
+}
+
 export async function sendSignal(client: MatrixClient, roomId: string, content: CallSignal): Promise<void> {
+  await notifyGateway(client, roomId, content);
   await client.sendEvent(roomId, CALL_EVENT as any, content);
 }
 

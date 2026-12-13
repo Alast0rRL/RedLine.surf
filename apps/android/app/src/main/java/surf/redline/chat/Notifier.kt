@@ -12,6 +12,7 @@ import android.graphics.Bitmap
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.net.Uri
+import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
@@ -34,6 +35,12 @@ data class Incoming(
     val msgtype: String?,
     val voice: Boolean,
     val call: Boolean,
+    /** идентификатор звонка (call_id) — по нему отличаем повторный invite от нового */
+    val callId: String?,
+    val action: String?,
+    val video: Boolean,
+    /** срок жизни приглашения, с: 45 для invite, 30 для остальных */
+    val lifetimeSec: Int?,
     val mari: Boolean,
     /** раздел RedHead, который открыть по нажатию: water, food, monitor (или null — главный экран) */
     val section: String?,
@@ -55,6 +62,10 @@ data class Incoming(
             msgtype = get("msgtype"),
             voice = get("voice") == "true",
             call = get("call") == "true",
+            callId = get("call_id"),
+            action = get("action"),
+            video = get("video") == "true",
+            lifetimeSec = get("lifetime")?.toIntOrNull(),
             // старые сборки шлюза/сервера могли не ставить флаг — узнаём Мари и по типу/служебной комнате
             mari = get("mari") == "true" || get("type") == "surf.redline.mari" || get("room_id") == "!mari:redline",
             section = get("section")?.takeIf { it in REDHEAD_SECTIONS },
@@ -77,6 +88,12 @@ object Notifier {
     private const val HISTORY = "notif_history"
     private const val MAX_LINES = 8
     const val KEY_REPLY = "reply"
+
+    /** Сигналы звонка, которыми приглашение отменяется или принимается. */
+    private val CALL_END_ACTIONS = setOf("accept", "reject", "hangup", "busy")
+
+    /** Последний показанный call_id по комнате — чтобы не звонить повторно на тот же invite. */
+    private const val CALL_ID_PREFS = "shown_calls"
 
     fun createChannels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -163,7 +180,7 @@ object Notifier {
         }
         val type = m.type.orEmpty()
         val isCallEnd = type == "m.call.hangup" || type == "m.call.reject" ||
-            (type == "surf.redline.call" && !m.call)
+            (type == "surf.redline.call" && (!m.call || m.action in CALL_END_ACTIONS))
         if (isCallEnd) {
             cancelCall(ctx, roomId)
             return
@@ -396,9 +413,19 @@ object Notifier {
 
     private fun callTag(roomId: String) = "call:$roomId"
 
+    private fun shownCallId(ctx: Context, roomId: String): String? =
+        ctx.getSharedPreferences(CALL_ID_PREFS, Context.MODE_PRIVATE).getString(roomId, null)
+
+    private fun rememberCallId(ctx: Context, roomId: String, callId: String?) {
+        if (callId == null) return
+        ctx.getSharedPreferences(CALL_ID_PREFS, Context.MODE_PRIVATE).edit().putString(roomId, callId).apply()
+    }
+
     fun showIncomingCall(ctx: Context, m: Incoming, network: Boolean) {
         if (!canPost(ctx)) return
         val roomId = m.roomId ?: return
+        // повторный пуш того же приглашения — не звеним и не пересоздаём уведомление
+        if (m.callId != null && m.callId == shownCallId(ctx, roomId)) return
         val callerId = m.sender ?: roomId
         val name = m.senderName?.takeIf { it.isNotBlank() } ?: m.roomName ?: "Redline"
         val icon = if (network) Avatars.load(ctx, callerId, name) else Avatars.cached(ctx, callerId, name)
@@ -419,24 +446,35 @@ object Notifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val decline = ActionReceiver.pending(ctx, ActionReceiver.DECLINE_CALL, roomId)
 
-        val n = NotificationCompat.Builder(ctx, Sounds.channel(ctx, Sounds.CALL))
+        // Android 14+ может запретить полноэкранный показ — тогда остаётся обычный heads-up
+        val fullScreenAllowed = Build.VERSION.SDK_INT < 34 ||
+            ctx.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+
+        val builder = NotificationCompat.Builder(ctx, Sounds.channel(ctx, Sounds.CALL))
             .setSmallIcon(R.drawable.ic_notification_icon)
             .setColor(ContextCompat.getColor(ctx, R.color.accent))
             .setStyle(NotificationCompat.CallStyle.forIncomingCall(caller, decline, answer))
             .setContentTitle(name)
-            .setContentText(if (m.roomName != null && m.roomName != name) "Звонок в «${m.roomName}»" else "Входящий звонок")
+            .setContentText(
+                when {
+                    m.video -> "Входящий видеозвонок"
+                    m.roomName != null && m.roomName != name -> "Звонок в «${m.roomName}»"
+                    else -> "Входящий звонок"
+                },
+            )
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setFullScreenIntent(full, true)
             .setContentIntent(full)
             .setOngoing(true)
             .setAutoCancel(false)
-            .setTimeoutAfter(45_000)
-            .build()
+            .setTimeoutAfter((m.lifetimeSec?.coerceAtLeast(1) ?: 45) * 1000L)
+        if (fullScreenAllowed) builder.setFullScreenIntent(full, true)
+        val n = builder.build()
         n.flags = n.flags or android.app.Notification.FLAG_INSISTENT
         try {
             NotificationManagerCompat.from(ctx).notify(callTag(roomId), 0, n)
+            rememberCallId(ctx, roomId, m.callId)
         } catch (_: SecurityException) {
         }
     }

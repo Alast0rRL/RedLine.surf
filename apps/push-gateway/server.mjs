@@ -18,40 +18,56 @@ import { createFcmSender } from './fcm.mjs';
 import { createPhoneApi } from './phone.mjs';
 import { createLoginGuard } from './login-guard.mjs';
 import { createCallApi } from './call.mjs';
+import { createSignalStore } from './call-signals.mjs';
 import { createRoles } from './roles.mjs';
 import { createRolesApi } from './roles-api.mjs';
 import { createContactGuard } from './contact-guard.mjs';
 
 /** Компактный payload (< 4 КБ). Содержимое шифрованных сообщений сервер не знает — их нет.
- *  Вынесен из startGateway, чтобы тесты могли его импортировать. */
-function buildPayloadObject(n, realm) {
+ *  Вынесен из startGateway, чтобы тесты могли его импортировать.
+ *  Третий параметр `signal` — «ожидающий сигнал» звонка, сопоставленный с шифрованным
+ *  событием (homeserver присылает m.room.encrypted без content). */
+function buildPayloadObject(n, realm, signal) {
   const content = n.content && typeof n.content === 'object' ? n.content : {};
-  const body = typeof content.body === 'string' ? content.body.slice(0, 300) : undefined;
-  // приглашение в звонок: свои сигналы и классические m.call.*
-  const call = (n.type === 'surf.redline.call' && content.action === 'invite')
-    || (typeof n.type === 'string' && /^m\.call\./.test(n.type));
+  const encryptedSignal = !!signal && typeof signal === 'object';
+  let body = typeof content.body === 'string' ? content.body.slice(0, 300) : undefined;
+  // приглашение в звонок: сигнал шифрованной комнаты или свои события в открытой
+  const call = encryptedSignal
+    ? signal.action === 'invite'
+    : (n.type === 'surf.redline.call' && content.action === 'invite')
+      || (typeof n.type === 'string' && /^m\.call\./.test(n.type));
   // уведомление от личного ассистента Мари — клиент показывает свой звук/маршрут
   const mari = n.type === 'surf.redline.mari' ? true : undefined;
   // раздел экрана RedHead, который откроет нажатие (water, food, monitor) — только короткое слово
   const section = mari && typeof content.section === 'string' && /^[a-z]{1,20}$/.test(content.section) ? content.section : undefined;
-  return {
+  const payload = {
     event_id: n.event_id,
     room_id: n.room_id,
-    type: n.type,
+    type: encryptedSignal ? 'surf.redline.call' : n.type,
     sender: n.sender,
     sender_display_name: n.sender_display_name,
     room_name: n.room_name,
     msgtype: typeof content.msgtype === 'string' ? content.msgtype : undefined,
     voice: content['org.matrix.msc3245.voice'] !== undefined || undefined,
     call: call || undefined,
-    body,
-    unread: n.counts?.unread,
-    prio: n.prio,
-    // мир аккаунта (из data pusher'а): по клику открыть нужный сервер
-    realm: realm === 'mc' ? 'mc' : undefined,
-    mari,
-    section,
   };
+  if (encryptedSignal) {
+    // type остаётся surf.redline.call и для accept/reject/hangup: Android по нему снимает звонок
+    payload.call_id = signal.callId;
+    payload.action = signal.action;
+    if (signal.video) payload.video = 'true';
+    // время жизни приглашения, с: клиент игнорирует просроченные
+    payload.lifetime = signal.action === 'invite' ? 45 : 30;
+    if (body === undefined && signal.action === 'invite') body = 'Входящий звонок';
+  }
+  payload.body = body;
+  payload.unread = n.counts?.unread;
+  payload.prio = n.prio;
+  // мир аккаунта (из data pusher'а): по клику открыть нужный сервер
+  payload.realm = realm === 'mc' ? 'mc' : undefined;
+  payload.mari = mari;
+  payload.section = section;
+  return payload;
 }
 
 export { buildPayloadObject };
@@ -169,7 +185,9 @@ const contactGuard = createContactGuard({ homeserverUrl: familyHs, roles, server
 
 const loginGuard = createLoginGuard({ homeserverUrl: familyHs, log });
 
-// Звонки: без ключей LiveKit маршрут отвечает 503, но шлюз всё равно стартует
+// Звонки: без ключей LiveKit маршрут отвечает 503, но шлюз всё равно стартует.
+// Общий стор «ожидающих сигналов»: клиент кладёт сигнал до события, notify() его забирает.
+const signalStore = createSignalStore();
 const LIVEKIT_API_KEY = process.env.LIVEKIT_API_KEY || '';
 const LIVEKIT_API_SECRET = process.env.LIVEKIT_API_SECRET || '';
 const LIVEKIT_URL = process.env.LIVEKIT_URL || '';
@@ -181,6 +199,7 @@ const callApi = createCallApi({
   apiSecret: LIVEKIT_API_SECRET,
   livekitUrl: LIVEKIT_URL,
   log,
+  signals: signalStore,
 });
 function endpointAllowed(endpoint) {
   try {
@@ -229,13 +248,18 @@ function validTestBody(b) {
     && typeof auth === 'string' && auth.length >= 8 && auth.length <= 512 && KEY_RE.test(auth);
 }
 
-function buildPayload(n, realm) {
-  return JSON.stringify(buildPayloadObject(n, realm));
+function buildPayload(n, realm, signal) {
+  return JSON.stringify(buildPayloadObject(n, realm, signal));
 }
 
 async function notify(notification) {
   const rejected = [];
   const devices = Array.isArray(notification.devices) ? notification.devices : [];
+  // Шифрованная комната: тип m.room.encrypted без content. Забираем заранее положенный сигнал
+  // звонка по комнате/отправителю; для остальных типов логика прежняя.
+  const signal = notification?.type === 'm.room.encrypted'
+    ? signalStore.match(notification.room_id, notification.sender, notification.event_id)
+    : undefined;
   const hasFcmDevices = devices.some((d) => d?.app_id === APP_ID_ANDROID);
   if (hasFcmDevices && !fcmSender) {
     // pusher не удаляем: ключ ещё может пригодиться, когда сервисный аккаунт настроят
@@ -252,8 +276,10 @@ async function notify(notification) {
           return;
         }
         if (!fcmSender) return;
-        const payload = buildPayloadObject(notification, d.data?.realm);
-        const ttlSeconds = payload.call ? 60 : TTL;
+        const payload = buildPayloadObject(notification, d.data?.realm, signal);
+        const ttlSeconds = signal
+          ? (signal.action === 'invite' ? 45 : 30)
+          : payload.call ? 60 : TTL;
         try {
           const result = await fcmSender.send(token, payload, { ttlSeconds });
           if (result.ok) return;
@@ -279,9 +305,11 @@ async function notify(notification) {
         return;
       }
       try {
-        await webpush.sendNotification({ endpoint, keys: { p256dh: d.pushkey, auth } }, buildPayload(notification, d.data?.realm), {
-          TTL,
-          urgency: notification.prio === 'low' ? 'normal' : 'high',
+        // для сигналов звонка — короткий TTL (invite 45 с, прочие 30 с) и высокий приоритет
+        const signalTtl = signal ? (signal.action === 'invite' ? 45 : 30) : undefined;
+        await webpush.sendNotification({ endpoint, keys: { p256dh: d.pushkey, auth } }, buildPayload(notification, d.data?.realm, signal), {
+          TTL: signalTtl ?? TTL,
+          urgency: signal || notification.prio !== 'low' ? 'high' : 'normal',
           topic: undefined,
           proxy,
         });

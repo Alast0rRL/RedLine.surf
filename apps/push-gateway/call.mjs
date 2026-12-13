@@ -5,16 +5,19 @@
  * пользователю и 60 раз в минуту с одного IP (ещё до обращения к homeserver).
  */
 import crypto from 'node:crypto';
+import { createSignalStore } from './call-signals.mjs';
 
 const MAX_BODY = 4 * 1024;
 const WHOAMI_TIMEOUT_MS = 5000;
 const IP_LIMIT = 60;
 const TOKEN_LIMIT = 30;
+const SIGNAL_LIMIT = 120;
 const TOKEN_WINDOW_MS = 60 * 1000;
 const TOKEN_TTL = 6 * 60 * 60;
 const MXID_RE = /^@[^:\s]+:[^\s]+$/;
 const CALL_ID_RE = /^[A-Za-z0-9._-]{1,64}$/;
 const PARTY_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const SIGNAL_ACTIONS = new Set(['invite', 'accept', 'reject', 'hangup', 'busy']);
 const STATS_PATHS = new Set(['udp', 'tcp', 'relay-udp', 'relay-tcp', 'relay-tls', 'unknown']);
 const MS_MAX = 60000;
 const DURATION_MAX = 86400000;
@@ -113,9 +116,13 @@ function makeJwt({ apiKey, apiSecret, identity, name, room }) {
   return `${data}.${signature}`;
 }
 
-export function createCallApi({ homeserverUrl, prefix, realm, apiKey = '', apiSecret = '', livekitUrl = '', log = () => undefined }) {
+export function createCallApi({ homeserverUrl, prefix, realm, apiKey = '', apiSecret = '', livekitUrl = '', log = () => undefined, signals } = {}) {
   const userHits = new Map();
   const ipHits = new Map();
+  // сигналы звонка считаем отдельно: у них свой лимит 120/мин на пользователя
+  const signalHits = new Map();
+  // общий со шлюзом стор: notify() сопоставляет сигнал с шифрованным событием
+  const signalStore = signals ?? createSignalStore();
   // старые отметки не нужны: без этого map рос бы вместе с числом пользователей и IP
   function prune(hits) {
     const cutoff = Date.now() - TOKEN_WINDOW_MS;
@@ -128,6 +135,7 @@ export function createCallApi({ homeserverUrl, prefix, realm, apiKey = '', apiSe
   setInterval(() => {
     prune(userHits);
     prune(ipHits);
+    prune(signalHits);
   }, TOKEN_WINDOW_MS).unref();
 
   function rateAllowed(hits, key, limit) {
@@ -193,11 +201,40 @@ export function createCallApi({ homeserverUrl, prefix, realm, apiKey = '', apiSe
     res.end();
   }
 
+  async function submitSignal(req, res) {
+    // лимит по IP проверяем до whoami, чтобы не нагружать homeserver лишними запросами
+    if (!rateAllowed(ipHits, clientIp(req), IP_LIMIT)) return send(res, 429, { error: 'Слишком много запросов' });
+    const m = /^Bearer\s+(\S{1,512})$/.exec(req.headers.authorization ?? '');
+    if (!m) return send(res, 401, { error: 'Нужен вход' });
+    const userId = await whoami(req, m[1]);
+    if (!userId) return send(res, 401, { error: 'Нужен вход' });
+    const body = await readBody(req);
+    const { roomId, callId, action } = body;
+    if (
+      typeof roomId !== 'string' || !roomId.startsWith('!') || roomId.length > 255 ||
+      typeof callId !== 'string' || !CALL_ID_RE.test(callId) ||
+      typeof action !== 'string' || !SIGNAL_ACTIONS.has(action) ||
+      (body.video !== undefined && typeof body.video !== 'boolean')
+    ) {
+      return send(res, 400, { error: 'Неверный запрос' });
+    }
+    // лимит на пользователя — до запроса joined_members
+    if (!rateAllowed(signalHits, userId, SIGNAL_LIMIT)) return send(res, 429, { error: 'Слишком много запросов' });
+    if (!(await isMember(roomId, userId, m[1]))) return send(res, 403, { error: 'Нет доступа к чату' });
+
+    const video = body.video === true;
+    signalStore.add({ roomId, sender: userId, callId, action, video, ts: Date.now() });
+    res.writeHead(204, { 'cache-control': 'no-store' });
+    res.end();
+    log('info', 'call signal', { roomId, callId, action, video, user: userId, realm });
+  }
+
   async function route(req, res, url) {
     const p = url.pathname.slice(prefix.length);
-    if (p !== 'token' && p !== 'stats') return send(res, 404, { error: 'not found' });
+    if (p !== 'token' && p !== 'stats' && p !== 'signal') return send(res, 404, { error: 'not found' });
     if (req.method !== 'POST') return send(res, 405, { error: 'method not allowed' });
     if (p === 'stats') return submitStats(req, res);
+    if (p === 'signal') return submitSignal(req, res);
 
     if (!apiKey || !apiSecret || !livekitUrl) return send(res, 503, { error: 'Звонки не настроены' });
     // лимит по IP проверяем до whoami, чтобы не нагружать homeserver лишними запросами
@@ -241,5 +278,5 @@ export function createCallApi({ homeserverUrl, prefix, realm, apiKey = '', apiSe
     return true;
   }
 
-  return handle;
+  return Object.assign(handle, { signals: signalStore });
 }
