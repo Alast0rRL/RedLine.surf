@@ -8,7 +8,7 @@ import { isRoomMuted, openDm, setRoomMuted } from '../lib/rooms';
 import { Button, Card, toast } from '../components/ui';
 import { RoleChips } from '../components/RoleChips';
 import { ExtraIcon } from '../components/extraIcons';
-import { useUserRoles } from '../hooks/useUserRoles';
+import { useMyAdmin, useUserRoles } from '../hooks/useUserRoles';
 import { BigAvatar, InfoFrame, useRoomRefresh } from './infoParts';
 import { callsEnabled } from '../config';
 import { isBotUser } from '../bots/registry';
@@ -22,7 +22,10 @@ interface Info {
 
 export function UserProfile({ userId }: { userId: string }) {
   const client = useClient();
-  const roles = useUserRoles([userId])[userId] ?? [];
+  // роли видит только админ (владелец, 08.12.2026: «другие не должны видеть мои роли»)
+  const admin = useMyAdmin();
+  const allRoles = useUserRoles([userId])[userId] ?? [];
+  const roles = admin ? allRoles : [];
   useRoomRefresh(client);
   const me = client.getUserId();
   const own = me === userId;
