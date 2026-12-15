@@ -10,7 +10,7 @@ import { Avatar, Button, Card, Field, Icon, Modal, toast } from '../components/u
 import { RoleChips } from '../components/RoleChips';
 import { ExtraIcon } from '../components/extraIcons';
 import { parseLogins } from '../lib/login';
-import { useUserRoles } from '../hooks/useUserRoles';
+import { useMyAdmin, useUserRoles } from '../hooks/useUserRoles';
 import type { Role } from '../lib/roles';
 import { checkUsersExist } from './NewChat';
 import { BigAvatar, ConfirmDialog, InfoFrame, memberName, useRoomRefresh } from './infoParts';
@@ -133,7 +133,9 @@ export function RoomInfo({ roomId }: { roomId: string }) {
   const memberIds = room
     ? [...room.getMembersWithMembership(KnownMembership.Join), ...room.getMembersWithMembership(KnownMembership.Invite)].map((m) => m.userId)
     : [];
-  const memberRoles = useUserRoles(memberIds);
+  // роли участников видит только админ (владелец, 08.12.2026)
+  const admin = useMyAdmin();
+  const memberRoles = useUserRoles(admin ? memberIds : []);
   const fileRef = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
