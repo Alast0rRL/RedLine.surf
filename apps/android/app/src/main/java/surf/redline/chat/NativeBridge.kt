@@ -74,6 +74,10 @@ class NativeBridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun clearRoom(roomId: String) = Notifier.clearRoom(ctx, roomId)
 
+    /** Напоминание о воде отвечено/записано — снять висящее уведомление. */
+    @JavascriptInterface
+    fun clearWaterReminder() = Notifier.clearWater(ctx)
+
     /** Цвет шапки страницы → цвет статус-бара; dark = тёмный фон (светлые значки). */
     @JavascriptInterface
     fun setTheme(color: String, dark: Boolean) = activity.runOnUiThread { activity.applyTheme(color, dark) }

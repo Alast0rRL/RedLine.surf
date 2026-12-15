@@ -36,6 +36,8 @@ export interface RedlineNativeApi {
   /** Звук канала уведомлений (сборка 8+): kind = message | mari | call. */
   setSound?(kind: string, id: string, base64: string | null, name: string | null): boolean;
   soundId?(kind: string): string;
+  /** Снять напоминание о воде (сборка 10+). */
+  clearWaterReminder?(): void;
 }
 
 export interface NativeGalleryItem {
@@ -125,4 +127,13 @@ export async function saveNativeBlob(blob: Blob, name: string): Promise<boolean>
 export async function saveNativeFromUrl(url: string, name: string): Promise<boolean> {
   const blob = await (await fetch(url)).blob();
   return saveNativeBlob(blob, name);
+}
+
+/** Снять нативное напоминание о воде (в браузере/старом APK — нет операции). */
+export function clearNativeWaterReminder(): void {
+  try {
+    nativeApi?.clearWaterReminder?.();
+  } catch {
+    /* старый WebView/браузер */
+  }
 }

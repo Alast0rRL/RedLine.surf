@@ -15,6 +15,7 @@ import {
   type RedHeadItem,
 } from './api';
 import type { MatrixClient } from 'matrix-js-sdk';
+import { clearNativeWaterReminder } from '../lib/native';
 import { useRedHeadPush } from './usePush';
 import '../styles/redhead.css';
 
@@ -213,12 +214,15 @@ export function RedHeadScreen() {
 
   // Кнопка под сообщением: сразу прячем все кнопки этого сообщения, ответ RedHead добавляем в ленту.
   const clearActions = (id: number) => setItems((prev) => prev.map((p) => (p.id === id ? { ...p, actions: null } : p)));
+  const isWaterAction = (action: string) => action.startsWith('vn:drink') || action.includes('water') || action.includes('drink');
   const onAction = async (it: RedHeadItem, action: string) => {
     if (sending) return;
     setSending(true);
     setError(null);
     try {
       const res = await doAction(client, it.id, action);
+      // напоминание о воде отвечено кнопкой — снимаем висящее нативное уведомление
+      if (isWaterAction(action)) clearNativeWaterReminder();
       clearActions(res.cleared ?? it.id);
       takeItems(res.items ?? []);
     } catch (e) {

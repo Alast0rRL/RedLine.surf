@@ -82,12 +82,15 @@ object Notifier {
     // id каналов сообщений, звонков и Мари меняются вместе со звуком — см. Sounds.channel
     const val CH_ONGOING = "ongoing_call"
     const val CH_OTHER = "other"
+    private const val CH_MARI_WATER = "mari_water_v1"
     private const val GROUP = "surf.redline.chat.MESSAGES"
     private const val SUMMARY_ID = 1
     const val ONGOING_CALL_ID = 2
     private const val HISTORY = "notif_history"
     private const val MAX_LINES = 8
     const val KEY_REPLY = "reply"
+    private const val MARI_WATER_TAG = "mari-water"
+    private const val MARI_WATER_ID = 0
 
     /** Сигналы звонка, которыми приглашение отменяется или принимается. */
     private val CALL_END_ACTIONS = setOf("accept", "reject", "hangup", "busy")
@@ -149,12 +152,29 @@ object Notifier {
             lightColor = ContextCompat.getColor(ctx, R.color.accent)
             setShowBadge(true)
         }
+        val mariWater = NotificationChannel(CH_MARI_WATER, "Мари — вода", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Напоминания о воде, пока не ответите"
+            group = "chat"
+            setSound(
+                Sounds.uri(ctx, Sounds.MARI),
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build(),
+            )
+            enableVibration(true)
+            // «капли» — узнаваемый паттерн, отличается от обычного напоминания Мари
+            vibrationPattern = longArrayOf(0, 120, 90, 120, 90, 120, 90, 600)
+            enableLights(true)
+            lightColor = ContextCompat.getColor(ctx, R.color.accent)
+            setShowBadge(true)
+        }
         val other = NotificationChannel(CH_OTHER, "Прочее", NotificationManager.IMPORTANCE_DEFAULT).apply {
             group = "chat"
         }
-        nm.createNotificationChannels(listOf(messages, calls, ongoing, mari, other))
+        nm.createNotificationChannels(listOf(messages, calls, ongoing, mari, mariWater, other))
         // прежние поколения каналов (звук сменили) и старый «messages» без капли — убрать
-        val keep = setOf(messages.id, calls.id, mari.id, CH_ONGOING, CH_OTHER)
+        val keep = setOf(messages.id, calls.id, mari.id, mariWater.id, CH_ONGOING, CH_OTHER)
         nm.notificationChannels.map { it.id }
             .filter { it !in keep && (it.startsWith("messages") || it.startsWith("calls") || it.startsWith("mari")) }
             .forEach { nm.deleteNotificationChannel(it) }
@@ -200,27 +220,40 @@ object Notifier {
     private fun showMari(ctx: Context, m: Incoming) {
         if (!canPost(ctx)) return
         val text = m.body?.takeIf { it.isNotBlank() } ?: "Новое сообщение"
+        val water = m.section == "water"
+        val route = m.section?.let { "/#/redhead/$it" } ?: "/#/redhead"
         val open = PendingIntent.getActivity(
             ctx,
-            "mari".hashCode(),
-            openRouteIntent(ctx, m.section?.let { "/#/redhead/$it" } ?: "/#/redhead"),
+            route.hashCode(),
+            openRouteIntent(ctx, route),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val n = NotificationCompat.Builder(ctx, Sounds.channel(ctx, Sounds.MARI))
+        val channel = if (water) CH_MARI_WATER else Sounds.channel(ctx, Sounds.MARI)
+        val builder = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(R.drawable.ic_notification_icon)
             .setColor(ContextCompat.getColor(ctx, R.color.accent))
             .setContentTitle("Мари")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(open)
-            .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .build()
+        if (water) {
+            // напоминание о воде висит, пока владелец не ответит
+            builder.setOngoing(true).setAutoCancel(false)
+        } else {
+            builder.setAutoCancel(true)
+        }
         try {
-            NotificationManagerCompat.from(ctx).notify("mari", 0, n)
+            val tag = if (water) MARI_WATER_TAG else "mari"
+            val id = if (water) MARI_WATER_ID else 0
+            NotificationManagerCompat.from(ctx).notify(tag, id, builder.build())
         } catch (_: SecurityException) {
         }
+    }
+
+    fun clearWater(ctx: Context) {
+        NotificationManagerCompat.from(ctx).cancel(MARI_WATER_TAG, MARI_WATER_ID)
     }
 
     fun openRouteIntent(ctx: Context, route: String) = Intent(ctx, MainActivity::class.java)
