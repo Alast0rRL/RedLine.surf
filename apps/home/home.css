@@ -719,3 +719,100 @@ rl-red-lines {
   flex-shrink: 0;
 }
 .home-events span { color: var(--rl-color-text); }
+
+/* ============ Телефон (< 1100px): итоговые правки, без горизонтального скролла ============ */
+@media (max-width: 1099px) {
+  html, body { overflow-x: hidden; max-width: 100%; }
+  body { height: auto; min-height: 100%; overflow-y: visible; }
+
+  .home {
+    padding: 16px;
+    gap: 14px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  /* Шапка: строка 1 — логотип слева, часы и тема справа; строка 2 — вкладки */
+  .home-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px;
+    min-width: 0;
+  }
+  .home-bar > .home-logo { grid-column: 1; grid-row: 1; font-size: 28px; min-width: 0; white-space: nowrap; }
+  .home-bar > .home-bar__right { grid-column: 2; grid-row: 1; justify-self: end; gap: 10px; min-width: 0; }
+  .home-clock__time { font-size: 20px; }
+  /* Дата не помещается рядом с логотипом на узком экране */
+  .home-clock__date { display: none; }
+  .home-icon-btn { width: 40px; height: 40px; --_h: 40px; flex-shrink: 0; }
+  .home-bar > .home-tabs { grid-column: 1 / -1; grid-row: 2; justify-self: stretch; width: 100%; min-width: 0; display: flex; }
+  .home-tabs .rl-tab {
+    flex: 1 1 0;
+    min-width: 0;
+    font-size: 11px;
+    padding: 0 8px;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  /* Панели: одна колонка, карточки по высоте содержимого */
+  .home-panels { min-width: 0; }
+  .home-panel,
+  .home-panel[data-panel="main"],
+  .home-panel[data-panel="monitor"],
+  .home-panel[data-panel="smart"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-auto-rows: auto;
+    gap: 14px;
+    height: auto;
+    min-width: 0;
+  }
+  .home-card {
+    min-width: 0;
+    grid-column: 1 / -1 !important;
+    grid-row: auto !important;
+  }
+
+  /* Камера: 16:9, никогда не нулевой высоты */
+  .home-camera {
+    flex: none;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    min-height: 160px;
+  }
+  .home-card__actions { margin-top: 14px; }
+
+  /* Погода: 6 почасовых ячеек в ширину карточки */
+  .home-weather { min-width: 0; }
+  .home-weather__hourly {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .home-weather__hour { min-width: 0; padding: 6px 2px; font-size: 10px; gap: 3px; }
+  .home-weather__hour-icon { font-size: 13px; }
+
+  /* Комната: два значения рядом */
+  .home-room__metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-room__value { font-size: 32px; }
+
+  /* Проекты */
+  .home-apps { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .home-app { height: 84px; padding: 6px 4px; gap: 4px; min-width: 0; }
+  .home-app__icon { width: 36px; height: 36px; font-size: 18px; }
+  .home-app__name { font-size: 9px; letter-spacing: 0.04em; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Умный дом: 2 колонки плиток */
+  .home-panel[data-panel="smart"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-panel[data-panel="smart"] .home-card:not(.home-device) { grid-column: 1 / -1 !important; }
+  .home-panel[data-panel="smart"] .home-device {
+    grid-column: auto !important;
+    height: auto;
+    padding: 16px 10px;
+  }
+
+  /* Мониторинг: список сервисов в одну колонку */
+  .home-services { grid-template-columns: minmax(0, 1fr); }
+  .home-events li, .home-vpn li, .home-services li { min-width: 0; }
+}

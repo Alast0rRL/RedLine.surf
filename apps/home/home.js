@@ -69,7 +69,84 @@ function initDeviceSwitches() {
   });
 }
 
+// ===== Погода: Open-Meteo (Нефтеюганск), без ключа =====
+const WEATHER_URL = 'https://api.open-meteo.com/v1/forecast?latitude=61.09&longitude=72.6'
+  + '&current=temperature_2m,weather_code,wind_speed_10m&hourly=temperature_2m,weather_code'
+  + '&wind_speed_unit=ms&timezone=auto&forecast_days=2';
+
+function fmtTemp(t) {
+  const r = Math.round(t);
+  return (r < 0 ? '\u2212' : r > 0 ? '+' : '') + Math.abs(r) + '\u00B0';
+}
+
+function weatherText(code) {
+  if (code === 0) return 'Ясно';
+  if (code >= 1 && code <= 3) return 'Облачно';
+  if (code === 45 || code === 48) return 'Туман';
+  if (code >= 51 && code <= 57) return 'Морось';
+  if (code >= 61 && code <= 67) return 'Дождь';
+  if (code >= 71 && code <= 77) return 'Снег';
+  if (code >= 80 && code <= 82) return 'Ливень';
+  if (code === 85 || code === 86) return 'Снегопад';
+  if (code >= 95 && code <= 99) return 'Гроза';
+  return 'Облачно';
+}
+
+function weatherIcon(code) {
+  if (code === 0) return '\u2600';
+  if (code >= 1 && code <= 3) return '\u2601';
+  if (code === 45 || code === 48) return '\uD83C\uDF2B';
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return '\uD83C\uDF27';
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return '\u2744';
+  if (code >= 95 && code <= 99) return '\u26C8';
+  return '\u2601';
+}
+
+async function updateWeather() {
+  try {
+    const res = await fetch(WEATHER_URL);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const d = await res.json();
+    const cur = d.current;
+    document.getElementById('weatherTemp').textContent = fmtTemp(cur.temperature_2m);
+    document.getElementById('weatherDesc').textContent =
+      weatherText(cur.weather_code) + ', ветер ' + Math.round(cur.wind_speed_10m) + ' м/с';
+
+    // Ближайшие 6 точек с шагом 3 часа, начиная со следующего часа (время в поясе места)
+    const times = d.hourly.time;
+    let start = times.findIndex(t => t > cur.time);
+    if (start < 0) start = 0;
+    const box = document.getElementById('weatherHourly');
+    box.textContent = '';
+    for (let i = 0; i < 6; i++) {
+      const idx = start + i * 3;
+      if (idx >= times.length) break;
+      const item = document.createElement('div');
+      item.className = 'home-weather__hour';
+      item.setAttribute('role', 'listitem');
+      [['time', times[idx].slice(11, 13) + ':00'],
+       ['temp', fmtTemp(d.hourly.temperature_2m[idx])],
+       ['icon', weatherIcon(d.hourly.weather_code[idx])]].forEach(([k, v]) => {
+        const s = document.createElement('span');
+        s.className = 'home-weather__hour-' + k;
+        s.textContent = v;
+        item.appendChild(s);
+      });
+      box.appendChild(item);
+    }
+  } catch (err) {
+    // Оставляем демо-значения
+    console.error('Погода: не удалось загрузить', err);
+  }
+}
+
+function initWeather() {
+  updateWeather();
+  setInterval(updateWeather, 15 * 60 * 1000);
+}
+
 document.addEventListener('DOMContentLoaded', () => {
+  initWeather();
   initTabs();
   initClock();
   initStatusCard();
