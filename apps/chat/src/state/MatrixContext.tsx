@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ClientEvent, HttpApiEvent, SyncState, type MatrixClient } from 'matrix-js-sdk';
 import { loadConfig } from '../config';
 import { ACCOUNT_DELETED, forgetLink, loginWithPin, preparePinSession, saveLink, type PersonalLink } from '../lib/pin';
@@ -12,23 +12,9 @@ import { attachForegroundNotifications } from '../lib/notifications';
 import { ensurePusher } from '../lib/push';
 import { joinRoleRooms } from '../lib/roles';
 import { nativeApi } from '../lib/native';
+import { Ctx, type AppStatus, type MatrixState } from './matrixCtx';
 
-export type AppStatus = 'boot' | 'logged-out' | 'starting' | 'ready' | 'fatal';
-
-interface MatrixState {
-  status: AppStatus;
-  client: MatrixClient | null;
-  /** null — синхронизация в норме; иначе состояние проблемы */
-  syncProblem: 'reconnecting' | 'error' | null;
-  error: string | null;
-  /** Текст шага открытия чата, который надо показать после входа. */
-  progress: string | null;
-  login: (username: string, password: string) => Promise<void>;
-  enterPin: (link: PersonalLink, pin: string) => Promise<void>;
-  logout: () => Promise<void>;
-}
-
-const Ctx = createContext<MatrixState | null>(null);
+export { useMatrix, useClient, type AppStatus } from './matrixCtx';
 
 function errorText(e: unknown): string {
   const err = e as { errcode?: string; httpStatus?: number; message?: string; data?: { error?: string } };
@@ -233,17 +219,4 @@ export function MatrixProvider({ children }: { children: ReactNode }) {
       {phoneOffer && status === 'ready' && <PhoneOffer offer={phoneOffer} onClose={() => setPhoneOffer(null)} />}
     </Ctx.Provider>
   );
-}
-
-export function useMatrix(): MatrixState {
-  const v = useContext(Ctx);
-  if (!v) throw new Error('useMatrix outside MatrixProvider');
-  return v;
-}
-
-/** Клиент в экранах, которые показываются только в состоянии ready. */
-export function useClient(): MatrixClient {
-  const { client } = useMatrix();
-  if (!client) throw new Error('client not ready');
-  return client;
 }

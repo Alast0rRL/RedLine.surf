@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "pnpm typecheck && vite build",
     "preview": "vite preview",
+    "build:redhead": "pnpm typecheck && vite build -c vite.redhead.config.ts",
+    "dev:redhead": "vite -c vite.redhead.config.ts",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.sw.json"
   },
   "dependencies": {

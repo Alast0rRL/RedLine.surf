@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useClient } from '../state/MatrixContext';
+import { useRedHeadClient } from './clientContext';
 import { navigate } from '../hooks/useHashRoute';
 import { Button, Icon, toast } from '../components/ui';
 import { RedHeadAuthError, getMonitor, setMonitorNotify, type RedHeadItem, type RedHeadMonitor } from './api';
@@ -62,7 +62,7 @@ export function MonitorSwitch({ notify, onChange, busy }: { notify: boolean; onC
 }
 
 export function MonitorScreen() {
-  const client = useClient();
+  const client = useRedHeadClient();
   const [data, setData] = useState<RedHeadMonitor | null>(null);
   const [items, setItems] = useState<RedHeadItem[]>([]);
   const [error, setError] = useState<string | null>(null);
