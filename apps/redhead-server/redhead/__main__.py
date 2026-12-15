@@ -173,6 +173,7 @@ async def run(cfg: Config) -> int:
                          settings.lock,
                          block_renderer=lambda day: render_day(food, day), plans=plans, hexes=hexes,
                          redline=redline,
+                         redline_proxy_user_header=cfg.redline_proxy_user_header.strip(),
                          monitor_state=cfg.data_dir / "monitor.json" if cfg.monitor_enabled else None)
         runner = web.AppRunner(app, access_log=None)
         await runner.setup()

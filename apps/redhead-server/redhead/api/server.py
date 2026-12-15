@@ -100,6 +100,7 @@ def create_app(
     hexes: HexService | None = None,
     redline: RedlineService | None = None,
     monitor_state: Path | None = None,
+    redline_proxy_user_header: str = "",
 ) -> web.Application:
     """on_delivered — вызывается в фоне после подтверждения доставки (удаление из чата).
     Ответ забиралке не ждёт его: Telegram может отвечать медленно, а ack важнее.
@@ -341,6 +342,7 @@ def create_app(
     # Отдельный middleware: доступ по Matrix access token владельца (whoami на homeserver),
     # а не по DELIVERY_TOKEN. Токен никогда не пишем в журнал.
     last_redline_denied = [-1e9]
+    proxy_header = redline_proxy_user_header.strip()
 
     @web.middleware
     async def redline_auth(request: web.Request, handler):
@@ -348,9 +350,18 @@ def create_app(
             return await handler(request)
         if redline is None:
             raise web.HTTPNotFound()
-        auth_header = request.headers.get("Authorization", "")
-        token = auth_header.removeprefix("Bearer ").strip() if auth_header.startswith("Bearer ") else ""
-        if not token or not await redline.auth.check(token):
+        # Вход через Redline ID: API слушает только 127.0.0.1, поэтому заголовок может прийти лишь от Caddy.
+        # Caddy ставит его из Remote-User (forward_auth) на redhead.redline.surf и обязан вырезать
+        # на chat.redline.surf, иначе клиент подделает владельца. Значение в журнал не пишем.
+        proxy_value = request.headers.get(proxy_header, "").strip() if proxy_header else ""
+        if proxy_value:
+            owner_local = redline.auth.owner_mxid.lstrip("@").split(":", 1)[0]  # type: ignore[union-attr]
+            ok = bool(owner_local) and proxy_value == owner_local
+        else:
+            auth_header = request.headers.get("Authorization", "")
+            token = auth_header.removeprefix("Bearer ").strip() if auth_header.startswith("Bearer ") else ""
+            ok = bool(token) and await redline.auth.check(token)
+        if not ok:
             now = time.monotonic()
             if now - last_redline_denied[0] > 60:
                 last_redline_denied[0] = now

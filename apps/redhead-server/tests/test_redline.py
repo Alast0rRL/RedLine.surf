@@ -309,6 +309,44 @@ async def test_api_redline_unauthorized(redline_client):
     assert r.status == 401
 
 
+async def _proxy_client(redline_client, db, aiohttp_client, tmp_path, header):
+    """Второе приложение над тем же RedlineService, но с заголовком Redline ID (Caddy forward_auth)."""
+    app = create_app(db, TOKEN, tmp_path / "media2", _noop_report, db_lock=redline_client.redline.settings.lock,
+                     redline=redline_client.redline, redline_proxy_user_header=header)
+    return await aiohttp_client(app)
+
+
+async def _noop_report(day, reason):
+    return None
+
+
+async def test_api_proxy_user_header_ok(redline_client, db, aiohttp_client, tmp_path):
+    c = await _proxy_client(redline_client, db, aiohttp_client, tmp_path, "Remote-User")
+    r = await c.get("/api/v1/redline/summary", headers={"Remote-User": " maksim "})
+    assert r.status == 200
+
+
+async def test_api_proxy_user_header_wrong_user(redline_client, db, aiohttp_client, tmp_path):
+    c = await _proxy_client(redline_client, db, aiohttp_client, tmp_path, "Remote-User")
+    r = await c.get("/api/v1/redline/summary", headers={"Remote-User": "stranger"})
+    assert r.status == 401
+    # неверный заголовок не должен проваливаться в проверку токена
+    r = await c.get("/api/v1/redline/summary", headers={"Remote-User": "stranger", **MATRIX_H})
+    assert r.status == 401
+
+
+async def test_api_proxy_user_header_off_is_ignored(redline_client, db, aiohttp_client, tmp_path):
+    c = await _proxy_client(redline_client, db, aiohttp_client, tmp_path, "")
+    r = await c.get("/api/v1/redline/summary", headers={"Remote-User": "maksim"})
+    assert r.status == 401
+
+
+async def test_api_proxy_user_header_absent_uses_token(redline_client, db, aiohttp_client, tmp_path):
+    c = await _proxy_client(redline_client, db, aiohttp_client, tmp_path, "Remote-User")
+    assert (await c.get("/api/v1/redline/summary", headers=MATRIX_H)).status == 200
+    assert (await c.get("/api/v1/redline/summary")).status == 401
+
+
 async def test_api_tokens_do_not_cross(redline_client):
     # matrix-токен не работает на старых маршрутах
     r = await redline_client.get("/api/v1/inbox/pending", headers=MATRIX_H)
