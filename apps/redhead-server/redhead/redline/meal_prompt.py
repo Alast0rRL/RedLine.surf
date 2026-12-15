@@ -239,7 +239,8 @@ async def meal_prompt_loop(prompt: MealPrompt, outbox: "Outbox") -> None:
             if to_redline:
                 due = await prompt.push_due()
                 if due is not None:
-                    await outbox.redline("food", push_text(due))
+                    # section="meal" — на Android липкое напоминание до ответа (как вода)
+                    await outbox.redline("food", push_text(due), "meal")
         except asyncio.CancelledError:
             raise
         except Exception:  # noqa: BLE001 — цикл не должен умирать из-за одной ошибки

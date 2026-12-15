@@ -71,6 +71,35 @@ async def test_no_push_on_vahta(db, food_env):  # noqa: F811
     assert await p.push_due() is None
 
 
+async def test_push_loop_sends_meal_section(db, food_env):  # noqa: F811
+    """Push окна еды уходит с section=meal (липкое уведомление на Android)."""
+    import asyncio
+
+    import pytest
+
+    from redhead.redline.meal_prompt import meal_prompt_loop
+
+    food, settings, clock = food_env
+    p = await _prompt(db, food, settings, clock)
+    sent: list[tuple[str, str | None]] = []
+    done = asyncio.Event()
+
+    class Out:
+        async def targets(self):
+            return False, True
+
+        async def redline(self, kind, text, section=None, actions=None, image=None):
+            sent.append((kind, section))
+            done.set()
+
+    task = asyncio.create_task(meal_prompt_loop(p, Out()))
+    await asyncio.wait_for(done.wait(), timeout=2)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert sent == [("food", "meal")]
+
+
 def test_vahta_slots_cover_prompt_times():
     for shift in ("day", "night"):
         for slot in vahta_slots(shift):
