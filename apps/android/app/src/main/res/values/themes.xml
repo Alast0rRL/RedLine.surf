@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Redline" parent="android:Theme.Material.NoActionBar">
+    <!-- Светлая база: WebView берёт prefers-color-scheme из темы приложения. Тёмная — в values-night. -->
+    <style name="Theme.Redline" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:colorAccent">@color/accent</item>
         <item name="android:statusBarColor">@android:color/transparent</item>

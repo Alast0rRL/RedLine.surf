@@ -269,7 +269,12 @@ object Notifier {
         try {
             val tag = if (water) MARI_WATER_TAG else if (meal) MARI_MEAL_TAG else "mari"
             val id = if (water) MARI_WATER_ID else if (meal) MARI_MEAL_ID else 0
-            NotificationManagerCompat.from(ctx).notify(tag, id, builder.build())
+            val n = builder.build()
+            if (water || meal) {
+                // Повторять звук и вибрацию, пока пользователь не откроет или не ответит.
+                n.flags = n.flags or android.app.Notification.FLAG_INSISTENT
+            }
+            NotificationManagerCompat.from(ctx).notify(tag, id, n)
         } catch (_: SecurityException) {
         }
     }
