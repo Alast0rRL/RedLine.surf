@@ -37,10 +37,32 @@ VISIBLE = ("draft", "confirmed", "auto_confirmed")  # видны в /today и в
 MAX_GRAMS = 5000  # больше 5 кг за позицию — почти наверняка опечатка
 
 
-def meal_name_for(hhmm: str) -> str:
+async def _night_shift(settings: Settings) -> bool:
+    """Включена ночная вахта (импорт внутри — vahta зависит от food)."""
+    try:
+        from redhead.vahta.service import night_shift_on
+        return await night_shift_on(settings)
+    except Exception:  # noqa: BLE001 — название порции не должно ломать запись
+        log.exception("Не прочитать режим вахты")
+        return False
+
+
+def meal_name_for(hhmm: str, night: bool = False) -> str:
     """Приём пищи по местному времени (решение владельца 01.11.2026, вопрос 4 плана этапа 2):
-    до 11:00 — завтрак, 11–16 — обед, 16–21 — ужин, остальное — перекус."""
+    до 11:00 — завтрак, 11–16 — обед, 16–21 — ужин, остальное — перекус.
+
+    night — ночная вахта: окна как у проверок ночной смены (vahta/service.py, _NIGHT_MEALS):
+    17–23 — завтрак, 23–4 — обед, 4–10 — ужин, 10–17 — перекус. Иначе еда в 0:14 на смене
+    называлась «Завтрак», а утренняя — ещё одним «Завтраком» (баг из бота, 10.12.2026)."""
     hour = int(hhmm[:2])
+    if night:
+        if 17 <= hour < 23:
+            return "Завтрак"
+        if hour >= 23 or hour < 4:
+            return "Обед"
+        if 4 <= hour < 10:
+            return "Ужин"
+        return "Перекус"
     if hour < 11:  # как решил владелец: всё до 11:00, включая ночь
         return "Завтрак"
     if 11 <= hour < 16:
@@ -216,11 +238,12 @@ class FoodService:
         now = self.clock()
         status = "confirmed" if after_meal else "draft"
         auto = None if after_meal else to_iso(now + timedelta(minutes=await self.settings.auto_confirm_min()))
+        night = await _night_shift(self.settings)
         async with self.lock:
             cur = await self.db.execute(
                 "INSERT INTO food_meals(chat_id, status, created_at, local_date, local_time, meal_name, auto_confirm_at) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (chat_id, status, to_iso(now), day, hhmm, meal_name_for(hhmm), auto))
+                (chat_id, status, to_iso(now), day, hhmm, meal_name_for(hhmm, night), auto))
             meal_id = cur.lastrowid
             for i, pos in enumerate(positions):
                 await self._insert_entry(meal_id, i, pos, status, day, hhmm)

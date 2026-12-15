@@ -342,7 +342,11 @@ class FoodEstimator:
         """Текст → позиции. Пустой список — в тексте не нашлось ни одного продукта."""
         items = parse_items(text)
         positions = [await self._from_base(it) for it in items]
-        if items and all(p is not None and p.grams for p in positions):
+        # Быстрый путь — только если каждая позиция нашлась в базе прочно. Слабое совпадение — признак
+        # того, что в «позиции» несколько блюд без запятых: «рис котлета салат» находился как «Рис
+        # варёный», и котлета с салатом терялись (баг из бота, 14.12.2026) — такое разбирает модель.
+        if (items and all(p is not None and p.grams for p in positions)
+                and all([await self._strong(it) for it in items])):
             return positions  # быстрый путь: всё из базы
         # Список заказа (строка = продукт с весом) разобран надёжно — модель его не переразбирает:
         # иначе «Комплексный обед: плов, салат, хлеб, 495 г» превращался в три позиции по 495 г
@@ -359,6 +363,11 @@ class FoodEstimator:
         for it, pos in zip(items, positions):
             out.append(pos if pos is not None else await self._unknown(it))
         return out
+
+    async def _strong(self, it: ParsedItem) -> bool:
+        """Продукт нашёлся в базе прочно: каждое значащее слово запроса есть в найденном."""
+        match = await self.base.lookup(it.name)
+        return match is not None and not is_weak_match(it.name, match)
 
     async def _from_base(self, it: ParsedItem) -> Position | None:
         match = await self.base.lookup(it.name)
