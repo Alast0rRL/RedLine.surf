@@ -1,5 +1,5 @@
 import { forwardRef, type ChangeEvent, type InputHTMLAttributes, type ReactNode } from 'react';
-import { PIN_MAX } from '../lib/pin';
+import { PIN_MAX } from '../lib/pinRules';
 import { Field } from './ui';
 
 type PinInputProps = Omit<

@@ -4,10 +4,9 @@ import { friendlyError } from '../lib/account';
 import { PIN_HINT, pinOk } from '../lib/pin';
 import { fetchLinkByPhone, loginExists, normalizeFamilyLogin, normalizeLogin, normalizePhone } from '../lib/phone';
 import { useMatrix } from '../state/MatrixContext';
-import { Button, Field, RedLines } from '../components/ui';
+import { Button, Field } from '../components/ui';
 import { PinInput } from '../components/PinInput';
-import { ThemeToggle } from '../components/ThemeToggle';
-import { Waves } from '../components/Waves';
+import { LoginShell } from '../components/LoginShell';
 
 /** Ник, с которым ушли со входа на регистрацию: экран регистрации подставит его. */
 export const REG_NICK_KEY = 'rl.regNick';
@@ -73,14 +72,7 @@ export function Login({ mode }: { mode: 'family' | 'mc' | 'any' }) {
   };
 
   return (
-    <main className="screen login">
-      <RedLines />
-      <ThemeToggle className="screen__theme" />
-      <div className="login__card rl-card rl-card--lg">
-        {!any && <span className="rl-eyebrow">{mc ? 'Minecraft' : 'Семейный чат'}</span>}
-        <h1 className="login__title">
-          Redline <span>Chat</span>
-        </h1>
+    <LoginShell title="Chat" eyebrow={any ? undefined : mc ? 'Minecraft' : 'Семейный чат'} footer={<AppDownload className="login__app" />}>
 
         <form className="stack" onSubmit={(e) => void submit(e)} noValidate>
           <Field
@@ -124,9 +116,6 @@ export function Login({ mode }: { mode: 'family' | 'mc' | 'any' }) {
             </Button>
           )}
         </form>
-        <AppDownload className="login__app" />
-      </div>
-      <Waves />
-    </main>
+    </LoginShell>
   );
 }
