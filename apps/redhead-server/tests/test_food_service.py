@@ -358,3 +358,13 @@ async def test_remember_label_without_entry(env):
     svc, _, _, _ = env
     food = await svc.remember_label("Йогурт АктиБио клубника", 75, 2.7, 1.5, 12.5)
     assert food.name == "Йогурт АктиБио клубника" and food.kcal == 75
+
+
+def test_meal_name_night_shift():
+    """Ночная вахта: 0:14 — обед, утро — ужин после смены, а не два «Завтрака» (баг из бота, 10.12.2026)."""
+    from redhead.food.service import meal_name_for
+    assert meal_name_for("00:14") == "Завтрак"  # дома — как раньше
+    assert meal_name_for("19:05", night=True) == "Завтрак"
+    assert meal_name_for("00:14", night=True) == "Обед"
+    assert meal_name_for("06:58", night=True) == "Ужин"
+    assert meal_name_for("14:00", night=True) == "Перекус"
