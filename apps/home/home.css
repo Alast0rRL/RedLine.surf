@@ -97,9 +97,10 @@ rl-red-lines {
 .home-tabs {
   grid-column: 4 / 10;
   justify-self: center;
+  align-self: center;
+  box-sizing: border-box;
   height: 44px;
 }
-.home-tabs .rl-tabs { height: 100%; }
 .home-tabs .rl-tab { height: 36px; }
 
 @media (max-width: 1099px) {
@@ -151,6 +152,7 @@ rl-red-lines {
 
 /* ============ Panels ============ */
 .home-panels {
+  height: 100%;
   min-height: 0;
   overflow: hidden;
 }
@@ -166,6 +168,18 @@ rl-red-lines {
   gap: var(--home-gap);
   min-height: 0;
   overflow: auto;
+}
+
+.home-panel[hidden] { display: none !important; }
+
+@media (min-width: 1100px) {
+  .home-panel {
+    height: 100%;
+    min-height: 0;
+  }
+  .home-panel[data-panel="main"] { grid-template-rows: 1fr 1fr 190px; }
+  .home-panel[data-panel="monitor"] { grid-template-rows: 1fr 1fr; }
+  .home-panel[data-panel="smart"] { grid-template-rows: auto 1fr 1fr; }
 }
 
 @media (max-width: 1099px) {
@@ -432,6 +446,8 @@ rl-red-lines {
   grid-template-columns: repeat(7, 1fr);
   gap: 14px;
   margin-top: 4px;
+  flex: 1;
+  min-height: 0;
 }
 @media (max-width: 1099px) {
   .home-apps { grid-template-columns: repeat(4, 1fr); }
@@ -445,7 +461,7 @@ rl-red-lines {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 96px;
+  height: 100%;
   padding: 12px;
   border: 1px solid var(--rl-color-border);
   border-radius: var(--rl-radius-xl);
