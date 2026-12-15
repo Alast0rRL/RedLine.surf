@@ -40,6 +40,8 @@ export interface RedlineNativeApi {
   clearWaterReminder?(): void;
   /** Снять напоминание «пора внести еду» (сборка 10+). */
   clearMealReminder?(): void;
+  /** Проверить обновление приложения и сразу поставить (сборка 13+). */
+  checkUpdate?(): void;
 }
 
 export interface NativeGalleryItem {
@@ -96,6 +98,17 @@ export function nativeInfo(): RedlineNativeInfo | null {
     };
   } catch {
     return null;
+  }
+}
+
+/** Запустить нативную проверку обновления; false — оболочка старая или это браузер. */
+export function nativeCheckUpdate(): boolean {
+  try {
+    if (!nativeApi?.checkUpdate) return false;
+    nativeApi.checkUpdate();
+    return true;
+  } catch {
+    return false;
   }
 }
 

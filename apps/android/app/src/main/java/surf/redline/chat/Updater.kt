@@ -49,7 +49,7 @@ object Updater {
     private fun dir(ctx: Context) = File(ctx.cacheDir, "updates").apply { mkdirs() }
 
     /** Приложение открыто: проверить (не чаще раза в 3 ч), скачать, если есть новее. */
-    fun check(ctx: Context, force: Boolean = false) {
+    fun check(ctx: Context, force: Boolean = false, installNow: Boolean = false) {
         val app = ctx.applicationContext
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
@@ -63,7 +63,10 @@ object Updater {
                     dir(app).listFiles()?.forEach { it.delete() } // старые скачанные версии не нужны
                     return@execute
                 }
-                if (readyCode == code && ready?.exists() == true) return@execute
+                if (readyCode == code && ready?.exists() == true) {
+                    if (installNow) installIfReady(app, manual = true)
+                    return@execute
+                }
                 val name = info.optString("apk").takeIf { it.matches(Regex("[\\w.\\-]+\\.apk")) } ?: return@execute
                 val sha = info.optString("sha256").lowercase()
                 if (sha.length != 64) return@execute
@@ -79,14 +82,18 @@ object Updater {
                 ready = file
                 readyCode = code
                 Log.i(TAG, "обновление $code скачано")
+                if (installNow) installIfReady(app, manual = true)
             } catch (e: Exception) {
                 Log.w(TAG, "проверка обновления не удалась: ${e.message}")
             }
         }
     }
 
-    /** Приложение свернули: если обновление скачано — ставим. */
-    fun installIfReady(ctx: Context) {
+    /** Кнопка «Проверить обновления»: проверить сразу и, как только APK готов, поставить. */
+    fun checkNow(ctx: Context) = check(ctx, force = true, installNow = true)
+
+    /** Приложение свернули: если обновление скачано — ставим. manual — запрос пользователя, без суточного ограничения. */
+    fun installIfReady(ctx: Context, manual: Boolean = false) {
         val file = ready ?: return
         if (installing || readyCode <= BuildConfig.VERSION_CODE) return
         val app = ctx.applicationContext
@@ -94,7 +101,7 @@ object Updater {
             // без разрешения «Установка неизвестных приложений» система не даст — просим уведомлением, не чаще раза в сутки
             val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val now = System.currentTimeMillis()
-            if (now - prefs.getLong("asked", 0) < 24 * 60 * 60 * 1000L) return
+            if (!manual && now - prefs.getLong("asked", 0) < 24 * 60 * 60 * 1000L) return
             prefs.edit().putLong("asked", now).apply()
             notify(app, "Обновление Redline готово", "Нажмите и разрешите Redline устанавливать обновления",
                 Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${app.packageName}")))

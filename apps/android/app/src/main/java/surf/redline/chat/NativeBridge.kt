@@ -29,6 +29,10 @@ class NativeBridge(private val activity: MainActivity) {
         Push.refresh(ctx)
     }
 
+    /** Кнопка «Проверить обновления» в настройках: проверить и сразу поставить. */
+    @JavascriptInterface
+    fun checkUpdate() = Updater.checkNow(ctx)
+
     @JavascriptInterface
     fun requestNotifications() = activity.runOnUiThread { activity.requestNotificationPermission() }
 
