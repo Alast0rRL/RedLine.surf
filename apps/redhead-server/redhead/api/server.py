@@ -25,6 +25,7 @@ from redhead.inbox import queue
 from redhead.hex.score import MED_ITEMS
 from redhead.hex.service import HexService, parse_value
 from redhead.plans.service import PlanService
+from redhead import diagnostics
 from redhead import monitor as monitor_mod
 from redhead.llm.client import LLMUnavailable
 from redhead.redline import dashboard
@@ -449,6 +450,16 @@ def create_app(
         await redline.settings.set("monitor_notify", "on" if value else "off")  # type: ignore[union-attr]
         return web.json_response({"notify": value})
 
+    async def redline_diagnostics(request: web.Request) -> web.Response:
+        """Диагностика серверов и VPN по требованию: проверки + netprobe."""
+        try:
+            fresh = request.query.get("fresh") in {"1", "true", "yes"}
+            diag = await diagnostics.run_cached(monitor_state, max_age=0.0 if fresh else 30.0)
+            return web.json_response({"diagnostics": diag, "text": diagnostics.text(diag)})
+        except Exception:  # noqa: BLE001 — эндпоинт не должен отдавать стек
+            log.exception("API Redline: диагностика не удалась")
+            return web.json_response({"error": "Диагностика не удалась"}, status=500)
+
     async def redline_message(request: web.Request) -> web.Response:
         """Сообщение владельца из Redline → записать в ленту, ответить, вернуть обе записи."""
         data = await _json(request)
@@ -840,6 +851,7 @@ def create_app(
         app.router.add_get("/api/v1/redline/wait", redline_wait)
         app.router.add_get("/api/v1/redline/monitor", redline_monitor)
         app.router.add_post("/api/v1/redline/monitor", redline_monitor_set)
+        app.router.add_get("/api/v1/redline/diagnostics", redline_diagnostics)
         app.router.add_post("/api/v1/redline/message", redline_message)
         app.router.add_post("/api/v1/redline/devices", redline_device_save)
         app.router.add_delete("/api/v1/redline/devices", redline_device_delete)
