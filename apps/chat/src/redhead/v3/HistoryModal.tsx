@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { MatrixClient } from 'matrix-js-sdk';
 import { Button, Modal, toast } from '../../components/ui';
-import { addWater, apiError, getHistory, type RedHeadHistory, type RedHeadHistoryKind, type RedHeadWater } from '../api';
+import { addWater, apiError, getHistory, sendMessage, type RedHeadHistory, type RedHeadHistoryKind, type RedHeadWater } from '../api';
 
 /*
  * История еды или воды: нажатие на модуль «Еда» / «Вода» на главном экране RedHead
@@ -80,6 +80,27 @@ export function HistoryModal({
     }
   };
 
+  // «Внести еду» прямо из истории (баг из бота, 14.12.2026): текст уходит в диалог RedHead,
+  // как если бы его написали в ленте («рис 200 г, котлета»), после ответа перечитываем день.
+  const [foodText, setFoodText] = useState<string | null>(null);
+  const onFood = async () => {
+    const value = (foodText ?? '').trim();
+    if (busy || !value) return;
+    setBusy(true);
+    try {
+      const r = await sendMessage(client, value);
+      const reply = r.items.find((it) => it.direction !== 'in');
+      toast(reply?.text.split('\n')[0]?.trim() || 'Записано');
+      setFoodText(null);
+      setDay(null);
+      setReload((n) => n + 1);
+    } catch (e) {
+      toast(apiError(e instanceof Error ? e.message : '', 0) || 'Не записалось', { variant: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const goal = data ? (data.kind === 'food' ? data.goal_kcal : data.goal_ml) : null;
   const max = data ? Math.max(goal ?? 0, ...data.days.map((d) => d.value), 1) : 1;
   const isToday = !!data && data.day === data.today;
@@ -95,9 +116,36 @@ export function HistoryModal({
           <Button variant="primary" size="sm" disabled={busy} onClick={() => void onAdd()}>
             +250 мл
           </Button>
-        ) : undefined
+        ) : foodText === null ? (
+          <Button variant="primary" size="sm" disabled={busy} onClick={() => setFoodText('')}>
+            Внести еду
+          </Button>
+        ) : (
+          <>
+            <Button variant="secondary" size="sm" disabled={busy} onClick={() => setFoodText(null)}>
+              Отмена
+            </Button>
+            <Button variant="primary" size="sm" disabled={busy || !foodText.trim()} onClick={() => void onFood()}>
+              Записать
+            </Button>
+          </>
+        )
       }
     >
+      {kind === 'food' && foodText !== null && (
+        <div className="rh3-meal__input">
+          <input
+            type="text"
+            autoFocus
+            value={foodText}
+            placeholder="Что съели? Например: рис 200 г, котлета, салат"
+            aria-label="Что съели"
+            disabled={busy}
+            onChange={(e) => setFoodText(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && void onFood()}
+          />
+        </div>
+      )}
       {!data && !error && <p className="rh3-hist__empty">Загружаю…</p>}
       {error && !data && <p className="rh3-hist__empty">{error}</p>}
       {data && (
