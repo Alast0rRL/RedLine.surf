@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { MatrixClient } from 'matrix-js-sdk';
-import { Button, Modal, toast } from '../../components/ui';
-import { addWater, apiError, getHistory, type RedHeadHistory, type RedHeadHistoryKind, type RedHeadWater } from '../api';
+import { Button, Icon, Modal, toast } from '../../components/ui';
+import { addWater, apiError, getHistory, sendMessage, sendPhoto, type RedHeadHistory, type RedHeadHistoryKind, type RedHeadItem, type RedHeadWater } from '../api';
 
 /*
  * История еды или воды: нажатие на модуль «Еда» / «Вода» на главном экране RedHead
@@ -33,6 +33,10 @@ function dayTitle(day: string, today: string): string {
 
 const liters = (ml: number) => `${(ml / 1000).toFixed(ml % 1000 === 0 ? 0 : 1).replace('.', ',')} л`;
 const fmt1 = (n: number) => String(Math.round(n));
+const firstLine = (items: RedHeadItem[]) => {
+  const out = items.find((it) => it.direction !== 'in');
+  return out?.text.split('\n')[0]?.trim() || 'Записала';
+};
 
 export function HistoryModal({
   client,
@@ -52,6 +56,9 @@ export function HistoryModal({
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [foodText, setFoodText] = useState('');
+  const [foodBusy, setFoodBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let alive = true;
@@ -77,6 +84,36 @@ export function HistoryModal({
       toast(apiError(e instanceof Error ? e.message : '', 0) || 'Не записалось', { variant: 'error' });
     } finally {
       setBusy(false);
+    }
+  };
+
+  const onFoodSend = async () => {
+    const value = foodText.trim();
+    if (!value || foodBusy) return;
+    setFoodBusy(true);
+    try {
+      const r = await sendMessage(client, value);
+      toast(firstLine(r.items));
+      setFoodText('');
+      setReload((n) => n + 1);
+    } catch (e) {
+      toast(apiError(e instanceof Error ? e.message : '', 0) || 'Не получилось, попробуйте ещё раз', { variant: 'error' });
+    } finally {
+      setFoodBusy(false);
+    }
+  };
+
+  const onFoodPhoto = async (file: File | undefined) => {
+    if (!file || foodBusy) return;
+    setFoodBusy(true);
+    try {
+      const r = await sendPhoto(client, file);
+      toast(firstLine(r.items));
+      setReload((n) => n + 1);
+    } catch (e) {
+      toast(apiError(e instanceof Error ? e.message : '', 0) || 'Не получилось, попробуйте ещё раз', { variant: 'error' });
+    } finally {
+      setFoodBusy(false);
     }
   };
 
@@ -187,6 +224,41 @@ export function HistoryModal({
                     </li>
                   ))}
                 </ul>
+              )}
+              {isToday && (
+                <form
+                  className="rh3-meal__input"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void onFoodSend();
+                  }}
+                >
+                  <input
+                    type="text"
+                    value={foodText}
+                    onChange={(e) => setFoodText(e.target.value)}
+                    placeholder="Что съел? Гречка 200 г, котлета…"
+                    aria-label="Что ел"
+                    disabled={foodBusy}
+                    enterKeyHint="send"
+                  />
+                  <Button variant="ghost" icon aria-label="Фото еды" disabled={foodBusy} onClick={() => fileRef.current?.click()}>
+                    <Icon name="image" />
+                  </Button>
+                  <Button type="submit" variant="primary" icon aria-label="Внести" disabled={foodBusy || !foodText.trim()}>
+                    <Icon name="send" />
+                  </Button>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    onChange={(e) => {
+                      void onFoodPhoto(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                  />
+                </form>
               )}
             </>
           ) : data.items.length === 0 ? (
