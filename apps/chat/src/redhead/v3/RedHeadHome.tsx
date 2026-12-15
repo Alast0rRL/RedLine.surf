@@ -19,6 +19,7 @@ import {
   type RedHeadTask,
   type RedHeadWater,
 } from '../api';
+import { clearNativeWaterReminder } from '../../lib/native';
 import { useRedHeadPush } from '../usePush';
 import { MealPromptModal } from './MealPromptModal';
 import { VahtaPromptModal } from './VahtaPromptModal';
@@ -323,6 +324,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
     try {
       const r = await addWater(client, 250);
       setWater(r.water);
+      clearNativeWaterReminder();
       void load(); // и всё остальное с сервера — вдруг ответ пришёл позже других обновлений
       setNow(Date.now());
       window.clearTimeout(undoTimer.current);
@@ -654,7 +656,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
 
       {history && <HistoryModal client={client} kind={history} onClose={() => setHistory(null)} onWater={setWater} />}
 
-      {!authError && !editing && data?.meal_due && mealHidden !== `${data.meal_due.day}:${data.meal_due.key}` && (
+      {!history && !authError && !editing && data?.meal_due && mealHidden !== `${data.meal_due.day}:${data.meal_due.key}` && (
         <MealPromptModal
           key={`${data.meal_due.day}:${data.meal_due.key}`}
           client={client}
@@ -666,7 +668,8 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
         />
       )}
 
-      {!authError &&
+      {!history &&
+        !authError &&
         !editing &&
         !data?.meal_due &&
         data?.vahta_due &&
