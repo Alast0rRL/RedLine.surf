@@ -34,7 +34,7 @@
 .rh-msg__kind { opacity: .9; }
 .rh-msg__time { display: inline-block; margin-left: 8px; font-size: 11px; color: var(--rl-text-muted); vertical-align: bottom; white-space: nowrap; }
 .rh-msg--thinking .rh-msg__text { color: var(--rl-text-muted); font-style: italic; }
-.rh-compose { padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid rgba(255,255,255,0.08); background: var(--rl-surface, transparent); }
+.rh-compose { padding: 10px 12px calc(10px + var(--chat-safe-bottom, 0px)); border-top: 1px solid rgba(255,255,255,0.08); background: var(--rl-surface, transparent); }
 [data-theme="light"] .rh-compose { border-top-color: rgba(0,0,0,0.08); }
 .rh-error { color: #ff8a80; font-size: 12px; margin-bottom: 8px; padding: 0 4px; }
 .rh-compose__row { display: flex; gap: 8px; align-items: flex-end; }
