@@ -396,6 +396,12 @@ export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings, onRedHead
           <span className="topbar__logo">Redline</span>
           <Button variant="ghost" icon aria-label="Закрыть меню" onClick={close}><Icon name="close" /></Button>
         </div>
+        {/* из RedHead и других экранов — дорога обратно к списку чатов (баг из бота, 11.12.2026) */}
+        {!/^#\/?$/.test(location.hash) && (
+          <button type="button" className="side-menu__item" onClick={now(() => { location.hash = '#/'; })}>
+            <Icon name="chat" size={20} /> Чаты
+          </button>
+        )}
         {onInvite && (
           <button type="button" className="side-menu__item" autoFocus onClick={item(onInvite)}>
             <Icon name="userPlus" size={20} /> Пригласить
