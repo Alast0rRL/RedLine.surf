@@ -26,6 +26,7 @@ from redhead.hex.score import MED_ITEMS
 from redhead.hex.service import HexService, parse_value
 from redhead.plans.service import PlanService
 from redhead import monitor as monitor_mod
+from redhead.diag import Diagnostics
 from redhead.llm.client import LLMUnavailable
 from redhead.redline import dashboard
 from redhead.redline.meal_prompt import MealPrompt
@@ -99,6 +100,7 @@ def create_app(
     hexes: HexService | None = None,
     redline: RedlineService | None = None,
     monitor_state: Path | None = None,
+    diag: Diagnostics | None = None,
 ) -> web.Application:
     """on_delivered — вызывается в фоне после подтверждения доставки (удаление из чата).
     Ответ забиралке не ждёт его: Telegram может отвечать медленно, а ack важнее.
@@ -107,7 +109,8 @@ def create_app(
     hexes — шестиугольник здоровья (POST /hex, SPEC 0.14); None — эндпоинт отвечает 404.
     redline — второй канал Redline (SPEC 0.36): свои маршруты /api/v1/redline/* с Matrix-токеном.
     monitor_state — файл состояния мониторинга (DATA_DIR/monitor.json) для статуса раздела «Мониторинг»;
-    None — мониторинг выключен, статус пустой."""
+    None — мониторинг выключен, статус пустой.
+    diag — диагностика серверов по запросу (GET /api/v1/redline/diag); None — эндпоинт отвечает 404."""
     if len(token) < 24:
         raise ValueError("DELIVERY_TOKEN пустой или слишком короткий")
     expected = f"Bearer {token}".encode()
@@ -436,6 +439,12 @@ def create_app(
                                  "since": c.get("since")})
         return web.json_response({"items": items, "notify": await _monitor_notify(),
                                   "status": {"down": down, "last_run": last_run}})
+
+    async def redline_diag(request: web.Request) -> web.Response:
+        """Диагностика серверов сейчас: VPN / серверы / сайты / сертификаты. ?fresh=1 — мимо кэша."""
+        if diag is None:
+            raise web.HTTPNotFound(text="diagnostics disabled")
+        return web.json_response(await diag.run(fresh=request.query.get("fresh") == "1"))
 
     async def redline_monitor_set(request: web.Request) -> web.Response:
         """Включить/выключить уведомления мониторинга: {"notify": true|false}."""
@@ -840,6 +849,7 @@ def create_app(
         app.router.add_get("/api/v1/redline/wait", redline_wait)
         app.router.add_get("/api/v1/redline/monitor", redline_monitor)
         app.router.add_post("/api/v1/redline/monitor", redline_monitor_set)
+        app.router.add_get("/api/v1/redline/diag", redline_diag)
         app.router.add_post("/api/v1/redline/message", redline_message)
         app.router.add_post("/api/v1/redline/devices", redline_device_save)
         app.router.add_delete("/api/v1/redline/devices", redline_device_delete)

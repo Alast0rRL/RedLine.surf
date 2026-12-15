@@ -49,8 +49,12 @@ HELP_TEXT = (
     "🩺 «/hex» — шестиугольник; «/sleep 23:30 07:10», «/workout сила 40», «/med».\n"
     "⚙️ «настройки», «норма 2200», «вес 70», «пол м», «вода цель 2500», «план 08:00».\n"
     "🕘 «пояс +3», «город Москва», «/addfood Название; ккал; Б; Ж; У».\n"
-    "📝 «заметка: …», «в заметки: …» или /note — сохраню в Obsidian."
+    "📝 «заметка: …», «в заметки: …» или /note — сохраню в Obsidian.\n"
+    "🩺 «диагностика» (/diag) — что сейчас с VPN, серверами и сайтами."
 )
+
+DIAG_COMMANDS = {"диагностика", "/diag", "/status", "/статус", "статус серверов", "серверы",
+                 "что с серверами", "что с серверами?", "что с впн", "что с впн?", "что с vpn", "что с vpn?"}
 
 NOTE_PREFIXES = ("заметка:", "в заметки:")
 
@@ -90,7 +94,8 @@ class RedlineDialog:
                  vahta: VahtaService | None = None,
                  reminders: ReminderService | None = None,
                  hexes=None, plans=None, calendar=None, notes=None,
-                 media_dir: Path | str | None = None) -> None:
+                 media_dir: Path | str | None = None,
+                 diag: Callable[[], Awaitable[str]] | None = None) -> None:
         self.food = food
         self.chat_id = chat_id
         self.on_water = on_water
@@ -100,6 +105,7 @@ class RedlineDialog:
         self.plans = plans
         self.calendar = calendar
         self.notes = notes
+        self.diag = diag  # текст диагностики серверов (redhead/diag.py)
         self.media_dir = Path(media_dir) if media_dir is not None else None
         self._last_meal_id: int | None = None
 
@@ -267,6 +273,11 @@ class RedlineDialog:
             return await self._city(raw.split(" ", 1)[1] if " " in raw else "")
         if cmd_low == "/addfood":
             return await self._addfood(rest)
+
+        if low in DIAG_COMMANDS:
+            if self.diag is None:
+                return Reply("Диагностика серверов здесь не подключена.")
+            return Reply(await self.diag())
 
         if low in {"помощь", "/help", "help", "/start"}:
             return Reply(HELP_TEXT)

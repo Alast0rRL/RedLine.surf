@@ -592,3 +592,19 @@ async def test_api_media_serves_files_and_blocks_traversal(redline_client):
     for bad in ("nope.png", "..%2Fsecret", "a%5Cb"):
         r = await redline_client.get(f"/api/v1/redline/media/{bad}", headers=MATRIX_H)
         assert r.status == 404
+
+
+async def test_api_diag_disabled_is_404(redline_client):
+    r = await redline_client.get("/api/v1/redline/diag", headers=MATRIX_H)
+    assert r.status == 404
+
+
+async def test_dialog_command(food_env):
+    food, _, _ = food_env
+
+    async def fake():
+        return "🩺 отчёт"
+
+    assert await RedlineDialog(food, chat_id=1, diag=fake).reply("Диагностика") == "🩺 отчёт"
+    assert await RedlineDialog(food, chat_id=1, diag=fake).reply("/diag") == "🩺 отчёт"
+    assert "не подключена" in await RedlineDialog(food, chat_id=1).reply("диагностика")

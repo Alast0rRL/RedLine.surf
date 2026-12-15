@@ -118,6 +118,30 @@ export function setMonitorNotify(client: MatrixClient, notify: boolean): Promise
   return request<{ notify: boolean }>(client, '/mari/monitor', { method: 'POST', body: JSON.stringify({ notify }) });
 }
 
+export interface DiagItem {
+  key: string;
+  title: string;
+  status: 'ok' | 'warn' | 'fail';
+  detail: string;
+  /** время ответа, мс (для сетевых проверок) */
+  ms: number | null;
+  /** лежит с (unix, с) по данным мониторинга */
+  since: number | null;
+}
+
+export interface RedHeadDiag {
+  checked_at: number;
+  level: 'ok' | 'warn' | 'fail';
+  summary: string;
+  groups: { key: string; title: string; items: DiagItem[] }[];
+  monitor_last_run: number | null;
+}
+
+/** Диагностика серверов сейчас (VPN, серверы, сайты, сертификаты). fresh — мимо 30-секундного кэша сервера. */
+export function getDiag(client: MatrixClient, fresh = false): Promise<RedHeadDiag> {
+  return request<RedHeadDiag>(client, fresh ? '/mari/diag?fresh=1' : '/mari/diag');
+}
+
 // ---------- RedHead 3.0: главный экран (SPEC RedHead 3.0, раздел 3) ----------
 
 /** Режим дня. «session» сервер пока не принимает — появится на этапе 2. */

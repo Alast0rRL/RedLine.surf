@@ -57,6 +57,9 @@ class Config(BaseSettings):
     # Мониторинг redline (SPEC 0.35): раз в минуту проверять сайты, VPN и сертификаты и писать владельцу.
     # Только на домашнем сервере: на ноутбуке и в тестах выключен
     monitor_enabled: bool = False
+    # Журнал netprobe (infra/scripts/netprobe) для диагностики по путям VPN; файл с хоста надо смонтировать.
+    # Пусто или файла нет — блок замеров в диагностике не показывается
+    netprobe_log: Path | None = None
 
     # --- Redline (SPEC 0.36): второй канал «Мари» в чате Redline (Matrix) ---
     # Адрес Matrix homeserver (Continuwuity) для проверки токена владельца (whoami). Пусто — канал выключен.

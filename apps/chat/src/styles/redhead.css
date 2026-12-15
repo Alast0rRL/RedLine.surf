@@ -72,3 +72,14 @@
 .rh-monitor-item__time { font-size: 12px; opacity: 0.55; font-variant-numeric: tabular-nums; flex: none; }
 .rh-monitor-item__text { white-space: pre-wrap; word-break: break-word; font-size: 14px; }
 .rh-monitor-more { display: flex; justify-content: center; padding-bottom: 20px; }
+
+/* Диагностика серверов (раздел «Мониторинг») */
+.rh-diag { margin-top: 12px; }
+.rh-diag__group { margin-top: 14px; }
+.rh-diag__group-title { font-size: 12px; font-weight: 600; opacity: 0.55; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 4px; }
+.rh-diag__item { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; }
+.rh-diag__icon { flex: none; font-size: 12px; line-height: 20px; }
+.rh-diag__text { display: flex; flex-direction: column; min-width: 0; }
+.rh-diag__title { font-size: 14px; }
+.rh-diag__detail { font-size: 12px; opacity: 0.7; word-break: break-word; }
+.rh-diag__item.is-fail .rh-diag__title { color: var(--rl-accent, var(--accent)); font-weight: 600; }

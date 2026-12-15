@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useClient } from '../state/MatrixContext';
 import { navigate } from '../hooks/useHashRoute';
 import { Button, Icon, toast } from '../components/ui';
-import { RedHeadAuthError, getMonitor, setMonitorNotify, type RedHeadItem, type RedHeadMonitor } from './api';
+import { RedHeadAuthError, getMonitor, setMonitorNotify, getDiag, type RedHeadItem, type RedHeadMonitor, type RedHeadDiag } from './api';
 import '../styles/redhead.css';
 
 const PAGE = 50;
@@ -58,6 +58,70 @@ export function MonitorSwitch({ notify, onChange, busy }: { notify: boolean; onC
         onChange(!notify);
       }}
     />
+  );
+}
+
+const DIAG_ICON: Record<string, string> = { ok: '🟢', warn: '🟡', fail: '🔴' };
+
+/** Диагностика по кнопке: полный снимок состояния VPN, серверов и сайтов. */
+function DiagCard() {
+  const client = useClient();
+  const [diag, setDiag] = useState<RedHeadDiag | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const run = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      setDiag(await getDiag(client, diag !== null));
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Не удалось проверить');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="rh-monitor-card rh-diag">
+      <div className="rh-monitor-card__row">
+        <div>
+          <div className="rh-monitor-card__title">Диагностика</div>
+          <div className="rh-monitor-card__note">
+            {diag ? `Проверено в ${new Date(diag.checked_at * 1000).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}` : 'Что сейчас с VPN, серверами и сайтами'}
+          </div>
+        </div>
+        <Button variant="ghost" size="sm" busy={busy} onClick={() => void run()}>
+          {diag ? 'Ещё раз' : 'Проверить сейчас'}
+        </Button>
+      </div>
+      {err && <div className="rh-monitor-status is-down">{err}</div>}
+      {diag && (
+        <>
+          <div className={`rh-monitor-status${diag.level === 'fail' ? ' is-down' : ''}`}>{DIAG_ICON[diag.level]} {diag.summary}</div>
+          {diag.groups.map((g) => (
+            <div key={g.key} className="rh-diag__group">
+              <div className="rh-diag__group-title">{g.title}</div>
+              {g.items.map((it) => (
+                <div key={it.key} className={`rh-diag__item is-${it.status}`}>
+                  <span className="rh-diag__icon">{DIAG_ICON[it.status]}</span>
+                  <span className="rh-diag__text">
+                    <span className="rh-diag__title">{it.title}</span>
+                    {(it.detail || (it.ms != null && it.status === 'ok') || it.since) && (
+                      <span className="rh-diag__detail">
+                        {[it.detail, it.ms != null && it.status === 'ok' ? `${it.ms} мс` : '', it.since ? `лежит с ${fmtSince(it.since)}` : '']
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    )}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ))}
+        </>
+      )}
+    </div>
   );
 }
 
@@ -150,6 +214,7 @@ export function MonitorScreen() {
             ))}
           </div>
         )}
+        <DiagCard />
 
         {data && !items.length && <div className="rh-state">История пока пустая</div>}
         <div className="rh-monitor-list">

@@ -27,6 +27,7 @@ from redhead.bot.vahta_loop import vahta_loop
 from redhead.config import Config
 from redhead.daily.dirty import mark_dirty
 from redhead.daily.render import render_day
+from redhead.diag import Diagnostics
 from redhead.db.connection import open_db
 from redhead.food.base import FoodBase, apply_typical_weights, seed_foods
 from redhead.food.estimate import FoodEstimator
@@ -143,6 +144,10 @@ async def run(cfg: Config) -> int:
                             sleep_followup=lambda day: sleep_followup(hexes, day),
                             weather=greeting_weather, tasks=greeting_tasks, calendar=greeting_where)
         # Канал Redline (SPEC 0.36): лента + авторизация Matrix + push + диалог еды/воды
+        # Диагностика по запросу работает и без фонового мониторинга; monitor.json — для «лежит с …»
+        diagnostics = Diagnostics(cfg.data_dir / "monitor.json" if cfg.monitor_enabled else None,
+                                  cfg.netprobe_log)
+
         if cfg.redline_enabled:
             redline_feed = RedlineFeed(db, settings.lock)
             redline_auth = MatrixAuth(cfg.redline_homeserver_url, cfg.redline_owner_mxid)
@@ -153,6 +158,7 @@ async def run(cfg: Config) -> int:
                 vahta=vahta,  # «принял цинк» текстом из Redline
                 reminders=reminders, hexes=hexes, plans=plans, calendar=google_calendar,
                 media_dir=cfg.media_dir,  # картинки /hex и файлы заметок
+                diag=diagnostics.text,  # «диагностика» в чате
             )
             redline = RedlineService(redline_feed, redline_auth, redline_pusher, redline_dialog, settings,
                                      vahta=vahta, reminders=reminders, calendar=google_calendar,
@@ -171,7 +177,8 @@ async def run(cfg: Config) -> int:
                          settings.lock,
                          block_renderer=lambda day: render_day(food, day), plans=plans, hexes=hexes,
                          redline=redline,
-                         monitor_state=cfg.data_dir / "monitor.json" if cfg.monitor_enabled else None)
+                         monitor_state=cfg.data_dir / "monitor.json" if cfg.monitor_enabled else None,
+                         diag=diagnostics)
         runner = web.AppRunner(app, access_log=None)
         await runner.setup()
         await web.TCPSite(runner, cfg.api_host, cfg.api_port).start()
