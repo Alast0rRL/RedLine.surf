@@ -90,7 +90,33 @@ def _all_day(event: dict[str, Any], min_days: int = MIN_STAY_DAYS) -> Stay | Non
     return Stay(title, first, last)
 
 
-def parse_where(events: list[Any], today: date) -> Where:
+def _timed_session(event: dict[str, Any], tz_name: str) -> Stay | None:
+    """Событие со временем → Stay сессии, если это «Сессия» с dateTime; иначе None."""
+    if event.get("status") == "cancelled":
+        return None
+    start, end = event.get("start") or {}, event.get("end") or {}
+    title = str(event.get("summary") or "").strip()
+    if not title or SESSION_WORD not in title.upper():
+        return None
+    if not isinstance(start.get("dateTime"), str) or not isinstance(end.get("dateTime"), str):
+        return None
+    try:
+        tz = ZoneInfo(tz_name)
+        start_dt = datetime.fromisoformat(start["dateTime"]).astimezone(tz)
+        end_dt = datetime.fromisoformat(end["dateTime"]).astimezone(tz)
+    except (ValueError, KeyError):
+        return None
+    first = start_dt.date()
+    last = end_dt.date()
+    # Конец ровно в полночь по местному времени — это уже не этот день (как exclusive end у all-day)
+    if end_dt.timetz().replace(tzinfo=None) == dtime(0, 0) and last > first:
+        last = last - timedelta(days=1)
+    if last < first:
+        last = first
+    return Stay(title, first, last)
+
+
+def parse_where(events: list[Any], today: date, tz: str = "UTC") -> Where:
     """Текущее место — пребывание, в которое попадает сегодня; следующее — ближайшее после него.
 
     Если пребывания пересекаются (например, «ПИТЕР» внутри «ДОМ»), текущим считаем начавшееся
@@ -103,6 +129,9 @@ def parse_where(events: list[Any], today: date) -> Where:
              if s is not None and not is_session(s.title)]
     sessions = [s for s in (_all_day(e, 1) for e in events if isinstance(e, dict))
                 if s is not None and is_session(s.title) and s.last >= today]
+    timed = [s for s in (_timed_session(e, tz) for e in events if isinstance(e, dict))
+             if s is not None and s.last >= today]
+    sessions = sessions + timed
     session = min(sessions, key=lambda s: s.first) if sessions else None
     covering = [s for s in stays if s.first <= today <= s.last]
     current = max(covering, key=lambda s: (s.first, -s.total)) if covering else None
@@ -148,7 +177,7 @@ class GoogleCalendarClient(GoogleTasksClient):
         else:
             log.warning("Google Календарь: слишком много страниц событий")
             return None
-        return parse_where(events, today)
+        return parse_where(events, today, tz)
 
 
 def _days(n: int) -> str:
