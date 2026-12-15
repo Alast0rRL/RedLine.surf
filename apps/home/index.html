@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Redline Home</title>
+  <link rel="stylesheet" href="../../packages/redline-ui/src/index.css">
+  <link rel="stylesheet" href="./home.css">
+  <script type="module">
+    import { initTheme } from '../../packages/redline-ui/src/theme.js';
+    initTheme();
+  </script>
+</head>
+<body>
+  <rl-red-lines></rl-red-lines>
+  <div class="home">
+    <header class="home-bar">
+      <h1 class="home-logo">Redline <span>Home</span></h1>
+      <nav class="home-tabs" role="tablist" aria-label="Основные разделы">
+        <button class="rl-tab" role="tab" aria-selected="true" data-panel="main" tabindex="0">Главная</button>
+        <button class="rl-tab" role="tab" aria-selected="false" data-panel="smart" tabindex="-1">Умный дом</button>
+        <button class="rl-tab" role="tab" aria-selected="false" data-panel="monitor" tabindex="-1">Мониторинг</button>
+      </nav>
+      <div class="home-bar__right">
+        <div class="home-clock" aria-live="polite">
+          <div class="home-clock__time" id="clockTime">--:--</div>
+          <div class="home-clock__date" id="clockDate">--</div>
+        </div>
+        <button class="rl-btn rl-btn--icon home-icon-btn" data-rl-theme-toggle aria-label="Сменить тему">
+          <svg class="home-icon-btn__sun" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+          <svg class="home-icon-btn__moon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="home-panels">
+      <section class="home-panel" role="tabpanel" data-panel="main" hidden="false">
+        <article class="rl-card home-card" style="grid-column: 1 / 8; grid-row: 1 / 3;">
+          <header class="home-card__head">
+            <h2 class="home-card__title">Камера · Подъезд</h2>
+            <span class="home-live-badge"><span class="home-live-badge__dot"></span>LIVE</span>
+          </header>
+          <div class="home-camera" aria-label="Видео с камеры Уфанет">
+            <p class="home-camera__placeholder">Видео с камеры Уфанет появится здесь</p>
+          </div>
+          <footer class="home-card__actions">
+            <button class="rl-btn rl-btn--sm rl-btn--primary">Открыть дверь</button>
+            <button class="rl-btn rl-btn--sm">Архив</button>
+          </footer>
+        </article>
+
+        <article class="rl-card home-card" style="grid-column: 8 / 11; grid-row: 1;">
+          <header class="home-card__head">
+            <h2 class="home-card__title">Погода</h2>
+          </header>
+          <div class="home-weather">
+            <div class="home-weather__temp">−24°</div>
+            <div class="home-weather__desc">Снег, ветер 4 м/с</div>
+            <div class="home-weather__hourly" role="list" aria-label="Почасовый прогноз">
+              <div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">06:00</span><span class="home-weather__hour-temp">−26°</span><span class="home-weather__hour-icon">❄</span></div>
+              <div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">09:00</span><span class="home-weather__hour-temp">−24°</span><span class="home-weather__hour-icon">❄</span></div>
+              <div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">12:00</span><span class="home-weather__hour-temp">−22°</span><span class="home-weather__hour-icon">☁</span></div>
+              <div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">15:00</span><span class="home-weather__hour-temp">−21°</span><span class="home-weather__hour-icon">☁</span></div>
+              <div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">18:00</span><span class="home-weather__hour-temp">−23°</span><span class="home-weather__hour-icon">❄</span></div>
+              <div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">21:00</span><span class="home-weather__hour-temp">−25°</span><span class="home-weather__hour-icon">❄</span></div>
+            </div>
+          </div>
+        </article>
+
+        <article class="rl-card home-card" style="grid-column: 8 / 11; grid-row: 2;">
+          <header class="home-card__head">
+            <h2 class="home-card__title">В комнате</h2>
+          </header>
+          <div class="home-room">
+            <div class="home-room__metrics">
+              <div class="home-room__metric">
+                <div class="home-room__value">+23°</div>
+                <div class="home-room__label">температура</div>
+              </div>
+              <div class="home-room__metric">
+                <div class="home-room__value">38%</div>
+                <div class="home-room__label">влажность</div>
+              </div>
+            </div>
+            <div class="home-room__bar-wrap">
+              <div class="home-room__bar" style="--fill: 38%"></div>
+            </div>
+            <p class="home-room__note">норма 40–60%</p>
+          </div>
+        </article>
+
+        <article class="rl-card home-card" style="grid-column: 11 / 13; grid-row: 1 / 3;">
+          <header class="home-card__head">
+            <h2 class="home-card__title">RedHead</h2>
+          </header>
+          <div class="home-redhead">
+            <div class="home-redhead__item">
+              <div class="home-redhead__label">Вода</div>
+              <div class="home-redhead__progress-wrap">
+                <div class="home-redhead__progress" style="width: 60%"></div>
+              </div>
+              <div class="home-redhead__progress-text">1,2 из 2 л</div>
+            </div>
+            <div class="home-redhead__item">
+              <div class="home-redhead__label">Еда</div>
+              <div class="home-redhead__circles" role="img" aria-label="Еда 3 из 4">
+                <span class="home-redhead__circle filled"></span>
+                <span class="home-redhead__circle filled"></span>
+                <span class="home-redhead__circle filled"></span>
+                <span class="home-redhead__circle"></span>
+              </div>
+              <div class="home-redhead__progress-text">3 из 4</div>
+            </div>
+            <div class="home-redhead__item">
+              <div class="home-redhead__label">Напоминания</div>
+              <ul class="home-redhead__reminders">
+                <li><time>14:00</time><span>Таблетки</span></li>
+                <li><time>18:30</time><span>Тренировка</span></li>
+                <li><time>22:00</time><span>Вода перед сном</span></li>
+              </ul>
+            </div>
+            <a href="#" class="rl-btn rl-btn--ghost rl-btn--sm rl-btn--block">Открыть RedHead</a>
+          </div>
+        </article>
+
+        <article class="rl-card home-card" style="grid-column: 1 / 10; grid-row: 3;">
+          <header class="home-card__head">
+            <h2 class="home-card__title">Проекты</h2>
+          </header>
+          <div class="home-apps" role="list">
+            <a class="home-app" href="https://chat.redline.surf" target="_blank" rel="noopener" role="listitem"><span class="home-app__icon">💬</span><span class="home-app__name">Chat</span></a>
+            <a class="home-app" href="https://minecraft.redline.surf" target="_blank" rel="noopener" role="listitem"><span class="home-app__icon">⛏</span><span class="home-app__name">Minecraft</span></a>
+            <a class="home-app" href="https://cloud.home.redline.surf" target="_blank" rel="noopener" role="listitem"><span class="home-app__icon">☁</span><span class="home-app__name">Облако</span></a>
+            <a class="home-app" href="https://cloud.home.redline.surf/apps/photos/" target="_blank" rel="noopener" role="listitem"><span class="home-app__icon">📷</span><span class="home-app__name">Фото</span></a>
+            <a class="home-app" href="#" role="listitem"><span class="home-app__icon">📝</span><span class="home-app__name">Obsidian</span></a>
+            <a class="home-app" href="#" role="listitem"><span class="home-app__icon">🤖</span><span class="home-app__name">DvAI</span></a>
+            <a class="home-app" href="#" role="listitem"><span class="home-app__icon">🎯</span><span class="home-app__name">RedHead</span></a>
+          </div>
+        </article>
+
+        <article class="rl-card home-card home-card--interactive" style="grid-column: 10 / 13; grid-row: 3;" data-switch-tab="monitor">
+          <header class="home-card__head">
+            <h2 class="home-card__title">Состояние</h2>
+          </header>
+          <ul class="home-status">
+            <li><span>Fornex</span><span class="home-status__dot" aria-label="онлайн"></span><span class="home-status__text">онлайн</span></li>
+            <li><span>RU relay</span><span class="home-status__dot" aria-label="онлайн"></span><span class="home-status__text">онлайн</span></li>
+            <li><span>VPN</span><span class="home-status__dot" aria-label="3 входа"></span><span class="home-status__text">3 входа</span></li>
+            <li><span>Сайты</span><span class="home-status__dot" aria-label="6 из 6"></span><span class="home-status__text">6 из 6</span></li>
+          </ul>
+        </article>
+      </section>
+
+      <section class="home-panel" role="tabpanel" data-panel="smart" hidden>
+        <article class="rl-card home-card" style="grid-column: 1 / -1;">
+          <p style="color: var(--rl-color-text-muted); text-align: center; padding: var(--rl-space-8);">Демо: устройства появятся после подключения</p>
+        </article>
+        <article class="rl-card home-card home-device" style="grid-column: 1 / 4;">
+          <span class="home-device__icon">💡</span>
+          <h3 class="home-device__name">Свет в комнате</h3>
+          <div class="home-device__state" data-state="on">вкл</div>
+          <button class="home-device__switch" role="switch" aria-checked="true" aria-label="Свет в комнате"></button>
+        </article>
+        <article class="rl-card home-card home-device" style="grid-column: 4 / 7;">
+          <span class="home-device__icon">💡</span>
+          <h3 class="home-device__name">Свет в коридоре</h3>
+          <div class="home-device__state" data-state="off">выкл</div>
+          <button class="home-device__switch" role="switch" aria-checked="false" aria-label="Свет в коридоре"></button>
+        </article>
+        <article class="rl-card home-card home-device" style="grid-column: 7 / 10;">
+          <span class="home-device__icon">🔌</span>
+          <h3 class="home-device__name">Розетка ПК</h3>
+          <div class="home-device__state" data-state="on">вкл</div>
+          <button class="home-device__switch" role="switch" aria-checked="true" aria-label="Розетка ПК"></button>
+        </article>
+        <article class="rl-card home-card home-device" style="grid-column: 10 / 13;">
+          <span class="home-device__icon">🔥</span>
+          <h3 class="home-device__name">Обогреватель</h3>
+          <div class="home-device__state" data-state="off">выкл</div>
+          <button class="home-device__switch" role="switch" aria-checked="false" aria-label="Обогреватель"></button>
+        </article>
+        <article class="rl-card home-card home-device" style="grid-column: 1 / 4; grid-row: 3;">
+          <span class="home-device__icon">💧</span>
+          <h3 class="home-device__name">Увлажнитель</h3>
+          <div class="home-device__state" data-state="on">вкл</div>
+          <button class="home-device__switch" role="switch" aria-checked="true" aria-label="Увлажнитель"></button>
+        </article>
+        <article class="rl-card home-card home-device" style="grid-column: 4 / 7; grid-row: 3;">
+          <span class="home-device__icon">🚪</span>
+          <h3 class="home-device__name">Датчик двери</h3>
+          <div class="home-device__state" data-state="closed">закрыта</div>
+        </article>
+        <article class="rl-card home-card home-device" style="grid-column: 7 / 10; grid-row: 3;">
+          <span class="home-device__icon">💦</span>
+          <h3 class="home-device__name">Датчик протечки</h3>
+          <div class="home-device__state" data-state="dry">сухо</div>
+        </article>
+        <article class="rl-card home-card home-device" style="grid-column: 10 / 13; grid-row: 3;">
+          <span class="home-device__icon">📷</span>
+          <h3 class="home-device__name">Камера</h3>
+          <div class="home-device__state" data-state="online">онлайн</div>
+        </article>
+      </section>
+
+      <section class="home-panel" role="tabpanel" data-panel="monitor" hidden>
+        <article class="rl-card home-card" style="grid-column: 1 / 5;">
+          <header class="home-card__head">
+            <h2 class="home-card__title">Fornex · VPN</h2>
+            <span class="rl-badge" style="background: #22c55e;">онлайн</span>
+          </header>
+          <ul class="home-monitor__metrics">
+            <li><span>ЦП</span><span class="home-monitor__value">12%</span><div class="home-monitor__bar" style="width: 12%"></div></li>
+            <li><span>Память</span><span class="home-monitor__value">41%</span><div class="home-monitor__bar" style="width: 41%"></div></li>
+            <li><span>Диск</span><span class="home-monitor__value">33%</span><div class="home-monitor__bar" style="width: 33%"></div></li>
+          </ul>
+          <p class="home-monitor__detail">Трафик: 18 ГБ сегодня · 412 ГБ за месяц</p>
+          <p class="home-monitor__detail">Пинг 48 мс</p>
+        </article>
+
+        <article class="rl-card home-card" style="grid-column: 5 / 9;">
+          <header class="home-card__head">
+            <h2 class="home-card__title">RU relay · AESA</h2>
+            <span class="rl-badge" style="background: #22c55e;">онлайн</span>
+          </header>
+          <ul class="home-monitor__metrics">
+            <li><span>ЦП</span><span class="home-monitor__value">7%</span><div class="home-monitor__bar" style="width: 7%"></div></li>
+            <li><span>Память</span><span class="home-monitor__value">28%</span><div class="home-monitor__bar" style="width: 28%"></div></li>
+            <li><span>Диск</span><span class="home-monitor__value">19%</span><div class="home-monitor__bar" style="width: 19%"></div></li>
+          </ul>
+          <p class="home-monitor__detail">Порты 443, 8443 открыты</p>
+          <p class="home-monitor__detail">Пинг 21 мс</p>
+        </article>
+
+        <article class="rl-card home-card" style="grid-column: 9 / 13;">
+          <header class="home-card__head">
+            <h2 class="home-card__title">VPN</h2>
+          </header>
+          <ul class="home-vpn">
+            <li><span>Прямой вход</span><span class="home-status__dot" style="background: #22c55e;"></span><span>онлайн</span></li>
+            <li><span>Через RU relay</span><span class="home-status__dot" style="background: #22c55e;"></span><span>онлайн</span></li>
+            <li><span>Через CDN</span><span class="home-status__dot" style="background: #22c55e;"></span><span>онлайн</span></li>
+            <li><span>Выход через Fornex</span><span class="home-status__dot" style="background: #22c55e;"></span><span>онлайн</span></li>
+          </ul>
+          <p class="home-vpn__connections">Активные соединения: 3</p>
+          <ul class="home-vpn__clients">
+            <li><span>Телефон</span><span>2,1 Мбит/с</span></li>
+            <li><span>ПК</span><span>0,4 Мбит/с</span></li>
+            <li><span>Ноутбук</span><span>0 Мбит/с</span></li>
+          </ul>
+        </article>
+
+        <article class="rl-card home-card" style="grid-column: 1 / 9; grid-row: 2;">
+          <header class="home-card__head">
+            <h2 class="home-card__title">Сайты и сервисы</h2>
+          </header>
+          <ul class="home-services">
+            <li><span class="home-status__dot" style="background: #22c55e;"></span><span>Чат</span><span class="home-services__detail">Matrix</span></li>
+            <li><span class="home-status__dot" style="background: #22c55e;"></span><span>Сайт Minecraft</span></li>
+            <li><span class="home-status__dot" style="background: #22c55e;"></span><span>Облако</span></li>
+            <li><span class="home-status__dot" style="background: #22c55e;"></span><span>CDN-вход</span></li>
+            <li><span class="home-status__dot" style="background: #22c55e;"></span><span>Obsidian LiveSync</span></li>
+            <li><span class="home-status__dot" style="background: #22c55e;"></span><span>Сертификаты</span><span class="home-services__detail">до 14.02</span></li>
+            <li><span class="home-status__dot" style="background: #22c55e;"></span><span>Бэкапы</span><span class="home-services__detail">сегодня 04:00</span></li>
+            <li><span class="home-status__dot" style="background: #22c55e;"></span><span>Caddy</span></li>
+          </ul>
+        </article>
+
+        <article class="rl-card home-card" style="grid-column: 9 / 13; grid-row: 2;">
+          <header class="home-card__head">
+            <h2 class="home-card__title">События</h2>
+          </header>
+          <ul class="home-events">
+            <li><time>вчера 03:12</time><span>RU relay недоступен 2 мин</span></li>
+            <li><time>14.12</time><span>сертификат chat обновлён</span></li>
+            <li><time>13.12</time><span>Fornex: плановое обслуживание</span></li>
+            <li><time>12.12</time><span>VPN: новый клиент «Ноутбук»</span></li>
+            <li><time>10.12</time><span>Бэкап Облака завершён (42 ГБ)</span></li>
+          </ul>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="../../packages/redline-ui/src/index.js"></script>
+  <script type="module" src="./home.js"></script>
+</body>
+</html>

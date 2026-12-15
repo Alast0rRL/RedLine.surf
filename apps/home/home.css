@@ -1,0 +1,705 @@
+/* ============ Redline Home Dashboard ============ */
+
+:root {
+  --home-gap: 20px;
+  --home-padding: 24px 28px;
+  --home-header-h: 64px;
+  --home-max-w: 1920px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  height: 100%;
+  margin: 0;
+  font-family: var(--rl-font-body);
+  background: var(--rl-color-bg);
+  color: var(--rl-color-text);
+  overflow: hidden;
+}
+
+@media (max-width: 1099px) {
+  html, body { overflow: auto; }
+}
+
+rl-red-lines {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.home {
+  position: relative;
+  z-index: 1;
+  height: 100vh;
+  display: grid;
+  grid-template-rows: var(--home-header-h) 1fr;
+  gap: var(--home-gap);
+  padding: var(--home-padding);
+  max-width: var(--home-max-w);
+  margin: 0 auto;
+  box-sizing: border-box;
+  min-height: 0;
+}
+
+@media (max-width: 1099px) {
+  .home {
+    height: auto;
+    min-height: 100vh;
+    grid-template-rows: auto 1fr;
+    padding: var(--rl-space-4) var(--rl-space-5);
+  }
+}
+
+/* ============ Header ============ */
+.home-bar {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: var(--home-gap);
+  align-items: center;
+  height: var(--home-header-h);
+}
+
+@media (max-width: 1099px) {
+  .home-bar {
+    grid-template-columns: 1fr auto;
+    grid-template-rows: auto auto;
+    height: auto;
+    gap: var(--rl-space-3);
+    padding-bottom: var(--rl-space-3);
+    border-bottom: 1px solid var(--rl-color-border);
+  }
+  .home-bar > *:nth-child(1) { grid-column: 1; grid-row: 1; }
+  .home-bar > *:nth-child(3) { grid-column: 2; grid-row: 1; justify-self: end; }
+  .home-tabs { grid-column: 1 / -1; grid-row: 2; justify-self: stretch; }
+}
+
+.home-logo {
+  grid-column: 1 / 4;
+  margin: 0;
+  font-family: var(--rl-font-display);
+  font-size: 34px;
+  font-weight: 900;
+  letter-spacing: -0.05em;
+  text-transform: uppercase;
+  line-height: 1;
+  color: var(--rl-color-text);
+}
+.home-logo span { color: var(--rl-red-500); }
+
+@media (max-width: 1099px) {
+  .home-logo { font-size: 28px; }
+}
+
+.home-tabs {
+  grid-column: 4 / 10;
+  justify-self: center;
+  height: 44px;
+}
+.home-tabs .rl-tabs { height: 100%; }
+.home-tabs .rl-tab { height: 36px; }
+
+@media (max-width: 1099px) {
+  .home-tabs { justify-self: stretch; }
+  .home-tabs .rl-tabs { width: 100%; justify-content: space-between; }
+  .home-tabs .rl-tab { flex: 1; text-align: center; padding: 0 var(--rl-space-3); }
+}
+
+.home-bar__right {
+  grid-column: 10 / 13;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+@media (max-width: 1099px) {
+  .home-bar__right { grid-column: 2; grid-row: 1; justify-self: end; }
+}
+
+.home-clock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1;
+}
+.home-clock__time {
+  font-family: var(--rl-font-display);
+  font-size: 22px;
+  font-weight: 900;
+  color: var(--rl-color-text);
+}
+.home-clock__date {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--rl-color-text-muted);
+}
+
+.home-icon-btn {
+  width: 44px;
+  height: 44px;
+  --_h: 44px;
+  border-radius: var(--rl-radius-full);
+}
+[data-theme="light"] .home-icon-btn__sun { display: none; }
+[data-theme="dark"] .home-icon-btn__moon { display: none; }
+
+/* ============ Panels ============ */
+.home-panels {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (max-width: 1099px) {
+  .home-panels { overflow: visible; }
+}
+
+.home-panel {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  grid-auto-rows: 1fr;
+  gap: var(--home-gap);
+  min-height: 0;
+  overflow: auto;
+}
+
+@media (max-width: 1099px) {
+  .home-panel {
+    grid-template-columns: 1fr;
+    grid-auto-rows: auto;
+    gap: var(--rl-space-4);
+    overflow: visible;
+    position: static;
+  }
+  .home-panel[hidden] { display: none; }
+}
+
+/* ============ Cards ============ */
+.home-card {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 20px 22px;
+}
+
+@media (max-width: 1099px) {
+  .home-card { grid-column: 1 / -1 !important; grid-row: auto !important; }
+}
+
+.home-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+  gap: var(--rl-space-2);
+}
+.home-card__title {
+  margin: 0;
+  font-family: var(--rl-font-display);
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--rl-color-text);
+  position: relative;
+  padding-left: 20px;
+}
+.home-card__title::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--rl-red-500);
+  box-shadow: 0 0 8px rgb(var(--rl-red-500-rgb) / 0.6);
+}
+
+.home-card__actions {
+  display: flex;
+  gap: var(--rl-space-2);
+  margin-top: auto;
+}
+
+/* ============ Camera Card ============ */
+.home-camera {
+  flex: 1;
+  position: relative;
+  background: #000;
+  border-radius: 16px;
+  overflow: hidden;
+  background-image: radial-gradient(ellipse at center, rgb(var(--rl-red-500-rgb) / 0.08) 0%, transparent 70%);
+}
+.home-camera__placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--rl-color-text-muted);
+  font-size: 14px;
+  pointer-events: none;
+}
+
+.home-live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--rl-radius-full);
+  background: rgb(var(--rl-red-500-rgb) / 0.15);
+  color: var(--rl-red-500);
+  font-family: var(--rl-font-display);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.home-live-badge__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--rl-red-500);
+  animation: home-pulse 1.5s ease-in-out infinite;
+}
+@keyframes home-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.5; transform: scale(0.8); }
+}
+
+/* ============ Weather Card ============ */
+.home-weather {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.home-weather__temp {
+  font-family: var(--rl-font-display);
+  font-size: 48px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--rl-color-text);
+}
+.home-weather__desc {
+  font-size: 13px;
+  color: var(--rl-color-text-muted);
+}
+.home-weather__hourly {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+.home-weather__hour {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 4px;
+  background: var(--rl-color-fill);
+  border-radius: var(--rl-radius-md);
+  font-size: 11px;
+}
+.home-weather__hour-time { font-weight: 700; color: var(--rl-color-text); }
+.home-weather__hour-temp { color: var(--rl-color-text-muted); }
+.home-weather__hour-icon { font-size: 14px; }
+
+/* ============ Room Card ============ */
+.home-room {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.home-room__metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.home-room__metric { text-align: center; }
+.home-room__value {
+  font-family: var(--rl-font-display);
+  font-size: 36px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--rl-color-text);
+}
+.home-room__label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--rl-color-text-muted);
+  margin-top: 4px;
+}
+.home-room__bar-wrap {
+  height: 6px;
+  background: var(--rl-color-fill);
+  border-radius: var(--rl-radius-full);
+  overflow: hidden;
+}
+.home-room__bar {
+  height: 100%;
+  width: var(--fill, 0%);
+  background: linear-gradient(90deg, var(--rl-red-500), var(--rl-red-400));
+  border-radius: var(--rl-radius-full);
+  transition: width 0.5s var(--rl-ease-out-expo);
+}
+.home-room__note {
+  margin: 0;
+  font-size: 11px;
+  color: var(--rl-color-text-muted);
+  text-align: center;
+}
+
+/* ============ RedHead Card ============ */
+.home-redhead { display: flex; flex-direction: column; gap: 14px; }
+.home-redhead__item { display: flex; flex-direction: column; gap: 6px; }
+.home-redhead__label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--rl-color-text-muted);
+}
+.home-redhead__progress-wrap {
+  height: 8px;
+  background: var(--rl-color-fill);
+  border-radius: var(--rl-radius-full);
+  overflow: hidden;
+}
+.home-redhead__progress {
+  height: 100%;
+  background: linear-gradient(90deg, var(--rl-red-500), var(--rl-red-400));
+  border-radius: var(--rl-radius-full);
+  transition: width 0.5s var(--rl-ease-out-expo);
+}
+.home-redhead__progress-text {
+  font-size: 12px;
+  color: var(--rl-color-text-muted);
+  text-align: right;
+}
+.home-redhead__circles {
+  display: flex;
+  gap: 6px;
+}
+.home-redhead__circle {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid var(--rl-color-border-strong);
+  background: var(--rl-color-surface);
+  transition: all 0.2s var(--rl-ease-standard);
+}
+.home-redhead__circle.filled {
+  background: var(--rl-red-500);
+  border-color: var(--rl-red-500);
+  box-shadow: 0 0 8px rgb(var(--rl-red-500-rgb) / 0.5);
+}
+.home-redhead__reminders {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.home-redhead__reminders li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+}
+.home-redhead__reminders time {
+  font-family: var(--rl-font-display);
+  font-weight: 900;
+  color: var(--rl-color-text);
+  white-space: nowrap;
+}
+.home-redhead__reminders span { color: var(--rl-color-text-muted); }
+
+/* ============ Apps Row ============ */
+.home-apps {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 14px;
+  margin-top: 4px;
+}
+@media (max-width: 1099px) {
+  .home-apps { grid-template-columns: repeat(4, 1fr); }
+}
+@media (max-width: 639px) {
+  .home-apps { grid-template-columns: repeat(3, 1fr); }
+}
+.home-app {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 96px;
+  padding: 12px;
+  border: 1px solid var(--rl-color-border);
+  border-radius: var(--rl-radius-xl);
+  background: var(--rl-color-surface-glass);
+  text-decoration: none;
+  color: var(--rl-color-text);
+  transition:
+    border-color 0.3s var(--rl-ease-standard),
+    transform 0.3s var(--rl-ease-out-expo),
+    box-shadow 0.3s var(--rl-ease-standard);
+}
+.home-app:hover {
+  border-color: var(--rl-red-500);
+  transform: translateY(-3px);
+  box-shadow: 0 12px 32px rgb(var(--rl-red-500-rgb) / 0.25);
+}
+.home-app__icon {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--rl-color-border);
+  border-radius: 14px;
+  background: var(--rl-color-surface);
+  font-size: 20px;
+}
+.home-app__name {
+  font-family: var(--rl-font-display);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-align: center;
+  color: var(--rl-color-text-muted);
+}
+.home-app:hover .home-app__name { color: var(--rl-red-500); }
+
+/* ============ Status Card ============ */
+.home-status {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.home-status li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.home-status li > span:first-child { flex: 1; color: var(--rl-color-text); }
+.home-status__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 8px #22c55e, 0 0 16px rgb(34 197 94 / 0.5);
+  flex-shrink: 0;
+}
+.home-status__text {
+  color: var(--rl-color-text-muted);
+  white-space: nowrap;
+}
+
+/* ============ Smart Home Devices ============ */
+.home-device {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 24px 16px;
+}
+.home-device__icon { font-size: 32px; margin-bottom: 12px; }
+.home-device__name {
+  margin: 0 0 8px;
+  font-family: var(--rl-font-display);
+  font-size: 14px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--rl-color-text);
+}
+.home-device__state {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--rl-color-text-muted);
+  margin-bottom: 16px;
+  text-transform: capitalize;
+}
+.home-device__state[data-state="on"] { color: var(--rl-red-500); }
+.home-device__state[data-state="online"] { color: #22c55e; }
+.home-device__state[data-state="closed"],
+.home-device__state[data-state="dry"] { color: var(--rl-color-text-muted); }
+
+.home-device__switch {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--rl-radius-full);
+  background: var(--rl-color-fill);
+  cursor: pointer;
+  transition: background 0.3s var(--rl-ease-standard);
+}
+.home-device__switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 4px rgb(0 0 0 / 0.2);
+  transition: transform 0.2s var(--rl-ease-standard), background 0.2s var(--rl-ease-standard);
+}
+.home-device__switch[aria-checked="true"] {
+  background: var(--rl-red-500);
+}
+.home-device__switch[aria-checked="true"]::after {
+  transform: translateX(20px);
+}
+.home-device__switch:focus-visible {
+  outline: 2px solid var(--rl-red-500);
+  outline-offset: 2px;
+}
+
+/* ============ Monitor Cards ============ */
+.home-monitor__metrics {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.home-monitor__metrics li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+.home-monitor__metrics span:first-child { color: var(--rl-color-text-muted); }
+.home-monitor__value {
+  font-family: var(--rl-font-display);
+  font-weight: 900;
+  color: var(--rl-color-text);
+  text-align: right;
+}
+.home-monitor__bar {
+  height: 6px;
+  min-width: 60px;
+  background: var(--rl-color-fill);
+  border-radius: var(--rl-radius-full);
+  overflow: hidden;
+}
+.home-monitor__bar::before {
+  content: '';
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, var(--rl-red-500), var(--rl-red-400));
+  border-radius: var(--rl-radius-full);
+}
+.home-monitor__detail {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--rl-color-text-muted);
+}
+
+.home-vpn {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.home-vpn li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.home-vpn li > span:first-child { flex: 1; color: var(--rl-color-text); }
+.home-vpn__connections {
+  margin: 12px 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--rl-color-text-muted);
+}
+.home-vpn__clients {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.home-vpn__clients li {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--rl-color-text-muted);
+}
+.home-vpn__clients span:last-child {
+  font-family: var(--rl-font-display);
+  font-weight: 900;
+  color: var(--rl-color-text);
+}
+
+.home-services {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px 16px;
+}
+@media (max-width: 1099px) {
+  .home-services { grid-template-columns: 1fr; }
+}
+.home-services li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.home-services__detail {
+  margin-left: auto;
+  color: var(--rl-color-text-muted);
+  font-size: 11px;
+}
+
+.home-events {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.home-events li {
+  display: flex;
+  gap: 10px;
+  font-size: 12px;
+  align-items: flex-start;
+}
+.home-events time {
+  color: var(--rl-color-text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.home-events span { color: var(--rl-color-text); }

@@ -403,3 +403,36 @@ textarea.rl-input { resize: vertical; min-height: 6rem; }
   .rl-skeleton { animation: none; }
   .rl-btn--primary:hover { translate: none; }
 }
+
+/* ============ Tabs (переключатель вкладок) ============ */
+.rl-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--rl-color-border);
+  border-radius: var(--rl-radius-full);
+  background: var(--rl-color-surface-glass);
+}
+.rl-tab {
+  height: 36px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: var(--rl-radius-full);
+  background: transparent;
+  color: var(--rl-color-text-muted);
+  font-family: var(--rl-font-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.3s, color 0.3s;
+}
+.rl-tab:hover {
+  color: var(--rl-color-text);
+}
+.rl-tab[aria-selected="true"] {
+  background: var(--rl-red-500);
+  color: #fff;
+  box-shadow: 0 8px 24px rgb(var(--rl-red-500-rgb) / 0.35);
+}
