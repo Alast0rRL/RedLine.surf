@@ -2,6 +2,12 @@
 
 Монорепо домашнего сервера [redline.surf](https://redline.surf).
 
+**Redline — суперапп:** одно приложение (чат на Matrix с Android-оболочкой) и вокруг него все сервисы
+владельца — помощница RedHead, сайт Minecraft и сам **домашний сервер** (панель Homepage
+[home.redline.surf](https://home.redline.surf), Dockge, облако Nextcloud, Obsidian). Всё это — части Redline,
+а не отдельные проекты. Конфигурация домашнего сервера (Homepage, стеки Dockge в `/opt/stacks`) описана
+в соседнем репозитории `infra` (`infra/hosts/home.md`).
+
 ```
 apps/site/            Redline Minecraft — сайт сервера minecraft.redline.surf (FastAPI + Jinja + Tailwind)
 apps/chat/            Redline Chat — семейный мессенджер, PWA-клиент Matrix (React + matrix-js-sdk)
