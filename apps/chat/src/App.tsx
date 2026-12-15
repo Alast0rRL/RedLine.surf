@@ -6,6 +6,7 @@ import { navigate, useHashRoute } from './hooks/useHashRoute';
 import { useEdgeSwipeBack } from './hooks/useEdgeSwipeBack';
 import { Button, Card, Icon, Modal, RedLines } from './components/ui';
 import { Waves } from './components/Waves';
+import { UpdateBanner } from './components/UpdateBanner';
 import { useSmoothWheelSelector } from './hooks/useSmoothWheel';
 import { useNativeEvents } from './hooks/useNativeEvents';
 import { isPinUser } from './lib/pin';
@@ -375,5 +376,5 @@ function AppContent() {
 }
 
 export function App() {
-  return <><AppContent /><CallHost /></>;
+  return <><AppContent /><CallHost /><UpdateBanner /></>;
 }
