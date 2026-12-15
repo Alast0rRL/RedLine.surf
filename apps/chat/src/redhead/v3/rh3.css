@@ -318,6 +318,8 @@
 }
 .rh3-meal__input input[type='text']:focus { outline: none; border-color: var(--rl-color-accent, currentColor); }
 .rh3-meal__hint { margin: var(--rl-space-3) 0 0; font-size: var(--rl-text-sm); color: var(--rl-color-text-muted); }
+.rh3-vahta__text { margin: 0 0 var(--rl-space-3); white-space: pre-wrap; }
+.rh3-vahta__actions { display: flex; gap: var(--rl-space-2); flex-wrap: wrap; }
 .rh3-meal .rl-modal__actions > .rl-btn { flex: 1 1 0; }
 
 /* ---------- история еды и воды (HistoryModal) ---------- */

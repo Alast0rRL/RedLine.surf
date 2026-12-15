@@ -134,7 +134,7 @@ async def redline_client(db, food_env, aiohttp_client, aiohttp_server, tmp_path)
     calendar = FakeCalendar()
     tasks = FakeTasks()
 
-    dialog = RedlineDialog(food, chat_id=111, on_water=on_water)
+    dialog = RedlineDialog(food, chat_id=111, on_water=on_water, vahta=vahta, reminders=reminders)
     redline = RedlineService(feed, auth, pusher, dialog, settings,
                              vahta=vahta, reminders=reminders, calendar=calendar, tasks=tasks)
 
@@ -185,7 +185,8 @@ async def test_dashboard_empty_db(redline_client):
     r = await redline_client.get("/api/v1/redline/dashboard", headers=MATRIX_H)
     assert r.status == 200
     d = await r.json()
-    assert set(d) == {"mode", "counter", "session", "food", "water", "monitor", "tasks", "phrase", "meal_due"}
+    assert set(d) == {"mode", "counter", "session", "food", "water", "monitor", "tasks", "phrase", "meal_due", "vahta_due"}
+    assert d["vahta_due"] is None
     assert d["session"] is None  # календаря в тесте нет — про сессию ничего не знаем
     assert d["mode"] == "home"
     assert d["counter"] == {"label": "до дома", "days": None}
@@ -446,3 +447,41 @@ def test_session_active_one_day_exam_and_none():
     assert _session_block(exam)["days"] == 5
     assert _session_block(_parse_where([], today))["state"] == "none"
     assert _session_block(None) is None
+
+async def test_dashboard_vahta_due_zinc_and_action_item0(redline_client):
+    # Открытая проверка цинка дневной смены: наг уже ушёл (sends=1) — окно должно вернуться.
+    await redline_client.vahta.enable()
+    now = redline_client.clock()
+    await redline_client.db.execute(
+        "INSERT INTO vahta_checks(local_date, meal, status, sends, next_at, created_at) "
+        "VALUES (?, 'zinc', 'open', 1, ?, ?)",
+        (now.date().isoformat(), to_iso(now), to_iso(now)),
+    )
+    await redline_client.db.commit()
+    d = await (await redline_client.get("/api/v1/redline/dashboard", headers=MATRIX_H)).json()
+    vd = d["vahta_due"]
+    assert vd["kind"] == "zinc"
+    assert vd["check_id"] > 0
+    assert "Цинк" in vd["text"]
+    assert any(a["action"].startswith("vn:took:") for a in vd["actions"])
+
+    # sends=0 — напоминания ещё не было, окна нет.
+    await redline_client.db.execute("UPDATE vahta_checks SET sends = 0")
+    await redline_client.db.commit()
+    d2 = await (await redline_client.get("/api/v1/redline/dashboard", headers=MATRIX_H)).json()
+    assert d2["vahta_due"] is None
+
+    # Вернули sends=1 и нажали «Принял» с item_id=0 (вне ленты) — проверка закроется.
+    await redline_client.db.execute("UPDATE vahta_checks SET sends = 1")
+    await redline_client.db.commit()
+    action = f"vn:took:{vd['check_id']}"
+    # кладём в ленту сообщение с этой кнопкой, чтобы find_action его нашёл
+    await redline_client.redline.feed.add("out", "vahta", "напоминание", actions=[{"label": "ok", "action": action}])
+    r = await redline_client.post("/api/v1/redline/action", headers=MATRIX_H, json={"item_id": 0, "action": action})
+    assert r.status == 200
+    body = await r.json()
+    assert body["cleared"] > 0
+    assert body["items"][0]["text"]
+    cur = await redline_client.db.execute("SELECT status FROM vahta_checks WHERE id = ?", (vd["check_id"],))
+    row = await cur.fetchone()
+    assert row["status"] == "taken"

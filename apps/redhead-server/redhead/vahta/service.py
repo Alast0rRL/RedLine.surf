@@ -402,6 +402,18 @@ class VahtaService:
                 return c
         return None
 
+    async def open_due(self) -> list[Check]:
+        """Открытые проверки цинка/воды, по которым уже ушло напоминание (sends >= 1).
+        Для всплывающего окна на главном экране: цинк первым, потом вода, затем по id."""
+        out = []
+        for c in await self._open():
+            meal = CHECKS_BY_KEY.get(c.meal)
+            if meal is None or meal.kind not in ("zinc", "water") or c.sends < 1:
+                continue
+            out.append(c)
+        out.sort(key=lambda c: (0 if CHECKS_BY_KEY[c.meal].kind == "zinc" else 1, c.id))
+        return out
+
     async def close_meal(self, day: date, key: str, status: str) -> Check | None:
         """Закрыть открытую проверку приёма key за день day (окно «пора внести еду» в RedHead:
         «Не ел» там = «🙅 Не ел» здесь). None — такой открытой проверки нет."""

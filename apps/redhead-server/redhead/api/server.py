@@ -518,6 +518,27 @@ def create_app(
         except Exception:  # noqa: BLE001
             log.exception("API Redline: окно еды")
             result["meal_due"] = None
+        try:  # окно цинка/воды на вахте: сбой не должен ронять экран
+            if redline.vahta is None:
+                result["vahta_due"] = None
+            else:
+                checks = await redline.vahta.open_due()  # type: ignore[union-attr]
+                if checks:
+                    c = checks[0]
+                    from redhead.bot.vahta_loop import nag_actions, nag_text
+                    from redhead.vahta.service import CHECKS_BY_KEY
+                    meal = CHECKS_BY_KEY[c.meal]
+                    result["vahta_due"] = {
+                        "check_id": c.id,
+                        "kind": meal.kind,
+                        "text": nag_text(meal, max(c.sends - 1, 0)),
+                        "actions": nag_actions(c),
+                    }
+                else:
+                    result["vahta_due"] = None
+        except Exception:  # noqa: BLE001
+            log.exception("API Redline: окно вахты")
+            result["vahta_due"] = None
         return web.json_response(result)
 
     # ------------------------------------------------------------------ окно «пора внести еду»
@@ -726,21 +747,29 @@ def create_app(
 
         Тело: {"item_id": id сообщения с кнопками, "action": "rv:d:12"}. Устаревшее или
         неизвестное действие — 409 (кнопки у сообщения всё равно убираются клиентом).
+        item_id == 0 — нажатие вне ленты (например, из окна на экране): запись ищем по action.
         """
         data = await _json(request)
         item_id, action = data.get("item_id"), data.get("action")
-        if isinstance(item_id, bool) or not isinstance(item_id, int) or item_id <= 0:
+        if isinstance(item_id, bool) or not isinstance(item_id, int) or item_id < 0:
             return web.json_response({"error": "item_id: номер сообщения"}, status=400)
         if not isinstance(action, str) or not (1 <= len(action) <= 200):
             return web.json_response({"error": "action: строка 1..200"}, status=400)
         reply = await redline.dialog.handle_action(action)  # type: ignore[union-attr]
         if reply is None:
             return web.json_response({"error": "Действие уже не актуально"}, status=409)
-        await redline.feed.clear_actions(item_id)  # type: ignore[union-attr]
+        cleared = item_id
+        if item_id == 0:
+            found = await redline.feed.find_action(action)  # type: ignore[union-attr]
+            if found is not None:
+                cleared = found
+                await redline.feed.clear_actions(found)  # type: ignore[union-attr]
+        else:
+            await redline.feed.clear_actions(item_id)  # type: ignore[union-attr]
         # Ответ на нажатие — только в ленту, без пуша: владелец и так смотрит на экран
         item = await redline.feed.add("out", "reply", reply.text,  # type: ignore[union-attr]
                                       actions=reply.actions, image=reply.image)
-        return web.json_response({"items": [item] if item else [], "cleared": item_id})
+        return web.json_response({"items": [item] if item else [], "cleared": cleared})
 
     async def redline_note(request: web.Request) -> web.Response:
         """Заметка Obsidian из Redline: multipart с полем text и файлами (до 10, по 20 МБ)."""
