@@ -15,7 +15,7 @@ import {
   type RedHeadItem,
 } from './api';
 import type { MatrixClient } from 'matrix-js-sdk';
-import { clearNativeWaterReminder } from '../lib/native';
+import { clearNativeMealReminder, clearNativeWaterReminder } from '../lib/native';
 import { useRedHeadPush } from './usePush';
 import '../styles/redhead.css';
 
@@ -171,6 +171,7 @@ export function RedHeadScreen() {
     setError(null);
     try {
       const res = await sendMessage(client, value);
+      clearNativeMealReminder(); // текст в ленте тоже записывает еду
       if (fromInput) setText('');
       takeItems(res.items ?? []);
     } catch (e) {
@@ -204,6 +205,7 @@ export function RedHeadScreen() {
     setError(null);
     try {
       takeItems((await sendPhoto(client, file)).items ?? []);
+      clearNativeMealReminder();
     } catch (err) {
       if (err instanceof RedHeadAuthError) setAuthError(true);
       else setError(err instanceof Error ? err.message : 'Не удалось отправить фото');

@@ -38,6 +38,8 @@ export interface RedlineNativeApi {
   soundId?(kind: string): string;
   /** Снять напоминание о воде (сборка 10+). */
   clearWaterReminder?(): void;
+  /** Снять напоминание «пора внести еду» (сборка 10+). */
+  clearMealReminder?(): void;
 }
 
 export interface NativeGalleryItem {
@@ -133,6 +135,15 @@ export async function saveNativeFromUrl(url: string, name: string): Promise<bool
 export function clearNativeWaterReminder(): void {
   try {
     nativeApi?.clearWaterReminder?.();
+  } catch {
+    /* старый WebView/браузер */
+  }
+}
+
+/** Снять нативное напоминание «пора внести еду» (в браузере/старом APK — нет операции). */
+export function clearNativeMealReminder(): void {
+  try {
+    nativeApi?.clearMealReminder?.();
   } catch {
     /* старый WebView/браузер */
   }

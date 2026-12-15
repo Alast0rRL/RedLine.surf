@@ -78,6 +78,10 @@ class NativeBridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun clearWaterReminder() = Notifier.clearWater(ctx)
 
+    /** Еда внесена или напоминание отвечено — снять висящее уведомление «пора внести еду». */
+    @JavascriptInterface
+    fun clearMealReminder() = Notifier.clearMeal(ctx)
+
     /** Цвет шапки страницы → цвет статус-бара; dark = тёмный фон (светлые значки). */
     @JavascriptInterface
     fun setTheme(color: String, dark: Boolean) = activity.runOnUiThread { activity.applyTheme(color, dark) }

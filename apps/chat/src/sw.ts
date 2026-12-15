@@ -102,7 +102,8 @@ self.addEventListener('push', (event) => {
           tag: 'mari',
           icon: '/icons/icon-192.png',
           badge: '/icons/badge-96.png',
-          data: { route: REDHEAD_SECTIONS.has(p.section ?? '') ? `/#/redhead/${p.section}` : '/#/redhead', mari: true },
+          // «meal» (пора внести еду) открывает раздел еды
+          data: { route: p.section === 'meal' ? '/#/redhead/food' : REDHEAD_SECTIONS.has(p.section ?? '') ? `/#/redhead/${p.section}` : '/#/redhead', mari: true },
           ...({ renotify: true, vibrate: [300, 150, 300] } as object),
         });
         return;
