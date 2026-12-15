@@ -32,7 +32,7 @@
   /* верхний отступ — максимум из safe-area (браузер) и вставки от нативной оболочки */
   --safe-top: max(env(safe-area-inset-top, 0px), var(--native-inset-top, 0px));
   --chat-safe-top: var(--safe-top);
-  --chat-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --chat-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--native-inset-bottom, 0px)); /* в Android-оболочке страница уходит под панель навигации */
 }
 
 :root {
