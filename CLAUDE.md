@@ -41,6 +41,13 @@
 - Сторож багов `redline-bug-agent` на сервере сам коммитит в `main` и выкладывает чат — перед работой `git pull`.
 - APK: `apps/android/sign.ps1`, затем `scripts/publish-apk.ps1` — всем только по слову владельца.
 
+## Бот «Баги» (@bugs:redline.surf)
+- Баги присылают в личку бота. Прочитать: `node scripts/bugs.mjs` (новые; `--all` — все), вложения — `bug-reports/` (личные данные, не в git).
+- **Исправленный баг из чата удаляется.** После выкладки — `node scripts/bugs.mjs --done "итог" <event_id>…`: итог автору
+  и удаление сообщений о баге. Неисправленное / ждущее ответа не удалять — `--reply <event_id> "текст"`.
+- Сторож на сервере (`scripts/bug-agent.mjs`) удаляет баг и итог, когда автор отвечает «ок»; «откати» — откат.
+  Баг, который сторож уже «Взял в работу», вручную не брать.
+
 ## Команды
 - `pnpm install`
 - `pnpm --filter @redline/chat dev` — http://localhost:5173 (нужен `apps/chat/public/config.json`, см. `config.example.json`)
