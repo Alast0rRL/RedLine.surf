@@ -313,19 +313,26 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
 
   const setWater = (w: RedHeadWater) => setData((d) => (d ? { ...d, water: w } : d));
 
+  // ref, а не только state: двойное касание успевало отправить два запроса до перерисовки
+  // (в базе две записи по 250 мл в одну секунду, баг из бота 14.12.2026)
+  const waterLock = useRef(false);
   const onWater250 = async () => {
-    if (waterBusy) return;
+    if (waterBusy || waterLock.current) return;
+    waterLock.current = true;
     setWaterBusy(true);
     try {
       const r = await addWater(client, 250);
       setWater(r.water);
+      void load(); // и всё остальное с сервера — вдруг ответ пришёл позже других обновлений
       setNow(Date.now());
       window.clearTimeout(undoTimer.current);
       setUndo({ id: r.undo_id, text: 'Записано +250 мл' });
       undoTimer.current = window.setTimeout(() => setUndo(null), UNDO_MS);
     } catch (e) {
       toast(apiError(e instanceof Error ? e.message : '', 0) || 'Не удалось записать воду', { variant: 'error' });
+      void load(); // запрос мог дойти до сервера, а ответ — потеряться: показываем, что записано
     } finally {
+      waterLock.current = false;
       setWaterBusy(false);
     }
   };
