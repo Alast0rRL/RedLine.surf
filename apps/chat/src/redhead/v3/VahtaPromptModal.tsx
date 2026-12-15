@@ -1,0 +1,68 @@
+import { useState } from 'react';
+import type { MatrixClient } from 'matrix-js-sdk';
+import { Button, Modal, toast } from '../../components/ui';
+import { apiError, doAction, type RedHeadItem, type RedHeadVahtaDue } from '../api';
+
+/*
+ * Окно подтверждения цинка/воды на вахте поверх экрана RedHead. Сервер отдаёт открытую проверку
+ * (vahta_due в /mari/dashboard) после того, как наг уже ушёл в ленту; действия те же, что и у кнопок
+ * в ленте (vn:took / vn:drink / vn:skip). item_id = 0 — нажатие вне ленты, сервер сам найдёт запись.
+ * Крестик/Esc просто прячет окно до следующего напоминания (новый текст — снова покажем).
+ */
+
+const errText = (e: unknown) => apiError(e instanceof Error ? e.message : '', 0);
+
+const firstLine = (items: RedHeadItem[]) => {
+  const out = items.find((it) => it.direction !== 'in');
+  return out?.text.split('\n')[0]?.trim() || 'Готово';
+};
+
+export function VahtaPromptModal({
+  client,
+  due,
+  onDone,
+  onHide,
+}: {
+  client: MatrixClient;
+  due: RedHeadVahtaDue;
+  onDone: () => void;
+  onHide: () => void;
+}) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const title = due.kind === 'zinc' ? '💊 Цинк' : '💧 Вода';
+
+  const onAction = (action: string) => {
+    if (busy) return;
+    void (async () => {
+      setBusy(action);
+      try {
+        const r = await doAction(client, 0, action);
+        toast(firstLine(r.items));
+        onDone();
+      } catch (e) {
+        toast(errText(e) || 'Не получилось, попробуйте ещё раз', { variant: 'error' });
+      } finally {
+        setBusy(null);
+      }
+    })();
+  };
+
+  return (
+    <Modal open onClose={onHide} title={title} className="rh3-meal rh3-vahta">
+      <p className="rh3-vahta__text">{due.text}</p>
+      <div className="rh3-vahta__actions">
+        {due.actions.map((a, i) => (
+          <Button
+            key={a.action}
+            variant={i === 0 ? 'primary' : 'secondary'}
+            size="sm"
+            disabled={!!busy}
+            onClick={() => onAction(a.action)}
+          >
+            {a.label}
+          </Button>
+        ))}
+      </div>
+    </Modal>
+  );
+}

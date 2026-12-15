@@ -21,6 +21,7 @@ import {
 } from '../api';
 import { useRedHeadPush } from '../usePush';
 import { MealPromptModal } from './MealPromptModal';
+import { VahtaPromptModal } from './VahtaPromptModal';
 import { HistoryModal } from './HistoryModal';
 import { OPEN_SIDE_MENU } from '../../screens/ChatList';
 import './rh3.css';
@@ -245,6 +246,8 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
   const undoTimer = useRef(0);
   // окно «пора внести еду»: после ответа прячем его сразу, не дожидаясь нового dashboard
   const [mealHidden, setMealHidden] = useState<string | null>(null);
+  // окно цинка/воды на вахте: прячем по ключу «проверка:текст», новый наг (другой текст) откроет снова
+  const [vahtaHidden, setVahtaHidden] = useState<string | null>(null);
   // история еды или воды — по нажатию на модуль
   const [history, setHistory] = useState<'food' | 'water' | null>(null);
   // Нажали на уведомление (#/redhead/water, #/redhead/food): открыть нужный раздел. Зависим от объекта
@@ -655,6 +658,20 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
           }}
         />
       )}
+
+      {!authError &&
+        !editing &&
+        !data?.meal_due &&
+        data?.vahta_due &&
+        vahtaHidden !== `${data.vahta_due.check_id}:${data.vahta_due.text}` && (
+          <VahtaPromptModal
+            key={`${data.vahta_due.check_id}:${data.vahta_due.text}`}
+            client={client}
+            due={data.vahta_due}
+            onDone={() => void load()}
+            onHide={() => setVahtaHidden(`${data.vahta_due!.check_id}:${data.vahta_due!.text}`)}
+          />
+        )}
 
       {!authError && (
         <footer className="rh3-dock">

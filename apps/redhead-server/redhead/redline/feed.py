@@ -108,6 +108,17 @@ class RedlineFeed:
             await self.db.commit()
             return bool(cur.rowcount)
 
+    async def find_action(self, action: str) -> int | None:
+        """id последней записи ленты, в кнопках которой есть это действие. None — нет такой."""
+        needle = '"action":' + json.dumps(action, ensure_ascii=False, separators=(",", ":"))
+        cur = await self.db.execute(
+            "SELECT id FROM redline_messages WHERE actions IS NOT NULL AND instr(actions, ?) > 0 "
+            "ORDER BY id DESC LIMIT 1",
+            (needle,),
+        )
+        row = await cur.fetchone()
+        return int(row["id"]) if row else None
+
     async def list(self, after_id: int = 0, limit: int = 50,
                    exclude_kinds: tuple[str, ...] = ()) -> list[dict[str, Any]]:
         """Прочитать ленту.

@@ -147,10 +147,20 @@ export type RedHeadDashboard = {
   phrase: string;
   /** Окно «пора внести еду»: приём, который ждёт записи (нет поля — старый сервер). */
   meal_due?: RedHeadMealDue | null;
+  /** Окно цинка/воды на вахте: проверка, по которой уже пришёл наг (нет поля — старый сервер). */
+  vahta_due?: RedHeadVahtaDue | null;
 };
 
 /** Приём пищи для окна поверх экрана: key и day — для ответов «Позже» / «Не ел». */
 export type RedHeadMealDue = { key: string; day: string; name: string; at: string };
+
+/** Проверка вахты (цинк/вода) для окна поверх экрана: действия нажимаются как кнопки ленты. */
+export type RedHeadVahtaDue = {
+  check_id: number;
+  kind: 'zinc' | 'water';
+  text: string;
+  actions: { label: string; action: string }[];
+};
 
 /** Вода за день и когда следующее напоминание (ISO UTC или null). */
 export type RedHeadWater = { ml: number; goal_ml: number; next_at: string | null };
