@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type PointerEvent as RPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type PointerEvent as RPointerEvent } from 'react';
 import { formatDuration } from '../lib/events';
 import { isVoiceRecordingSupported, VoiceRecorder } from '../lib/voice/recorder';
 import { Button, Icon, toast } from '../components/ui';
@@ -289,17 +289,6 @@ export function ChatComposer({ backend, context, onClearContext, replyKeyboard }
     }
   };
 
-  const onDrop = (e: DragEvent<HTMLDivElement>) => {
-    const files = [...(e.dataTransfer?.files ?? [])];
-    if (!files.length) return;
-    e.preventDefault();
-    openAttachPreview(files);
-  };
-
-  const onDragOver = (e: DragEvent<HTMLDivElement>) => {
-    if (e.dataTransfer?.types?.includes('Files')) e.preventDefault();
-  };
-
   // держим актуальный ref для очистки object URL при размонтировании
   useEffect(() => { attachItemsRef.current = attachItems; }, [attachItems]);
   useEffect(() => () => { revokeAttach(attachItemsRef.current); }, []);
@@ -496,8 +485,54 @@ export function ChatComposer({ backend, context, onClearContext, replyKeyboard }
   const preview = ctxTarget ? (ctxTarget.text.split('\n')[0] || ctxTarget.media?.name || '') : '';
   const ctxWho = replying ? replying.senderName : '';
 
+  // Актуальный обработчик для drag-n-drop (избегаем устаревшего замыкания).
+  const openAttachPreviewRef = useRef(openAttachPreview);
+  openAttachPreviewRef.current = openAttachPreview;
+
+  // Перетаскивание файлов в любом месте открытого чата (список, шапка, композитор).
+  useEffect(() => {
+    const root = box.current?.closest<HTMLElement>('.pane--room');
+    if (!root) return;
+    let depth = 0; // счётчик вложенных dragenter/dragleave, чтобы не мигал overlay
+    const hasFiles = (e: globalThis.DragEvent) => [...(e.dataTransfer?.types ?? [])].includes('Files');
+    const onDragEnter = (e: globalThis.DragEvent) => {
+      if (!hasFiles(e)) return;
+      depth += 1;
+      root.classList.add('room--dragover');
+    };
+    const onDragLeave = (e: globalThis.DragEvent) => {
+      if (!hasFiles(e)) return;
+      depth = Math.max(0, depth - 1);
+      if (depth === 0) root.classList.remove('room--dragover');
+    };
+    const onDragOver = (e: globalThis.DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    };
+    const onDrop = (e: globalThis.DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth = 0;
+      root.classList.remove('room--dragover');
+      const files = [...(e.dataTransfer?.files ?? [])];
+      if (files.length) openAttachPreviewRef.current(files);
+    };
+    root.addEventListener('dragenter', onDragEnter);
+    root.addEventListener('dragleave', onDragLeave);
+    root.addEventListener('dragover', onDragOver);
+    root.addEventListener('drop', onDrop);
+    return () => {
+      root.classList.remove('room--dragover');
+      root.removeEventListener('dragenter', onDragEnter);
+      root.removeEventListener('dragleave', onDragLeave);
+      root.removeEventListener('dragover', onDragOver);
+      root.removeEventListener('drop', onDrop);
+    };
+  }, []);
+
   return (
-    <div ref={box} className="composer-box" onDrop={onDrop} onDragOver={onDragOver}>
+    <div ref={box} className="composer-box">
       {attachMenu && !recording && !attachOpen && hasNativeGallery() && (
         <GallerySheet
           onClose={() => setAttachMenu(false)}

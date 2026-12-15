@@ -206,6 +206,17 @@ a { color: inherit; }
   backdrop-filter: blur(var(--chat-pane-blur));
   -webkit-backdrop-filter: blur(var(--chat-pane-blur));
 }
+/* Подсветка при перетаскивании файла в чат. */
+.pane--room.room--dragover::after {
+  content: "";
+  position: absolute;
+  inset: var(--rl-space-2);
+  border: 2px dashed rgb(var(--rl-red-500-rgb) / 0.55);
+  border-radius: var(--rl-radius-lg);
+  background: rgb(var(--rl-red-500-rgb) / 0.06);
+  pointer-events: none;
+  z-index: 5;
+}
 .pane__scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: var(--rl-space-2) var(--rl-space-2) calc(var(--chat-safe-bottom) + var(--rl-space-4)); }
 
 /* ============ Верхняя панель ============ */
