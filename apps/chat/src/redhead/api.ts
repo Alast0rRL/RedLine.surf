@@ -41,22 +41,41 @@ export class RedHeadAuthError extends Error {
   }
 }
 
-async function request<T>(client: MatrixClient, path: string, init?: RequestInit): Promise<T> {
+async function request<T>(client: MatrixClient, path: string, init?: RequestInit, timeoutMs = 60_000): Promise<T> {
   const token = client.getAccessToken();
-  const res = await fetch(path, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(init?.headers ?? {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-  });
-  if (res.status === 401) throw new RedHeadAuthError();
-  if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    throw new Error(text || `HTTP ${res.status}`);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  // если вызывающий передал свой сигнал — уважаем его тоже
+  const onAbort = () => ctrl.abort();
+  if (init?.signal) {
+    if (init.signal.aborted) ctrl.abort();
+    else init.signal.addEventListener('abort', onAbort, { once: true });
   }
-  return (await res.json()) as T;
+  try {
+    const res = await fetch(path, {
+      ...init,
+      signal: ctrl.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(init?.headers ?? {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
+    if (res.status === 401) throw new RedHeadAuthError();
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      throw new Error(text || `HTTP ${res.status}`);
+    }
+    return (await res.json()) as T;
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') {
+      throw new Error('Сервер не ответил, попробуйте ещё раз');
+    }
+    throw e;
+  } finally {
+    clearTimeout(timer);
+    init?.signal?.removeEventListener('abort', onAbort);
+  }
 }
 
 export function getSummary(client: MatrixClient): Promise<RedHeadSummary> {
@@ -70,7 +89,8 @@ export function getFeed(client: MatrixClient, afterId: number, limit = 50): Prom
 
 export function waitFeed(client: MatrixClient, since: number, timeout = 25): Promise<{ last_id: number }> {
   const q = new URLSearchParams({ since: String(since), timeout: String(timeout) });
-  return request<{ last_id: number }>(client, `/mari/wait?${q.toString()}`);
+  // long-poll: ждём дольше, чем сервер держит соединение
+  return request<{ last_id: number }>(client, `/mari/wait?${q.toString()}`, undefined, timeout * 1000 + 15_000);
 }
 
 export function sendMessage(client: MatrixClient, text: string): Promise<{ items: RedHeadItem[] }> {
@@ -208,11 +228,22 @@ export async function sendPhoto(client: MatrixClient, file: Blob): Promise<{ ite
   const token = client.getAccessToken();
   const form = new FormData();
   form.append('image', file, 'photo.jpg');
-  const res = await fetch('/mari/photo', {
-    method: 'POST',
-    body: form,
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 120_000 /* фото с телефона — дольше */);
+  let res: Response;
+  try {
+    res = await fetch('/mari/photo', {
+      method: 'POST',
+      body: form,
+      signal: ctrl.signal,
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw new Error('Сервер не ответил, попробуйте ещё раз');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
   if (res.status === 401) throw new RedHeadAuthError();
   if (!res.ok) throw new Error(apiError(await res.text().catch(() => ''), res.status));
   return (await res.json()) as { items: RedHeadItem[] };
@@ -279,7 +310,17 @@ export async function sendNote(client: MatrixClient, text: string, files: File[]
   const form = new FormData();
   if (text) form.append('text', text);
   for (const f of files) form.append('file', f, f.name);
-  const res = await fetch('/mari/note', { method: 'POST', body: form, headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 300_000 /* до 10 файлов по 20 МБ */);
+  let res: Response;
+  try {
+    res = await fetch('/mari/note', { method: 'POST', body: form, signal: ctrl.signal, headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw new Error('Сервер не ответил, попробуйте ещё раз');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
   if (res.status === 401) throw new RedHeadAuthError();
   if (!res.ok) throw new Error(apiError(await res.text().catch(() => ''), res.status));
   return (await res.json()) as { ok: true; note: string; items?: RedHeadItem[] };
