@@ -69,6 +69,15 @@ def test_parse_items(text, expected):
     assert parse_items(text) == expected
 
 
+def test_parse_period_separator():
+    # Точка после продукта тоже разделяет позиции.
+    assert [i.name for i in parse_items("Гречка. Отбивная. Семечки")] == ["Гречка", "Отбивная", "Семечки"]
+    # Точка внутри числа — не разделитель.
+    assert parse_items("кефир 0.5 л") == [ParsedItem("кефир", 500.0, "ml")]
+    # Сокращение/единица в конце строки — не отрезает название.
+    assert parse_items("рис 200 г.") == [ParsedItem("рис", 200.0, "g")]
+
+
 @pytest.mark.parametrize("text,expected", [
     # Без запятых и «и»: каждое новое число начинает новую позицию (жалоба владельца 01.11.2026)
     ("2 жареных яйца 4 сосиски 2 кусочка омлета с сыром в лаваше", [
