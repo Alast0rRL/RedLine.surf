@@ -155,6 +155,8 @@ async def run(cfg: Config) -> int:
                 reminders=reminders, hexes=hexes, plans=plans, calendar=google_calendar,
                 media_dir=cfg.media_dir,  # картинки /hex и файлы заметок
                 monitor_state=monitor_state_path,
+                idp_url=cfg.redline_id_url,
+                idp_hook_token=cfg.redline_id_hook_token.get_secret_value(),
             )
             redline = RedlineService(redline_feed, redline_auth, redline_pusher, redline_dialog, settings,
                                      vahta=vahta, reminders=reminders, calendar=google_calendar,
@@ -174,7 +176,8 @@ async def run(cfg: Config) -> int:
                          block_renderer=lambda day: render_day(food, day), plans=plans, hexes=hexes,
                          redline=redline,
                          redline_proxy_user_header=cfg.redline_proxy_user_header.strip(),
-                         monitor_state=cfg.data_dir / "monitor.json" if cfg.monitor_enabled else None)
+                         monitor_state=cfg.data_dir / "monitor.json" if cfg.monitor_enabled else None,
+                         idp_hook_token=cfg.redline_id_hook_token.get_secret_value())
         runner = web.AppRunner(app, access_log=None)
         await runner.setup()
         await web.TCPSite(runner, cfg.api_host, cfg.api_port).start()
