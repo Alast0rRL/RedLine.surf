@@ -42,6 +42,8 @@ export interface RedlineNativeApi {
   clearMealReminder?(): void;
   /** Проверить обновление приложения и сразу поставить (сборка 13+). */
   checkUpdate?(): void;
+  /** Состояние обновления: idle | checking | downloading | installing | confirm | need_permission | latest | done | error (сборка 15+). */
+  updateStatus?(): string;
 }
 
 export interface NativeGalleryItem {
@@ -109,6 +111,16 @@ export function nativeCheckUpdate(): boolean {
     return true;
   } catch {
     return false;
+  }
+}
+
+/** Состояние нативного обновления; null — оболочка старая (нет updateStatus) или вызов упал. */
+export function nativeUpdateStatus(): string | null {
+  try {
+    if (!nativeApi?.updateStatus) return null;
+    return String(nativeApi.updateStatus());
+  } catch {
+    return null;
   }
 }
 

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
-import { isNativeApp, nativeCheckUpdate, nativeInfo } from '../lib/native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { isNativeApp, nativeInfo } from '../lib/native';
+import { startNativeUpdate } from '../lib/update';
 import { APK_URL, isInstalledApp } from './AppDownload';
 
 const DISMISS_KEY = 'rl-update-dismissed';
@@ -16,6 +17,12 @@ type Phase = 'idle' | 'native' | 'manual';
 export function UpdateBanner() {
   const [latest, setLatest] = useState<LatestInfo | null>(null);
   const [phase, setPhase] = useState<Phase>('idle');
+  const [nativeText, setNativeText] = useState('');
+  const [apkLink, setApkLink] = useState(false);
+  const cancelRef = useRef<(() => void) | null>(null);
+
+  // остановить опрос нативного обновления при размонтировании
+  useEffect(() => () => cancelRef.current?.(), []);
 
   const enabled =
     typeof navigator !== 'undefined' &&
@@ -55,12 +62,14 @@ export function UpdateBanner() {
   if (!enabled || !latest) return null;
 
   const update = () => {
-    if (nativeCheckUpdate()) {
-      setPhase('native');
-      return;
-    }
-    window.location.href = APK_URL;
-    setPhase('manual');
+    cancelRef.current?.();
+    setPhase('native');
+    setApkLink(false);
+    cancelRef.current = startNativeUpdate((t, link, retry) => {
+      setNativeText(t);
+      setApkLink(link);
+      if (retry) setPhase('idle');
+    });
   };
 
   const dismiss = () => {
@@ -73,8 +82,8 @@ export function UpdateBanner() {
   };
 
   const text =
-    phase === 'native'
-      ? 'Скачиваю… приложение перезапустится само'
+    phase === 'native' || nativeText
+      ? nativeText
       : phase === 'manual'
         ? 'Откройте скачанный файл Redline.apk и нажмите «Обновить»'
         : `Доступно обновление Redline ${latest.versionName}`;
@@ -98,6 +107,11 @@ export function UpdateBanner() {
       }}
     >
       <span style={{ flex: 1, minWidth: 0 }}>{text}</span>
+      {apkLink && (
+        <a href={APK_URL} download="Redline.apk" className="rl-btn rl-btn--secondary">
+          Скачать APK
+        </a>
+      )}
       {phase === 'idle' && (
         <button type="button" className="rl-btn rl-btn--primary" onClick={update}>
           Обновить
