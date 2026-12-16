@@ -13,29 +13,31 @@
 </head>
 <body>
   <rl-red-lines></rl-red-lines>
-  <div class="home">
-    <header class="home-bar">
-      <h1 class="home-logo">Redline <span>Home</span></h1>
-      <nav class="rl-tabs home-tabs" role="tablist" aria-label="Основные разделы">
-        <button class="rl-tab" role="tab" aria-selected="true" data-panel="main" tabindex="0">Главная</button>
-        <button class="rl-tab" role="tab" aria-selected="false" data-panel="smart" tabindex="-1">Умный дом</button>
-        <button class="rl-tab" role="tab" aria-selected="false" data-panel="monitor" tabindex="-1">Мониторинг</button>
+  <header class="rl-nav home-nav">
+    <div class="rl-nav__inner">
+      <h1 class="rl-nav__logo">Redline <span>Home</span></h1>
+      <nav class="rl-nav__links" role="tablist" aria-label="Основные разделы">
+        <button class="rl-nav__link" role="tab" aria-selected="true" data-panel="main" tabindex="0">Главная</button>
+        <button class="rl-nav__link" role="tab" aria-selected="false" data-panel="smart" tabindex="-1">Умный дом</button>
+        <button class="rl-nav__link" role="tab" aria-selected="false" data-panel="monitor" tabindex="-1">Мониторинг</button>
       </nav>
-      <div class="home-bar__right">
+      <div class="home-nav__right">
         <div class="home-clock" aria-live="polite">
           <div class="home-clock__time" id="clockTime">--:--</div>
           <div class="home-clock__date" id="clockDate">--</div>
         </div>
-        <button class="rl-btn rl-btn--icon home-icon-btn" data-rl-theme-toggle aria-label="Сменить тему">
-          <svg class="home-icon-btn__sun" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
-          <svg class="home-icon-btn__moon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        <a class="rl-nav__cta" href="https://chat.redline.surf" target="_blank" rel="noopener">Redline Чат</a>
+        <button class="rl-nav__icon-btn" data-rl-theme-toggle aria-label="Сменить тему">
+          <svg class="rl-nav__icon-sun" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+          <svg class="rl-nav__icon-moon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
         </button>
       </div>
-    </header>
-
+    </div>
+  </header>
+  <div class="home">
     <main class="home-panels">
       <section class="home-panel" role="tabpanel" data-panel="main">
-        <article class="rl-card home-card" style="grid-column: 1 / 8; grid-row: 1 / 3;">
+        <article class="rl-card home-card" style="grid-column: 1 / 6; grid-row: 1;">
           <header class="home-card__head">
             <h2 class="home-card__title">Камера · Подъезд</h2>
             <span class="home-live-badge"><span class="home-live-badge__dot"></span>LIVE</span>
@@ -49,25 +51,33 @@
           </footer>
         </article>
 
-        <article class="rl-card home-card" style="grid-column: 8 / 11; grid-row: 1;">
+        <article class="rl-card home-card" style="grid-column: 6 / 11; grid-row: 1;">
           <header class="home-card__head">
             <h2 class="home-card__title">Погода</h2>
           </header>
           <div class="home-weather">
-            <div class="home-weather__temp" id="weatherTemp">−24°</div>
-            <div class="home-weather__desc" id="weatherDesc">Снег, ветер 4 м/с</div>
-            <div class="home-weather__hourly" id="weatherHourly" role="list" aria-label="Почасовый прогноз">
-              <div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">06:00</span><span class="home-weather__hour-temp">−26°</span><span class="home-weather__hour-icon">❄</span></div>
-              <div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">09:00</span><span class="home-weather__hour-temp">−24°</span><span class="home-weather__hour-icon">❄</span></div>
-              <div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">12:00</span><span class="home-weather__hour-temp">−22°</span><span class="home-weather__hour-icon">☁</span></div>
-              <div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">15:00</span><span class="home-weather__hour-temp">−21°</span><span class="home-weather__hour-icon">☁</span></div>
-              <div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">18:00</span><span class="home-weather__hour-temp">−23°</span><span class="home-weather__hour-icon">❄</span></div>
-              <div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">21:00</span><span class="home-weather__hour-temp">−25°</span><span class="home-weather__hour-icon">❄</span></div>
+            <div class="home-weather__city" data-city="0">
+              <div class="home-weather__name">Пыть-Ях</div>
+              <div class="home-weather__temp">−24°</div>
+              <div class="home-weather__desc">Снег</div>
+              <div class="home-weather__hourly" role="list" aria-label="Прогноз: Пыть-Ях"><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div></div>
+            </div>
+            <div class="home-weather__city" data-city="1">
+              <div class="home-weather__name">Санкт-Петербург</div>
+              <div class="home-weather__temp">−2°</div>
+              <div class="home-weather__desc">Облачно</div>
+              <div class="home-weather__hourly" role="list" aria-label="Прогноз: Санкт-Петербург"><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div></div>
+            </div>
+            <div class="home-weather__city" data-city="2">
+              <div class="home-weather__name">Октябрьский</div>
+              <div class="home-weather__temp">−8°</div>
+              <div class="home-weather__desc">Облачно</div>
+              <div class="home-weather__hourly" role="list" aria-label="Прогноз: Октябрьский"><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div></div>
             </div>
           </div>
         </article>
 
-        <article class="rl-card home-card" style="grid-column: 8 / 11; grid-row: 2;">
+        <article class="rl-card home-card" style="grid-column: 1 / 4; grid-row: 2;">
           <header class="home-card__head">
             <h2 class="home-card__title">В комнате</h2>
           </header>
@@ -123,7 +133,7 @@
           </div>
         </article>
 
-        <article class="rl-card home-card" style="grid-column: 1 / 10; grid-row: 3;">
+        <article class="rl-card home-card" style="grid-column: 1 / 13; grid-row: 3;">
           <header class="home-card__head">
             <h2 class="home-card__title">Проекты</h2>
           </header>
@@ -138,7 +148,7 @@
           </div>
         </article>
 
-        <article class="rl-card home-card home-card--interactive" style="grid-column: 10 / 13; grid-row: 3;" data-switch-tab="monitor">
+        <article class="rl-card home-card home-card--interactive" style="grid-column: 4 / 11; grid-row: 2;" data-switch-tab="monitor">
           <header class="home-card__head">
             <h2 class="home-card__title">Состояние</h2>
           </header>

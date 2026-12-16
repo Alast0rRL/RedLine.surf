@@ -1,0 +1,291 @@
+// Бэкенд дашборда «Redline Home»: статика + API мониторинга.
+// Node 20+, только встроенные модули.
+import http from 'node:http';
+import net from 'node:net';
+import tls from 'node:tls';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const PORT = Number(process.env.PORT || 3010);
+const HOST = process.env.HOST || '127.0.0.1';
+const STATIC_DIR = path.resolve(process.env.STATIC_DIR || HERE);
+const UI_DIR = path.resolve(process.env.UI_DIR || path.join(HERE, '../../packages/redline-ui/src'));
+const STATE_FILE = process.env.STATE_FILE || '/data/home-state.json';
+
+const RELAY_IP = '193.233.248.142';
+const BACKUP_DIR = '/var/lib/redline-backup';
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.json': 'application/json; charset=utf-8',
+  '.woff2': 'font/woff2',
+};
+
+// ---------- Форматирование времени ----------
+const pad = (n) => String(n).padStart(2, '0');
+function fmtYek(date) {
+  const parts = new Intl.DateTimeFormat('ru-RU', {
+    timeZone: 'Asia/Yekaterinburg', day: '2-digit', month: '2-digit',
+    hour: '2-digit', minute: '2-digit', hour12: false,
+  }).formatToParts(date);
+  const g = (t) => parts.find((p) => p.type === t)?.value ?? '';
+  const hh = g('hour') === '24' ? '00' : g('hour');
+  return `${g('day')}.${g('month')} ${hh}:${g('minute')}`;
+}
+const fmtLocal = (d) => `${pad(d.getDate())}.${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+// ---------- Проверки ----------
+const HTTP_CHECKS = [
+  { key: 'chat', title: 'Чат', url: 'https://chat.redline.surf/', group: 'sites' },
+  { key: 'matrix', title: 'Matrix', url: 'https://matrix.redline.surf/_matrix/client/versions', group: 'sites' },
+  { key: 'site', title: 'Сайт Minecraft', url: 'https://minecraft.redline.surf/', group: 'sites' },
+  { key: 'cloud', title: 'Облако', url: 'https://cloud.home.redline.surf/status.php', group: 'sites' },
+  { key: 'sync', title: 'Obsidian LiveSync', url: 'https://sync.home.redline.surf/', group: 'sites', also401: true },
+  { key: 'cdn', title: 'Через CDN', url: 'https://ndc.redline.surf/', group: 'vpn' },
+];
+
+const TCP_CHECKS = [
+  { key: 'relay443', title: 'RU relay :443', host: RELAY_IP, port: 443, group: 'relay' },
+  { key: 'relay8443', title: 'Через RU relay (вход VPN :8443)', host: RELAY_IP, port: 8443, group: 'vpn' },
+  { key: 'fornex22', title: 'Fornex', host: '130.17.12.42', port: 22, group: 'fornex' },
+];
+
+const CERT_HOSTS = [
+  { host: 'chat.redline.surf', address: RELAY_IP },
+  { host: 'matrix.redline.surf', address: RELAY_IP },
+  { host: 'minecraft.redline.surf', address: RELAY_IP },
+  { host: 'cloud.home.redline.surf', address: RELAY_IP },
+  { host: 'ndc.redline.surf', address: null },
+];
+
+async function checkHttp(c) {
+  const t0 = Date.now();
+  try {
+    const res = await fetch(c.url, { signal: AbortSignal.timeout(15000), redirect: 'manual' });
+    const ms = Date.now() - t0;
+    const ok = (res.status >= 200 && res.status < 400) || (c.also401 && res.status === 401);
+    try { await res.body?.cancel(); } catch {}
+    return { key: c.key, title: c.title, group: c.group, ok, ms, detail: `HTTP ${res.status}` };
+  } catch (e) {
+    return { key: c.key, title: c.title, group: c.group, ok: false, ms: null, detail: e?.name || 'error' };
+  }
+}
+
+function checkVpnExit() {
+  const base = { key: 'vpnexit', title: 'Выход через Fornex', group: 'vpn' };
+  const t0 = Date.now();
+  return new Promise((resolve) => {
+    execFile('curl', ['-s', '-o', '/dev/null', '-m', '15', '-w', '%{http_code}',
+      '--socks5-hostname', '127.0.0.1:10808', 'https://www.google.com/generate_204'],
+    { timeout: 20000 }, (err, stdout) => {
+      const out = String(stdout || '').trim();
+      const ok = /^[23]/.test(out);
+      resolve({ ...base, ok, ms: ok ? Date.now() - t0 : null,
+        detail: out && out !== '000' ? `HTTP ${out}` : (err?.code ? `curl: ${err.code}` : 'нет ответа') });
+    });
+  });
+}
+
+function checkTcp(c) {
+  const base = { key: c.key, title: c.title, group: c.group };
+  return new Promise((resolve) => {
+    const t0 = Date.now();
+    const sock = net.connect({ host: c.host, port: c.port });
+    let done = false;
+    const fin = (r) => { if (done) return; done = true; sock.destroy(); resolve({ ...base, ...r }); };
+    sock.setTimeout(8000);
+    sock.once('connect', () => fin({ ok: true, ms: Date.now() - t0, detail: 'connect' }));
+    sock.once('timeout', () => fin({ ok: false, ms: null, detail: 'timeout' }));
+    sock.once('error', (e) => fin({ ok: false, ms: null, detail: e.code || 'error' }));
+  });
+}
+
+// Сертификаты: раз в 6 часов
+let certCache = { at: 0, check: null };
+function certExpiry(h) {
+  return new Promise((resolve) => {
+    let done = false;
+    const sock = tls.connect({ host: h.address || h.host, port: 443, servername: h.host, timeout: 8000 }, () => {
+      const cert = sock.getPeerCertificate();
+      fin(cert && cert.valid_to ? new Date(cert.valid_to) : null);
+    });
+    const fin = (v) => { if (done) return; done = true; sock.destroy(); resolve(v); };
+    sock.once('timeout', () => fin(null));
+    sock.once('error', () => fin(null));
+  });
+}
+
+async function checkCerts() {
+  const base = { key: 'certs', title: 'Сертификаты', group: 'sites' };
+  if (certCache.check && Date.now() - certCache.at < 6 * 3600 * 1000) return certCache.check;
+  const t0 = Date.now();
+  const res = await Promise.all(CERT_HOSTS.map(async (h) => ({ h, exp: await certExpiry(h) })));
+  const bad = [];
+  let earliest = null;
+  for (const { h, exp } of res) {
+    if (!exp) { bad.push(h.host); continue; }
+    if ((exp.getTime() - Date.now()) / 86400000 < 14) bad.push(h.host);
+    if (!earliest || exp < earliest) earliest = exp;
+  }
+  const ok = bad.length === 0;
+  const detail = ok ? `до ${pad(earliest.getDate())}.${pad(earliest.getMonth() + 1)}`
+    : bad.join(', ');
+  const check = { ...base, ok, ms: Date.now() - t0, detail };
+  certCache = { at: Date.now(), check };
+  return check;
+}
+
+async function checkBackup() {
+  const base = { key: 'backup', title: 'Бэкапы', group: 'sites', ms: null };
+  try {
+    if (!fs.existsSync(BACKUP_DIR)) return { ...base, ok: true, detail: 'нет данных' };
+    const times = [];
+    for (const f of ['fornex.ok', 'relay.ok']) {
+      try { times.push(fs.statSync(path.join(BACKUP_DIR, f)).mtimeMs); } catch { times.push(0); }
+    }
+    const oldest = Math.min(...times);
+    const ok = times.every((t) => t > 0 && Date.now() - t < 36 * 3600 * 1000);
+    return { ...base, ok, detail: oldest > 0 ? `последний ${fmtLocal(new Date(oldest))}` : 'нет данных' };
+  } catch {
+    return { ...base, ok: true, detail: 'нет данных' };
+  }
+}
+
+// ---------- Состояние и события ----------
+let events = [];
+let lastFail = {};     // key -> { since: ms } (начало подтверждённого сбоя)
+let failStreak = {};   // key -> подряд неудачных запусков
+let latest = { updated: null, checks: [] };
+
+try {
+  const st = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
+  if (Array.isArray(st.events)) events = st.events.slice(-50);
+  if (st.lastFail && typeof st.lastFail === 'object') lastFail = st.lastFail;
+} catch {}
+
+function saveState() {
+  try {
+    fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
+    fs.writeFileSync(STATE_FILE, JSON.stringify({ events, lastFail }));
+  } catch {}
+}
+
+function processEvents(checks) {
+  let changed = false;
+  const now = Date.now();
+  for (const c of checks) {
+    if (!c.ok) {
+      failStreak[c.key] = (failStreak[c.key] || 0) + 1;
+      if (failStreak[c.key] >= 2 && !lastFail[c.key]) {
+        lastFail[c.key] = { since: now };
+        events.push({ ts: now, key: c.key, title: c.title, ok: false, detail: c.detail });
+        changed = true;
+      }
+    } else {
+      failStreak[c.key] = 0;
+      if (lastFail[c.key]) {
+        const mins = Math.max(1, Math.round((now - lastFail[c.key].since) / 60000));
+        events.push({ ts: now, key: c.key, title: c.title, ok: true, detail: `восстановлено, простой ${mins} мин` });
+        delete lastFail[c.key];
+        changed = true;
+      }
+    }
+  }
+  if (events.length > 50) events = events.slice(-50);
+  if (changed) saveState();
+}
+
+let running = false;
+async function runChecks() {
+  if (running) return;
+  running = true;
+  try {
+    const checks = await Promise.all([
+      ...HTTP_CHECKS.map(checkHttp),
+      checkVpnExit(),
+      ...TCP_CHECKS.map(checkTcp),
+      checkCerts(),
+      checkBackup(),
+    ]);
+    latest = { updated: new Date().toISOString(), checks };
+    processEvents(checks);
+    const up = checks.filter((c) => c.ok).length;
+    console.log(`${new Date().toISOString()} checks ok ${up}/${checks.length}`);
+  } catch (e) {
+    console.log(`${new Date().toISOString()} run error: ${e?.message}`);
+  } finally {
+    running = false;
+  }
+}
+
+function buildMonitor() {
+  const checks = latest.checks;
+  const by = (k) => checks.find((c) => c.key === k);
+  const grp = (g) => checks.filter((c) => c.group === g);
+  const fornex = by('fornex22');
+  const relay = by('relay443');
+  const vpn = grp('vpn');
+  const sites = grp('sites');
+  return {
+    updated: latest.updated,
+    checks,
+    summary: {
+      fornex: { ok: !!fornex?.ok, ms: fornex?.ms ?? null },
+      relay: { ok: !!relay?.ok, ms: relay?.ms ?? null },
+      vpn: { ok: vpn.length > 0 && vpn.every((c) => c.ok), total: vpn.length, up: vpn.filter((c) => c.ok).length },
+      sites: { total: sites.length, up: sites.filter((c) => c.ok).length },
+    },
+    events: events.slice(-10).reverse().map((e) => ({ ...e, time: fmtYek(new Date(e.ts)) })),
+  };
+}
+
+// ---------- HTTP ----------
+function serveFile(res, root, rel) {
+  let target;
+  try { target = path.resolve(root, '.' + path.sep + decodeURIComponent(rel)); } catch { target = null; }
+  if (!target || (target !== root && !target.startsWith(root + path.sep))) {
+    res.writeHead(404); res.end('Not found'); return;
+  }
+  fs.stat(target, (err, st) => {
+    if (err || !st.isFile()) { res.writeHead(404); res.end('Not found'); return; }
+    const type = MIME[path.extname(target).toLowerCase()];
+    if (!type) { res.writeHead(404); res.end('Not found'); return; }
+    res.writeHead(200, { 'Content-Type': type, 'Content-Length': st.size });
+    fs.createReadStream(target).on('error', () => res.destroy()).pipe(res);
+  });
+}
+
+const server = http.createServer((req, res) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); res.end(); return; }
+  const pathname = new URL(req.url, 'http://x').pathname;
+  if (pathname === '/api/monitor') {
+    const body = JSON.stringify(buildMonitor());
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(body);
+  } else if (pathname.startsWith('/ui/')) {
+    serveFile(res, UI_DIR, pathname.slice(4));
+  } else {
+    serveFile(res, STATIC_DIR, pathname === '/' ? 'index.html' : pathname.slice(1));
+  }
+});
+
+server.listen(PORT, HOST, () => console.log(`redline-home on http://${HOST}:${PORT}`));
+
+runChecks();
+const timer = setInterval(runChecks, 60000);
+
+function shutdown() {
+  clearInterval(timer);
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 2000).unref();
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

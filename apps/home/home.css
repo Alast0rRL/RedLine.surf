@@ -3,7 +3,7 @@
 :root {
   --home-gap: 20px;
   --home-padding: 24px 28px;
-  --home-header-h: 64px;
+  --home-nav-h: 69px;
   --home-max-w: 1920px;
 }
 
@@ -34,9 +34,9 @@ rl-red-lines {
 .home {
   position: relative;
   z-index: 1;
-  height: 100vh;
+  height: calc(100vh - var(--home-nav-h));
   display: grid;
-  grid-template-rows: var(--home-header-h) 1fr;
+  grid-template-rows: 1fr;
   gap: var(--home-gap);
   padding: var(--home-padding);
   max-width: var(--home-max-w);
@@ -49,106 +49,28 @@ rl-red-lines {
   .home {
     height: auto;
     min-height: 100vh;
-    grid-template-rows: auto 1fr;
+    grid-template-rows: auto;
     padding: var(--rl-space-4) var(--rl-space-5);
   }
 }
 
-/* ============ Header ============ */
-.home-bar {
-  display: grid;
-  grid-template-columns: repeat(12, 1fr);
-  gap: var(--home-gap);
-  align-items: center;
-  height: var(--home-header-h);
-}
-
-@media (max-width: 1099px) {
-  .home-bar {
-    grid-template-columns: 1fr auto;
-    grid-template-rows: auto auto;
-    height: auto;
-    gap: var(--rl-space-3);
-    padding-bottom: var(--rl-space-3);
-    border-bottom: 1px solid var(--rl-color-border);
-  }
-  .home-bar > *:nth-child(1) { grid-column: 1; grid-row: 1; }
-  .home-bar > *:nth-child(3) { grid-column: 2; grid-row: 1; justify-self: end; }
-  .home-tabs { grid-column: 1 / -1; grid-row: 2; justify-self: stretch; }
-}
-
-.home-logo {
-  grid-column: 1 / 4;
-  margin: 0;
-  font-family: var(--rl-font-display);
-  font-size: 34px;
-  font-weight: 900;
-  letter-spacing: -0.05em;
-  text-transform: uppercase;
-  line-height: 1;
-  color: var(--rl-color-text);
-}
-.home-logo span { color: var(--rl-red-500); }
-
-@media (max-width: 1099px) {
-  .home-logo { font-size: 28px; }
-}
-
-.home-tabs {
-  grid-column: 4 / 10;
-  justify-self: center;
-  align-self: center;
-  box-sizing: border-box;
-  height: 44px;
-}
-.home-tabs .rl-tab { height: 36px; }
-
-@media (max-width: 1099px) {
-  .home-tabs { justify-self: stretch; }
-  .home-tabs .rl-tabs { width: 100%; justify-content: space-between; }
-  .home-tabs .rl-tab { flex: 1; text-align: center; padding: 0 var(--rl-space-3); }
-}
-
-.home-bar__right {
-  grid-column: 10 / 13;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 12px;
-}
-
-@media (max-width: 1099px) {
-  .home-bar__right { grid-column: 2; grid-row: 1; justify-self: end; }
-}
-
-.home-clock {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  line-height: 1;
-}
+/* ============ Шапка: nav из redline-ui, локальные добавки ============ */
+.home-nav__right { display: flex; align-items: center; gap: 20px; }
+.home-clock { display: flex; flex-direction: column; align-items: flex-end; line-height: 1; }
 .home-clock__time {
   font-family: var(--rl-font-display);
-  font-size: 22px;
+  font-size: 16px;
   font-weight: 900;
   color: var(--rl-color-text);
 }
 .home-clock__date {
-  font-size: 11px;
+  margin-top: 3px;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--rl-color-text-muted);
 }
-
-.home-icon-btn {
-  width: 44px;
-  height: 44px;
-  --_h: 44px;
-  border-radius: var(--rl-radius-full);
-}
-[data-theme="light"] .home-icon-btn__sun { display: none; }
-[data-theme="dark"] .home-icon-btn__moon { display: none; }
 
 /* ============ Panels ============ */
 .home-panels {
@@ -240,6 +162,7 @@ rl-red-lines {
 
 .home-card__actions {
   display: flex;
+  padding-top: 10px;
   gap: var(--rl-space-2);
   margin-top: auto;
 }
@@ -247,6 +170,7 @@ rl-red-lines {
 /* ============ Camera Card ============ */
 .home-camera {
   flex: 1;
+  min-height: 0;
   position: relative;
   background: #000;
   border-radius: 16px;
@@ -290,42 +214,59 @@ rl-red-lines {
   50% { opacity: 0.5; transform: scale(0.8); }
 }
 
-/* ============ Weather Card ============ */
+/* ============ Weather Card (3 города) ============ */
 .home-weather {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.home-weather__city { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.home-weather__name {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--rl-color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .home-weather__temp {
   font-family: var(--rl-font-display);
-  font-size: 48px;
+  font-size: 34px;
   font-weight: 900;
-  line-height: 1;
+  line-height: 1.1;
   color: var(--rl-color-text);
 }
 .home-weather__desc {
-  font-size: 13px;
+  font-size: 12px;
   color: var(--rl-color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .home-weather__hourly {
-  display: flex;
-  gap: 8px;
-  margin-top: 4px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 6px;
 }
 .home-weather__hour {
-  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 8px 4px;
+  gap: 2px;
+  padding: 5px 2px;
   background: var(--rl-color-fill);
   border-radius: var(--rl-radius-md);
-  font-size: 11px;
+  font-size: 10px;
+  min-width: 0;
 }
 .home-weather__hour-time { font-weight: 700; color: var(--rl-color-text); }
 .home-weather__hour-temp { color: var(--rl-color-text-muted); }
-.home-weather__hour-icon { font-size: 14px; }
+.home-weather__hour-icon { font-size: 13px; line-height: 1; }
 
 /* ============ Room Card ============ */
 .home-room {
@@ -733,27 +674,14 @@ rl-red-lines {
     min-width: 0;
   }
 
-  /* Шапка: строка 1 — логотип слева, часы и тема справа; строка 2 — вкладки */
-  .home-bar {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 12px;
-    min-width: 0;
-  }
-  .home-bar > .home-logo { grid-column: 1; grid-row: 1; font-size: 28px; min-width: 0; white-space: nowrap; }
-  .home-bar > .home-bar__right { grid-column: 2; grid-row: 1; justify-self: end; gap: 10px; min-width: 0; }
-  .home-clock__time { font-size: 20px; }
-  /* Дата не помещается рядом с логотипом на узком экране */
-  .home-clock__date { display: none; }
-  .home-icon-btn { width: 40px; height: 40px; --_h: 40px; flex-shrink: 0; }
-  .home-bar > .home-tabs { grid-column: 1 / -1; grid-row: 2; justify-self: stretch; width: 100%; min-width: 0; display: flex; }
-  .home-tabs .rl-tab {
-    flex: 1 1 0;
-    min-width: 0;
-    font-size: 11px;
-    padding: 0 8px;
-    text-align: center;
-    white-space: nowrap;
-  }
+  /* Шапка: строка 1 — логотип и справа часы/тема; строка 2 — ссылки в ряд */
+  .home-nav { position: static; }
+  .rl-nav__inner { flex-wrap: wrap; padding: 12px 16px; gap: 10px 12px; }
+  .rl-nav__logo { font-size: 22px; order: 1; }
+  .home-nav__right { order: 2; gap: 10px; margin-left: auto; }
+  .rl-nav__cta, .home-clock__date { display: none; }
+  .rl-nav__links { order: 3; width: 100%; gap: 0; justify-content: space-between; }
+  .rl-nav__link { flex: 1 1 0; min-width: 0; padding: 8px 4px; text-align: center; font-size: 11px; letter-spacing: 0.06em; }
 
   /* Панели: одна колонка, карточки по высоте содержимого */
   .home-panels { min-width: 0; }
@@ -783,15 +711,10 @@ rl-red-lines {
   }
   .home-card__actions { margin-top: 14px; }
 
-  /* Погода: 6 почасовых ячеек в ширину карточки */
-  .home-weather { min-width: 0; }
-  .home-weather__hourly {
-    display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 4px;
-  }
-  .home-weather__hour { min-width: 0; padding: 6px 2px; font-size: 10px; gap: 3px; }
-  .home-weather__hour-icon { font-size: 13px; }
+  /* Погода: города в один столбец не нужны — три колонки влезают */
+  .home-weather { gap: 8px; }
+  .home-weather__temp { font-size: 26px; }
+  .home-weather__hourly { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
   /* Комната: два значения рядом */
   .home-room__metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
