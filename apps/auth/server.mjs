@@ -705,7 +705,7 @@ async function handleIdpDecide(req, res) {
 
 function handleVerify(req, res) {
   const sess = currentSession(req);
-  const unauth = () => {
+  const unauth = (reauth = false) => {
     const proto = req.headers['x-forwarded-proto'] || 'https';
     const host = req.headers['x-forwarded-host'];
     let location = LOGIN_URL;
@@ -713,7 +713,7 @@ function handleVerify(req, res) {
       const uri = req.headers['x-forwarded-uri'] || '/';
       const original = `${proto}://${host}${uri}`;
       const sep = LOGIN_URL.includes('?') ? '&' : '?';
-      location = `${LOGIN_URL}${sep}rd=${encodeURIComponent(original)}`;
+      location = `${LOGIN_URL}${sep}rd=${encodeURIComponent(original)}${reauth ? '&reauth=1' : ''}`;
     }
     res.writeHead(302, {
       ...securityHeaders(),
@@ -733,7 +733,7 @@ function handleVerify(req, res) {
     const maxAgeSec = Number(maxAgeParam);
     if (Number.isFinite(maxAgeSec) && maxAgeSec >= 0) {
       const mfaAt = typeof sess.data.mfaAt === 'number' ? sess.data.mfaAt : (sess.data.created * 1000);
-      if (Date.now() - mfaAt > maxAgeSec * 1000) { unauth(); return; }
+      if (Date.now() - mfaAt > maxAgeSec * 1000) { unauth(true); return; }
     }
   }
 
