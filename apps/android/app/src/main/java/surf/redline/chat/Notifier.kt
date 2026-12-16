@@ -240,10 +240,18 @@ object Notifier {
     private fun showMari(ctx: Context, m: Incoming) {
         if (!canPost(ctx)) return
         val text = m.body?.takeIf { it.isNotBlank() } ?: "Новое сообщение"
-        val water = m.section == "water"
-        val meal = m.section == "meal"
+        postMari(ctx, text, m.section)
+        // Прошивки часто игнорируют FLAG_INSISTENT: повторяем оповещение сами, пока напоминание не закрыто
+        if (m.section == "water" || m.section == "meal") ReminderRepeat.start(ctx, m.section, text)
+    }
+
+    /** Публикует уведомление Мари; повторная публикация с тем же тегом/id заново подаёт звук и вибрацию. */
+    internal fun postMari(ctx: Context, body: String, section: String?) {
+        val text = body
+        val water = section == "water"
+        val meal = section == "meal"
         // веб-часть знает только food|water|monitor: «meal» открывает раздел еды
-        val route = if (meal) "/#/redhead/food" else m.section?.let { "/#/redhead/$it" } ?: "/#/redhead"
+        val route = if (meal) "/#/redhead/food" else section?.let { "/#/redhead/$it" } ?: "/#/redhead"
         val open = PendingIntent.getActivity(
             ctx,
             route.hashCode(),
@@ -281,10 +289,20 @@ object Notifier {
 
     fun clearWater(ctx: Context) {
         NotificationManagerCompat.from(ctx).cancel(MARI_WATER_TAG, MARI_WATER_ID)
+        ReminderRepeat.stop(ctx, "water")
     }
 
     fun clearMeal(ctx: Context) {
         NotificationManagerCompat.from(ctx).cancel(MARI_MEAL_TAG, MARI_MEAL_ID)
+        ReminderRepeat.stop(ctx, "meal")
+    }
+
+    /** Висит ли сейчас уведомление-напоминание раздела (water/meal). */
+    internal fun isMariActive(ctx: Context, section: String): Boolean {
+        val tag = if (section == "water") MARI_WATER_TAG else MARI_MEAL_TAG
+        val id = if (section == "water") MARI_WATER_ID else MARI_MEAL_ID
+        return ctx.getSystemService(NotificationManager::class.java)
+            .activeNotifications.any { it.tag == tag && it.id == id }
     }
 
     fun openRouteIntent(ctx: Context, route: String) = Intent(ctx, MainActivity::class.java)
