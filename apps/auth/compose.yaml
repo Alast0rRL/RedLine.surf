@@ -1,5 +1,6 @@
 # Redline ID на домашнем сервере: /opt/stacks/redline-auth (виден в Dockge).
-# Код — копия ветки репозитория Redline в ./src (см. apps/auth/README.md). Секрет: ./secret (600, вне git).
+# Код — копия ветки репозитория Redline в ./src (см. apps/auth/README.md).
+# Данные (state.json) и hook_token — в ./data и ./hook_token (вне git).
 services:
   redline-auth:
     build:
@@ -13,10 +14,14 @@ services:
       HOST: 127.0.0.1
       PORT: 9092
       CHAT_URL: http://127.0.0.1:8090
-      SECRET_FILE: /run/redline-auth/secret
+      DATA_DIR: /data
+      HOOK_TOKEN_FILE: /run/redline-auth/hook_token
+      REDHEAD_URL: http://127.0.0.1:8765
       ALLOWED_USERS: admin
       COOKIE_DOMAIN: redline.surf
       LOGIN_URL: https://home.redline.surf/auth/
+      SESSION_DAYS: 7
       TZ: Europe/Moscow
     volumes:
-      - ./secret:/run/redline-auth/secret:ro
+      - ./data:/data
+      - ./hook_token:/run/redline-auth/hook_token:ro
