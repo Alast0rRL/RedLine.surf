@@ -326,10 +326,130 @@ async function proxyRedhead(req, res, pathname) {
   }
 }
 
+// ---------- Home Assistant (умный дом) ----------
+const HA_URL = (process.env.HA_URL || 'http://127.0.0.1:8123').replace(/\/+$/, '');
+const HA_TOKEN_FILE = process.env.HA_TOKEN_FILE || '/run/secrets/ha_token';
+const SMART_DOMAINS = new Set(['light', 'switch', 'fan', 'humidifier', 'climate', 'media_player', 'vacuum', 'cover']);
+const SMART_ON = new Set(['on', 'playing', 'heat', 'cool', 'auto', 'cleaning', 'open']);
+const SMART_ID_RE = /^(light|switch|fan|humidifier|climate|media_player|vacuum|cover)\.[a-z0-9_]+$/;
+
+function readHaToken() {
+  try {
+    const t = fs.readFileSync(HA_TOKEN_FILE, 'utf8').trim();
+    return t || null;
+  } catch {
+    return null;
+  }
+}
+
+async function haFetch(token, p, init = {}) {
+  const headers = { Authorization: `Bearer ${token}`, ...(init.headers || {}) };
+  const res = await fetch(HA_URL + p, { ...init, headers, signal: AbortSignal.timeout(8000) });
+  const text = await res.text();
+  return { status: res.status, text };
+}
+
+function buildSmart(states) {
+  const list = Array.isArray(states) ? states : [];
+  const devices = [];
+  let climate = {};
+  let tempSet = false;
+  let humSet = false;
+  for (const e of list) {
+    if (!e || typeof e.entity_id !== 'string') continue;
+    const domain = e.entity_id.split('.')[0];
+    const attrs = e.attributes && typeof e.attributes === 'object' ? e.attributes : {};
+    if (domain === 'sensor') {
+      const dc = attrs.device_class;
+      if (!tempSet && dc === 'temperature') {
+        const v = Number(e.state);
+        if (Number.isFinite(v)) {
+          climate = { ...climate, temp: v, tempName: attrs.friendly_name || e.entity_id };
+          tempSet = true;
+        }
+      }
+      if (!humSet && dc === 'humidity') {
+        const v = Number(e.state);
+        if (Number.isFinite(v)) {
+          climate = { ...climate, hum: v, humName: attrs.friendly_name || e.entity_id };
+          humSet = true;
+        }
+      }
+      continue;
+    }
+    if (!SMART_DOMAINS.has(domain)) continue;
+    if (e.state === 'unavailable') continue;
+    devices.push({
+      id: e.entity_id,
+      name: attrs.friendly_name || e.entity_id,
+      domain,
+      on: SMART_ON.has(e.state),
+      state: String(e.state ?? ''),
+    });
+  }
+  devices.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+  return { configured: true, devices, climate };
+}
+
+async function handleSmart(req, res, pathname) {
+  // Доступ только для вошедшего пользователя (как RedHead)
+  const user = String(req.headers['remote-user'] || '').trim();
+  if (!user) { sendJson(res, 401, { error: 'нет входа' }); return; }
+
+  const token = readHaToken();
+  const isToggle = pathname === '/api/smart/toggle';
+
+  if (isToggle) {
+    if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end(); return; }
+    // CSRF-защита как у /api/redhead/water
+    const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (req.headers['x-home'] !== '1' || ct !== 'application/json') {
+      sendJson(res, 403, { error: 'запрещено' }); return;
+    }
+    let raw;
+    try { raw = await readBody(req, 4096); } catch { sendJson(res, 413, { error: 'слишком большой запрос' }); return; }
+    let parsed;
+    try { parsed = JSON.parse(raw); } catch { sendJson(res, 400, { error: 'неверный JSON' }); return; }
+    const id = parsed && typeof parsed.id === 'string' ? parsed.id : '';
+    if (!SMART_ID_RE.test(id)) { sendJson(res, 400, { error: 'неверный id устройства' }); return; }
+    if (!token) { sendJson(res, 503, { error: 'Home Assistant не подключён' }); return; }
+    try {
+      const r = await haFetch(token, '/api/services/homeassistant/toggle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ entity_id: id }),
+      });
+      if (r.status >= 200 && r.status < 300) { sendJson(res, 200, { ok: true }); return; }
+      // Пробрасываем статус ошибки HA, не раскрывая токен
+      sendJson(res, r.status >= 400 && r.status < 600 ? r.status : 502, { error: 'ошибка Home Assistant' });
+    } catch {
+      sendJson(res, 502, { error: 'Home Assistant не отвечает' });
+    }
+    return;
+  }
+
+  // GET /api/smart
+  if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET' }); res.end(); return; }
+  if (!token) { sendJson(res, 200, { configured: false }); return; }
+  try {
+    const r = await haFetch(token, '/api/states');
+    if (r.status < 200 || r.status >= 300) { sendJson(res, 502, { error: 'Home Assistant не отвечает' }); return; }
+    let states;
+    try { states = JSON.parse(r.text); } catch { sendJson(res, 502, { error: 'Home Assistant не отвечает' }); return; }
+    sendJson(res, 200, buildSmart(states));
+  } catch {
+    sendJson(res, 502, { error: 'Home Assistant не отвечает' });
+  }
+}
+
 const server = http.createServer((req, res) => {
   const pathname = new URL(req.url, 'http://x').pathname;
   if (pathname === '/api/redhead/dashboard' || pathname === '/api/redhead/water') {
     proxyRedhead(req, res, pathname);
+    return;
+  }
+  if (pathname === '/api/smart' || pathname === '/api/smart/toggle') {
+    handleSmart(req, res, pathname);
     return;
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); res.end(); return; }

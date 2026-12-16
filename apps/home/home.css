@@ -764,3 +764,13 @@ rl-red-lines {
   .home-services { grid-template-columns: minmax(0, 1fr); }
   .home-events li, .home-vpn li, .home-services li { min-width: 0; }
 }
+
+/* Умный дом: статус и сетка устройств из Home Assistant */
+.home-panel[data-panel="smart"] { display: flex; flex-direction: column; gap: 20px; overflow: auto; }
+.home-panel[data-panel="smart"][hidden] { display: none !important; }
+.home-smart__status { padding: 24px; border-radius: 24px; background: var(--rl-color-surface, rgba(255,255,255,.03)); text-align: center; color: var(--rl-color-text-muted); }
+.home-smart__status[hidden] { display: none; }
+.home-smart__status.is-error { color: var(--rl-red-500); }
+.home-smart__link { color: var(--rl-red-500); font-weight: 700; }
+.home-smart__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 20px; align-content: start; }
+.home-smart__grid .home-device { min-height: 190px; }

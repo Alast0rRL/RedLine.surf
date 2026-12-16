@@ -84,18 +84,18 @@
           <div class="home-room">
             <div class="home-room__metrics">
               <div class="home-room__metric">
-                <div class="home-room__value">+23°</div>
+                <div class="home-room__value" id="roomTemp">—</div>
                 <div class="home-room__label">температура</div>
               </div>
               <div class="home-room__metric">
-                <div class="home-room__value">38%</div>
+                <div class="home-room__value" id="roomHum">—</div>
                 <div class="home-room__label">влажность</div>
               </div>
             </div>
             <div class="home-room__bar-wrap">
-              <div class="home-room__bar" style="--fill: 38%"></div>
+              <div class="home-room__bar" id="roomHumBar" style="--fill: 0%"></div>
             </div>
-            <p class="home-room__note">норма 40–60%</p>
+            <p class="home-room__note" id="roomNote">нет датчика</p>
           </div>
         </article>
 
@@ -166,54 +166,8 @@
       </section>
 
       <section class="home-panel" role="tabpanel" data-panel="smart" hidden>
-        <article class="rl-card home-card" style="grid-column: 1 / -1;">
-          <p style="color: var(--rl-color-text-muted); text-align: center; padding: var(--rl-space-8);">Демо: устройства появятся после подключения</p>
-        </article>
-        <article class="rl-card home-card home-device" style="grid-column: 1 / 4;">
-          <span class="home-device__icon">💡</span>
-          <h3 class="home-device__name">Свет в комнате</h3>
-          <div class="home-device__state" data-state="on">вкл</div>
-          <button class="home-device__switch" role="switch" aria-checked="true" aria-label="Свет в комнате"></button>
-        </article>
-        <article class="rl-card home-card home-device" style="grid-column: 4 / 7;">
-          <span class="home-device__icon">💡</span>
-          <h3 class="home-device__name">Свет в коридоре</h3>
-          <div class="home-device__state" data-state="off">выкл</div>
-          <button class="home-device__switch" role="switch" aria-checked="false" aria-label="Свет в коридоре"></button>
-        </article>
-        <article class="rl-card home-card home-device" style="grid-column: 7 / 10;">
-          <span class="home-device__icon">🔌</span>
-          <h3 class="home-device__name">Розетка ПК</h3>
-          <div class="home-device__state" data-state="on">вкл</div>
-          <button class="home-device__switch" role="switch" aria-checked="true" aria-label="Розетка ПК"></button>
-        </article>
-        <article class="rl-card home-card home-device" style="grid-column: 10 / 13;">
-          <span class="home-device__icon">🔥</span>
-          <h3 class="home-device__name">Обогреватель</h3>
-          <div class="home-device__state" data-state="off">выкл</div>
-          <button class="home-device__switch" role="switch" aria-checked="false" aria-label="Обогреватель"></button>
-        </article>
-        <article class="rl-card home-card home-device" style="grid-column: 1 / 4; grid-row: 3;">
-          <span class="home-device__icon">💧</span>
-          <h3 class="home-device__name">Увлажнитель</h3>
-          <div class="home-device__state" data-state="on">вкл</div>
-          <button class="home-device__switch" role="switch" aria-checked="true" aria-label="Увлажнитель"></button>
-        </article>
-        <article class="rl-card home-card home-device" style="grid-column: 4 / 7; grid-row: 3;">
-          <span class="home-device__icon">🚪</span>
-          <h3 class="home-device__name">Датчик двери</h3>
-          <div class="home-device__state" data-state="closed">закрыта</div>
-        </article>
-        <article class="rl-card home-card home-device" style="grid-column: 7 / 10; grid-row: 3;">
-          <span class="home-device__icon">💦</span>
-          <h3 class="home-device__name">Датчик протечки</h3>
-          <div class="home-device__state" data-state="dry">сухо</div>
-        </article>
-        <article class="rl-card home-card home-device" style="grid-column: 10 / 13; grid-row: 3;">
-          <span class="home-device__icon">📷</span>
-          <h3 class="home-device__name">Камера</h3>
-          <div class="home-device__state" data-state="online">онлайн</div>
-        </article>
+        <div id="smartStatus" class="home-smart__status" hidden></div>
+        <div id="smartGrid" class="home-smart__grid"></div>
       </section>
 
       <section class="home-panel" role="tabpanel" data-panel="monitor" hidden>

@@ -1,6 +1,6 @@
 /**
  * Redline Home — логика дашборда.
- * Демо-данные, заменить на API.
+ * Данные: мониторинг, RedHead и умный дом с локального API.
  */
 
 const TABS = document.querySelectorAll('.rl-nav__link[role="tab"]');
@@ -8,7 +8,6 @@ const PANELS = document.querySelectorAll('.home-panel[role="tabpanel"]');
 const CLOCK_TIME = document.getElementById('clockTime');
 const CLOCK_DATE = document.getElementById('clockDate');
 const STATUS_CARD = document.querySelector('[data-switch-tab="monitor"]');
-const DEVICE_SWITCHES = document.querySelectorAll('.home-device__switch[role="switch"]');
 
 function initTabs() {
   const saved = localStorage.getItem('home-tab') || 'main';
@@ -35,6 +34,8 @@ function activateTab(panelId) {
     panel.hidden = panel.dataset.panel !== panelId;
   });
   localStorage.setItem('home-tab', panelId);
+  // При открытии вкладки умного дома подгружаем устройства
+  if (panelId === 'smart') loadSmart();
 }
 
 function updateClock() {
@@ -53,20 +54,6 @@ function initStatusCard() {
     STATUS_CARD.addEventListener('click', () => activateTab('monitor'));
     STATUS_CARD.style.cursor = 'pointer';
   }
-}
-
-function initDeviceSwitches() {
-  DEVICE_SWITCHES.forEach(btn => {
-    btn.addEventListener('click', () => {
-      const checked = btn.getAttribute('aria-checked') === 'true';
-      btn.setAttribute('aria-checked', !checked);
-      const stateEl = btn.closest('.home-device').querySelector('.home-device__state');
-      if (stateEl) {
-        stateEl.textContent = checked ? 'выкл' : 'вкл';
-        stateEl.dataset.state = checked ? 'off' : 'on';
-      }
-    });
-  });
 }
 
 // ===== Погода: Open-Meteo, 3 города одним запросом, без ключа =====
@@ -234,6 +221,212 @@ function initMonitor() {
   setInterval(updateMonitor, 30000);
 }
 
+// ===== Умный дом: устройства из Home Assistant =====
+let smartTimer = null;
+let smartLoading = false;
+
+function smartStateText(dev) {
+  if (dev.on) return 'включено';
+  if (dev.state === 'off') return 'выключено';
+  return dev.state || '—';
+}
+
+function smartDeviceIcon(domain) {
+  switch (domain) {
+    case 'light': return '💡';
+    case 'switch': return '🔌';
+    case 'fan': return '🌀';
+    case 'humidifier': return '💧';
+    case 'climate': return '🌡';
+    case 'media_player': return '📺';
+    case 'vacuum': return '🧹';
+    case 'cover': return '🪟';
+    default: return '🏠';
+  }
+}
+
+function setSmartMessage(text, opts) {
+  const box = document.getElementById('smartStatus');
+  if (!box) return;
+  box.replaceChildren();
+  box.hidden = false;
+  box.className = 'home-smart__status' + (opts && opts.error ? ' is-error' : '');
+  const p = mkEl('p', text, 'home-smart__status-text');
+  box.append(p);
+  if (opts && opts.linkHref) {
+    const a = mkEl('a', opts.linkText || opts.linkHref, 'home-smart__link');
+    a.href = opts.linkHref;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    box.append(a);
+  }
+}
+
+function clearSmartMessage() {
+  const box = document.getElementById('smartStatus');
+  if (!box) return;
+  box.hidden = true;
+  box.replaceChildren();
+}
+
+function renderSmartDevices(devices) {
+  const grid = document.getElementById('smartGrid');
+  if (!grid) return;
+  grid.replaceChildren();
+  if (!devices || devices.length === 0) {
+    setSmartMessage('Устройства не найдены.');
+    return;
+  }
+  clearSmartMessage();
+  devices.forEach((dev) => {
+    const card = mkEl('article', null, 'rl-card home-card home-device' + (dev.on ? ' is-on' : ''));
+    card.append(mkEl('span', smartDeviceIcon(dev.domain), 'home-device__icon'));
+    card.append(mkEl('h3', dev.name || dev.id, 'home-device__name'));
+    const state = mkEl('div', smartStateText(dev), 'home-device__state');
+    state.dataset.state = dev.on ? 'on' : 'off';
+    card.append(state);
+
+    const btn = mkEl('button', null, 'home-device__switch');
+    btn.type = 'button';
+    btn.setAttribute('role', 'switch');
+    btn.setAttribute('aria-checked', dev.on ? 'true' : 'false');
+    btn.setAttribute('aria-label', dev.name || dev.id);
+    btn.addEventListener('click', () => toggleSmartDevice(dev.id, btn));
+    card.append(btn);
+
+    grid.append(card);
+  });
+}
+
+async function toggleSmartDevice(id, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch('/api/smart/toggle', {
+      method: 'POST',
+      headers: { 'X-Home': '1', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id }),
+    });
+    if (!res.ok) {
+      let msg = 'Не удалось переключить устройство';
+      try {
+        const data = await res.json();
+        if (data && data.error) msg = data.error;
+      } catch {}
+      throw new Error(msg);
+    }
+    await loadSmart(true);
+  } catch (e) {
+    setSmartMessage(e && e.message ? e.message : 'Home Assistant не отвечает', { error: true });
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function loadSmart(force) {
+  if (smartLoading) return;
+  smartLoading = true;
+  try {
+    const res = await fetch('/api/smart', { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    if (!data.configured) {
+      const grid = document.getElementById('smartGrid');
+      if (grid) grid.replaceChildren();
+      setSmartMessage('Home Assistant ещё не подключён — зайди на ha.home.redline.surf, создай пользователя и добавь интеграцию Яндекса', {
+        linkHref: 'https://ha.home.redline.surf',
+        linkText: 'Открыть Home Assistant',
+      });
+      return;
+    }
+    renderSmartDevices(data.devices || []);
+  } catch (e) {
+    if (!force) {
+      const grid = document.getElementById('smartGrid');
+      if (grid && grid.children.length === 0) {
+        setSmartMessage('Home Assistant не отвечает', { error: true });
+      }
+    } else {
+      setSmartMessage('Home Assistant не отвечает', { error: true });
+    }
+  } finally {
+    smartLoading = false;
+  }
+}
+
+function startSmartPolling() {
+  loadSmart();
+  if (smartTimer) clearInterval(smartTimer);
+  smartTimer = setInterval(() => {
+    const active = document.querySelector('.rl-nav__link[role="tab"][aria-selected="true"]');
+    if (active && active.dataset.panel === 'smart') loadSmart();
+  }, 30000);
+}
+
+// ===== Климат в комнате (с /api/smart) =====
+function fmtRoomTemp(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return '—';
+  const rounded = Math.round(n * 10) / 10;
+  const sign = rounded > 0 ? '+' : rounded < 0 ? '\u2212' : '';
+  const abs = Math.abs(rounded);
+  const text = Number.isInteger(abs) ? String(abs) : String(abs).replace('.', ',');
+  return sign + text + '\u00B0';
+}
+
+function fmtRoomHum(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return '—';
+  return Math.round(n) + '%';
+}
+
+function renderRoomClimate(climate) {
+  const tempEl = document.getElementById('roomTemp');
+  const humEl = document.getElementById('roomHum');
+  const noteEl = document.getElementById('roomNote');
+  const barEl = document.getElementById('roomHumBar');
+  if (!tempEl || !humEl) return;
+
+  const hasTemp = climate && Number.isFinite(Number(climate.temp));
+  const hasHum = climate && Number.isFinite(Number(climate.hum));
+  tempEl.textContent = hasTemp ? fmtRoomTemp(climate.temp) : '—';
+  humEl.textContent = hasHum ? fmtRoomHum(climate.hum) : '—';
+
+  if (barEl) {
+    const pct = hasHum ? Math.max(0, Math.min(100, Math.round(Number(climate.hum)))) : 0;
+    barEl.style.setProperty('--fill', pct + '%');
+  }
+  if (noteEl) {
+    if (!hasTemp && !hasHum) {
+      noteEl.textContent = 'нет датчика';
+      noteEl.classList.add('is-muted');
+    } else {
+      noteEl.textContent = 'норма 40–60%';
+      noteEl.classList.remove('is-muted');
+    }
+  }
+}
+
+async function updateRoomClimate() {
+  try {
+    const res = await fetch('/api/smart', { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    if (!data.configured || !data.climate) {
+      renderRoomClimate(null);
+      return;
+    }
+    renderRoomClimate(data.climate);
+  } catch (e) {
+    // Если датчика/связи нет — показываем прочерки, не ломая остальное
+    renderRoomClimate(null);
+  }
+}
+
+function initRoomClimate() {
+  updateRoomClimate();
+  setInterval(updateRoomClimate, 5 * 60 * 1000);
+}
+
 // ===== RedHead: данные через /api/redhead/* =====
 const RH_ERR_AUTH = 'RedHead доступна только владельцу';
 const RH_ERR_DOWN = 'RedHead не отвечает';
@@ -360,5 +553,6 @@ document.addEventListener('DOMContentLoaded', () => {
   initTabs();
   initClock();
   initStatusCard();
-  initDeviceSwitches();
+  initRoomClimate();
+  startSmartPolling();
 });
