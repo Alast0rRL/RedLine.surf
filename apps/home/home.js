@@ -234,7 +234,127 @@ function initMonitor() {
   setInterval(updateMonitor, 30000);
 }
 
+// ===== RedHead: данные через /api/redhead/* =====
+const RH_ERR_AUTH = 'RedHead доступна только владельцу';
+const RH_ERR_DOWN = 'RedHead не отвечает';
+
+function rhLiters(ml) {
+  const l = Math.round(ml / 100) / 10;
+  return String(l).replace('.', ',');
+}
+
+function rhShowError(text) {
+  const err = document.getElementById('rhErr');
+  err.textContent = text || '';
+  err.hidden = !text;
+  if (text) document.getElementById('rhBody').hidden = true;
+  if (text) document.getElementById('rhPhrase').hidden = true;
+}
+
+function rhRenderWater(w) {
+  if (!w) return;
+  const goal = w.goal_ml || 0;
+  const pct = goal > 0 ? Math.min(100, Math.round((w.ml / goal) * 100)) : 0;
+  document.getElementById('rhWaterBar').style.width = pct + '%';
+  document.getElementById('rhWaterText').textContent = rhLiters(w.ml) + ' из ' + rhLiters(goal) + ' л';
+  const next = document.getElementById('rhWaterNext');
+  const t = w.next_at ? new Date(w.next_at) : null;
+  if (t && !isNaN(t)) {
+    next.textContent = 'следующее напоминание ' +
+      t.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', hour12: false });
+    next.hidden = false;
+  } else {
+    next.textContent = '';
+    next.hidden = true;
+  }
+}
+
+function rhRenderFood(f) {
+  const wrap = document.getElementById('rhFoodWrap');
+  const text = document.getElementById('rhFoodText');
+  if (!f) { wrap.hidden = true; text.textContent = ''; return; }
+  const kcal = Math.round(f.kcal || 0);
+  if (f.kcal_goal) {
+    wrap.hidden = false;
+    document.getElementById('rhFoodBar').style.width = Math.min(100, Math.round((kcal / f.kcal_goal) * 100)) + '%';
+    text.textContent = kcal + ' из ' + f.kcal_goal + ' ккал';
+  } else {
+    wrap.hidden = true;
+    text.textContent = kcal + ' ккал';
+  }
+}
+
+function rhRenderTasks(tasks) {
+  const items = ((tasks && tasks.items) || []).slice(0, 4);
+  document.getElementById('rhTasksBox').hidden = items.length === 0;
+  document.getElementById('rhTasks').replaceChildren(...items.map(it => {
+    const li = mkEl('li', null, it.overdue ? 'is-overdue' : '');
+    li.append(mkEl('span', it.title));
+    if (it.overdue) li.append(mkEl('span', 'просрочено ' + (it.days_overdue || 0) + ' дн.', 'home-redhead__due'));
+    return li;
+  }));
+}
+
+function rhRender(d) {
+  rhShowError('');
+  const phrase = document.getElementById('rhPhrase');
+  phrase.textContent = d.phrase || '';
+  phrase.hidden = !d.phrase;
+  rhRenderWater(d.water);
+  rhRenderFood(d.food);
+  rhRenderTasks(d.tasks);
+  const c = document.getElementById('rhCounter');
+  if (d.counter && d.counter.label) {
+    c.textContent = d.counter.label + ' ' + d.counter.days + ' дн.';
+    c.hidden = false;
+  } else {
+    c.hidden = true;
+  }
+  const v = document.getElementById('rhVahta');
+  v.textContent = (d.vahta_due && d.vahta_due.text) || '';
+  v.hidden = !v.textContent;
+  document.getElementById('rhBody').hidden = false;
+}
+
+async function updateRedhead() {
+  try {
+    const res = await fetch('/api/redhead/dashboard', { cache: 'no-store' });
+    if (res.status === 401) { rhShowError(RH_ERR_AUTH); return; }
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    rhRender(await res.json());
+  } catch (e) {
+    rhShowError(RH_ERR_DOWN);
+  }
+}
+
+async function addWater(ml) {
+  const btn = document.getElementById('rhWaterBtn');
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/redhead/water', {
+      method: 'POST',
+      headers: { 'X-Home': '1', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ml }),
+    });
+    if (res.status === 401) { rhShowError(RH_ERR_AUTH); return; }
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    rhRenderWater(data.water);
+  } catch (e) {
+    rhShowError(RH_ERR_DOWN);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function initRedhead() {
+  document.getElementById('rhWaterBtn').addEventListener('click', () => addWater(250));
+  updateRedhead();
+  setInterval(updateRedhead, 60000);
+}
+
 document.addEventListener('DOMContentLoaded', () => {
+  initRedhead();
   initMonitor();
   initWeather();
   initTabs();

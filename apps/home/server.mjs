@@ -263,9 +263,76 @@ function serveFile(res, root, rel) {
   });
 }
 
+// ---------- Прокси к RedHead ----------
+const REDHEAD_URL = (process.env.REDHEAD_URL || 'http://127.0.0.1:8765').replace(/\/+$/, '');
+const REDHEAD_USER_HEADER = process.env.REDHEAD_USER_HEADER || 'Remote-User';
+
+function sendJson(res, status, obj) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(obj));
+}
+
+function readBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit) { reject(new Error('too large')); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+async function proxyRedhead(req, res, pathname) {
+  const isDash = pathname === '/api/redhead/dashboard';
+  const method = isDash ? 'GET' : 'POST';
+  if (req.method !== method && !(isDash && req.method === 'HEAD')) {
+    res.writeHead(405, { Allow: method }); res.end(); return;
+  }
+  const user = String(req.headers['remote-user'] || '').trim();
+  if (!user) { sendJson(res, 401, { error: 'нет входа' }); return; }
+
+  let body;
+  if (!isDash) {
+    // CSRF-защита: кросс-сайтовая форма не умеет ставить эти заголовки
+    const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (req.headers['x-home'] !== '1' || ct !== 'application/json') {
+      sendJson(res, 403, { error: 'запрещено' }); return;
+    }
+    let raw;
+    try { raw = await readBody(req, 4096); } catch { sendJson(res, 413, { error: 'слишком большой запрос' }); return; }
+    let parsed;
+    try { parsed = JSON.parse(raw); } catch { sendJson(res, 400, { error: 'неверный JSON' }); return; }
+    const ml = parsed && parsed.ml;
+    if (!Number.isInteger(ml) || ml < 50 || ml > 2000) { sendJson(res, 400, { error: 'ml: целое от 50 до 2000' }); return; }
+    body = JSON.stringify({ ml });
+  }
+
+  try {
+    const r = await fetch(REDHEAD_URL + (isDash ? '/api/v1/redline/dashboard' : '/api/v1/redline/water'), {
+      method: isDash ? 'GET' : 'POST',
+      headers: isDash ? { [REDHEAD_USER_HEADER]: user } : { [REDHEAD_USER_HEADER]: user, 'Content-Type': 'application/json' },
+      body,
+      signal: AbortSignal.timeout(8000),
+    });
+    const text = await r.text();
+    res.writeHead(r.status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(text);
+  } catch {
+    sendJson(res, 502, { error: 'RedHead недоступна' });
+  }
+}
+
 const server = http.createServer((req, res) => {
-  if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); res.end(); return; }
   const pathname = new URL(req.url, 'http://x').pathname;
+  if (pathname === '/api/redhead/dashboard' || pathname === '/api/redhead/water') {
+    proxyRedhead(req, res, pathname);
+    return;
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); res.end(); return; }
   if (pathname === '/api/monitor') {
     const body = JSON.stringify(buildMonitor());
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });

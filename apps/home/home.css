@@ -380,6 +380,31 @@ rl-red-lines {
   white-space: nowrap;
 }
 .home-redhead__reminders span { color: var(--rl-color-text-muted); }
+.home-redhead__reminders li.is-overdue span { color: var(--rl-red-400); }
+.home-redhead [hidden] { display: none !important; }
+.home-redhead { gap: 10px; min-height: 0; }
+.home-redhead__body { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.home-redhead__phrase,
+.home-redhead__counter { margin: 0; font-size: 12px; color: var(--rl-color-text-muted); }
+.home-redhead__err { margin: 0; font-size: 12px; color: var(--rl-red-400); }
+.home-redhead__vahta {
+  margin: 0;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: var(--rl-radius-md, 8px);
+  background: rgb(var(--rl-red-500-rgb) / 0.15);
+  border: 1px solid rgb(var(--rl-red-500-rgb) / 0.4);
+  color: var(--rl-color-text);
+}
+.home-redhead__row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.home-redhead__row .home-redhead__progress-text { text-align: left; }
+.home-redhead__reminders li { min-width: 0; }
+.home-redhead__reminders li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-redhead__reminders li span.home-redhead__due { flex: none; color: var(--rl-red-400); font-size: 11px; }
+@media (max-height: 800px) {
+  .home-redhead__reminders li:nth-child(n+3) { display: none; }
+}
 
 /* ============ Apps Row ============ */
 .home-apps {

@@ -103,33 +103,36 @@
           <header class="home-card__head">
             <h2 class="home-card__title">RedHead</h2>
           </header>
-          <div class="home-redhead">
-            <div class="home-redhead__item">
-              <div class="home-redhead__label">Вода</div>
-              <div class="home-redhead__progress-wrap">
-                <div class="home-redhead__progress" style="width: 60%"></div>
+          <div class="home-redhead" id="rhRoot">
+            <p class="home-redhead__phrase" id="rhPhrase" hidden></p>
+            <p class="home-redhead__err" id="rhErr" hidden></p>
+            <div class="home-redhead__body" id="rhBody" hidden>
+              <div class="home-redhead__item">
+                <div class="home-redhead__label">Вода</div>
+                <div class="home-redhead__progress-wrap">
+                  <div class="home-redhead__progress" id="rhWaterBar" style="width: 0%"></div>
+                </div>
+                <div class="home-redhead__row">
+                  <span class="home-redhead__progress-text" id="rhWaterText"></span>
+                  <button type="button" class="rl-btn rl-btn--ghost rl-btn--sm" id="rhWaterBtn">+250 мл</button>
+                </div>
+                <div class="home-redhead__progress-text" id="rhWaterNext"></div>
               </div>
-              <div class="home-redhead__progress-text">1,2 из 2 л</div>
-            </div>
-            <div class="home-redhead__item">
-              <div class="home-redhead__label">Еда</div>
-              <div class="home-redhead__circles" role="img" aria-label="Еда 3 из 4">
-                <span class="home-redhead__circle filled"></span>
-                <span class="home-redhead__circle filled"></span>
-                <span class="home-redhead__circle filled"></span>
-                <span class="home-redhead__circle"></span>
+              <div class="home-redhead__item">
+                <div class="home-redhead__label">Еда</div>
+                <div class="home-redhead__progress-wrap" id="rhFoodWrap">
+                  <div class="home-redhead__progress" id="rhFoodBar" style="width: 0%"></div>
+                </div>
+                <div class="home-redhead__progress-text" id="rhFoodText"></div>
               </div>
-              <div class="home-redhead__progress-text">3 из 4</div>
+              <div class="home-redhead__item" id="rhTasksBox">
+                <div class="home-redhead__label">Задачи</div>
+                <ul class="home-redhead__reminders" id="rhTasks"></ul>
+              </div>
+              <p class="home-redhead__counter" id="rhCounter" hidden></p>
+              <p class="home-redhead__vahta" id="rhVahta" hidden></p>
             </div>
-            <div class="home-redhead__item">
-              <div class="home-redhead__label">Напоминания</div>
-              <ul class="home-redhead__reminders">
-                <li><time>14:00</time><span>Таблетки</span></li>
-                <li><time>18:30</time><span>Тренировка</span></li>
-                <li><time>22:00</time><span>Вода перед сном</span></li>
-              </ul>
-            </div>
-            <a href="#" class="rl-btn rl-btn--ghost rl-btn--sm rl-btn--block">Открыть RedHead</a>
+            <a href="https://chat.redline.surf/#/redhead" class="rl-btn rl-btn--ghost rl-btn--sm rl-btn--block">Открыть RedHead</a>
           </div>
         </article>
 
