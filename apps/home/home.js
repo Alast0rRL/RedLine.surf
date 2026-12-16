@@ -141,7 +141,101 @@ function initWeather() {
   setInterval(updateWeather, 15 * 60 * 1000);
 }
 
+// ===== Мониторинг: реальные данные с /api/monitor =====
+const OK_COLOR = '#22c55e';
+const BAD_COLOR = '#ef4444';
+
+function mkEl(tag, text, cls) {
+  const el = document.createElement(tag);
+  if (text != null) el.textContent = text;
+  if (cls) el.className = cls;
+  return el;
+}
+
+function mkDot(ok) {
+  const d = mkEl('span', null, 'home-status__dot');
+  d.style.background = ok ? OK_COLOR : BAD_COLOR;
+  return d;
+}
+
+function setSummary(key, ok, text) {
+  const li = document.querySelector('[data-sum="' + key + '"]');
+  if (!li) return;
+  li.querySelector('.home-status__dot').style.background = ok ? OK_COLOR : BAD_COLOR;
+  li.querySelector('.home-status__text').textContent = text;
+}
+
+function renderList(ul, rows) {
+  ul.replaceChildren(...rows);
+}
+
+function renderMonitor(d) {
+  const s = d.summary || {};
+  const srv = (k) => {
+    const x = s[k] || {};
+    const ok = !!x.ok;
+    setSummary(k, ok, (ok ? 'онлайн' : 'недоступен') + (x.ms != null ? ' · ' + x.ms + ' мс' : ''));
+    const b = document.querySelector('[data-badge="' + k + '"]');
+    if (b) { b.textContent = ok ? 'онлайн' : 'недоступен'; b.style.background = ok ? OK_COLOR : BAD_COLOR; }
+    const p = document.querySelector('[data-ping="' + k + '"]');
+    if (p) p.textContent = 'Пинг ' + (x.ms != null ? x.ms : '—') + ' мс';
+  };
+  srv('fornex');
+  srv('relay');
+  const v = s.vpn || {};
+  setSummary('vpn', v.up === v.total, v.up + ' из ' + v.total);
+  const st = s.sites || {};
+  setSummary('sites', st.up === st.total, st.up + ' из ' + st.total);
+
+  const checks = d.checks || [];
+  renderList(document.getElementById('vpnList'), checks.filter(c => c.group === 'vpn').map(c => {
+    const li = mkEl('li');
+    li.append(mkEl('span', c.title), mkDot(c.ok), mkEl('span', c.detail || 'работает'));
+    return li;
+  }));
+  renderList(document.getElementById('sitesList'), checks.filter(c => c.group === 'sites').map(c => {
+    const li = mkEl('li');
+    li.append(mkDot(c.ok), mkEl('span', c.title),
+      mkEl('span', c.detail || (c.ms != null ? c.ms + ' мс' : ''), 'home-services__detail'));
+    return li;
+  }));
+  const ev = d.events || [];
+  renderList(document.getElementById('eventsList'), ev.length ? ev.map(e => {
+    const li = mkEl('li');
+    li.append(mkEl('time', e.time),
+      mkEl('span', e.title + ' ' + (e.ok ? 'восстановлено' : 'упало') + (e.detail ? ' · ' + e.detail : '')));
+    return li;
+  }) : [mkEl('li', 'Событий пока нет — всё работало')]);
+
+  if (d.updated) {
+    const t = new Date(d.updated);
+    if (!isNaN(t)) {
+      document.getElementById('monUpdated').textContent = 'обновлено ' +
+        t.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', hour12: false });
+    }
+  }
+}
+
+async function updateMonitor() {
+  const err = document.getElementById('statusErr');
+  try {
+    const res = await fetch('/api/monitor', { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    renderMonitor(await res.json());
+    err.hidden = true;
+  } catch (e) {
+    // Оставляем последние данные, показываем пометку
+    err.hidden = false;
+  }
+}
+
+function initMonitor() {
+  updateMonitor();
+  setInterval(updateMonitor, 30000);
+}
+
 document.addEventListener('DOMContentLoaded', () => {
+  initMonitor();
   initWeather();
   initTabs();
   initClock();

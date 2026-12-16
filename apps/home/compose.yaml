@@ -1,0 +1,16 @@
+# Redline Home на домашнем сервере (/opt/stacks/redline-home): src/ — копия репозитория Redline.
+# Сеть хоста: мониторингу нужен SOCKS 127.0.0.1:10808; слушает только 127.0.0.1:3010 (снаружи — Caddy + Redline ID).
+services:
+  redline-home:
+    build:
+      context: ./src
+      dockerfile: apps/home/Dockerfile
+    image: redline-home:local
+    container_name: redline-home
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - home-data:/data
+      - /var/lib/redline-backup:/var/lib/redline-backup:ro
+volumes:
+  home-data:
