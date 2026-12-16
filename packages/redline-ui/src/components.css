@@ -314,7 +314,7 @@ textarea.rl-input { resize: vertical; min-height: 6rem; }
 .rl-toaster {
   position: fixed;
   left: 50%;
-  bottom: calc(var(--rl-space-10) + env(safe-area-inset-bottom, 0px));
+  bottom: calc(var(--rl-space-10) + max(env(safe-area-inset-bottom, 0px), var(--native-inset-bottom, 0px)));
   z-index: var(--rl-z-toast);
   display: flex;
   flex-direction: column-reverse;

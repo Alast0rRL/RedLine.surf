@@ -67,6 +67,10 @@
             android:name=".UpdateReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name=".ReminderRepeatReceiver"
+            android:exported="false" />
+
         <service
             android:name=".PushService"
             android:exported="false">

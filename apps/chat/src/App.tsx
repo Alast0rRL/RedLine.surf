@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState, type ReactElement } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState, type ReactElement } from 'react';
 import { useMatrix } from './state/MatrixContext';
 import { attach as attachCall, detach as detachCall } from './call/CallManager';
 import { CallOverlay } from './call/CallOverlay';
@@ -6,6 +6,7 @@ import { navigate, useHashRoute } from './hooks/useHashRoute';
 import { useEdgeSwipeBack } from './hooks/useEdgeSwipeBack';
 import { Button, Card, Icon, Modal, RedLines } from './components/ui';
 import { Waves } from './components/Waves';
+import { UpdateBanner } from './components/UpdateBanner';
 import { useSmoothWheelSelector } from './hooks/useSmoothWheel';
 import { useNativeEvents } from './hooks/useNativeEvents';
 import { isPinUser } from './lib/pin';
@@ -37,6 +38,7 @@ import { useTgVersion } from './tg/hooks';
 import { PushPrompt } from './components/PushPrompt';
 import { syncNativeSoundsOnStart } from './lib/nativeSounds';
 import { getNotifySound, getRingtone } from './lib/sounds';
+import { RedHeadClientContext } from './redhead/clientContext';
 
 // звуки, выбранные в настройках раньше, — в каналы Android-приложения (один раз при запуске)
 syncNativeSoundsOnStart(getNotifySound(), getRingtone());
@@ -177,6 +179,8 @@ function AppContent() {
     }, 1500);
     return () => window.clearTimeout(t);
   }, [status, client]);
+
+  const redheadCtx = useMemo(() => (client ? { client, standalone: false } : null), [client]);
 
   // Показываем оверлей на boot/starting/fatal; на ready/logged-out запускаем выход.
   useEffect(() => {
@@ -338,12 +342,14 @@ function AppContent() {
             {route.name === 'people' && <People />}
             {route.name === 'roles' && <Roles />}
             {route.name === 'tg-connect' && <TgConnect />}
-            {(route.name === 'redhead' || route.name === 'redhead-chat' || route.name === 'redhead-monitor') && (
-              <Suspense fallback={<section className="pane pane--room pane--placeholder" aria-busy="true"><p>RedHead просыпается…</p></section>}>
-                {route.name === 'redhead' && <RedHeadHome route={route} />}
-                {route.name === 'redhead-chat' && <RedHeadScreen />}
-                {route.name === 'redhead-monitor' && <MonitorScreen />}
-              </Suspense>
+            {redheadCtx && (route.name === 'redhead' || route.name === 'redhead-chat' || route.name === 'redhead-monitor') && (
+              <RedHeadClientContext.Provider value={redheadCtx}>
+                <Suspense fallback={<section className="pane pane--room pane--placeholder" aria-busy="true"><p>RedHead просыпается…</p></section>}>
+                  {route.name === 'redhead' && <RedHeadHome route={route} />}
+                  {route.name === 'redhead-chat' && <RedHeadScreen />}
+                  {route.name === 'redhead-monitor' && <MonitorScreen />}
+                </Suspense>
+              </RedHeadClientContext.Provider>
             )}
             {isList && (
               <section className="pane pane--room pane--placeholder" aria-hidden="true">
@@ -375,5 +381,5 @@ function AppContent() {
 }
 
 export function App() {
-  return <><AppContent /><CallHost /></>;
+  return <><AppContent /><CallHost /><UpdateBanner /></>;
 }

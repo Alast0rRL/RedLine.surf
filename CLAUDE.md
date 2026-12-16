@@ -3,6 +3,11 @@
 Читается автоматически в начале каждой сессии. Отвечать владельцу **только на русском** (код и идентификаторы — как есть).
 
 ## Что это
+**Redline — суперапп** (слово владельца, 15.12.2026): единое приложение и всё вокруг него. Его части —
+чат с Android-оболочкой, помощница RedHead, сайт Minecraft и **домашний сервер** (панель Homepage
+`home.redline.surf`, Dockge, Nextcloud, Obsidian). Задачи «про сервер» — тоже задачи Redline; где что стоит
+и как настроено (Homepage, стеки `/opt/stacks`) — в `infra` (`hosts/home.md`, `TODO.md`).
+
 Единый репозиторий домашнего сервера [redline.surf](https://redline.surf) (GitHub `Alast0rRL/Redline`, ветка `main`,
 папка `C:\Users\Hunter\Documents\Code\Redline`). Три подпроекта:
 

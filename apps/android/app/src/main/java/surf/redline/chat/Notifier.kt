@@ -50,7 +50,7 @@ data class Incoming(
 ) {
     companion object {
         /** Разделы, которые умеет открыть веб-часть (#/redhead/<раздел>). */
-        val REDHEAD_SECTIONS = setOf("water", "food", "monitor")
+        val REDHEAD_SECTIONS = setOf("water", "food", "monitor", "meal")
 
         fun from(get: (String) -> String?) = Incoming(
             eventId = get("event_id"),
@@ -82,12 +82,18 @@ object Notifier {
     // id каналов сообщений, звонков и Мари меняются вместе со звуком — см. Sounds.channel
     const val CH_ONGOING = "ongoing_call"
     const val CH_OTHER = "other"
+    private const val CH_MARI_WATER = "mari_water_v1"
+    private const val CH_MARI_MEAL = "mari_meal_v1"
     private const val GROUP = "surf.redline.chat.MESSAGES"
     private const val SUMMARY_ID = 1
     const val ONGOING_CALL_ID = 2
     private const val HISTORY = "notif_history"
     private const val MAX_LINES = 8
     const val KEY_REPLY = "reply"
+    private const val MARI_WATER_TAG = "mari-water"
+    private const val MARI_WATER_ID = 0
+    private const val MARI_MEAL_TAG = "mari-meal"
+    private const val MARI_MEAL_ID = 0
 
     /** Сигналы звонка, которыми приглашение отменяется или принимается. */
     private val CALL_END_ACTIONS = setOf("accept", "reject", "hangup", "busy")
@@ -149,12 +155,46 @@ object Notifier {
             lightColor = ContextCompat.getColor(ctx, R.color.accent)
             setShowBadge(true)
         }
+        val mariWater = NotificationChannel(CH_MARI_WATER, "Мари — вода", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Напоминания о воде, пока не ответите"
+            group = "chat"
+            setSound(
+                Sounds.uri(ctx, Sounds.MARI),
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build(),
+            )
+            enableVibration(true)
+            // «капли» — узнаваемый паттерн, отличается от обычного напоминания Мари
+            vibrationPattern = longArrayOf(0, 120, 90, 120, 90, 120, 90, 600)
+            enableLights(true)
+            lightColor = ContextCompat.getColor(ctx, R.color.accent)
+            setShowBadge(true)
+        }
+        // «пора внести еду» — висит до ответа, как вода, но со своей вибрацией: три длинных
+        val mariMeal = NotificationChannel(CH_MARI_MEAL, "Мари — еда", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Напоминание внести еду, пока не ответите"
+            group = "chat"
+            setSound(
+                Sounds.uri(ctx, Sounds.MARI),
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build(),
+            )
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 400, 200, 400, 200, 400)
+            enableLights(true)
+            lightColor = ContextCompat.getColor(ctx, R.color.accent)
+            setShowBadge(true)
+        }
         val other = NotificationChannel(CH_OTHER, "Прочее", NotificationManager.IMPORTANCE_DEFAULT).apply {
             group = "chat"
         }
-        nm.createNotificationChannels(listOf(messages, calls, ongoing, mari, other))
+        nm.createNotificationChannels(listOf(messages, calls, ongoing, mari, mariWater, mariMeal, other))
         // прежние поколения каналов (звук сменили) и старый «messages» без капли — убрать
-        val keep = setOf(messages.id, calls.id, mari.id, CH_ONGOING, CH_OTHER)
+        val keep = setOf(messages.id, calls.id, mari.id, mariWater.id, mariMeal.id, CH_ONGOING, CH_OTHER)
         nm.notificationChannels.map { it.id }
             .filter { it !in keep && (it.startsWith("messages") || it.startsWith("calls") || it.startsWith("mari")) }
             .forEach { nm.deleteNotificationChannel(it) }
@@ -200,27 +240,69 @@ object Notifier {
     private fun showMari(ctx: Context, m: Incoming) {
         if (!canPost(ctx)) return
         val text = m.body?.takeIf { it.isNotBlank() } ?: "Новое сообщение"
+        postMari(ctx, text, m.section)
+        // Прошивки часто игнорируют FLAG_INSISTENT: повторяем оповещение сами, пока напоминание не закрыто
+        if (m.section == "water" || m.section == "meal") ReminderRepeat.start(ctx, m.section, text)
+    }
+
+    /** Публикует уведомление Мари; повторная публикация с тем же тегом/id заново подаёт звук и вибрацию. */
+    internal fun postMari(ctx: Context, body: String, section: String?) {
+        val text = body
+        val water = section == "water"
+        val meal = section == "meal"
+        // веб-часть знает только food|water|monitor: «meal» открывает раздел еды
+        val route = if (meal) "/#/redhead/food" else section?.let { "/#/redhead/$it" } ?: "/#/redhead"
         val open = PendingIntent.getActivity(
             ctx,
-            "mari".hashCode(),
-            openRouteIntent(ctx, m.section?.let { "/#/redhead/$it" } ?: "/#/redhead"),
+            route.hashCode(),
+            openRouteIntent(ctx, route),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val n = NotificationCompat.Builder(ctx, Sounds.channel(ctx, Sounds.MARI))
+        val channel = if (water) CH_MARI_WATER else if (meal) CH_MARI_MEAL else Sounds.channel(ctx, Sounds.MARI)
+        val builder = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(R.drawable.ic_notification_icon)
             .setColor(ContextCompat.getColor(ctx, R.color.accent))
             .setContentTitle("Мари")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(open)
-            .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .build()
+        if (water || meal) {
+            // напоминание о воде и о еде висит, пока владелец не ответит
+            builder.setOngoing(true).setAutoCancel(false)
+        } else {
+            builder.setAutoCancel(true)
+        }
         try {
-            NotificationManagerCompat.from(ctx).notify("mari", 0, n)
+            val tag = if (water) MARI_WATER_TAG else if (meal) MARI_MEAL_TAG else "mari"
+            val id = if (water) MARI_WATER_ID else if (meal) MARI_MEAL_ID else 0
+            val n = builder.build()
+            if (water || meal) {
+                // Повторять звук и вибрацию, пока пользователь не откроет или не ответит.
+                n.flags = n.flags or android.app.Notification.FLAG_INSISTENT
+            }
+            NotificationManagerCompat.from(ctx).notify(tag, id, n)
         } catch (_: SecurityException) {
         }
+    }
+
+    fun clearWater(ctx: Context) {
+        NotificationManagerCompat.from(ctx).cancel(MARI_WATER_TAG, MARI_WATER_ID)
+        ReminderRepeat.stop(ctx, "water")
+    }
+
+    fun clearMeal(ctx: Context) {
+        NotificationManagerCompat.from(ctx).cancel(MARI_MEAL_TAG, MARI_MEAL_ID)
+        ReminderRepeat.stop(ctx, "meal")
+    }
+
+    /** Висит ли сейчас уведомление-напоминание раздела (water/meal). */
+    internal fun isMariActive(ctx: Context, section: String): Boolean {
+        val tag = if (section == "water") MARI_WATER_TAG else MARI_MEAL_TAG
+        val id = if (section == "water") MARI_WATER_ID else MARI_MEAL_ID
+        return ctx.getSystemService(NotificationManager::class.java)
+            .activeNotifications.any { it.tag == tag && it.id == id }
     }
 
     fun openRouteIntent(ctx: Context, route: String) = Intent(ctx, MainActivity::class.java)

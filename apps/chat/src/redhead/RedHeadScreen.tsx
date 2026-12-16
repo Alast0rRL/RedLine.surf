@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
-import { useClient } from '../state/MatrixContext';
+import { useRedHeadClient } from './clientContext';
 import { navigate } from '../hooks/useHashRoute';
 import { Button, Icon } from '../components/ui';
 import {
@@ -15,6 +15,7 @@ import {
   type RedHeadItem,
 } from './api';
 import type { MatrixClient } from 'matrix-js-sdk';
+import { clearNativeMealReminder, clearNativeWaterReminder } from '../lib/native';
 import { useRedHeadPush } from './usePush';
 import '../styles/redhead.css';
 
@@ -85,7 +86,7 @@ function mergeItems(prev: RedHeadItem[], next: RedHeadItem[]): RedHeadItem[] {
 }
 
 export function RedHeadScreen() {
-  const client = useClient();
+  const client = useRedHeadClient();
   useRedHeadPush(client);
   const [items, setItems] = useState<RedHeadItem[]>([]);
   const [text, setText] = useState('');
@@ -170,6 +171,7 @@ export function RedHeadScreen() {
     setError(null);
     try {
       const res = await sendMessage(client, value);
+      clearNativeMealReminder(); // текст в ленте тоже записывает еду
       if (fromInput) setText('');
       takeItems(res.items ?? []);
     } catch (e) {
@@ -203,6 +205,7 @@ export function RedHeadScreen() {
     setError(null);
     try {
       takeItems((await sendPhoto(client, file)).items ?? []);
+      clearNativeMealReminder();
     } catch (err) {
       if (err instanceof RedHeadAuthError) setAuthError(true);
       else setError(err instanceof Error ? err.message : 'Не удалось отправить фото');
@@ -213,12 +216,15 @@ export function RedHeadScreen() {
 
   // Кнопка под сообщением: сразу прячем все кнопки этого сообщения, ответ RedHead добавляем в ленту.
   const clearActions = (id: number) => setItems((prev) => prev.map((p) => (p.id === id ? { ...p, actions: null } : p)));
+  const isWaterAction = (action: string) => action.startsWith('vn:drink') || action.includes('water') || action.includes('drink');
   const onAction = async (it: RedHeadItem, action: string) => {
     if (sending) return;
     setSending(true);
     setError(null);
     try {
       const res = await doAction(client, it.id, action);
+      // напоминание о воде отвечено кнопкой — снимаем висящее нативное уведомление
+      if (isWaterAction(action)) clearNativeWaterReminder();
       clearActions(res.cleared ?? it.id);
       takeItems(res.items ?? []);
     } catch (e) {

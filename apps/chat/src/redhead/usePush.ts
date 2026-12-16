@@ -10,6 +10,7 @@ import { registerDevice } from './api';
  */
 export function useRedHeadPush(client: MatrixClient): void {
   useEffect(() => {
+    if (!client.getAccessToken()) return; // сайт RedHead: токена нет, пушей нет
     let done = false;
     (async () => {
       try {

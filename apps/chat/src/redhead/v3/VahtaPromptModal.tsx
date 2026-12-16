@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { MatrixClient } from 'matrix-js-sdk';
 import { Button, Modal, toast } from '../../components/ui';
+import { clearNativeWaterReminder } from '../../lib/native';
 import { apiError, doAction, type RedHeadItem, type RedHeadVahtaDue } from '../api';
 
 /*
@@ -37,6 +38,7 @@ export function VahtaPromptModal({
       setBusy(action);
       try {
         const r = await doAction(client, 0, action);
+        if (due.kind === 'water') clearNativeWaterReminder();
         toast(firstLine(r.items));
         onDone();
       } catch (e) {

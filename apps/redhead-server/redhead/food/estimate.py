@@ -42,6 +42,8 @@ log = logging.getLogger(__name__)
 GRAMS_THRESHOLD = 10
 # Через сколько снова спросить модель о продукте, на который она ответила негодным
 FAIL_RETRY_AFTER = timedelta(days=1)
+# Жёсткий лимит ожидания ответа модели: подвисшая сеть/сервер не должны блокировать HTTP-ответ.
+LLM_TIMEOUT_SEC = 45
 
 
 def _stem_covered(query: str, words: set[str]) -> bool:
@@ -326,13 +328,21 @@ class FoodEstimator:
             out.append(pos if pos is not None else await self._unknown(it))
         return out
 
+    async def _ask_json(self, llm: LLMClient, *args, **kwargs):
+        """Вызов модели с жёстким таймаутом: подвисший сервер не блокирует HTTP-ответ."""
+        try:
+            return await asyncio.wait_for(llm.ask_json(*args, **kwargs), timeout=LLM_TIMEOUT_SEC)
+        except asyncio.TimeoutError as exc:
+            log.warning("Модель не ответила за %s с", LLM_TIMEOUT_SEC)
+            raise LLMUnavailable("таймаут ответа модели") from exc
+
     async def items_from_photo(self, image: bytes) -> list[ParsedItem]:
         """Фото тарелки → продукты с примерным весом (модель с «зрением»). Пусто — еды не видно.
         LLMUnavailable — модель для фото не настроена или недоступна."""
         if self.vision is None:
             raise LLMUnavailable("модель для фото не настроена (LLM_VISION_MODEL)")
-        parsed = await self.vision.ask_json(PHOTO_PROMPT, "Что на фото и сколько это весит?", LLMParse,
-                                            image=image)
+        parsed = await self._ask_json(self.vision, PHOTO_PROMPT, "Что на фото и сколько это весит?", LLMParse,
+                                      image=image)
         if parsed is None:
             return []
         # На одной тарелке больше 10 блюд не бывает; каждое неизвестное — отдельный запрос к модели
@@ -352,7 +362,7 @@ class FoodEstimator:
         # иначе «Комплексный обед: плов, салат, хлеб, 495 г» превращался в три позиции по 495 г
         if self.llm is not None and not is_order_list(text):
             try:
-                parsed = await self.llm.ask_json(PARSE_PROMPT, text, LLMParse)
+                parsed = await self._ask_json(self.llm, PARSE_PROMPT, text, LLMParse)
             except LLMUnavailable as exc:
                 log.warning("Модель недоступна при разборе: %s", exc)
                 parsed = None
@@ -398,8 +408,8 @@ class FoodEstimator:
         if evidence is None:
             return None
         try:
-            answer = await self.llm.ask_json(WEB_EXTRACT_PROMPT.format(name=name),
-                                             web_evidence_text(evidence), WebKBJU)
+            answer = await self._ask_json(self.llm, WEB_EXTRACT_PROMPT.format(name=name),
+                                          web_evidence_text(evidence), WebKBJU)
         except LLMUnavailable as exc:
             log.warning("Модель недоступна при разборе поиска: %s", exc)
             return None
@@ -436,7 +446,7 @@ class FoodEstimator:
             return None
         if self.llm is None:
             raise LLMUnavailable("модель не настроена")
-        est = await self.llm.ask_json(ESTIMATE_PROMPT, name, LLMEstimate)
+        est = await self._ask_json(self.llm, ESTIMATE_PROMPT, name, LLMEstimate)
         async with self.lock:
             await self.db.execute(
                 "INSERT OR REPLACE INTO llm_cache(key, value, created_at) VALUES (?, ?, ?)",

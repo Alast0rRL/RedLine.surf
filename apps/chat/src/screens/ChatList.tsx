@@ -8,6 +8,8 @@ import { usePinUnlock } from '../hooks/usePinUnlock';
 import { navigate, skipNextRouteTransition } from '../hooks/useHashRoute';
 import { getClearedTs } from '../lib/clear';
 import { formatListTime, previewText } from '../lib/events';
+import { OPEN_SIDE_MENU } from '../lib/sideMenu';
+export { OPEN_SIDE_MENU } from '../lib/sideMenu';
 import { sweepExpiredInvites } from '../lib/invites';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { ChatSwitch } from '../components/ChatSwitch';
@@ -23,7 +25,6 @@ import { ConfirmDialog } from './infoParts';
 import { InviteModal, useCanInvite } from '../components/InviteModal';
 import { toggleTheme, useTheme } from '../lib/theme';
 import { useSmoothWheel } from '../hooks/useSmoothWheel';
-import { useMyAdmin } from '../hooks/useUserRoles';
 import { getConfig } from '../config';
 import { EASE, exitThen, glide, glideMs } from '../lib/motion';
 import '../styles/info.css';
@@ -237,9 +238,6 @@ function RowMenu({ menu, onClose, onToggle, onLeave }: { menu: MenuState; onClos
 /** Волна строк списка уже была в этой сессии. */
 let listRevealed = false;
 
-/** Открыть боковое меню с любого экрана: window.dispatchEvent(new Event(OPEN_SIDE_MENU)). */
-export const OPEN_SIDE_MENU = 'rl:open-side-menu';
-
 export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings, onRedHead, follow }: {
   onClose: () => void;
   /** Открыто свайпом от края: панель ведёт этот палец (touch.identifier и откуда он начал). */
@@ -252,7 +250,6 @@ export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings, onRedHead
   onRedHead?: () => void;
 }) {
   const theme = useTheme();
-  const admin = useMyAdmin();
   const nav = useRef<HTMLElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
   const leaving = useRef(false);
@@ -298,6 +295,12 @@ export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings, onRedHead
     return closing.current;
   };
   const close = () => void settle(false);
+  const inRedHead = /^#\/(redhead|mari)/.test(location.hash);
+  // Фокус на первый пункт — без прокрутки. autoFocus прокручивал к панели, пока она ещё за краем
+  // экрана (открытие свайпом), — отсюда «глич на миллисекунду» при открытии (баг из бота, 15.12.2026).
+  useEffect(() => {
+    nav.current?.querySelector<HTMLElement>('.side-menu__item')?.focus({ preventScroll: true });
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
     window.addEventListener('keydown', onKey);
@@ -396,35 +399,36 @@ export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings, onRedHead
           <span className="topbar__logo">Redline</span>
           <Button variant="ghost" icon aria-label="Закрыть меню" onClick={close}><Icon name="close" /></Button>
         </div>
-        {/* из RedHead и других экранов — дорога обратно к списку чатов (баг из бота, 11.12.2026) */}
-        {!/^#\/?$/.test(location.hash) && (
+        {/* Самый верх — переход между чатами и RedHead (баг из бота, 15.12.2026: «почему в RedHead есть
+            RedHead, пусть меняются местами»): в RedHead здесь «Чаты», в остальных местах — «RedHead». */}
+        {inRedHead ? (
+          <button type="button" className="side-menu__item" onClick={now(() => { location.hash = '#/'; })}>
+            <Icon name="chat" size={20} /> Чаты
+          </button>
+        ) : onRedHead ? (
+          <button type="button" className="side-menu__item" onClick={now(onRedHead)}>
+            <Icon name="bot" size={20} /> RedHead
+          </button>
+        ) : null}
+        {/* с других экранов (настройки, профиль…) — дорога обратно к списку чатов (11.12.2026) */}
+        {!inRedHead && !/^#\/?$/.test(location.hash) && (
           <button type="button" className="side-menu__item" onClick={now(() => { location.hash = '#/'; })}>
             <Icon name="chat" size={20} /> Чаты
           </button>
         )}
         {onInvite && (
-          <button type="button" className="side-menu__item" autoFocus onClick={item(onInvite)}>
+          <button type="button" className="side-menu__item" onClick={item(onInvite)}>
             <Icon name="userPlus" size={20} /> Пригласить
           </button>
         )}
         {onNewChat && (
-          <button type="button" className="side-menu__item" autoFocus={!onInvite} onClick={item(onNewChat)}>
+          <button type="button" className="side-menu__item" onClick={item(onNewChat)}>
             <Icon name="plus" size={20} /> Новый чат
           </button>
         )}
-        {onRedHead && (
-          <button type="button" className="side-menu__item" onClick={now(onRedHead)}>
-            <Icon name="bot" size={20} /> RedHead
-          </button>
-        )}
         {onTgSettings && (
-          <button type="button" className="side-menu__item" autoFocus={!onInvite && !onNewChat} onClick={item(onTgSettings)}>
+          <button type="button" className="side-menu__item" onClick={item(onTgSettings)}>
             <Icon name="settings" size={20} /> Настройки Telegram
-          </button>
-        )}
-        {admin && (
-          <button type="button" className="side-menu__item" onClick={item(() => navigate.roles())}>
-            <Icon name="shield" size={20} /> Роли
           </button>
         )}
         <button type="button" className="side-menu__item" onClick={item(() => navigate.settings())}>

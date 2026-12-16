@@ -109,6 +109,32 @@ async def test_after_meal_is_confirmed_at_once(env):
     assert (await svc.summary(DAY)).eaten.kcal == 165
 
 
+async def test_estimate_llm_timeout_falls_back(db, monkeypatch):
+    # Подвисшая модель не должна вешать запись еды: по таймауту получаем fallback (pending).
+    import asyncio as _asyncio
+    from redhead.food.estimate import LLM_TIMEOUT_SEC
+
+    class SlowLLM:
+        configured = True
+
+        async def ask_json(self, system, user, model_cls, **kwargs):
+            await _asyncio.sleep(10)
+
+    await seed_foods(db)
+    settings = Settings(db, "Asia/Yekaterinburg")
+    for k, v in {"sex": "m", "age": "30", "height_cm": "175", "weight_kg": "70"}.items():
+        await settings.set(k, v)
+    base = FoodBase(db)
+    monkeypatch.setattr("redhead.food.estimate.LLM_TIMEOUT_SEC", 0.05)
+    svc = FoodService(db, settings, base, FoodEstimator(db, base, SlowLLM(), settings.lock), Clock(T0))
+
+    meal = await svc.create_meal(111, "хочу квазиметеорит 100 г", after_meal=False)
+
+    assert len(meal.entries) == 1
+    assert meal.entries[0].pos.source == "pending"  # не зависли, а ушли в fallback
+    assert meal.entries[0].pos.product == "Квазиметеорит"
+
+
 async def test_auto_confirm_after_timeout_survives_restart(env, db):
     svc, _, clock, settings = env
     meal = await svc.create_meal(111, "хочу гречку 150 г", after_meal=False)

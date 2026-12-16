@@ -1,4 +1,5 @@
 import { AppDownload } from '../components/AppDownload';
+import { AppVersion } from '../components/AppVersion';
 import { Children, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useClient, useMatrix } from '../state/MatrixContext';
 import { navigate } from '../hooks/useHashRoute';
@@ -828,7 +829,7 @@ export function Settings() {
         </Card>
         </div>
         <AppDownload className="settings__app" />
-        <p className="settings__version">Redline Chat · {__APP_VERSION__}</p>
+        <AppVersion />
       </div>
       <Modal
         open={confirm}

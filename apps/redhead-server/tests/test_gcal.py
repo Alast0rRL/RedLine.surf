@@ -151,3 +151,29 @@ def test_home_text():
     assert said([vahta, piter, home], TODAY) == "🏠 До дома 39 дней (30.12)"  # через Питер
     assert "Не вижу" in said([], TODAY)
     assert home_text(None) == home_text(Where(TODAY, ok=False)) == "📍 Календарь: нет доступа"
+
+
+def timed(title, start, end, **extra):
+    return {"summary": title, "start": {"dateTime": start}, "end": {"dateTime": end}, **extra}
+
+
+def test_parse_where_timed_session_single_day():
+    # Владелец поставил сессию со временем (не «на весь день») — она тоже должна находиться.
+    tomorrow = "2026-11-22T10:00:00+05:00"
+    tomorrow_end = "2026-11-22T14:00:00+05:00"
+    where = parse_where([timed("Сессия", tomorrow, tomorrow_end)], TODAY, TZ)
+    assert where.session == Stay("Сессия", date(2026, 11, 22), date(2026, 11, 22))
+    assert where.current is None  # сессия не подменяет место
+
+
+def test_parse_where_timed_session_multiday_and_lowercase():
+    where = parse_where([timed("зимняя сессия", "2026-11-22T09:00:00+05:00",
+                               "2026-11-24T18:00:00+05:00")], TODAY, TZ)
+    assert where.session == Stay("зимняя сессия", date(2026, 11, 22), date(2026, 11, 24))
+
+
+def test_parse_where_timed_session_midnight_end_exclusive():
+    # Конец ровно в 00:00 — это уже следующий день по календарю, не включаем его.
+    where = parse_where([timed("Сессия", "2026-11-22T10:00:00+05:00",
+                               "2026-11-23T00:00:00+05:00")], TODAY, TZ)
+    assert where.session == Stay("Сессия", date(2026, 11, 22), date(2026, 11, 22))

@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
     private var pendingPermission: PermissionRequest? = null
     /** Высота статус-бара в CSS-пикселях: страница рисуется под ним и сама отступает. */
     private var insetTopCss = 0
+    private var insetBottomCss = 0
 
     private val pickMedia = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { uris ->
         fileCallback?.onReceiveValue(uris.toTypedArray())
@@ -109,10 +110,14 @@ class MainActivity : ComponentActivity() {
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
             web.setPadding(0, 0, 0, 0)
-            // сверху страница уходит под статус-бар (цвет шапки совпадает сам), снизу — над навигацией и клавиатурой
-            (web.layoutParams as FrameLayout.LayoutParams).setMargins(bars.left, 0, bars.right, maxOf(bars.bottom, ime.bottom))
+            // Сверху страница уходит под статус-бар (цвет шапки совпадает сам), снизу — под панель навигации:
+            // иначе под нижней кнопкой/окном видна полоса цвета шапки (баг «белая полоса снизу», 14.12.2026).
+            // Отступ навигации страница берёт из --native-inset-bottom; при открытой клавиатуре — поднимаемся над ней.
+            val keyboard = ime.bottom > bars.bottom
+            (web.layoutParams as FrameLayout.LayoutParams).setMargins(bars.left, 0, bars.right, if (keyboard) ime.bottom else 0)
             web.requestLayout()
             insetTopCss = (bars.top / resources.displayMetrics.density).toInt()
+            insetBottomCss = if (keyboard) 0 else (bars.bottom / resources.displayMetrics.density).toInt()
             pushInsets()
             WindowInsetsCompat.CONSUMED
         }
@@ -318,7 +323,8 @@ class MainActivity : ComponentActivity() {
 
     private fun pushInsets() {
         web.evaluateJavascript(
-            "document.documentElement.style.setProperty('--native-inset-top','${insetTopCss}px')", null)
+            "document.documentElement.style.setProperty('--native-inset-top','${insetTopCss}px');" +
+                "document.documentElement.style.setProperty('--native-inset-bottom','${insetBottomCss}px')", null)
     }
 
     /** Встроенная галерея: свои адреса отдаём из памяти телефона, всё остальное — как обычно. */

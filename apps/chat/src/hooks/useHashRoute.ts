@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { parseLink, type PersonalLink } from '../lib/pin';
+import { parseLink, type PersonalLink } from '../lib/personalLink';
 import { takeBubbleClose, takeBubbleOpen } from '../lib/bubbleOpen';
 import { getOpenAnimation } from '../lib/openAnimation';
 

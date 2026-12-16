@@ -10,6 +10,7 @@ import {
   type RedHeadItem,
   type RedHeadMealDue,
 } from '../api';
+import { clearNativeMealReminder } from '../../lib/native';
 
 /*
  * Окно «пора внести еду» поверх экрана RedHead (решение владельца 09.12.2026). Сервер сам решает,
@@ -48,6 +49,7 @@ export function MealPromptModal({
     setBusy(kind);
     try {
       const msg = await action();
+      clearNativeMealReminder(); // ответил на окно — снять висящее уведомление
       if (msg) toast(msg);
       onDone();
     } catch (e) {

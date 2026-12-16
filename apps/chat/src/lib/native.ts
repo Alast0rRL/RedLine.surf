@@ -36,6 +36,14 @@ export interface RedlineNativeApi {
   /** Звук канала уведомлений (сборка 8+): kind = message | mari | call. */
   setSound?(kind: string, id: string, base64: string | null, name: string | null): boolean;
   soundId?(kind: string): string;
+  /** Снять напоминание о воде (сборка 10+). */
+  clearWaterReminder?(): void;
+  /** Снять напоминание «пора внести еду» (сборка 10+). */
+  clearMealReminder?(): void;
+  /** Проверить обновление приложения и сразу поставить (сборка 13+). */
+  checkUpdate?(): void;
+  /** Состояние обновления: idle | checking | downloading | installing | confirm | need_permission | latest | done | error (сборка 15+). */
+  updateStatus?(): string;
 }
 
 export interface NativeGalleryItem {
@@ -95,6 +103,27 @@ export function nativeInfo(): RedlineNativeInfo | null {
   }
 }
 
+/** Запустить нативную проверку обновления; false — оболочка старая или это браузер. */
+export function nativeCheckUpdate(): boolean {
+  try {
+    if (!nativeApi?.checkUpdate) return false;
+    nativeApi.checkUpdate();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Состояние нативного обновления; null — оболочка старая (нет updateStatus) или вызов упал. */
+export function nativeUpdateStatus(): string | null {
+  try {
+    if (!nativeApi?.updateStatus) return null;
+    return String(nativeApi.updateStatus());
+  } catch {
+    return null;
+  }
+}
+
 /** Подписка на событие оболочки; возвращает отписку. */
 export function onNative<T extends NativeEvent['type']>(
   type: T,
@@ -125,4 +154,22 @@ export async function saveNativeBlob(blob: Blob, name: string): Promise<boolean>
 export async function saveNativeFromUrl(url: string, name: string): Promise<boolean> {
   const blob = await (await fetch(url)).blob();
   return saveNativeBlob(blob, name);
+}
+
+/** Снять нативное напоминание о воде (в браузере/старом APK — нет операции). */
+export function clearNativeWaterReminder(): void {
+  try {
+    nativeApi?.clearWaterReminder?.();
+  } catch {
+    /* старый WebView/браузер */
+  }
+}
+
+/** Снять нативное напоминание «пора внести еду» (в браузере/старом APK — нет операции). */
+export function clearNativeMealReminder(): void {
+  try {
+    nativeApi?.clearMealReminder?.();
+  } catch {
+    /* старый WebView/браузер */
+  }
 }

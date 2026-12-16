@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Awaitable, Callable
 from zoneinfo import ZoneInfo
 
+from redhead import diagnostics
 from redhead.bot import food_texts
 from redhead.bot import reminder_texts as RT
 from redhead.bot.plan_loop import split_text
@@ -46,6 +47,7 @@ HELP_TEXT = (
     "📋 «итоги», «итоги подробно», «неделя».\n"
     "⏰ «напоминания», «напомни 9:00, 13:00 вода 250 каждый день».\n"
     "⛑ «вахта» — режим вахты; «домой» — сколько до дома.\n"
+    "🩺 «диагностика» — состояние серверов и VPN.\n"
     "🩺 «/hex» — шестиугольник; «/sleep 23:30 07:10», «/workout сила 40», «/med».\n"
     "⚙️ «настройки», «норма 2200», «вес 70», «пол м», «вода цель 2500», «план 08:00».\n"
     "🕘 «пояс +3», «город Москва», «/addfood Название; ккал; Б; Ж; У».\n"
@@ -90,7 +92,8 @@ class RedlineDialog:
                  vahta: VahtaService | None = None,
                  reminders: ReminderService | None = None,
                  hexes=None, plans=None, calendar=None, notes=None,
-                 media_dir: Path | str | None = None) -> None:
+                 media_dir: Path | str | None = None,
+                 monitor_state: Path | None = None) -> None:
         self.food = food
         self.chat_id = chat_id
         self.on_water = on_water
@@ -101,6 +104,7 @@ class RedlineDialog:
         self.calendar = calendar
         self.notes = notes
         self.media_dir = Path(media_dir) if media_dir is not None else None
+        self.monitor_state = Path(monitor_state) if monitor_state is not None else None
         self._last_meal_id: int | None = None
 
     # ------------------------------------------------------------------ текст
@@ -267,6 +271,10 @@ class RedlineDialog:
             return await self._city(raw.split(" ", 1)[1] if " " in raw else "")
         if cmd_low == "/addfood":
             return await self._addfood(rest)
+
+        if low in {"диагностика", "диагностика серверов", "статус серверов", "что с впн",
+                    "что с серверами", "впн", "/диагностика"}:
+            return await self._diagnostics()
 
         if low in {"помощь", "/help", "help", "/start"}:
             return Reply(HELP_TEXT)
@@ -471,6 +479,15 @@ class RedlineDialog:
             return Reply(f"Не получилось: {exc}. {usage}")
         return Reply(f"✅ Запомнила: {saved.name} на 100 г: {fmt_num(kcal)} ккал, "
                      f"Б {fmt_num(p)} · Ж {fmt_num(f)} · У {fmt_num(c)}")
+
+    async def _diagnostics(self) -> Reply:
+        """Сводка состояния серверов и VPN."""
+        try:
+            data = await diagnostics.run_cached(self.monitor_state)
+            return Reply(diagnostics.text(data))
+        except Exception:  # noqa: BLE001 — команда не должна падать
+            log.exception("Redline dialog: диагностика не удалась")
+            return Reply("Не получилось собрать диагностику, попробуйте позже.")
 
     # ------------------------------------------------------------------ шестиугольник
     async def _hex(self) -> Reply:

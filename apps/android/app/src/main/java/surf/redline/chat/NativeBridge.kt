@@ -29,6 +29,14 @@ class NativeBridge(private val activity: MainActivity) {
         Push.refresh(ctx)
     }
 
+    /** Кнопка «Проверить обновления» в настройках: проверить и сразу поставить. */
+    @JavascriptInterface
+    fun checkUpdate() = Updater.checkNow(ctx)
+
+    /** Состояние ручного обновления: idle, checking, downloading, installing, confirm, need_permission, latest, done, error. */
+    @JavascriptInterface
+    fun updateStatus(): String = Updater.status
+
     @JavascriptInterface
     fun requestNotifications() = activity.runOnUiThread { activity.requestNotificationPermission() }
 
@@ -73,6 +81,14 @@ class NativeBridge(private val activity: MainActivity) {
     /** Комнату открыли/прочитали — убрать её уведомление. */
     @JavascriptInterface
     fun clearRoom(roomId: String) = Notifier.clearRoom(ctx, roomId)
+
+    /** Напоминание о воде отвечено/записано — снять висящее уведомление. */
+    @JavascriptInterface
+    fun clearWaterReminder() = Notifier.clearWater(ctx)
+
+    /** Еда внесена или напоминание отвечено — снять висящее уведомление «пора внести еду». */
+    @JavascriptInterface
+    fun clearMealReminder() = Notifier.clearMeal(ctx)
 
     /** Цвет шапки страницы → цвет статус-бара; dark = тёмный фон (светлые значки). */
     @JavascriptInterface

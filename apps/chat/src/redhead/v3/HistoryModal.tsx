@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { MatrixClient } from 'matrix-js-sdk';
 import { Button, Icon, Modal, toast } from '../../components/ui';
 import { addWater, apiError, getHistory, sendMessage, sendPhoto, type RedHeadHistory, type RedHeadHistoryKind, type RedHeadItem, type RedHeadWater } from '../api';
+import { clearNativeMealReminder, clearNativeWaterReminder } from '../../lib/native';
 
 /*
  * История еды или воды: нажатие на модуль «Еда» / «Вода» на главном экране RedHead
@@ -77,6 +78,7 @@ export function HistoryModal({
     try {
       const r = await addWater(client, 250);
       onWater?.(r.water);
+      clearNativeWaterReminder();
       setDay(null); // запись всегда в сегодня — показываем сегодня
       setReload((n) => n + 1);
       toast('+250 мл');
@@ -93,6 +95,7 @@ export function HistoryModal({
     setFoodBusy(true);
     try {
       const r = await sendMessage(client, value);
+      clearNativeMealReminder();
       toast(firstLine(r.items));
       setFoodText('');
       setReload((n) => n + 1);
@@ -108,6 +111,7 @@ export function HistoryModal({
     setFoodBusy(true);
     try {
       const r = await sendPhoto(client, file);
+      clearNativeMealReminder();
       toast(firstLine(r.items));
       setReload((n) => n + 1);
     } catch (e) {
