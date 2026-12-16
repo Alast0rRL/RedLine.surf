@@ -63,6 +63,9 @@ class Config(BaseSettings):
     redline_homeserver_url: str = ""          # например http://127.0.0.1:8008
     # MXID владельца в Redline: только этот пользователь допущен к разделу «Мари»
     redline_owner_mxid: str = ""              # например @maksim:redline.surf
+    # Имя заголовка, в котором прокси (Caddy forward_auth) передаёт пользователя Redline ID, например Remote-User.
+    # Пусто — функция выключена, API принимает только Matrix-токен.
+    redline_proxy_user_header: str = ""
     # Push gateway Redline (/_matrix/push/v1/notify) для уведомлений. Пусто — push выключен.
     redline_push_url: str = ""                # например http://127.0.0.1:8092/_matrix/push/v1/notify
     # MXID бота Мари в Redline (уходит в поле sender push-уведомления)

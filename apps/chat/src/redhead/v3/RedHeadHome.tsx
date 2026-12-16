@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { MatrixClient } from 'matrix-js-sdk';
-import { useClient } from '../../state/MatrixContext';
+import { useRedHeadClient, useRedHeadStandalone } from '../clientContext';
 import { navigate } from '../../hooks/useHashRoute';
 import { Button, Icon, toast } from '../../components/ui';
 import { ExtraIcon } from '../../components/extraIcons';
@@ -24,7 +24,7 @@ import { useRedHeadPush } from '../usePush';
 import { MealPromptModal } from './MealPromptModal';
 import { VahtaPromptModal } from './VahtaPromptModal';
 import { HistoryModal } from './HistoryModal';
-import { OPEN_SIDE_MENU } from '../../screens/ChatList';
+import { OPEN_SIDE_MENU } from '../../lib/sideMenu';
 import './rh3.css';
 
 /*
@@ -232,7 +232,8 @@ export async function prefetchRedHead(client: MatrixClient): Promise<void> {
 const history_replace = (hash: string) => window.history.replaceState(window.history.state, '', hash);
 
 export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food' | 'water' } } = {}) {
-  const client = useClient();
+  const client = useRedHeadClient();
+  const standalone = useRedHeadStandalone();
   useRedHeadPush(client);
   const [data, setData] = useState<RedHeadDashboard | null>(readCache);
   const [authError, setAuthError] = useState(false);
@@ -586,9 +587,11 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
   return (
     <section className="pane pane--room rh3" aria-label="RedHead">
       <header className="topbar topbar--room rh3-top">
-        <Button variant="ghost" icon aria-label="Меню" onClick={() => window.dispatchEvent(new Event(OPEN_SIDE_MENU))}>
-          <Icon name="menu" />
-        </Button>
+        {!standalone && (
+          <Button variant="ghost" icon aria-label="Меню" onClick={() => window.dispatchEvent(new Event(OPEN_SIDE_MENU))}>
+            <Icon name="menu" />
+          </Button>
+        )}
         <span className="topbar__title rh3-title">
           <span className="topbar__name rh3-logo">
             Red<b>Head</b>

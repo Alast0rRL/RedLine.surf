@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
-import { useClient } from '../state/MatrixContext';
+import { useRedHeadClient } from './clientContext';
 import { navigate } from '../hooks/useHashRoute';
 import { Button, Icon } from '../components/ui';
 import {
@@ -86,7 +86,7 @@ function mergeItems(prev: RedHeadItem[], next: RedHeadItem[]): RedHeadItem[] {
 }
 
 export function RedHeadScreen() {
-  const client = useClient();
+  const client = useRedHeadClient();
   useRedHeadPush(client);
   const [items, setItems] = useState<RedHeadItem[]>([]);
   const [text, setText] = useState('');

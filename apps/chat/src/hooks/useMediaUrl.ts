@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { acquireMedia, type MediaSource, type Thumb } from '../lib/media';
-import { useClient } from '../state/MatrixContext';
+import { useClient } from '../state/matrixCtx';
 
 /** blob: URL медиа (с авторизацией и расшифровкой). null — грузится, 'error' — не вышло. */
 export function useMediaUrl(src: MediaSource | null, thumb?: Thumb): string | null | 'error' {

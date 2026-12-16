@@ -8,6 +8,8 @@ import { usePinUnlock } from '../hooks/usePinUnlock';
 import { navigate, skipNextRouteTransition } from '../hooks/useHashRoute';
 import { getClearedTs } from '../lib/clear';
 import { formatListTime, previewText } from '../lib/events';
+import { OPEN_SIDE_MENU } from '../lib/sideMenu';
+export { OPEN_SIDE_MENU } from '../lib/sideMenu';
 import { sweepExpiredInvites } from '../lib/invites';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { ChatSwitch } from '../components/ChatSwitch';
@@ -235,9 +237,6 @@ function RowMenu({ menu, onClose, onToggle, onLeave }: { menu: MenuState; onClos
 /** Меню слева на телефоне: всё, что на компьютере стоит в шапке. */
 /** Волна строк списка уже была в этой сессии. */
 let listRevealed = false;
-
-/** Открыть боковое меню с любого экрана: window.dispatchEvent(new Event(OPEN_SIDE_MENU)). */
-export const OPEN_SIDE_MENU = 'rl:open-side-menu';
 
 export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings, onRedHead, follow }: {
   onClose: () => void;
