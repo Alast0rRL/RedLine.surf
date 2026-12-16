@@ -39,6 +39,10 @@
   звук и канал уведомлений `mari` (Android), `rl.mariSound.name`, события `surf.redline.mari.*`, `redline_bot_mxid=@mari:redline.surf`.
   Переименовывать — одним изменением клиента, шлюза, сервера и APK.
 - Выкатка сервера: `cd /opt/redline/deploy && docker compose up -d --build redhead` (после `git pull`/bundle).
+- Сайт RedHead — https://redhead.redline.surf (только владелец, вход Redline ID). Собирается из кода чата второй точкой входа: `apps/chat/redhead.html`, `src/redhead-site/`, `vite.redhead.config.ts`; `pnpm --filter @redline/chat build:redhead` → `apps/chat/dist-redhead`. Экраны общие с чатом (`src/redhead/*`), клиента берут из `RedHeadClientContext` (`src/redhead/clientContext.tsx`); в сайт не тащить matrix-js-sdk (лёгкие модули `lib/personalLink.ts`, `state/matrixCtx.ts`, `lib/sideMenu.ts`).
+- Дома: статика — стек `/opt/stacks/redhead-web` (nginx 127.0.0.1:8096, `./dist`); обновить — собрать dist-redhead, скопировать в `./dist`, `docker restart redhead-web`. Caddy: блок `redhead.redline.surf` с `import redline_id`, `/mari/*` → 8765.
+- Вход по Redline ID на сервере: `REDLINE_PROXY_USER_HEADER=Remote-User` в `/etc/redhead/redhead.env`; принимается только localpart владельца. На `chat.redline.surf` Caddy вырезает `Remote-User` (`request_header` и `header_up -Remote-User`) — не убирать, иначе подделка владельца.
+- ТЗ сайта и следующие этапы (виджеты для чата и Home, шлюз уведомлений, Мари в приложении — с сайта): Claude Doc https://claude.ai/artifact/8oBCeqnwe9soGpyJ5uYEVx
 
 ## Выкатка
 - Дома `/opt/redline` (checkout `main`), compose `/opt/redline/deploy`, проект `redline-chat`. Подробно — `deploy/README.md`,

@@ -190,3 +190,27 @@ docker compose stop continuwuity
 docker run --rm -v redline-chat_continuwuity-data:/d -v "$PWD":/b alpine tar czf /b/continuwuity-$(date +%F).tgz -C /d .
 docker compose start continuwuity
 ```
+
+## Сайт RedHead
+
+Сайт `https://redhead.redline.surf` — статика (собранный `apps/chat` с `redhead.html`) за nginx в стеке
+`/opt/stacks/redhead-web` (nginx 127.0.0.1:8096, каталог `./dist`). Доступ — только владельцу, вход по Redline ID.
+
+Обновление:
+
+```bash
+pnpm --filter @redline/chat build:redhead      # → apps/chat/dist-redhead
+# скопировать содержимое dist-redhead в /opt/stacks/redhead-web/dist
+docker restart redhead-web
+```
+
+Caddy — блок `redhead.redline.surf` с `import redline_id`; `/mari/*` → `127.0.0.1:8765` (контейнер `redhead`).
+Вход по Redline ID: в `/etc/redhead/redhead.env` задан `REDLINE_PROXY_USER_HEADER=Remote-User`. На
+`chat.redline.surf` Caddy вырезает `Remote-User` (`request_header` и `header_up -Remote-User`) — не убирать.
+
+Откат (бэкап: `/root/backups/before-redhead-site-2026-12-16/` — Caddyfile и redhead.env; образ
+`redline-chat-redhead:before-site-2026-12-16`):
+
+- вход по Redline ID отключить — закомментировать `REDLINE_PROXY_USER_HEADER` в `/etc/redhead/redhead.env`
+  и выполнить `docker compose up -d --force-recreate redhead`;
+- прежние конфиги Caddy и env — из бэкапа; образ — тегом `before-site-2026-12-16`.
