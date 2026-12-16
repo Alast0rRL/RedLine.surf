@@ -17,6 +17,8 @@ const STATE_FILE = process.env.STATE_FILE || '/data/home-state.json';
 
 const RELAY_IP = '193.233.248.142';
 const BACKUP_DIR = '/var/lib/redline-backup';
+// Каталог с метриками нагрузки (fornex.json, relay.json), которые пишут агенты на хостах
+const STATS_DIR = process.env.STATS_DIR || '/var/lib/redline-stats';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -226,6 +228,18 @@ async function runChecks() {
   }
 }
 
+// Читает метрики хоста из STATS_DIR/<name>.json; age — секунды с момента изменения файла
+function readStats(name) {
+  try {
+    const f = path.join(STATS_DIR, name + '.json');
+    const data = JSON.parse(fs.readFileSync(f, 'utf8'));
+    if (!data || typeof data !== 'object') return null;
+    return { ...data, age: Math.max(0, Math.round((Date.now() - fs.statSync(f).mtimeMs) / 1000)) };
+  } catch {
+    return null;
+  }
+}
+
 function buildMonitor() {
   const checks = latest.checks;
   const by = (k) => checks.find((c) => c.key === k);
@@ -238,8 +252,8 @@ function buildMonitor() {
     updated: latest.updated,
     checks,
     summary: {
-      fornex: { ok: !!fornex?.ok, ms: fornex?.ms ?? null },
-      relay: { ok: !!relay?.ok, ms: relay?.ms ?? null },
+      fornex: { ok: !!fornex?.ok, ms: fornex?.ms ?? null, stats: readStats('fornex') },
+      relay: { ok: !!relay?.ok, ms: relay?.ms ?? null, stats: readStats('relay') },
       vpn: { ok: vpn.length > 0 && vpn.every((c) => c.ok), total: vpn.length, up: vpn.filter((c) => c.ok).length },
       sites: { total: sites.length, up: sites.filter((c) => c.ok).length },
     },

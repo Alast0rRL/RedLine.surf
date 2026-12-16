@@ -156,6 +156,40 @@ function renderList(ul, rows) {
   ul.replaceChildren(...rows);
 }
 
+// Формат скорости: байты/с -> «N КБ/с» или «N МБ/с»
+function fmtRate(b) {
+  const v = Number(b) || 0;
+  return v >= 1048576 ? (v / 1048576).toFixed(1) + ' МБ/с' : (v / 1024).toFixed(1) + ' КБ/с';
+}
+
+// Заполняет метрики ЦП/Память/Диск/Трафик в карточке сервера (карточка — ближайший article к бейджу)
+function renderStats(k, stats) {
+  const badge = document.querySelector('[data-badge="' + k + '"]');
+  const card = badge && badge.closest('article');
+  if (!card) return;
+  const rows = card.querySelectorAll('.home-monitor__metrics li');
+  const note = card.querySelector('p.home-monitor__detail:not([data-ping])');
+  const fresh = stats && typeof stats.age === 'number' && stats.age < 300;
+  const clamp = (n) => Math.max(0, Math.min(100, Number(n) || 0));
+  const set = (i, text, pct) => {
+    const r = rows[i];
+    if (!r) return;
+    r.querySelector('.home-monitor__value').textContent = text;
+    r.querySelector('.home-monitor__bar').style.setProperty('--p', pct + '%');
+  };
+  if (fresh) {
+    set(0, Math.round(clamp(stats.cpu)) + ' %', clamp(stats.cpu));
+    set(1, Math.round(clamp(stats.mem)) + ' %', clamp(stats.mem));
+    set(2, Math.round(clamp(stats.disk)) + ' %', clamp(stats.disk));
+    const rx = Number(stats.rx) || 0, tx = Number(stats.tx) || 0;
+    set(3, '↓ ' + fmtRate(rx) + ' ↑ ' + fmtRate(tx), Math.min(100, (rx + tx) / 12.5e6 * 100));
+    if (note) note.hidden = true;
+  } else {
+    for (let i = 0; i < 4; i++) set(i, '—', 0);
+    if (note) { note.hidden = false; note.textContent = 'нет данных о нагрузке'; }
+  }
+}
+
 function renderMonitor(d) {
   const s = d.summary || {};
   const srv = (k) => {
@@ -169,6 +203,8 @@ function renderMonitor(d) {
   };
   srv('fornex');
   srv('relay');
+  renderStats('fornex', (s.fornex || {}).stats);
+  renderStats('relay', (s.relay || {}).stats);
   const v = s.vpn || {};
   setSummary('vpn', v.up === v.total, v.up + ' из ' + v.total);
   const st = s.sites || {};
