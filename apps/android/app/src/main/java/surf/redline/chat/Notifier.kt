@@ -287,6 +287,15 @@ object Notifier {
         }
     }
 
+    internal fun cancelMari(ctx: Context, section: String) {
+        val (tag, id) = when (section) {
+            "water" -> MARI_WATER_TAG to MARI_WATER_ID
+            "meal" -> MARI_MEAL_TAG to MARI_MEAL_ID
+            else -> return
+        }
+        NotificationManagerCompat.from(ctx).cancel(tag, id)
+    }
+
     fun clearWater(ctx: Context) {
         NotificationManagerCompat.from(ctx).cancel(MARI_WATER_TAG, MARI_WATER_ID)
         ReminderRepeat.stop(ctx, "water")

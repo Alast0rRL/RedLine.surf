@@ -5,7 +5,12 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.os.Build
 import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 
 /**
  * Свои повторы напоминаний Мари (вода/еда): многие прошивки игнорируют FLAG_INSISTENT,
@@ -25,11 +30,13 @@ object ReminderRepeat {
 
     fun schedule(ctx: Context, section: String) {
         val am = ctx.getSystemService(AlarmManager::class.java)
-        am.setAndAllowWhileIdle(
-            AlarmManager.ELAPSED_REALTIME_WAKEUP,
-            SystemClock.elapsedRealtime() + INTERVAL_MS,
-            pi(ctx, section),
-        )
+        val triggerAt = SystemClock.elapsedRealtime() + INTERVAL_MS
+        val pending = pi(ctx, section)
+        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
+            am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pending)
+        } else {
+            am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pending)
+        }
     }
 
     fun stop(ctx: Context, section: String) {
@@ -59,8 +66,31 @@ object ReminderRepeat {
             return
         }
         p.edit().putInt("count_$section", count).apply()
+        Notifier.cancelMari(ctx, section)
         Notifier.postMari(ctx, body, section)
+        buzz(ctx, section)
         schedule(ctx, section)
+    }
+
+    private fun buzz(ctx: Context, section: String) {
+        val pattern = if (section == "water") {
+            longArrayOf(0, 120, 90, 120, 90, 120, 90, 600)
+        } else {
+            longArrayOf(0, 400, 200, 400, 200, 400)
+        }
+        try {
+            val vibrator = if (Build.VERSION.SDK_INT >= 31) {
+                ctx.getSystemService(VibratorManager::class.java).defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                ctx.getSystemService(Vibrator::class.java)
+            }
+            vibrator.vibrate(
+                VibrationEffect.createWaveform(pattern, -1),
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build(),
+            )
+        } catch (_: Exception) {
+        }
     }
 }
 
