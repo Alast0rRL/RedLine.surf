@@ -99,7 +99,7 @@ rl-red-lines {
     height: 100%;
     min-height: 0;
   }
-  .home-panel[data-panel="main"] { grid-template-rows: 1fr 1fr 190px; }
+  .home-panel[data-panel="main"] { grid-template-rows: 1fr auto 190px; }
   .home-panel[data-panel="monitor"] { grid-template-rows: 1fr 1fr; }
   .home-panel[data-panel="smart"] { grid-template-rows: auto 1fr 1fr; }
 }
