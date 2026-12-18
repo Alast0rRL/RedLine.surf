@@ -101,6 +101,7 @@ def create_app(
     redline: RedlineService | None = None,
     monitor_state: Path | None = None,
     redline_proxy_user_header: str = "",
+    idp_hook_token: str = "",
 ) -> web.Application:
     """on_delivered — вызывается в фоне после подтверждения доставки (удаление из чата).
     Ответ забиралке не ждёт его: Telegram может отвечать медленно, а ack важнее.
@@ -109,7 +110,8 @@ def create_app(
     hexes — шестиугольник здоровья (POST /hex, SPEC 0.14); None — эндпоинт отвечает 404.
     redline — второй канал Redline (SPEC 0.36): свои маршруты /api/v1/redline/* с Matrix-токеном.
     monitor_state — файл состояния мониторинга (DATA_DIR/monitor.json) для статуса раздела «Мониторинг»;
-    None — мониторинг выключен, статус пустой."""
+    None — мониторинг выключен, статус пустой. idp_hook_token — общий токен с Redline ID; пусто —
+    маршрут подтверждения входа не регистрируется."""
     if len(token) < 24:
         raise ValueError("DELIVERY_TOKEN пустой или слишком короткий")
     expected = f"Bearer {token}".encode()
@@ -129,7 +131,8 @@ def create_app(
     async def auth(request: web.Request, handler):
         # Маршруты Redline живут в том же приложении, но авторизуются Matrix-токеном владельца,
         # а не DELIVERY_TOKEN забиралки. Поэтому здесь их пропускаем — их проверит свой middleware.
-        if request.path.startswith("/api/v1/redline/"):
+        # Подтверждение входа (/api/v1/idp/) проверяет свой токен прямо в обработчике.
+        if request.path.startswith("/api/v1/redline/") or request.path.startswith("/api/v1/idp/"):
             return await handler(request)
         given = request.headers.get("Authorization", "").encode()
         # compare_digest — сравнение за постоянное время (защита от подбора по времени ответа)
@@ -843,6 +846,30 @@ def create_app(
             raise web.HTTPNotFound()
         return web.FileResponse(path)
 
+    # ------------------------------------------------------------------ Redline ID (2FA)
+    idp_expected = f"Bearer {idp_hook_token}".encode()
+
+    async def idp_confirm(request: web.Request) -> web.Response:
+        """Вход в Redline ID: показать владельцу кнопки с числами в ленте RedHead."""
+        # Свой токен (общий с Redline ID), а не DELIVERY_TOKEN забиралки; в журнал не пишем
+        given = request.headers.get("Authorization", "").encode()
+        if not hmac.compare_digest(given, idp_expected):
+            log.warning("API Redline ID: отказ в доступе с %s", request.remote)
+            return web.json_response({"error": "unauthorized"}, status=401)
+        data = await _json(request)
+        login_id, user, ip, ua, choices = (data.get(k) for k in ("id", "user", "ip", "ua", "choices"))
+        if not (isinstance(login_id, str) and re.fullmatch(r"[A-Za-z0-9_-]{8,64}", login_id)
+                and isinstance(user, str) and isinstance(ip, str) and isinstance(ua, str)
+                and isinstance(choices, list) and len(choices) == 3
+                and all(isinstance(n, int) and not isinstance(n, bool) and 10 <= n <= 99 for n in choices)):
+            return web.json_response({"error": "Некорректный запрос"}, status=400)
+        text = (f"🔐 Вход в Redline ID\nКто: {user}\nIP: {ip}\nБраузер: {ua[:80]}\n"
+                "Нажмите число, которое показано на странице входа. Если входите не вы — «Это не я».")
+        actions = [{"label": str(n), "action": f"id:{login_id}:{n}"} for n in choices]
+        actions.append({"label": "Это не я", "action": f"id:{login_id}:no"})
+        await redline.notify("login", text, actions=actions)  # type: ignore[union-attr]
+        return web.json_response({"ok": True})
+
     app = web.Application(middlewares=[auth, redline_auth], client_max_size=MAX_BODY)
     app.router.add_get("/api/v1/health", health)
     app.router.add_get("/api/v1/inbox/pending", pending)
@@ -881,4 +908,7 @@ def create_app(
         app.router.add_post("/api/v1/redline/action", redline_action)
         app.router.add_post("/api/v1/redline/note", redline_note)
         app.router.add_get("/api/v1/redline/media/{name}", redline_media)
+    # Подтверждение входа: только с общим токеном и работающим каналом RedHead
+    if idp_hook_token and redline is not None:
+        app.router.add_post("/api/v1/idp/confirm", idp_confirm)
     return app

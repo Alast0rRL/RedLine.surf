@@ -15,6 +15,8 @@ from pathlib import Path
 from typing import Awaitable, Callable
 from zoneinfo import ZoneInfo
 
+import aiohttp
+
 from redhead import diagnostics
 from redhead.bot import food_texts
 from redhead.bot import reminder_texts as RT
@@ -93,7 +95,8 @@ class RedlineDialog:
                  reminders: ReminderService | None = None,
                  hexes=None, plans=None, calendar=None, notes=None,
                  media_dir: Path | str | None = None,
-                 monitor_state: Path | None = None) -> None:
+                 monitor_state: Path | None = None,
+                 idp_url: str = "", idp_hook_token: str = "") -> None:
         self.food = food
         self.chat_id = chat_id
         self.on_water = on_water
@@ -105,6 +108,8 @@ class RedlineDialog:
         self.notes = notes
         self.media_dir = Path(media_dir) if media_dir is not None else None
         self.monitor_state = Path(monitor_state) if monitor_state is not None else None
+        self.idp_url = idp_url
+        self.idp_hook_token = idp_hook_token
         self._last_meal_id: int | None = None
 
     # ------------------------------------------------------------------ текст
@@ -610,6 +615,8 @@ class RedlineDialog:
                 return await self._action_reminder_card(action)
             if action.startswith("vh:"):
                 return await self._action_vahta_card(action)
+            if action.startswith("id:"):
+                return await self._action_idp(action)
         except ValueError as exc:
             return Reply(f"Не получилось: {exc}.")
         return None
@@ -762,6 +769,42 @@ class RedlineDialog:
         return Reply(card_text(on, await self.vahta.prev_tz(), shift,
                                await self.vahta.settings.vahta_nag_min()),
                      card_actions(on, shift))
+
+    async def _action_idp(self, action: str) -> Reply | None:
+        """Кнопка входа в Redline ID: передать выбранный ответ серверу авторизации."""
+        parts = action.split(":")
+        if len(parts) != 3:
+            return None
+        _, login_id, answer = parts
+        if not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", login_id) or not (
+            answer == "no" or re.fullmatch(r"\d{2}", answer)
+        ):
+            return None
+        if not self.idp_url or not self.idp_hook_token:
+            return None
+        url = f"{self.idp_url.rstrip('/')}/auth/api/idp/decide"
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=5)) as session:
+                async with session.post(url, json={"id": login_id, "answer": answer},
+                                        headers={"Authorization": f"Bearer {self.idp_hook_token}"}) as resp:
+                    if resp.status == 404:
+                        return Reply("Запрос входа устарел")
+                    if resp.status != 200:
+                        log.warning("Redline ID: ответ decide — HTTP %s", resp.status)
+                        return Reply("Не удалось связаться с Redline ID")
+                    try:
+                        data = await resp.json()
+                    except Exception:  # noqa: BLE001 — сервер ответил не JSON
+                        return Reply("Не удалось связаться с Redline ID")
+        except Exception:  # noqa: BLE001 — сеть не должна ломать обработку кнопки
+            log.exception("Redline ID: не удалось отправить ответ")
+            return Reply("Не удалось связаться с Redline ID")
+        status = data.get("status") if isinstance(data, dict) else None
+        if status == "approved":
+            return Reply("✅ Вход подтверждён")
+        if status == "denied":
+            return Reply("⛔ Вход отклонён")
+        return Reply("Не удалось связаться с Redline ID")
 
 
 def _format_report(report) -> str:

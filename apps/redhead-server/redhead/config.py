@@ -70,6 +70,10 @@ class Config(BaseSettings):
     redline_push_url: str = ""                # например http://127.0.0.1:8092/_matrix/push/v1/notify
     # MXID бота Мари в Redline (уходит в поле sender push-уведомления)
     redline_bot_mxid: str = "@mari:redline.surf"
+    # Подтверждение входа в Redline ID кнопками в RedHead: адрес сервера авторизации и общий токен.
+    # Пустой токен — функция выключена, маршрут /api/v1/idp/confirm не регистрируется.
+    redline_id_url: str = "http://127.0.0.1:9092"
+    redline_id_hook_token: SecretStr = SecretStr("")
 
     # --- Модель (SPEC 5.3): OpenAI-совместимый сервер — Ollama или FreeToken ---
     # Адрес вместе с /v1, например http://127.0.0.1:11434/v1 (Ollama). Пусто — модель выключена:
@@ -140,6 +144,11 @@ class Config(BaseSettings):
     def redline_enabled(self) -> bool:
         """Канал Redline включён, если заданы и homeserver, и MXID владельца (оба нужны для whoami)."""
         return bool(self.redline_homeserver_url.strip() and self.redline_owner_mxid.strip())
+
+    @property
+    def redline_id_enabled(self) -> bool:
+        """Подтверждение входа включено, только когда задан общий с Redline ID токен."""
+        return bool(self.redline_id_hook_token.get_secret_value())
 
     @property
     def db_path(self) -> Path:
