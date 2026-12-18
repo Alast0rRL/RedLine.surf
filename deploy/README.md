@@ -214,3 +214,4 @@ Caddy — блок `redhead.redline.surf` с `import redline_id`; `/mari/*` → 
 - вход по Redline ID отключить — закомментировать `REDLINE_PROXY_USER_HEADER` в `/etc/redhead/redhead.env`
   и выполнить `docker compose up -d --force-recreate redhead`;
 - прежние конфиги Caddy и env — из бэкапа; образ — тегом `before-site-2026-12-16`.
+- откат 18.12 (RedHead во фрейме чата): `docker tag redline-chat-chat:before-redhead-embed-2026-12-18 redline-chat-chat:latest` → `docker compose up -d --no-build chat`; Caddyfile.bak-2026-12-18-embed; статика сайта — `/root/backups/redhead-web-dist-2026-12-18-embed.tgz`.
