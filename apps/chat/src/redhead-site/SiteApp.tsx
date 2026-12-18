@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { isParentOrigin } from '../lib/embed';
 import { useHashRoute } from '../hooks/useHashRoute';
 import { Waves } from '../components/Waves';
 import { RedHeadHome } from '../redhead/v3/RedHeadHome';
@@ -7,6 +9,16 @@ import { MonitorScreen } from '../redhead/MonitorScreen';
 /** Корень отдельного сайта RedHead: тот же каркас `.app`, что и в чате, но только экраны RedHead. */
 export function SiteApp() {
   const route = useHashRoute();
+  // чат (родитель) переключает экран RedHead без перезагрузки iframe
+  useEffect(() => {
+    const onMsg = (e: MessageEvent) => {
+      if (e.source !== window.parent || !isParentOrigin(e.origin)) return;
+      const d = e.data as { type?: string; hash?: unknown } | null;
+      if (d?.type === 'rl:redhead-nav' && typeof d.hash === 'string' && /^#\/(redhead|mari)(\/[a-z]+)?$/.test(d.hash)) location.hash = d.hash;
+    };
+    window.addEventListener('message', onMsg);
+    return () => window.removeEventListener('message', onMsg);
+  }, []);
   return (
     <div className="app" data-view="detail">
       <Waves className="app__waves" />

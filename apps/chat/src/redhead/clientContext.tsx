@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 import type { MatrixClient } from 'matrix-js-sdk';
 
-export const RedHeadClientContext = createContext<{ client: MatrixClient; standalone: boolean } | null>(null);
+export const RedHeadClientContext = createContext<{ client: MatrixClient; standalone: boolean; embedded?: boolean } | null>(null);
 
 export function useRedHeadClient(): MatrixClient {
   const v = useContext(RedHeadClientContext);
@@ -11,4 +11,8 @@ export function useRedHeadClient(): MatrixClient {
 
 export function useRedHeadStandalone(): boolean {
   return useContext(RedHeadClientContext)?.standalone ?? false;
+}
+
+export function useRedHeadEmbedded(): boolean {
+  return useContext(RedHeadClientContext)?.embedded ?? false;
 }

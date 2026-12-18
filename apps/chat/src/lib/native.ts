@@ -1,3 +1,4 @@
+import { postToParent } from './embed';
 /**
  * Мост к нативной Android-оболочке. В обычном браузере объекта нет —
  * все функции ниже должны оставаться безопасными и ничего не менять.
@@ -158,6 +159,7 @@ export async function saveNativeFromUrl(url: string, name: string): Promise<bool
 
 /** Снять нативное напоминание о воде (в браузере/старом APK — нет операции). */
 export function clearNativeWaterReminder(): void {
+  if (!nativeApi) postToParent({ type: 'rl:native', action: 'clear-water' });
   try {
     nativeApi?.clearWaterReminder?.();
   } catch {
@@ -167,6 +169,7 @@ export function clearNativeWaterReminder(): void {
 
 /** Снять нативное напоминание «пора внести еду» (в браузере/старом APK — нет операции). */
 export function clearNativeMealReminder(): void {
+  if (!nativeApi) postToParent({ type: 'rl:native', action: 'clear-meal' });
   try {
     nativeApi?.clearMealReminder?.();
   } catch {
