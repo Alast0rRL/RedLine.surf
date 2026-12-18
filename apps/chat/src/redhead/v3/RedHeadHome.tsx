@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { MatrixClient } from 'matrix-js-sdk';
-import { useRedHeadClient, useRedHeadStandalone } from '../clientContext';
+import { postToParent } from '../../lib/embed';
+import { useRedHeadClient, useRedHeadEmbedded, useRedHeadStandalone } from '../clientContext';
 import { navigate } from '../../hooks/useHashRoute';
 import { Button, Icon, toast } from '../../components/ui';
 import { ExtraIcon } from '../../components/extraIcons';
@@ -234,6 +235,7 @@ const history_replace = (hash: string) => window.history.replaceState(window.his
 export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food' | 'water' } } = {}) {
   const client = useRedHeadClient();
   const standalone = useRedHeadStandalone();
+  const embedded = useRedHeadEmbedded();
   useRedHeadPush(client);
   const [data, setData] = useState<RedHeadDashboard | null>(readCache);
   const [authError, setAuthError] = useState(false);
@@ -587,8 +589,8 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
   return (
     <section className="pane pane--room rh3" aria-label="RedHead">
       <header className="topbar topbar--room rh3-top">
-        {!standalone && (
-          <Button variant="ghost" icon aria-label="Меню" onClick={() => window.dispatchEvent(new Event(OPEN_SIDE_MENU))}>
+        {(!standalone || embedded) && (
+          <Button variant="ghost" icon aria-label="Меню" onClick={() => (embedded ? postToParent({ type: 'rl:open-side-menu' }) : window.dispatchEvent(new Event(OPEN_SIDE_MENU)))}>
             <Icon name="menu" />
           </Button>
         )}

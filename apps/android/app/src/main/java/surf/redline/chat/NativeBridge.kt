@@ -33,6 +33,10 @@ class NativeBridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun checkUpdate() = Updater.checkNow(ctx)
 
+    /** Состояние ручного обновления: idle, checking, downloading, installing, confirm, need_permission, latest, done, error. */
+    @JavascriptInterface
+    fun updateStatus(): String = Updater.status
+
     @JavascriptInterface
     fun requestNotifications() = activity.runOnUiThread { activity.requestNotificationPermission() }
 

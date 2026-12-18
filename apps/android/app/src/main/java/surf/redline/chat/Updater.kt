@@ -46,6 +46,9 @@ object Updater {
     @Volatile private var readyCode = 0
     @Volatile private var installing = false
 
+    /** Состояние ручного обновления для веб-интерфейса: idle, checking, downloading, installing, confirm, need_permission, latest, done, error. */
+    @Volatile var status: String = "idle"
+
     private fun dir(ctx: Context) = File(ctx.cacheDir, "updates").apply { mkdirs() }
 
     /** Приложение открыто: проверить (не чаще раза в 3 ч), скачать, если есть новее. */
@@ -54,12 +57,18 @@ object Updater {
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         if (!force && ready == null && now - prefs.getLong("checked", 0) < CHECK_EVERY_MS) return
+        if (installNow) status = "checking" // сразу, чтобы веб не прочитал устаревший итог прошлой попытки
         io.execute {
             try {
-                val info = fetchInfo() ?: return@execute
+                if (installNow) status = "checking"
+                val info = fetchInfo() ?: run {
+                    if (installNow) status = "error"
+                    return@execute
+                }
                 prefs.edit().putLong("checked", now).apply()
                 val code = info.optInt("versionCode")
                 if (code <= BuildConfig.VERSION_CODE) {
+                    if (installNow) status = "latest"
                     dir(app).listFiles()?.forEach { it.delete() } // старые скачанные версии не нужны
                     return@execute
                 }
@@ -72,10 +81,12 @@ object Updater {
                 if (sha.length != 64) return@execute
                 val file = File(dir(app), name)
                 if (!file.exists() || sha256(file) != sha) {
+                    if (installNow) status = "downloading"
                     download(BASE + name, file)
                     if (sha256(file) != sha) {
                         Log.w(TAG, "контрольная сумма не совпала — удаляю")
                         file.delete()
+                        if (installNow) status = "error"
                         return@execute
                     }
                 }
@@ -85,6 +96,7 @@ object Updater {
                 if (installNow) installIfReady(app, manual = true)
             } catch (e: Exception) {
                 Log.w(TAG, "проверка обновления не удалась: ${e.message}")
+                if (installNow) status = "error"
             }
         }
     }
@@ -98,6 +110,19 @@ object Updater {
         if (installing || readyCode <= BuildConfig.VERSION_CODE) return
         val app = ctx.applicationContext
         if (!app.packageManager.canRequestPackageInstalls()) {
+            if (manual && Web.foreground) {
+                // приложение на экране — сразу открываем настройку разрешения, а не уведомление
+                try {
+                    app.startActivity(
+                        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${app.packageName}"))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                } catch (e: Exception) {
+                    Log.w(TAG, "не открыть настройки разрешения: ${e.message}")
+                }
+                status = "need_permission"
+                return
+            }
             // без разрешения «Установка неизвестных приложений» система не даст — просим уведомлением, не чаще раза в сутки
             val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val now = System.currentTimeMillis()
@@ -108,6 +133,7 @@ object Updater {
             return
         }
         installing = true
+        status = "installing"
         io.execute {
             try {
                 val pi = app.packageManager.packageInstaller
@@ -131,25 +157,40 @@ object Updater {
             } catch (e: Exception) {
                 Log.w(TAG, "установка не удалась: ${e.message}")
                 installing = false
+                status = "error"
             }
         }
     }
 
     internal fun onStatus(ctx: Context, intent: Intent) {
-        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
-        when (status) {
+        val result = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        when (result) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 @Suppress("DEPRECATION")
                 val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
                 confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                // приложение свёрнуто — окно системы из фона не открыть, показываем уведомление
-                notify(ctx, "Обновление Redline готово", "Нажмите, чтобы установить новую версию", confirm)
+                if (Web.foreground) {
+                    try {
+                        ctx.startActivity(confirm)
+                        status = "confirm"
+                    } catch (e: Exception) {
+                        Log.w(TAG, "не открыть подтверждение: ${e.message}")
+                        notify(ctx, "Обновление Redline готово", "Нажмите, чтобы установить новую версию", confirm)
+                    }
+                } else {
+                    // приложение свёрнуто — окно системы из фона не открыть, показываем уведомление
+                    notify(ctx, "Обновление Redline готово", "Нажмите, чтобы установить новую версию", confirm)
+                }
                 installing = false
             }
-            PackageInstaller.STATUS_SUCCESS -> Log.i(TAG, "обновлено")
+            PackageInstaller.STATUS_SUCCESS -> {
+                Log.i(TAG, "обновлено")
+                status = "done"
+            }
             else -> {
-                Log.w(TAG, "установка: статус $status ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}")
+                Log.w(TAG, "установка: статус $result ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}")
                 installing = false
+                status = "error"
             }
         }
     }

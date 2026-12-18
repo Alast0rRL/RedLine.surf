@@ -1,3 +1,4 @@
+import { postToParent } from './embed';
 /**
  * Мост к нативной Android-оболочке. В обычном браузере объекта нет —
  * все функции ниже должны оставаться безопасными и ничего не менять.
@@ -42,6 +43,8 @@ export interface RedlineNativeApi {
   clearMealReminder?(): void;
   /** Проверить обновление приложения и сразу поставить (сборка 13+). */
   checkUpdate?(): void;
+  /** Состояние обновления: idle | checking | downloading | installing | confirm | need_permission | latest | done | error (сборка 15+). */
+  updateStatus?(): string;
 }
 
 export interface NativeGalleryItem {
@@ -112,6 +115,16 @@ export function nativeCheckUpdate(): boolean {
   }
 }
 
+/** Состояние нативного обновления; null — оболочка старая (нет updateStatus) или вызов упал. */
+export function nativeUpdateStatus(): string | null {
+  try {
+    if (!nativeApi?.updateStatus) return null;
+    return String(nativeApi.updateStatus());
+  } catch {
+    return null;
+  }
+}
+
 /** Подписка на событие оболочки; возвращает отписку. */
 export function onNative<T extends NativeEvent['type']>(
   type: T,
@@ -146,6 +159,7 @@ export async function saveNativeFromUrl(url: string, name: string): Promise<bool
 
 /** Снять нативное напоминание о воде (в браузере/старом APK — нет операции). */
 export function clearNativeWaterReminder(): void {
+  if (!nativeApi) postToParent({ type: 'rl:native', action: 'clear-water' });
   try {
     nativeApi?.clearWaterReminder?.();
   } catch {
@@ -155,6 +169,7 @@ export function clearNativeWaterReminder(): void {
 
 /** Снять нативное напоминание «пора внести еду» (в браузере/старом APK — нет операции). */
 export function clearNativeMealReminder(): void {
+  if (!nativeApi) postToParent({ type: 'rl:native', action: 'clear-meal' });
   try {
     nativeApi?.clearMealReminder?.();
   } catch {

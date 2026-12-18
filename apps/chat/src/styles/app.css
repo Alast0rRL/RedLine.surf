@@ -1364,3 +1364,6 @@ a { color: inherit; }
   .app[data-view="detail"] .app__lines { opacity: 0; }
 }
 .timeline .state-notice { margin: var(--rl-space-2) auto; font-size: 0.75rem; opacity: 0.85; }
+
+/* RedHead в iframe: заполняет панель целиком */
+.redhead-frame { display: block; flex: 1 1 auto; width: 100%; height: 100%; border: 0; background: transparent; }
