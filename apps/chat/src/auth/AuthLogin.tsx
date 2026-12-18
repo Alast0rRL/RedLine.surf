@@ -30,7 +30,7 @@ function needReauth(): boolean {
 type Step =
   | { name: 'loading' }
   | { name: 'login' }
-  | { name: 'mfa'; number: number; push: boolean }
+  | { name: 'mfa'; number: number; push: boolean; totp: boolean }
   | { name: 'enroll'; secret: string; otpauth: string }
   | { name: 'account'; me: MeRes };
 
@@ -83,7 +83,7 @@ export function AuthLogin() {
       if (!data) throw new Error('Не удалось войти');
       if ('ok' in data && data.ok) { goTarget(); return; }
       if ('step' in data && data.step === 'mfa') {
-        setStep({ name: 'mfa', number: data.number, push: data.push });
+        setStep({ name: 'mfa', number: data.number, push: data.push, totp: data.totp });
         return;
       }
       if ('step' in data && data.step === 'enroll') {
@@ -154,6 +154,7 @@ export function AuthLogin() {
         <AuthMfa
           number={step.number}
           push={step.push}
+          totp={step.totp}
           onApproved={goTarget}
           onBack={backToLogin}
         />

@@ -1,7 +1,7 @@
 export type AuthUser = string;
 
 export type LoginOk = { ok: true; user: AuthUser };
-export type LoginMfa = { step: 'mfa'; number: number; push: boolean };
+export type LoginMfa = { step: 'mfa'; number: number; push: boolean; totp: boolean };
 export type LoginEnroll = { step: 'enroll'; secret: string; otpauth: string };
 export type LoginRes = LoginOk | LoginMfa | LoginEnroll;
 

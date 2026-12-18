@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { Button } from '../components/ui';
+import { useState, type FormEvent } from 'react';
+import { Button, Field } from '../components/ui';
+import { QrCode } from '../components/QrCode';
 import { errMsg, postJson, type ApiErr, type MeRes, type SessionInfo } from './authApi';
 
 type Props = {
@@ -27,11 +28,22 @@ function fmtTime(sec: number): string {
   return new Date(sec * 1000).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 
+/** Секрет группами по 4 для ручного ввода. */
+function fmtSecret(s: string): string {
+  return s.replace(/\s+/g, '').toUpperCase().match(/.{1,4}/g)?.join(' ') ?? s;
+}
+
 export function AuthAccount({ me, onReload, onLoggedOut }: Props) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
   const [copied, setCopied] = useState(false);
+
+  // Подключение запасного TOTP (когда его ещё нет)
+  const [setup, setSetup] = useState<{ secret: string; otpauth: string } | null>(null);
+  const [totpCode, setTotpCode] = useState('');
+  const [totpBusy, setTotpBusy] = useState(false);
+  const [totpMsg, setTotpMsg] = useState<string | null>(null);
 
   const revoke = async (id: string | 'others') => {
     setBusyId(String(id));
@@ -79,6 +91,50 @@ export function AuthAccount({ me, onReload, onLoggedOut }: Props) {
     } catch { /* ignore */ }
   };
 
+  const startTotpSetup = async () => {
+    setTotpBusy(true);
+    setTotpMsg(null);
+    try {
+      const { res, data } = await postJson<ApiErr & { secret?: string; otpauth?: string }>('/auth/api/totp/setup', {});
+      if (res.ok && data?.secret && data?.otpauth) {
+        setSetup({ secret: data.secret, otpauth: data.otpauth });
+        setTotpCode('');
+        return;
+      }
+      if (res.status === 403) { setTotpMsg('Для этого войдите заново'); return; }
+      if (res.status === 409) { onReload(); return; }
+      setTotpMsg(errMsg(data, 'Не удалось начать подключение'));
+    } catch {
+      setTotpMsg('Нет связи с сервером');
+    } finally {
+      setTotpBusy(false);
+    }
+  };
+
+  const confirmTotp = async (e?: FormEvent) => {
+    e?.preventDefault();
+    if (totpBusy || !/^\d{6}$/.test(totpCode)) return;
+    setTotpBusy(true);
+    setTotpMsg(null);
+    try {
+      const { res, data } = await postJson<ApiErr & { ok?: boolean; backupCodes?: string[] }>('/auth/api/totp/confirm', { code: totpCode });
+      if (res.ok && data?.ok && Array.isArray(data.backupCodes)) {
+        setCodes(data.backupCodes);
+        setSetup(null);
+        setTotpCode('');
+        onReload();
+        return;
+      }
+      if (res.status === 410) { setSetup(null); setTotpMsg('Настройка истекла, начните снова'); return; }
+      setTotpMsg(errMsg(data, 'Неверный код'));
+    } catch {
+      setTotpMsg('Нет связи с сервером');
+    } finally {
+      setTotpBusy(false);
+      setTotpCode('');
+    }
+  };
+
   const renderSession = (s: SessionInfo) => (
     <li key={s.id} className="rlid-session">
       <div className="rlid-session__main">
@@ -117,6 +173,52 @@ export function AuthAccount({ me, onReload, onLoggedOut }: Props) {
       <Button type="button" variant="secondary" size="md" block disabled={busyId !== null} onClick={() => void revoke('others')}>
         Выйти на всех других устройствах
       </Button>
+
+      {!me.totp && (
+        <div className="rlid-block">
+          <div className="rl-label">Запасной способ входа</div>
+          <p className="login__note">Подключите приложение-аутентификатор (Aegis, Google Authenticator) — пригодится, если RedHead недоступен</p>
+          {!setup ? (
+            <Button type="button" variant="secondary" size="sm" disabled={totpBusy} onClick={() => void startTotpSetup()}>
+              {totpBusy ? 'Подготовка…' : 'Подключить'}
+            </Button>
+          ) : (
+            <div className="stack">
+              <div className="rlid-qr">
+                <QrCode value={setup.otpauth} label="QR-код для приложения-аутентификатора" />
+              </div>
+              <div className="rlid-secret" aria-label="Секретный ключ">{fmtSecret(setup.secret)}</div>
+              <a className="rlid-link rlid-center" href={setup.otpauth}>Открыть в приложении</a>
+              <form className="stack" onSubmit={(e) => void confirmTotp(e)} noValidate>
+                <Field
+                  label="Код из приложения"
+                  name="totp-setup"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  pattern="[0-9]*"
+                  maxLength={6}
+                  value={totpCode}
+                  error={totpMsg}
+                  onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  disabled={totpBusy}
+                />
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="md"
+                  block
+                  busy={totpBusy}
+                  disabled={totpBusy || !/^\d{6}$/.test(totpCode)}
+                >
+                  Включить
+                </Button>
+              </form>
+            </div>
+          )}
+          {totpMsg && !setup && <p className="rl-hint rl-hint--error">{totpMsg}</p>}
+        </div>
+      )}
 
       <div className="rlid-block">
         <div className="rlid-row">

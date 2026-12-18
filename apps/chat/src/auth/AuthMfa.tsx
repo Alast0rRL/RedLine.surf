@@ -5,11 +5,12 @@ import { errMsg, getJson, postJson, type ApiErr } from './authApi';
 type Props = {
   number: number;
   push: boolean;
+  totp: boolean;
   onApproved: () => void;
   onBack: (msg: string) => void;
 };
 
-export function AuthMfa({ number, push, onApproved, onBack }: Props) {
+export function AuthMfa({ number, push, totp, onApproved, onBack }: Props) {
   const [code, setCode] = useState('');
   const [backup, setBackup] = useState('');
   const [showBackup, setShowBackup] = useState(false);
@@ -90,65 +91,69 @@ export function AuthMfa({ number, push, onApproved, onBack }: Props) {
         {push ? 'На телефоне в RedHead нажмите это число' : 'Введите код из приложения-аутентификатора'}
       </p>
 
-      <form className="stack" onSubmit={(e) => void submitTotp(e)} noValidate>
-        <Field
-          label="Код из приложения"
-          name="totp"
-          type="text"
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          pattern="[0-9]*"
-          maxLength={6}
-          value={code}
-          error={showBackup ? null : error}
-          onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-          disabled={busy}
-        />
-        <Button
-          type="submit"
-          variant="primary"
-          size="lg"
-          block
-          busy={busy && !showBackup}
-          disabled={busy || !/^\d{6}$/.test(code)}
-        >
-          Подтвердить кодом
-        </Button>
-      </form>
-
-      <button type="button" className="rlid-link" onClick={() => { setShowBackup((v) => !v); setError(null); }}>
-        {showBackup ? 'Скрыть резервный код' : 'Резервный код'}
-      </button>
-
-      {showBackup && (
-        <form className="stack" onSubmit={(e) => void submitBackup(e)} noValidate>
-          <label className="rl-field">
-            <span className="rl-label">Резервный код</span>
-            <input
-              className="rl-input"
+      {totp && (
+        <>
+          <form className="stack" onSubmit={(e) => void submitTotp(e)} noValidate>
+            <Field
+              label="Код из приложения"
+              name="totp"
               type="text"
-              name="backup"
-              autoComplete="off"
-              autoCapitalize="off"
-              autoCorrect="off"
-              spellCheck={false}
-              value={backup}
-              onChange={(e) => setBackup(e.target.value)}
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="[0-9]*"
+              maxLength={6}
+              value={code}
+              error={showBackup ? null : error}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
               disabled={busy}
             />
-            {error && <span className="rl-hint rl-hint--error">{error}</span>}
-          </label>
-          <Button
-            type="submit"
-            variant="secondary"
-            size="lg"
-            block
-            busy={busy && showBackup}
-            disabled={busy || !backup.trim()}
-          >
-            Войти с резервным кодом
-          </Button>
-        </form>
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              block
+              busy={busy && !showBackup}
+              disabled={busy || !/^\d{6}$/.test(code)}
+            >
+              Подтвердить кодом
+            </Button>
+          </form>
+
+          <button type="button" className="rlid-link" onClick={() => { setShowBackup((v) => !v); setError(null); }}>
+            {showBackup ? 'Скрыть резервный код' : 'Резервный код'}
+          </button>
+
+          {showBackup && (
+            <form className="stack" onSubmit={(e) => void submitBackup(e)} noValidate>
+              <label className="rl-field">
+                <span className="rl-label">Резервный код</span>
+                <input
+                  className="rl-input"
+                  type="text"
+                  name="backup"
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  value={backup}
+                  onChange={(e) => setBackup(e.target.value)}
+                  disabled={busy}
+                />
+                {error && <span className="rl-hint rl-hint--error">{error}</span>}
+              </label>
+              <Button
+                type="submit"
+                variant="secondary"
+                size="lg"
+                block
+                busy={busy && showBackup}
+                disabled={busy || !backup.trim()}
+              >
+                Войти с резервным кодом
+              </Button>
+            </form>
+          )}
+        </>
       )}
     </div>
   );

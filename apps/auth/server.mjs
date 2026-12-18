@@ -501,13 +501,26 @@ async function handleLogin(req, res) {
     });
     pushConfirm(rec, pendingId);
     logAttempt({ ip, result: 'mfa', user });
-    sendJson(res, 200, { step: 'mfa', number: rec.number, push: Boolean(HOOK_TOKEN) }, {
+    sendJson(res, 200, { step: 'mfa', number: rec.number, push: Boolean(HOOK_TOKEN), totp: true }, {
       'Set-Cookie': pendingCookie(pendingId, 300),
     });
     return;
   }
 
-  // Первичная настройка TOTP
+  // Нет TOTP: подтверждение телефоном (основной фактор), если пуш доступен
+  if (HOOK_TOKEN) {
+    const { id: pendingId, rec } = createPending({
+      user, ip, ua: req.headers['user-agent'] || '', mode: 'mfa',
+    });
+    pushConfirm(rec, pendingId);
+    logAttempt({ ip, result: 'mfa_push', user });
+    sendJson(res, 200, { step: 'mfa', number: rec.number, push: true, totp: false }, {
+      'Set-Cookie': pendingCookie(pendingId, 300),
+    });
+    return;
+  }
+
+  // Пуша нет и TOTP нет — первичная настройка TOTP
   const enrollSecret = base32Encode(crypto.randomBytes(20));
   const { id: pendingId } = createPending({
     user, ip, ua: req.headers['user-agent'] || '', mode: 'enroll', enrollSecret,
@@ -549,8 +562,8 @@ async function handleMfaTotp(req, res) {
     const userRec = store.getUser(p.rec.user);
     const secret = userRec.totp && userRec.totp.secret;
     if (!secret) {
-      pending.delete(p.id);
-      sendJson(res, 410, { error: 'Сессия входа истекла, войдите снова' }, { 'Set-Cookie': clearPendingCookieHeader() });
+      // TOTP не подключён — подтверждение только телефоном, pending оставляем
+      sendJson(res, 400, { error: 'Приложение-аутентификатор не подключено — подтвердите вход на телефоне' });
       return;
     }
     const step = verifyTotp(secret, code, Date.now(), userRec.lastStep || 0);
@@ -827,6 +840,70 @@ async function handleBackupRegenerate(req, res) {
   sendJson(res, 200, { backupCodes: codes });
 }
 
+// --- Подключение TOTP из аккаунта (опциональный запасной способ) ---
+const totpSetups = new Map(); // key(hash сессии) -> {secret, expires, fails}
+
+function purgeTotpSetups() {
+  const now = Date.now();
+  for (const [k, v] of totpSetups) if (v.expires <= now) totpSetups.delete(k);
+}
+
+async function handleTotpSetup(req, res) {
+  const sess = currentSession(req);
+  if (!sess) { sendJson(res, 401, { error: 'Unauthorized' }); return; }
+  const mfaAt = typeof sess.data.mfaAt === 'number' ? sess.data.mfaAt : (sess.data.created * 1000);
+  // Требуем свежий вход (как и для резервных кодов)
+  if (Date.now() - mfaAt >= 10 * 60 * 1000) {
+    sendJson(res, 403, { error: 'Войдите заново' });
+    return;
+  }
+  const userRec = store.getUser(sess.data.user);
+  if (userRec.totp && userRec.totp.secret) {
+    sendJson(res, 409, { error: 'Уже подключено' });
+    return;
+  }
+  purgeTotpSetups();
+  const secret = base32Encode(crypto.randomBytes(20));
+  totpSetups.set(sess.data.hash, { secret, expires: Date.now() + 10 * 60 * 1000, fails: 0 });
+  const otpauth = `otpauth://totp/Redline%20ID:${encodeURIComponent(sess.data.user)}?secret=${secret}&issuer=Redline%20ID&algorithm=SHA1&digits=6&period=30`;
+  sendJson(res, 200, { secret, otpauth });
+}
+
+async function handleTotpConfirm(req, res) {
+  const sess = currentSession(req);
+  if (!sess) { sendJson(res, 401, { error: 'Unauthorized' }); return; }
+  purgeTotpSetups();
+  const setup = totpSetups.get(sess.data.hash);
+  if (!setup || setup.expires <= Date.now()) {
+    sendJson(res, 410, { error: 'Настройка истекла, начните снова' });
+    return;
+  }
+  const parsed = await readJson(req, 1024);
+  if (parsed.error) { sendJson(res, 400, { error: 'Некорректный запрос' }); return; }
+  const code = parsed.body.code;
+  const ip = clientIp(req);
+  const step = verifyTotp(setup.secret, code, Date.now(), -1);
+  if (step === null) {
+    recordFail(ip);
+    setup.fails += 1;
+    if (setup.fails >= 5) {
+      totpSetups.delete(sess.data.hash);
+      sendJson(res, 401, { error: 'Неверный код. Начните подключение заново' });
+      return;
+    }
+    sendJson(res, 401, { error: 'Неверный код' });
+    return;
+  }
+  store.setTotp(sess.data.user, { secret: setup.secret, enabledAt: Date.now() });
+  store.setLastStep(sess.data.user, step);
+  const codes = newBackupCodes();
+  store.setBackupHashes(sess.data.user, codes.map(hashCode));
+  totpSetups.delete(sess.data.hash);
+  clearFails(ip);
+  logAttempt({ ip, result: 'totp_setup_ok', user: sess.data.user });
+  sendJson(res, 200, { ok: true, backupCodes: codes });
+}
+
 // --- CLI: reset-2fa ---
 async function runCli(argv) {
   if (argv[2] === 'reset-2fa') {
@@ -861,6 +938,8 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && p === '/auth/api/logout') return handleLogout(req, res);
     if (req.method === 'POST' && p === '/auth/api/sessions/revoke') return await handleSessionsRevoke(req, res);
     if (req.method === 'POST' && p === '/auth/api/backup/regenerate') return await handleBackupRegenerate(req, res);
+    if (req.method === 'POST' && p === '/auth/api/totp/setup') return await handleTotpSetup(req, res);
+    if (req.method === 'POST' && p === '/auth/api/totp/confirm') return await handleTotpConfirm(req, res);
 
     if (req.method === 'GET') {
       const served = await serveStatic(req, res, p);
