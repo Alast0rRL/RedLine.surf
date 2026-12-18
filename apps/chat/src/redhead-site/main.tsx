@@ -19,17 +19,67 @@ import '../styles/splash.css';
 import '../styles/attach.css';
 import { initTheme } from '../lib/theme';
 import { RedHeadClientContext } from '../redhead/clientContext';
+import { isEmbedded, isParentOrigin, postToParent } from '../lib/embed';
 import { SiteApp } from './SiteApp';
 
-// Отдельный сайт RedHead без Matrix: экранам нужен только getAccessToken (его нет — вход по токену сайта)
-const STUB = { getAccessToken: () => null } as unknown as MatrixClient;
+const embedded = isEmbedded();
+// Во фрейме чата токен Matrix владельца приходит от родителя (rl:redhead-token); вне фрейма — вход по cookie Redline ID
+let embedToken: string | null = null;
+const STUB = { getAccessToken: () => embedToken } as unknown as MatrixClient;
 
 initTheme();
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <RedHeadClientContext.Provider value={{ client: STUB, standalone: true }}>
-      <SiteApp />
-    </RedHeadClientContext.Provider>
-  </StrictMode>,
-);
+/** Не во фрейме: первый запрос к API без доступа или с сетевой ошибкой — на страницу входа Redline ID. */
+function guardFirstApiCall(): void {
+  const orig = window.fetch.bind(window);
+  let first = true;
+  const toLogin = () => {
+    window.location.href = 'https://home.redline.surf/auth/?rd=' + encodeURIComponent(location.href);
+  };
+  window.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const watch = first && url.includes('/mari/');
+    if (watch) first = false;
+    try {
+      const res = await orig(input, init);
+      if (watch && res.status === 401) toLogin();
+      return res;
+    } catch (e) {
+      if (watch && e instanceof TypeError) toLogin();
+      throw e;
+    }
+  };
+}
+
+function render(): void {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <RedHeadClientContext.Provider value={{ client: STUB, standalone: true, embedded }}>
+        <SiteApp />
+      </RedHeadClientContext.Provider>
+    </StrictMode>,
+  );
+}
+
+if (!embedded) {
+  guardFirstApiCall();
+  render();
+} else {
+  let started = false;
+  const start = () => {
+    if (started) return;
+    started = true;
+    render();
+  };
+  window.addEventListener('message', (e: MessageEvent) => {
+    if (e.source !== window.parent || !isParentOrigin(e.origin)) return;
+    const d = e.data as { type?: string; token?: unknown } | null;
+    if (d?.type === 'rl:redhead-token' && typeof d.token === 'string' && d.token) {
+      embedToken = d.token;
+      start();
+    }
+  });
+  postToParent({ type: 'rl:redhead-hello' });
+  // чат не ответил за 4 с — показываем сайт как есть
+  window.setTimeout(start, 4000);
+}

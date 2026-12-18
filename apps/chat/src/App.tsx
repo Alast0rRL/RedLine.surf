@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useState, type ReactElement } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
 import { useMatrix } from './state/MatrixContext';
 import { attach as attachCall, detach as detachCall } from './call/CallManager';
 import { CallOverlay } from './call/CallOverlay';
@@ -28,17 +28,13 @@ import { UserProfile } from './screens/UserProfile';
 import { TgDetail, TgListPage } from './tg/TgArea';
 import { ListPager } from './components/ListPager';
 import { TgConnect } from './tg/TgConnect';
-// RedHead — надстройка только для владельца (SPEC RedHead 3.0, раздел 2): её код и стили грузятся отдельным
-// куском лишь при открытии раздела, остальным пользователям Redline он не скачивается вовсе.
-const RedHeadHome = lazy(() => import('./redhead/v3/RedHeadHome').then((m) => ({ default: m.RedHeadHome })));
-const RedHeadScreen = lazy(() => import('./redhead/RedHeadScreen').then((m) => ({ default: m.RedHeadScreen })));
-const MonitorScreen = lazy(() => import('./redhead/MonitorScreen').then((m) => ({ default: m.MonitorScreen })));
+// RedHead — отдельный сайт (redhead.redline.surf) в iframe, только для владельца: см. screens/RedHeadFrame.
 import { isTgConnected } from './tg/client';
 import { useTgVersion } from './tg/hooks';
 import { PushPrompt } from './components/PushPrompt';
 import { syncNativeSoundsOnStart } from './lib/nativeSounds';
 import { getNotifySound, getRingtone } from './lib/sounds';
-import { RedHeadClientContext } from './redhead/clientContext';
+import { RedHeadFrame } from './screens/RedHeadFrame';
 
 // звуки, выбранные в настройках раньше, — в каналы Android-приложения (один раз при запуске)
 syncNativeSoundsOnStart(getNotifySound(), getRingtone());
@@ -168,20 +164,6 @@ function AppContent() {
   const [splashMounted, setSplashMounted] = useState(true);
   const [splashReady, setSplashReady] = useState(false);
 
-  // RedHead грузится в фоне, как только приложение готово (владелец, 09.12.2026): код экрана и его
-  // данные — к моменту, когда откроют меню, всё уже на месте. Только у владельца RedHead.
-  useEffect(() => {
-    if (status !== 'ready' || !client) return;
-    const owner = getConfig().mariOwner;
-    if (!owner || client.getUserId() !== owner) return;
-    const t = window.setTimeout(() => {
-      void import('./redhead/v3/RedHeadHome').then((m) => m.prefetchRedHead(client)).catch(() => {});
-    }, 1500);
-    return () => window.clearTimeout(t);
-  }, [status, client]);
-
-  const redheadCtx = useMemo(() => (client ? { client, standalone: false } : null), [client]);
-
   // Показываем оверлей на boot/starting/fatal; на ready/logged-out запускаем выход.
   useEffect(() => {
     if (status === 'boot' || status === 'starting') {
@@ -219,6 +201,12 @@ function AppContent() {
     }
   }, [status]);
   const route = useHashRoute();
+  const isRedHeadOwner = !!client && !!getConfig().mariOwner && client.getUserId() === getConfig().mariOwner;
+  const redheadRoute = route.name === 'redhead' || route.name === 'redhead-chat' || route.name === 'redhead-monitor';
+  // не владелец на экране RedHead — уходим в список чатов
+  useEffect(() => {
+    if (status === 'ready' && client && redheadRoute && !isRedHeadOwner) navigate.list();
+  }, [status, client, redheadRoute, isRedHeadOwner]);
   useEdgeSwipeBack();
   useTgVersion();
   useSmoothWheelSelector('.settings');
@@ -342,15 +330,7 @@ function AppContent() {
             {route.name === 'people' && <People />}
             {route.name === 'roles' && <Roles />}
             {route.name === 'tg-connect' && <TgConnect />}
-            {redheadCtx && (route.name === 'redhead' || route.name === 'redhead-chat' || route.name === 'redhead-monitor') && (
-              <RedHeadClientContext.Provider value={redheadCtx}>
-                <Suspense fallback={<section className="pane pane--room pane--placeholder" aria-busy="true"><p>RedHead просыпается…</p></section>}>
-                  {route.name === 'redhead' && <RedHeadHome route={route} />}
-                  {route.name === 'redhead-chat' && <RedHeadScreen />}
-                  {route.name === 'redhead-monitor' && <MonitorScreen />}
-                </Suspense>
-              </RedHeadClientContext.Provider>
-            )}
+            {client && isRedHeadOwner && redheadRoute && <RedHeadFrame route={route} client={client} />}
             {isList && (
               <section className="pane pane--room pane--placeholder" aria-hidden="true">
                 <p>Выберите чат</p>
