@@ -489,6 +489,8 @@ export function ChatList({ activeRoomId }: { activeRoomId?: string }) {
       const target = e.target as HTMLElement;
       if (!target.closest?.('.pane--list') || target.closest('input, textarea, .chat-switch__track')) return;
       const t = e.touches[0];
+      // у самого края в приложении жест забирает системный «назад» — меню отсюда не открываем, иначе мелькает прошлый экран.
+      if ((window as { RedlineNative?: unknown }).RedlineNative && t.clientX < 32) return;
       st = { id: t.identifier, x: t.clientX, y: t.clientY, t: e.timeStamp, mode: 'idle' };
     };
     const onEnd = () => {

@@ -11,6 +11,8 @@ const WIDE = '(min-width: 900px)';
 
 /** Жест нужен в установленном PWA и на Android; в iOS Safari свой «назад» — не мешаем. */
 function enabled(): boolean {
+  // в Android-приложении свайп от края — системный «назад» (MainActivity → web.goBack), свой жест дал бы двойной переход и мелькание.
+  if ((window as { RedlineNative?: unknown }).RedlineNative) return false;
   if (window.matchMedia(WIDE).matches) return false;
   const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
   return standalone || /Android/i.test(navigator.userAgent);
