@@ -556,7 +556,17 @@ function initIdleCursor() {
   reset();
 }
 
+// Режим экрана на стене включается один раз адресом ?wall=1 (запоминается), ?wall=0 — выключить.
+// Ночное приглушение только в нём, чтобы ноутбук или телефон вечером не темнели.
+function isWallScreen() {
+  const q = new URLSearchParams(location.search).get('wall');
+  if (q === '1') localStorage.setItem('home-wall', '1');
+  if (q === '0') localStorage.removeItem('home-wall');
+  return localStorage.getItem('home-wall') === '1';
+}
+
 function initNightMode() {
+  if (!isWallScreen()) return;
   let wakeTimer;
   const apply = () => {
     const h = new Date().getHours();
