@@ -176,9 +176,6 @@ function initWeather() {
 }
 
 // ===== Мониторинг: реальные данные с /api/monitor =====
-const OK_COLOR = '#22c55e';
-const BAD_COLOR = '#ef4444';
-
 function mkEl(tag, text, cls) {
   const el = document.createElement(tag);
   if (text != null) el.textContent = text;
@@ -187,15 +184,13 @@ function mkEl(tag, text, cls) {
 }
 
 function mkDot(ok) {
-  const d = mkEl('span', null, 'home-status__dot');
-  d.style.background = ok ? OK_COLOR : BAD_COLOR;
-  return d;
+  return mkEl('span', null, 'home-status__dot' + (ok ? '' : ' is-bad'));
 }
 
 function setSummary(key, ok, text) {
   const li = document.querySelector('[data-sum="' + key + '"]');
   if (!li) return;
-  li.querySelector('.home-status__dot').style.background = ok ? OK_COLOR : BAD_COLOR;
+  li.querySelector('.home-status__dot').classList.toggle('is-bad', !ok);
   li.querySelector('.home-status__text').textContent = text;
 }
 
@@ -214,6 +209,7 @@ function renderStats(k, stats) {
   const badge = document.querySelector('[data-badge="' + k + '"]');
   const card = badge && badge.closest('article');
   if (!card) return;
+  const metrics = card.querySelector('.home-monitor__metrics');
   const rows = card.querySelectorAll('.home-monitor__metrics li');
   const note = card.querySelector('p.home-monitor__detail:not([data-ping])');
   const fresh = stats && typeof stats.age === 'number' && stats.age < 300;
@@ -221,8 +217,11 @@ function renderStats(k, stats) {
   const set = (i, text, pct) => {
     const r = rows[i];
     if (!r) return;
+    const value = clamp(pct);
     r.querySelector('.home-monitor__value').textContent = text;
-    r.querySelector('.home-monitor__bar').style.setProperty('--p', pct + '%');
+    r.querySelector('.home-monitor__bar').style.setProperty('--p', value + '%');
+    r.classList.toggle('is-warn', value >= 70 && value <= 90);
+    r.classList.toggle('is-bad', value > 90);
   };
   if (fresh) {
     set(0, Math.round(clamp(stats.cpu)) + ' %', clamp(stats.cpu));
@@ -230,10 +229,12 @@ function renderStats(k, stats) {
     set(2, Math.round(clamp(stats.disk)) + ' %', clamp(stats.disk));
     const rx = Number(stats.rx) || 0, tx = Number(stats.tx) || 0;
     set(3, '↓ ' + fmtRate(rx) + ' ↑ ' + fmtRate(tx), Math.min(100, (rx + tx) / 12.5e6 * 100));
+    if (metrics) metrics.hidden = false;
     if (note) note.hidden = true;
   } else {
     for (let i = 0; i < 4; i++) set(i, '—', 0);
-    if (note) { note.hidden = false; note.textContent = 'нет данных о нагрузке'; }
+    if (metrics) metrics.hidden = true;
+    if (note) note.hidden = false;
   }
 }
 
@@ -244,7 +245,10 @@ function renderMonitor(d) {
     const ok = !!x.ok;
     setSummary(k, ok, (ok ? 'онлайн' : 'недоступен') + (x.ms != null ? ' · ' + x.ms + ' мс' : ''));
     const b = document.querySelector('[data-badge="' + k + '"]');
-    if (b) { b.textContent = ok ? 'онлайн' : 'недоступен'; b.style.background = ok ? OK_COLOR : BAD_COLOR; }
+    if (b) {
+      b.textContent = ok ? 'онлайн' : 'недоступен';
+      b.classList.toggle('is-bad', !ok);
+    }
     const p = document.querySelector('[data-ping="' + k + '"]');
     if (p) p.textContent = 'Пинг ' + (x.ms != null ? x.ms : '—') + ' мс';
     return ok;
@@ -270,13 +274,14 @@ function renderMonitor(d) {
   const checks = d.checks || [];
   renderList(document.getElementById('vpnList'), checks.filter(c => c.group === 'vpn').map(c => {
     const li = mkEl('li');
-    li.append(mkEl('span', c.title), mkDot(c.ok), mkEl('span', c.detail || 'работает'));
+    li.append(mkDot(c.ok), mkEl('span', c.title, 'home-monitor__row-name'),
+      mkEl('span', c.detail || 'работает', 'home-monitor__row-detail'));
     return li;
   }));
   renderList(document.getElementById('sitesList'), checks.filter(c => c.group === 'sites').map(c => {
     const li = mkEl('li');
-    li.append(mkDot(c.ok), mkEl('span', c.title),
-      mkEl('span', c.detail || (c.ms != null ? c.ms + ' мс' : ''), 'home-services__detail'));
+    li.append(mkDot(c.ok), mkEl('span', c.title, 'home-monitor__row-name'),
+      mkEl('span', c.detail || (c.ms != null ? c.ms + ' мс' : ''), 'home-monitor__row-detail'));
     return li;
   }));
   const ev = d.events || [];
@@ -285,7 +290,7 @@ function renderMonitor(d) {
     li.append(mkEl('time', e.time),
       mkEl('span', e.title + ' ' + (e.ok ? 'восстановлено' : 'упало') + (e.detail ? ' · ' + e.detail : '')));
     return li;
-  }) : [mkEl('li', 'Событий пока нет — всё работало')]);
+  }) : [mkEl('li', 'Событий нет — всё работало', 'home-events__empty')]);
 
   if (d.updated) {
     const t = new Date(d.updated);
@@ -324,35 +329,35 @@ function smartStateText(dev) {
   return dev.state || '—';
 }
 
+const SMART_SVG_ATTRS = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+const SMART_HOME_ICON = '<svg ' + SMART_SVG_ATTRS + '><path d="m3 10 9-7 9 7"/><path d="M5 9v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"/><path d="M9 21v-7h6v7"/></svg>';
+
 function smartDeviceIcon(domain) {
+  const attrs = SMART_SVG_ATTRS;
   switch (domain) {
-    case 'light': return '💡';
-    case 'switch': return '🔌';
-    case 'fan': return '🌀';
-    case 'humidifier': return '💧';
-    case 'climate': return '🌡';
-    case 'media_player': return '📺';
-    case 'vacuum': return '🧹';
-    case 'cover': return '🪟';
-    default: return '🏠';
+    case 'light': return '<svg ' + attrs + '><path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.1 14c.2-1 .6-1.7 1.4-2.5A4.7 4.7 0 0 0 18 8a6 6 0 0 0-12 0c0 1 .2 2.2 1.5 3.5.8.8 1.2 1.5 1.4 2.5"/></svg>';
+    case 'switch':
+    case 'outlet': return '<svg ' + attrs + '><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>';
+    case 'fan': return '<svg ' + attrs + '><circle cx="12" cy="12" r="2"/><path d="M12 10c0-3 1-5 3-5s2 3 0 5"/><path d="M10 13c-3 0-5 1-5 3s3 2 5 0"/><path d="M14 13c3 0 5 1 5 3s-3 2-5 0"/></svg>';
+    case 'climate':
+    case 'humidifier': return '<svg ' + attrs + '><path d="M7 16.3c2.2 0 4-1.8 4-4.1 0-1.1-.6-2.2-1.7-3.2L7 6.3S4.7 8.8 3.7 10S2 13.1 2 14.3a5 5 0 0 0 5 5Z"/><path d="M16.5 21c1.9 0 3.5-1.6 3.5-3.5 0-.9-.4-1.9-1.2-2.7L16.5 11l-2.8 3.8c-.8.8-1.2 1.8-1.2 2.7 0 1.9 1.6 3.5 3.5 3.5Z"/></svg>';
+    case 'sensor': return '<svg ' + attrs + '><path d="M14 14.8V3.5a2.5 2.5 0 0 0-5 0v11.3a4.5 4.5 0 1 0 5 0Z"/></svg>';
+    default: return '<svg ' + attrs + '><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></svg>';
   }
 }
 
-function setSmartMessage(text, opts) {
+function setSmartMessage(reason) {
   const box = document.getElementById('smartStatus');
   if (!box) return;
   box.replaceChildren();
   box.hidden = false;
-  box.className = 'home-smart__status' + (opts && opts.error ? ' is-error' : '');
-  const p = mkEl('p', text, 'home-smart__status-text');
-  box.append(p);
-  if (opts && opts.linkHref) {
-    const a = mkEl('a', opts.linkText || opts.linkHref, 'home-smart__link');
-    a.href = opts.linkHref;
-    a.target = '_blank';
-    a.rel = 'noopener';
-    box.append(a);
-  }
+  box.className = 'home-smart__status';
+  const card = mkEl('div', null, 'home-smart__empty');
+  card.innerHTML = SMART_HOME_ICON;
+  card.append(mkEl('p', 'Умный дом ещё не подключён', 'home-smart__empty-title'));
+  card.append(mkEl('p', 'Настройте Home Assistant на ha.home.redline.surf — устройства появятся здесь сами.', 'home-smart__empty-text'));
+  if (reason) card.append(mkEl('p', reason, 'home-smart__empty-reason'));
+  box.append(card);
 }
 
 function clearSmartMessage() {
@@ -367,13 +372,15 @@ function renderSmartDevices(devices) {
   if (!grid) return;
   grid.replaceChildren();
   if (!devices || devices.length === 0) {
-    setSmartMessage('Устройства не найдены.');
+    setSmartMessage('Устройства не найдены');
     return;
   }
   clearSmartMessage();
   devices.forEach((dev) => {
     const card = mkEl('article', null, 'rl-card home-card home-device' + (dev.on ? ' is-on' : ''));
-    card.append(mkEl('span', smartDeviceIcon(dev.domain), 'home-device__icon'));
+    const icon = mkEl('span', null, 'home-device__icon');
+    icon.innerHTML = smartDeviceIcon(dev.domain);
+    card.append(icon);
     card.append(mkEl('h3', dev.name || dev.id, 'home-device__name'));
     const state = mkEl('div', smartStateText(dev), 'home-device__state');
     state.dataset.state = dev.on ? 'on' : 'off';
@@ -384,15 +391,20 @@ function renderSmartDevices(devices) {
     btn.setAttribute('role', 'switch');
     btn.setAttribute('aria-checked', dev.on ? 'true' : 'false');
     btn.setAttribute('aria-label', dev.name || dev.id);
-    btn.addEventListener('click', () => toggleSmartDevice(dev.id, btn));
+    btn.addEventListener('click', () => toggleSmartDevice(dev.id, card, btn));
+    card.addEventListener('click', (e) => {
+      if (e.target.closest('.home-device__switch')) return;
+      toggleSmartDevice(dev.id, card);
+    });
     card.append(btn);
 
     grid.append(card);
   });
 }
 
-async function toggleSmartDevice(id, btn) {
+async function toggleSmartDevice(id, tile, btn) {
   if (btn) btn.disabled = true;
+  if (tile) tile.classList.add('is-pending');
   try {
     const res = await fetch('/api/smart/toggle', {
       method: 'POST',
@@ -409,9 +421,10 @@ async function toggleSmartDevice(id, btn) {
     }
     await loadSmart(true);
   } catch (e) {
-    setSmartMessage(e && e.message ? e.message : 'Home Assistant не отвечает', { error: true });
+    setSmartMessage(e && e.message ? e.message : 'Home Assistant не отвечает');
   } finally {
     if (btn) btn.disabled = false;
+    if (tile) tile.classList.remove('is-pending');
   }
 }
 
@@ -425,10 +438,7 @@ async function loadSmart(force) {
     if (!data.configured) {
       const grid = document.getElementById('smartGrid');
       if (grid) grid.replaceChildren();
-      setSmartMessage('Home Assistant ещё не подключён — зайди на ha.home.redline.surf, создай пользователя и добавь интеграцию Яндекса', {
-        linkHref: 'https://ha.home.redline.surf',
-        linkText: 'Открыть Home Assistant',
-      });
+      setSmartMessage('Home Assistant ещё не настроен');
       return;
     }
     renderSmartDevices(data.devices || []);
@@ -436,10 +446,10 @@ async function loadSmart(force) {
     if (!force) {
       const grid = document.getElementById('smartGrid');
       if (grid && grid.children.length === 0) {
-        setSmartMessage('Home Assistant не отвечает', { error: true });
+        setSmartMessage('Home Assistant не отвечает');
       }
     } else {
-      setSmartMessage('Home Assistant не отвечает', { error: true });
+      setSmartMessage('Home Assistant не отвечает');
     }
   } finally {
     smartLoading = false;
