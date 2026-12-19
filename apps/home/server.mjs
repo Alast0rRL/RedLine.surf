@@ -358,6 +358,10 @@ const SMART_DOMAINS = new Set(['light', 'switch', 'fan', 'humidifier', 'climate'
 const SMART_ON = new Set(['on', 'playing', 'heat', 'cool', 'auto', 'cleaning', 'open']);
 const SMART_ID_RE = /^(light|switch|fan|humidifier|climate|media_player|vacuum|cover)\.[a-z0-9_]+$/;
 
+// ---------- Камера (отдельный сервис, может отсутствовать) ----------
+const CAMERA_URL = (process.env.CAMERA_URL || 'http://127.0.0.1:8790').replace(/\/+$/, '');
+const CAMERA_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
 function readHaToken() {
   try {
     const t = fs.readFileSync(HA_TOKEN_FILE, 'utf8').trim();
@@ -429,8 +433,7 @@ async function handleSmart(req, res, pathname) {
     // CSRF-защита как у /api/redhead/water
     const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
     if (req.headers['x-home'] !== '1' || ct !== 'application/json') {
-      sendJson(res, 403, { error: 'запрещено' }); return;
-    }
+      sendJson(res, 403, { error: 'запрещено' }); return; }
     let raw;
     try { raw = await readBody(req, 4096); } catch { sendJson(res, 413, { error: 'слишком большой запрос' }); return; }
     let parsed;
@@ -467,6 +470,63 @@ async function handleSmart(req, res, pathname) {
   }
 }
 
+async function handleCameraList(res) {
+  try {
+    const h = await fetch(CAMERA_URL + '/health', { signal: AbortSignal.timeout(4000) });
+    if (!h.ok) { sendJson(res, 200, { available: false, cameras: [] }); return; }
+    const health = await h.json();
+    if (!health || !health.logged_in) { sendJson(res, 200, { available: false, cameras: [] }); return; }
+    const c = await fetch(CAMERA_URL + '/cameras', { signal: AbortSignal.timeout(4000) });
+    if (!c.ok) { sendJson(res, 200, { available: false, cameras: [] }); return; }
+    const cams = await c.json();
+    const cameras = Array.isArray(cams)
+      ? cams.filter((x) => x && typeof x.id === 'string' && CAMERA_ID_RE.test(x.id))
+        .map((x) => ({ id: x.id, title: typeof x.title === 'string' ? x.title : x.id }))
+      : [];
+    sendJson(res, 200, { available: cameras.length > 0, cameras });
+  } catch {
+    sendJson(res, 200, { available: false, cameras: [] });
+  }
+}
+
+async function handleCameraSnapshot(res, pathname) {
+  const m = pathname.match(/^\/api\/camera\/([A-Za-z0-9_-]{1,64})\/snapshot\.jpg$/);
+  if (!m) {
+    const idPart = pathname.split('/')[3] || '';
+    if (pathname.startsWith('/api/camera/') && !CAMERA_ID_RE.test(idPart)) {
+      res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end('bad camera id');
+      return;
+    }
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end('not found');
+    return;
+  }
+  const id = m[1];
+  try {
+    const r = await fetch(CAMERA_URL + '/cameras/' + encodeURIComponent(id) + '/snapshot.jpg', {
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!r.ok) {
+      const status = [404, 502, 503].includes(r.status) ? r.status : 502;
+      const text = await r.text().catch(() => '');
+      res.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end((text && text.slice(0, 200)) || 'camera error');
+      return;
+    }
+    const buf = Buffer.from(await r.arrayBuffer());
+    res.writeHead(200, {
+      'Content-Type': 'image/jpeg',
+      'Cache-Control': 'no-store',
+      'Content-Length': buf.length,
+    });
+    res.end(buf);
+  } catch {
+    res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end('camera unavailable');
+  }
+}
+
 const server = http.createServer((req, res) => {
   const pathname = new URL(req.url, 'http://x').pathname;
   if (pathname === '/api/redhead/dashboard' || pathname === '/api/redhead/water') {
@@ -475,6 +535,16 @@ const server = http.createServer((req, res) => {
   }
   if (pathname === '/api/smart' || pathname === '/api/smart/toggle') {
     handleSmart(req, res, pathname);
+    return;
+  }
+  if (pathname === '/api/camera') {
+    if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET' }); res.end(); return; }
+    handleCameraList(res);
+    return;
+  }
+  if (pathname.startsWith('/api/camera/')) {
+    if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET' }); res.end(); return; }
+    handleCameraSnapshot(res, pathname);
     return;
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); res.end(); return; }

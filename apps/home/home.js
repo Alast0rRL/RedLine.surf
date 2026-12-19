@@ -633,6 +633,151 @@ function initVersionWatch() {
   setInterval(check, 5 * 60 * 1000);
 }
 
+// ===== Камера: снапшот-поллинг через /api/camera =====
+const CAMERA_ERR = 'Камера не отвечает';
+let cameraState = { id: null, timer: null, pollMs: 3000, loading: false, fails: 0 };
+
+function cameraEls() {
+  return {
+    section: document.querySelector('.home-panel[data-panel="main"]'),
+    img: document.getElementById('cameraImg'),
+    title: document.getElementById('cameraTitle'),
+    placeholder: document.querySelector('.home-card--camera .home-camera__placeholder'),
+    text: document.querySelector('.home-card--camera .home-camera__text'),
+    sub: document.querySelector('.home-card--camera .home-camera__sub'),
+  };
+}
+
+function cameraShowPlaceholder(message, sub) {
+  const { img, placeholder, text, sub: subEl } = cameraEls();
+  if (img) img.hidden = true;
+  if (placeholder) placeholder.hidden = false;
+  if (text && message) text.textContent = message;
+  if (subEl) {
+    subEl.textContent = sub || '';
+    subEl.hidden = !sub;
+  }
+}
+
+function cameraShowImage() {
+  const { img, placeholder } = cameraEls();
+  if (img) img.hidden = false;
+  if (placeholder) placeholder.hidden = true;
+}
+
+function cameraStop() {
+  if (cameraState.timer) {
+    clearTimeout(cameraState.timer);
+    cameraState.timer = null;
+  }
+  cameraState.loading = false;
+}
+
+function cameraCanRefresh() {
+  const { section } = cameraEls();
+  if (!cameraState.id) return false;
+  if (document.visibilityState !== 'visible') return false;
+  if (!section || section.hidden) return false;
+  return true;
+}
+
+function cameraSchedule(ms) {
+  cameraStop();
+  cameraState.timer = setTimeout(cameraTick, ms);
+}
+
+function cameraTick() {
+  if (!cameraCanRefresh()) {
+    cameraSchedule(1000);
+    return;
+  }
+  if (cameraState.loading) {
+    cameraSchedule(500);
+    return;
+  }
+  const { img } = cameraEls();
+  if (!img) { cameraSchedule(3000); return; }
+  const id = cameraState.id;
+  const url = '/api/camera/' + encodeURIComponent(id) + '/snapshot.jpg?t=' + Date.now();
+  const loader = new Image();
+  cameraState.loading = true;
+  loader.onload = () => {
+    if (cameraState.id !== id) { cameraState.loading = false; return; }
+    img.src = loader.src;
+    cameraShowImage();
+    cameraState.fails = 0;
+    cameraState.loading = false;
+    cameraSchedule(cameraState.pollMs);
+  };
+  loader.onerror = () => {
+    if (cameraState.id !== id) { cameraState.loading = false; return; }
+    cameraState.fails += 1;
+    cameraState.loading = false;
+    if (cameraState.fails >= 3) {
+      cameraShowPlaceholder(CAMERA_ERR, 'попробуем ещё раз');
+      cameraSchedule(10000);
+    } else {
+      cameraSchedule(3000);
+    }
+  };
+  loader.src = url;
+}
+
+function cameraSetAvailable(cam) {
+  const { section, title } = cameraEls();
+  if (section) section.classList.remove('home-panel--no-camera');
+  if (title) title.textContent = 'Камера · ' + (cam.title || cam.id);
+  cameraState.id = cam.id;
+  cameraState.fails = 0;
+  cameraShowPlaceholder('Подключаем камеру…', '');
+  cameraSchedule(0);
+}
+
+function cameraSetUnavailable() {
+  const { section, title } = cameraEls();
+  cameraStop();
+  cameraState.id = null;
+  cameraState.fails = 0;
+  if (section) section.classList.add('home-panel--no-camera');
+  if (title) title.textContent = 'Камера · Подъезд';
+  cameraShowPlaceholder('Камера не подключена', 'Видео с камеры Уфанет появится здесь');
+}
+
+async function updateCamera() {
+  try {
+    const res = await fetch('/api/camera', { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    const cams = Array.isArray(data.cameras) ? data.cameras : [];
+    if (data.available && cams.length > 0) {
+      const next = cams[0];
+      const changed = cameraState.id !== next.id;
+      if (changed || !cameraState.timer) cameraSetAvailable(next);
+      else if (cameraEls().title) cameraEls().title.textContent = 'Камера · ' + (next.title || next.id);
+    } else {
+      cameraSetUnavailable();
+    }
+  } catch {
+    // сервис недоступен — считаем камеру выключенной
+    if (cameraState.id) cameraSetUnavailable();
+  }
+}
+
+function initCamera() {
+  const { img } = cameraEls();
+  if (img) {
+    img.addEventListener('click', () => {
+      if (img.hidden) return;
+      if (img.requestFullscreen) img.requestFullscreen().catch(() => {});
+    });
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && cameraState.id) cameraSchedule(0);
+  });
+  updateCamera();
+  setInterval(updateCamera, 60000);
+}
+
 // ===== RedHead: данные через /api/redhead/* =====
 const RH_ERR_AUTH = 'RedHead доступна только владельцу';
 const RH_ERR_DOWN = 'RedHead не отвечает';
@@ -760,6 +905,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initClock();
   initStatusCard();
   initRoomClimate();
+  initCamera();
   startSmartPolling();
   initWakeLock();
   initIdleCursor();
