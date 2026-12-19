@@ -10,7 +10,9 @@ const CLOCK_DATE = document.getElementById('clockDate');
 const STATUS_CARD = document.querySelector('[data-switch-tab="monitor"]');
 
 function initTabs() {
-  const saved = localStorage.getItem('home-tab') || 'main';
+  let saved = localStorage.getItem('home-tab') || 'main';
+  const savedBtn = document.querySelector('.rl-nav__link[role="tab"][data-panel="' + saved + '"]');
+  if (!savedBtn || savedBtn.hidden) saved = 'main';
   activateTab(saved);
 
   TABS.forEach(tab => {
@@ -482,6 +484,14 @@ function fmtRoomHum(v) {
   return Math.round(n) + '%';
 }
 
+// Вкладка «Умный дом» видна, только когда Home Assistant настроен: пустая вкладка только мешает
+function setSmartTabVisible(on) {
+  const btn = document.querySelector('.rl-nav__link[role="tab"][data-panel="smart"]');
+  if (!btn) return;
+  btn.hidden = !on;
+  if (!on && btn.getAttribute('aria-selected') === 'true') activateTab('main');
+}
+
 function renderRoomClimate(climate) {
   const tempEl = document.getElementById('roomTemp');
   const humEl = document.getElementById('roomHum');
@@ -517,12 +527,14 @@ async function updateRoomClimate() {
     const res = await fetch('/api/smart', { cache: 'no-store' });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
+    setSmartTabVisible(!!data.configured);
     if (!data.configured || !data.climate) {
       renderRoomClimate(null);
       return;
     }
     renderRoomClimate(data.climate);
   } catch (e) {
+    setSmartTabVisible(false);
     // Если датчика/связи нет — показываем прочерки, не ломая остальное
     renderRoomClimate(null);
   }

@@ -18,7 +18,7 @@
       <h1 class="rl-nav__logo">Redline <span>Home</span></h1>
       <nav class="rl-nav__links" role="tablist" aria-label="Основные разделы">
         <button class="rl-nav__link" role="tab" aria-selected="true" data-panel="main" tabindex="0">Главная</button>
-        <button class="rl-nav__link" role="tab" aria-selected="false" data-panel="smart" tabindex="-1">Умный дом</button>
+        <button class="rl-nav__link" role="tab" aria-selected="false" data-panel="smart" tabindex="-1" hidden>Умный дом</button>
         <button class="rl-nav__link" role="tab" aria-selected="false" data-panel="monitor" tabindex="-1">Мониторинг</button>
       </nav>
       <div class="home-nav__right">
@@ -36,7 +36,7 @@
   </header>
   <div class="home">
     <main class="home-panels">
-      <section class="home-panel home-panel--no-room" role="tabpanel" data-panel="main">
+      <section class="home-panel home-panel--no-room home-panel--no-camera" role="tabpanel" data-panel="main">
         <article class="rl-card home-card home-card--camera">
           <header class="home-card__head">
             <h2 class="home-card__title">Камера · Подъезд</h2>
