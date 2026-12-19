@@ -59,11 +59,12 @@ function initStatusCard() {
 // ===== Погода: Open-Meteo, 3 города одним запросом, без ключа =====
 const WEATHER_URL = 'https://api.open-meteo.com/v1/forecast?latitude=60.7585,59.9386,54.4815&longitude=72.8364,30.3141,53.4710'
   + '&current=temperature_2m,weather_code,wind_speed_10m&hourly=temperature_2m,weather_code'
-  + '&wind_speed_unit=ms&timezone=auto&forecast_days=2';
+  + '&daily=temperature_2m_max,temperature_2m_min,weather_code'
+  + '&wind_speed_unit=ms&timezone=auto&forecast_days=4';
 
 function fmtTemp(t) {
   const r = Math.round(t);
-  return (r < 0 ? '\u2212' : r > 0 ? '+' : '') + Math.abs(r) + '\u00B0';
+  return (r > 0 ? '+' : r < 0 ? '\u2212' : '') + Math.abs(r) + '\u00B0';
 }
 
 function weatherText(code) {
@@ -80,21 +81,27 @@ function weatherText(code) {
 }
 
 function weatherIcon(code) {
-  if (code === 0) return '\u2600';
-  if (code >= 1 && code <= 3) return '\u2601';
-  if (code === 45 || code === 48) return '\uD83C\uDF2B';
-  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return '\uD83C\uDF27';
-  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return '\u2744';
-  if (code >= 95 && code <= 99) return '\u26C8';
-  return '\u2601';
+  const sun = '<svg class="w-icon w-icon--sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>';
+  const cloud = '<svg class="w-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>';
+  const fog = '<svg class="w-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h16M4 18h16M4 10h16M6 6h12"/></svg>';
+  const rain = '<svg class="w-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 13v8M8 13v8M12 15v8"/><path d="M20 16.58A5 5 0 0 0 18 7h-1.26A8 8 0 1 0 4 15.25"/></svg>';
+  const snow = '<svg class="w-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 20-1.25-2.5L6 18M14 20l1.25-2.5L18 18M10 4 8.75 6.5 6 6M14 4l1.25 2.5L18 6"/><path d="m17 21-3-6h-4M17 3l-3 6 1.5 3M2 12h6.5L10 9M20 10l-1.5 2 1.5 2M22 12h-6.5L14 15M4 10l1.5 2L4 14M7 21l3-6-1.5-3M7 3l3 6h4"/></svg>';
+  const storm = '<svg class="w-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16.326A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 .5 8.973"/><path d="m13 12-3 5h4l-3 5"/></svg>';
+  if (code === 0) return sun;
+  if (code >= 1 && code <= 3) return cloud;
+  if (code === 45 || code === 48) return fog;
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return rain;
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return snow;
+  if (code >= 95 && code <= 99) return storm;
+  return cloud;
 }
 
-function renderCity(box, d) {
+function renderMainCity(box, d) {
   const cur = d.current;
   box.querySelector('.home-weather__temp').textContent = fmtTemp(cur.temperature_2m);
   box.querySelector('.home-weather__desc').textContent =
     weatherText(cur.weather_code) + ', ' + Math.round(cur.wind_speed_10m) + ' м/с';
-  // 4 ближайшие точки с шагом 3 часа, начиная со следующего часа (время в поясе города)
+
   const times = d.hourly.time;
   let start = times.findIndex(t => t > cur.time);
   if (start < 0) start = 0;
@@ -104,22 +111,62 @@ function renderCity(box, d) {
     if (idx >= times.length) return;
     el.querySelector('.home-weather__hour-time').textContent = times[idx].slice(11, 13) + ':00';
     el.querySelector('.home-weather__hour-temp').textContent = fmtTemp(d.hourly.temperature_2m[idx]);
-    el.querySelector('.home-weather__hour-icon').textContent = weatherIcon(d.hourly.weather_code[idx]);
+    el.querySelector('.home-weather__hour-icon').innerHTML = weatherIcon(d.hourly.weather_code[idx]);
   });
+
+  const dailyWrap = document.getElementById('weatherDaily');
+  if (dailyWrap && d.daily && Array.isArray(d.daily.time)) {
+    const tz = d.timezone || 'Europe/Moscow';
+    dailyWrap.replaceChildren();
+    for (let i = 1; i <= 3 && i < d.daily.time.length; i++) {
+      const date = new Date(d.daily.time[i] + 'T12:00:00');
+      const dayName = new Intl.DateTimeFormat('ru-RU', { weekday: 'short', timeZone: tz }).format(date).replace('.', '');
+      const row = document.createElement('div');
+      row.className = 'home-weather__day';
+      const name = document.createElement('span');
+      name.className = 'home-weather__day-name';
+      name.textContent = dayName;
+      const icon = document.createElement('span');
+      icon.className = 'home-weather__day-icon';
+      icon.innerHTML = weatherIcon(d.daily.weather_code[i]);
+      const temps = document.createElement('span');
+      temps.className = 'home-weather__day-temps';
+      const max = fmtTemp(d.daily.temperature_2m_max[i]);
+      const min = fmtTemp(d.daily.temperature_2m_min[i]);
+      temps.innerHTML = max + ' <span class="home-weather__day-min">/ ' + min + '</span>';
+      row.append(name, icon, temps);
+      dailyWrap.append(row);
+    }
+  }
+}
+
+function renderCompactCity(box, d) {
+  const cur = d.current;
+  box.querySelector('.home-weather__temp').textContent = fmtTemp(cur.temperature_2m);
+  box.querySelector('.home-weather__desc').textContent = weatherText(cur.weather_code);
+  const icon = box.querySelector('.home-weather__row-icon');
+  if (icon) icon.innerHTML = weatherIcon(cur.weather_code);
+}
+
+function renderCity(box, d, index) {
+  if (index === 0) renderMainCity(box, d);
+  else renderCompactCity(box, d);
 }
 
 async function updateWeather() {
+  const errEl = document.getElementById('weatherError');
   try {
     const res = await fetch(WEATHER_URL);
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
     const list = Array.isArray(data) ? data : [data];
     document.querySelectorAll('.home-weather__city').forEach((box, i) => {
-      if (list[i]) renderCity(box, list[i]);
+      if (list[i]) renderCity(box, list[i], i);
     });
+    if (errEl) errEl.hidden = true;
   } catch (err) {
-    // Оставляем демо-значения
     console.error('Погода: не удалось загрузить', err);
+    if (errEl) errEl.hidden = false;
   }
 }
 
@@ -200,15 +247,25 @@ function renderMonitor(d) {
     if (b) { b.textContent = ok ? 'онлайн' : 'недоступен'; b.style.background = ok ? OK_COLOR : BAD_COLOR; }
     const p = document.querySelector('[data-ping="' + k + '"]');
     if (p) p.textContent = 'Пинг ' + (x.ms != null ? x.ms : '—') + ' мс';
+    return ok;
   };
-  srv('fornex');
-  srv('relay');
+  const fornexOk = srv('fornex');
+  const relayOk = srv('relay');
   renderStats('fornex', (s.fornex || {}).stats);
   renderStats('relay', (s.relay || {}).stats);
   const v = s.vpn || {};
-  setSummary('vpn', v.up === v.total, v.up + ' из ' + v.total);
+  const vpnOk = v.total > 0 && v.up === v.total;
+  setSummary('vpn', vpnOk, (v.up ?? '—') + ' из ' + (v.total ?? '—'));
   const st = s.sites || {};
-  setSummary('sites', st.up === st.total, st.up + ' из ' + st.total);
+  const sitesOk = st.total > 0 && st.up === st.total;
+  setSummary('sites', sitesOk, (st.up ?? '—') + ' из ' + (st.total ?? '—'));
+
+  const sum = document.getElementById('statusSummary');
+  if (sum) {
+    const allOk = fornexOk && relayOk && vpnOk && sitesOk;
+    sum.textContent = allOk ? 'Всё работает' : 'Есть проблемы';
+    sum.className = 'home-status__summary ' + (allOk ? 'is-ok' : 'is-bad');
+  }
 
   const checks = d.checks || [];
   renderList(document.getElementById('vpnList'), checks.filter(c => c.group === 'vpn').map(c => {
@@ -431,6 +488,9 @@ function renderRoomClimate(climate) {
     const pct = hasHum ? Math.max(0, Math.min(100, Math.round(Number(climate.hum)))) : 0;
     barEl.style.setProperty('--fill', pct + '%');
   }
+  // Без датчика карточка не занимает место: погода растягивается на её ряд
+  const mainPanel = document.querySelector('.home-panel[data-panel="main"]');
+  if (mainPanel) mainPanel.classList.toggle('home-panel--no-room', !hasTemp && !hasHum);
   if (noteEl) {
     if (!hasTemp && !hasHum) {
       noteEl.textContent = 'нет датчика';

@@ -36,48 +36,58 @@
   </header>
   <div class="home">
     <main class="home-panels">
-      <section class="home-panel" role="tabpanel" data-panel="main">
-        <article class="rl-card home-card" style="grid-column: 1 / 6; grid-row: 1;">
+      <section class="home-panel home-panel--no-room" role="tabpanel" data-panel="main">
+        <article class="rl-card home-card home-card--camera">
           <header class="home-card__head">
             <h2 class="home-card__title">Камера · Подъезд</h2>
-            <span class="home-live-badge"><span class="home-live-badge__dot"></span>LIVE</span>
           </header>
           <div class="home-camera" aria-label="Видео с камеры Уфанет">
-            <p class="home-camera__placeholder">Видео с камеры Уфанет появится здесь</p>
+            <div class="home-camera__placeholder">
+              <svg class="home-camera__icon" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>
+              <p class="home-camera__text">Камера не подключена</p>
+              <p class="home-camera__sub">Видео с камеры Уфанет появится здесь</p>
+            </div>
           </div>
-          <footer class="home-card__actions">
-            <button class="rl-btn rl-btn--sm rl-btn--primary">Открыть дверь</button>
-            <button class="rl-btn rl-btn--sm">Архив</button>
-          </footer>
         </article>
 
-        <article class="rl-card home-card" style="grid-column: 6 / 11; grid-row: 1;">
+        <article class="rl-card home-card home-card--weather">
           <header class="home-card__head">
             <h2 class="home-card__title">Погода</h2>
           </header>
-          <div class="home-weather">
-            <div class="home-weather__city" data-city="0">
+          <div class="home-weather" id="weatherRoot">
+            <div class="home-weather__city home-weather__city--main" data-city="0">
               <div class="home-weather__name">Пыть-Ях</div>
-              <div class="home-weather__temp">−24°</div>
-              <div class="home-weather__desc">Снег</div>
-              <div class="home-weather__hourly" role="list" aria-label="Прогноз: Пыть-Ях"><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div></div>
+              <div class="home-weather__main">
+                <div class="home-weather__temp">—</div>
+                <div class="home-weather__desc">—</div>
+              </div>
+              <div class="home-weather__hourly" role="list" aria-label="Прогноз по часам: Пыть-Ях">
+                <div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-icon">·</span><span class="home-weather__hour-temp">—</span></div>
+                <div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-icon">·</span><span class="home-weather__hour-temp">—</span></div>
+                <div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-icon">·</span><span class="home-weather__hour-temp">—</span></div>
+                <div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-icon">·</span><span class="home-weather__hour-temp">—</span></div>
+              </div>
+              <div class="home-weather__daily" id="weatherDaily" aria-label="Прогноз на 3 дня"></div>
             </div>
-            <div class="home-weather__city" data-city="1">
-              <div class="home-weather__name">Санкт-Петербург</div>
-              <div class="home-weather__temp">−2°</div>
-              <div class="home-weather__desc">Облачно</div>
-              <div class="home-weather__hourly" role="list" aria-label="Прогноз: Санкт-Петербург"><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div></div>
+            <div class="home-weather__compact">
+              <div class="home-weather__city home-weather__city--row" data-city="1">
+                <span class="home-weather__name">Петербург</span>
+                <span class="home-weather__row-icon" aria-hidden="true"></span>
+                <span class="home-weather__temp">—</span>
+                <span class="home-weather__desc">—</span>
+              </div>
+              <div class="home-weather__city home-weather__city--row" data-city="2">
+                <span class="home-weather__name">Октябрьский</span>
+                <span class="home-weather__row-icon" aria-hidden="true"></span>
+                <span class="home-weather__temp">—</span>
+                <span class="home-weather__desc">—</span>
+              </div>
             </div>
-            <div class="home-weather__city" data-city="2">
-              <div class="home-weather__name">Октябрьский</div>
-              <div class="home-weather__temp">−8°</div>
-              <div class="home-weather__desc">Облачно</div>
-              <div class="home-weather__hourly" role="list" aria-label="Прогноз: Октябрьский"><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div></div>
-            </div>
+            <p class="home-weather__error" id="weatherError" hidden>нет данных о погоде</p>
           </div>
         </article>
 
-        <article class="rl-card home-card" style="grid-column: 1 / 4; grid-row: 2;">
+        <article class="rl-card home-card home-card--room">
           <header class="home-card__head">
             <h2 class="home-card__title">В комнате</h2>
           </header>
@@ -99,7 +109,7 @@
           </div>
         </article>
 
-        <article class="rl-card home-card home-card--span" style="grid-column: 11 / 13; grid-row: 1 / 3;">
+        <article class="rl-card home-card home-card--redhead">
           <header class="home-card__head">
             <h2 class="home-card__title">RedHead</h2>
           </header>
@@ -132,36 +142,56 @@
               <p class="home-redhead__counter" id="rhCounter" hidden></p>
               <p class="home-redhead__vahta" id="rhVahta" hidden></p>
             </div>
-            <a href="https://chat.redline.surf/#/redhead" class="rl-btn rl-btn--ghost rl-btn--sm rl-btn--block">Открыть RedHead</a>
+            <a href="https://redhead.redline.surf" class="rl-btn rl-btn--ghost rl-btn--sm rl-btn--block" target="_blank" rel="noopener">Открыть RedHead</a>
           </div>
         </article>
 
-        <article class="rl-card home-card" style="grid-column: 1 / 13; grid-row: 3;">
+        <article class="rl-card home-card home-card--status home-card--interactive" data-switch-tab="monitor">
+          <header class="home-card__head">
+            <h2 class="home-card__title">Состояние</h2>
+            <div class="home-status__meta">
+              <span id="statusSummary" class="home-status__summary">—</span>
+              <span id="statusErr" class="home-services__detail" hidden>нет связи с сервером</span>
+            </div>
+          </header>
+          <ul class="home-status">
+            <li data-sum="fornex"><span class="home-status__name">Fornex</span><span class="home-status__state"><span class="home-status__dot"></span><span class="home-status__text">—</span></span></li>
+            <li data-sum="relay"><span class="home-status__name">RU relay</span><span class="home-status__state"><span class="home-status__dot"></span><span class="home-status__text">—</span></span></li>
+            <li data-sum="vpn"><span class="home-status__name">VPN</span><span class="home-status__state"><span class="home-status__dot"></span><span class="home-status__text">—</span></span></li>
+            <li data-sum="sites"><span class="home-status__name">Сайты</span><span class="home-status__state"><span class="home-status__dot"></span><span class="home-status__text">—</span></span></li>
+          </ul>
+        </article>
+
+        <article class="rl-card home-card home-card--apps">
           <header class="home-card__head">
             <h2 class="home-card__title">Проекты</h2>
           </header>
           <div class="home-apps" role="list">
-            <a class="home-app" href="https://chat.redline.surf" target="_blank" rel="noopener" role="listitem"><span class="home-app__icon">💬</span><span class="home-app__name">Chat</span></a>
-            <a class="home-app" href="https://minecraft.redline.surf" target="_blank" rel="noopener" role="listitem"><span class="home-app__icon">⛏</span><span class="home-app__name">Minecraft</span></a>
-            <a class="home-app" href="https://cloud.home.redline.surf" target="_blank" rel="noopener" role="listitem"><span class="home-app__icon">☁</span><span class="home-app__name">Облако</span></a>
-            <a class="home-app" href="https://cloud.home.redline.surf/apps/photos/" target="_blank" rel="noopener" role="listitem"><span class="home-app__icon">📷</span><span class="home-app__name">Фото</span></a>
-            <a class="home-app" href="#" role="listitem"><span class="home-app__icon">📝</span><span class="home-app__name">Obsidian</span></a>
-            <a class="home-app" href="#" role="listitem"><span class="home-app__icon">🤖</span><span class="home-app__name">DvAI</span></a>
-            <a class="home-app" href="#" role="listitem"><span class="home-app__icon">🎯</span><span class="home-app__name">RedHead</span></a>
+            <a class="home-app" href="https://chat.redline.surf" target="_blank" rel="noopener" role="listitem">
+              <span class="home-app__icon" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg></span>
+              <span class="home-app__name">Chat</span>
+            </a>
+            <a class="home-app" href="https://minecraft.redline.surf" target="_blank" rel="noopener" role="listitem">
+              <span class="home-app__icon" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m14 13-8.5 8.5a2.12 2.12 0 1 1-3-3L11 10"/><path d="m16 16 6-6"/><path d="m8 8 6-6"/><path d="m9 7 8 8"/><path d="m21 11-8-8"/></svg></span>
+              <span class="home-app__name">Minecraft</span>
+            </a>
+            <a class="home-app" href="https://cloud.home.redline.surf" target="_blank" rel="noopener" role="listitem">
+              <span class="home-app__icon" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg></span>
+              <span class="home-app__name">Облако</span>
+            </a>
+            <a class="home-app" href="https://cloud.home.redline.surf/apps/photos/" target="_blank" rel="noopener" role="listitem">
+              <span class="home-app__icon" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.86-3.86a2 2 0 0 0-2.82 0L6 21"/></svg></span>
+              <span class="home-app__name">Фото</span>
+            </a>
+            <a class="home-app" href="https://dvai.home.redline.surf" target="_blank" rel="noopener" role="listitem">
+              <span class="home-app__icon" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg></span>
+              <span class="home-app__name">DvAI</span>
+            </a>
+            <a class="home-app" href="https://redhead.redline.surf" target="_blank" rel="noopener" role="listitem">
+              <span class="home-app__icon" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/></svg></span>
+              <span class="home-app__name">RedHead</span>
+            </a>
           </div>
-        </article>
-
-        <article class="rl-card home-card home-card--interactive" style="grid-column: 4 / 11; grid-row: 2;" data-switch-tab="monitor">
-          <header class="home-card__head">
-            <h2 class="home-card__title">Состояние</h2>
-            <span id="statusErr" class="home-services__detail" hidden>нет связи с сервером</span>
-          </header>
-          <ul class="home-status">
-            <li data-sum="fornex"><span>Fornex</span><span class="home-status__dot"></span><span class="home-status__text">—</span></li>
-            <li data-sum="relay"><span>RU relay</span><span class="home-status__dot"></span><span class="home-status__text">—</span></li>
-            <li data-sum="vpn"><span>VPN</span><span class="home-status__dot"></span><span class="home-status__text">—</span></li>
-            <li data-sum="sites"><span>Сайты</span><span class="home-status__dot"></span><span class="home-status__text">—</span></li>
-          </ul>
         </article>
       </section>
 
