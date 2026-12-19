@@ -17,6 +17,8 @@
 | **RedHead** | `apps/chat/src/redhead`, `apps/chat/src/styles/redhead.css`, сервер `apps/redhead-server` (Python) | личная помощница владельца (бывшая «Мари») — надстройка чата, видна **только владельцу** (`mariOwner` в конфиге) |
 | **Redline Minecraft** | `apps/site` | сайт `minecraft.redline.surf` (FastAPI + Jinja + Tailwind) |
 
+Камера Уфанет: `apps/ufanet-cam` — сервис для Home (камера подъезда), API и установка в его README; пароль Уфанета вводит владелец сам (`python3 -m ufanet_cam login`), в коде и в git его нет.
+
 Общее: `packages/redline-ui` (дизайн-система), `deploy/` (docker compose дома), `scripts/` (бот «Баги», выкладка APK).
 
 ## Соседние папки (все в `C:\Users\Hunter\Documents\Code`)

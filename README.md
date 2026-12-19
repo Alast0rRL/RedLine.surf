@@ -14,6 +14,7 @@ apps/chat/            Redline Chat — семейный мессенджер, PW
 apps/chat/src/redhead/ RedHead — личная помощница владельца, раздел чата (виден только ему)
 apps/android/         Android-оболочка чата (Kotlin)
 apps/push-gateway/    push-шлюз Matrix → Web Push
+apps/ufanet-cam/       камера подъезда Уфанет для Home (Python, только stdlib; API на 127.0.0.1:8790)
 packages/redline-ui/  дизайн-система: токены, красные линии, компоненты
 deploy/               docker-compose: сайт + Continuwuity + push-шлюз + клиент
 ```
