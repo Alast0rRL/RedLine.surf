@@ -353,3 +353,10 @@
 .rh3-hist__items li { display: flex; justify-content: space-between; gap: 10px; padding: 1px 0; }
 .rh3-hist__items li span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .rh3-hist__empty { text-align: center; color: var(--rl-color-text-muted); font-size: 14px; margin: var(--rl-space-3) 0; }
+
+/* подтверждение входа в Redline ID */
+.rh3-login__text { margin: 0 0 var(--rl-space-3); white-space: pre-wrap; }
+.rh3-login__actions { display: flex; flex-wrap: wrap; gap: var(--rl-space-2); align-items: stretch; }
+.rh3-login__num { min-width: 72px; font-size: var(--rl-text-lg); font-weight: var(--rl-weight-bold); flex: 0 0 auto; }
+.rh3-login__no { margin-left: auto; }
+.rh3-login__reply { margin: 0; font-size: var(--rl-text-md); font-weight: var(--rl-weight-semibold); }

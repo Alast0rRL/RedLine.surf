@@ -19,7 +19,7 @@ export interface RedHeadItem {
   id: number;
   at: string;
   direction: 'in' | 'out';
-  kind: 'text' | 'reply' | 'reminder' | 'vahta' | 'monitor' | 'plan' | 'photo' | 'food';
+  kind: 'text' | 'reply' | 'reminder' | 'vahta' | 'monitor' | 'plan' | 'photo' | 'food' | 'login';
   text: string;
   /** кнопки под сообщением (как inline-кнопки Telegram); null — нет или уже нажали */
   actions?: RedHeadAction[] | null;

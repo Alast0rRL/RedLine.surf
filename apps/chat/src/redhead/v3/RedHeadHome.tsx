@@ -24,6 +24,7 @@ import { clearNativeWaterReminder } from '../../lib/native';
 import { useRedHeadPush } from '../usePush';
 import { MealPromptModal } from './MealPromptModal';
 import { VahtaPromptModal } from './VahtaPromptModal';
+import { LoginConfirmModal } from './LoginConfirmModal';
 import { HistoryModal } from './HistoryModal';
 import { OPEN_SIDE_MENU } from '../../lib/sideMenu';
 import './rh3.css';
@@ -687,6 +688,8 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
             onHide={() => setVahtaHidden(`${data.vahta_due!.check_id}:${data.vahta_due!.text}`)}
           />
         )}
+
+      {!authError && !editing && <LoginConfirmModal client={client} />}
 
       {!authError && (
         <footer className="rh3-dock">
