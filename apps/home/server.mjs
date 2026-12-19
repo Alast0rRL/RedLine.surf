@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import crypto from 'node:crypto';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3010);
@@ -14,6 +15,16 @@ const HOST = process.env.HOST || '127.0.0.1';
 const STATIC_DIR = path.resolve(process.env.STATIC_DIR || HERE);
 const UI_DIR = path.resolve(process.env.UI_DIR || path.join(HERE, '../../packages/redline-ui/src'));
 const STATE_FILE = process.env.STATE_FILE || '/data/home-state.json';
+
+function computeAppVersion() {
+  const hash = crypto.createHash('sha1');
+  for (const name of ['index.html', 'home.css', 'home.js']) {
+    try { hash.update(fs.readFileSync(path.join(STATIC_DIR, name))); }
+    catch { hash.update(name); }
+  }
+  return hash.digest('hex').slice(0, 12);
+}
+const APP_VERSION = computeAppVersion();
 
 const RELAY_IP = '193.233.248.142';
 const BACKUP_DIR = '/var/lib/redline-backup';
@@ -272,7 +283,7 @@ function serveFile(res, root, rel) {
     if (err || !st.isFile()) { res.writeHead(404); res.end('Not found'); return; }
     const type = MIME[path.extname(target).toLowerCase()];
     if (!type) { res.writeHead(404); res.end('Not found'); return; }
-    res.writeHead(200, { 'Content-Type': type, 'Content-Length': st.size });
+    res.writeHead(200, { 'Content-Type': type, 'Content-Length': st.size, 'Cache-Control': 'no-cache' });
     fs.createReadStream(target).on('error', () => res.destroy()).pipe(res);
   });
 }
@@ -469,6 +480,10 @@ const server = http.createServer((req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); res.end(); return; }
   if (pathname === '/api/monitor') {
     const body = JSON.stringify(buildMonitor());
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(body);
+  } else if (pathname === '/api/version') {
+    const body = JSON.stringify({ version: APP_VERSION });
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(body);
   } else if (pathname.startsWith('/ui/')) {

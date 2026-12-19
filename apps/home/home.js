@@ -533,6 +533,84 @@ function initRoomClimate() {
   setInterval(updateRoomClimate, 5 * 60 * 1000);
 }
 
+// ===== Режим настенного экрана =====
+function initWakeLock() {
+  const request = async () => {
+    try {
+      if (!('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+      await navigator.wakeLock.request('screen');
+    } catch {}
+  };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') request(); });
+  request();
+}
+
+function initIdleCursor() {
+  let timer;
+  const reset = () => {
+    document.body.classList.remove('home--idle');
+    clearTimeout(timer);
+    timer = setTimeout(() => document.body.classList.add('home--idle'), 5000);
+  };
+  ['mousemove', 'touchstart', 'keydown'].forEach((evt) => document.addEventListener(evt, reset, { passive: true }));
+  reset();
+}
+
+function initNightMode() {
+  let wakeTimer;
+  const apply = () => {
+    const h = new Date().getHours();
+    const night = h >= 23 || h < 7;
+    document.body.classList.toggle('home--night', night);
+    if (!night) {
+      document.body.classList.remove('home--wake');
+      clearTimeout(wakeTimer);
+    }
+  };
+  const wake = () => {
+    if (!document.body.classList.contains('home--night')) return;
+    document.body.classList.add('home--wake');
+    clearTimeout(wakeTimer);
+    wakeTimer = setTimeout(() => document.body.classList.remove('home--wake'), 60000);
+  };
+  ['click', 'touchstart', 'keydown'].forEach((evt) => document.addEventListener(evt, wake, { passive: true }));
+  apply();
+  setInterval(apply, 60000);
+}
+
+function initBurnIn() {
+  const el = document.querySelector('.home');
+  if (!el) return;
+  const shift = () => {
+    if (window.innerWidth < 1100) {
+      el.style.transform = '';
+      return;
+    }
+    const r = () => (Math.random() * 4 - 2).toFixed(2);
+    el.style.transform = 'translate(' + r() + 'px, ' + r() + 'px)';
+  };
+  el.style.transition = 'transform 1s';
+  shift();
+  setInterval(shift, 5 * 60 * 1000);
+}
+
+function initVersionWatch() {
+  let current = null;
+  const check = async () => {
+    try {
+      const res = await fetch('/api/version', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      const v = data && data.version;
+      if (!v) return;
+      if (current === null) { current = v; return; }
+      if (v !== current) location.reload();
+    } catch {}
+  };
+  check();
+  setInterval(check, 5 * 60 * 1000);
+}
+
 // ===== RedHead: данные через /api/redhead/* =====
 const RH_ERR_AUTH = 'RedHead доступна только владельцу';
 const RH_ERR_DOWN = 'RedHead не отвечает';
@@ -661,4 +739,9 @@ document.addEventListener('DOMContentLoaded', () => {
   initStatusCard();
   initRoomClimate();
   startSmartPolling();
+  initWakeLock();
+  initIdleCursor();
+  initNightMode();
+  initBurnIn();
+  initVersionWatch();
 });

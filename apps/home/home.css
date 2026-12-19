@@ -975,3 +975,9 @@ rl-red-lines {
   }
   .home-services li:has(.is-bad), .home-services li.is-bad { border-color: var(--home-bad); }
 }
+
+/* ============ Режим настенного экрана ============ */
+.home, .rl-nav { transition: filter 2s; }
+body.home--night:not(.home--wake) .home,
+body.home--night:not(.home--wake) .rl-nav { filter: brightness(0.45) saturate(0.6); }
+body.home--idle, body.home--idle * { cursor: none !important; }
