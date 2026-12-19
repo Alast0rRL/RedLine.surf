@@ -61,6 +61,13 @@ async function applyUpdate(): Promise<void> {
 
 registerSW({
   onNeedRefresh() {
+    if ((window as any).RedlineNative) {
+      // в приложении: обновляемся сами — сразу, если окно скрыто, иначе при следующем сворачивании
+      if (document.visibilityState === 'hidden') return void applyUpdate();
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void applyUpdate(); }, { once: true });
+      showUpdateCard(() => void applyUpdate());
+      return;
+    }
     // на экранах входа терять нечего — обновляемся сразу, иначе старая версия живёт до закрытия всех вкладок
     let signedIn = true;
     try {
@@ -78,7 +85,7 @@ registerSW({
     let lastCheck = Date.now();
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible' || !navigator.onLine) return;
-      if (Date.now() - lastCheck < 10 * 60 * 1000) return;
+      if (Date.now() - lastCheck < 60 * 1000) return;
       lastCheck = Date.now();
       void registration.update().catch(() => {});
     });
