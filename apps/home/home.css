@@ -101,7 +101,7 @@ rl-red-lines {
   }
   /* Строки по содержимому: высоту ряда задают погода и «Состояние», камера и RedHead подстраиваются (без пустых хвостов) */
   .home-panel[data-panel="main"] { grid-template-rows: auto auto auto; align-content: start; }
-  .home-panel[data-panel="main"] .home-camera { min-height: 150px; }
+  .home-panel[data-panel="main"] .home-camera { min-height: clamp(150px, calc(100vh - 780px), 360px); }
   .home-panel[data-panel="main"] .home-card--span { contain: size; overflow: hidden; }
   .home-panel[data-panel="monitor"] { grid-template-rows: 1fr 1fr; }
   .home-panel[data-panel="smart"] { grid-template-rows: auto 1fr 1fr; }
