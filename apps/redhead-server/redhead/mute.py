@@ -122,3 +122,15 @@ def mute_actions(muted: bool) -> list[dict[str, str]]:
             {"label": "🔕 Бессрочно", "action": "mu:forever"},
         ]
     return [{"label": "🔔 Включить", "action": "mu:off"}]
+
+
+async def mute_block(settings: Settings, now: datetime | None = None) -> dict[str, str]:
+    """Блок мута для главного экрана и ответа POST /mute: state on | day | forever и подпись."""
+    current = now or utcnow()
+    until = await mute_until(settings, current)
+    if until is None:
+        return {"state": "on", "label": "Включены"}
+    if until == "forever":
+        return {"state": "forever", "label": "Выключены"}
+    tz = ZoneInfo(await settings.tz())
+    return {"state": "day", "label": "до " + until_label(until, current, tz)}

@@ -185,7 +185,7 @@ async def test_dashboard_empty_db(redline_client):
     r = await redline_client.get("/api/v1/redline/dashboard", headers=MATRIX_H)
     assert r.status == 200
     d = await r.json()
-    assert set(d) == {"mode", "counter", "session", "food", "water", "monitor", "tasks", "phrase", "meal_due", "vahta_due"}
+    assert set(d) == {"mode", "counter", "session", "food", "water", "monitor", "tasks", "phrase", "meal_due", "vahta_due", "mute"}
     assert d["vahta_due"] is None
     assert d["session"] is None  # календаря в тесте нет — про сессию ничего не знаем
     assert d["mode"] == "home"
@@ -328,6 +328,27 @@ async def test_api_mode_switches(redline_client):
     assert r.status == 400
 
 
+async def test_api_mute(redline_client):
+    r = await redline_client.get("/api/v1/redline/dashboard", headers=MATRIX_H)
+    assert (await r.json())["mute"] == {"state": "on", "label": "Включены"}
+
+    r = await redline_client.post("/api/v1/redline/mute", json={"mute": "day"}, headers=MATRIX_H)
+    assert r.status == 200
+    body = (await r.json())["mute"]
+    assert body["state"] == "day" and body["label"].startswith("до ")
+
+    r = await redline_client.post("/api/v1/redline/mute", json={"mute": "forever"}, headers=MATRIX_H)
+    assert (await r.json())["mute"] == {"state": "forever", "label": "Выключены"}
+    r = await redline_client.get("/api/v1/redline/dashboard", headers=MATRIX_H)
+    assert (await r.json())["mute"]["state"] == "forever"
+
+    r = await redline_client.post("/api/v1/redline/mute", json={"mute": "off"}, headers=MATRIX_H)
+    assert (await r.json())["mute"]["state"] == "on"
+
+    r = await redline_client.post("/api/v1/redline/mute", json={"mute": "wat"}, headers=MATRIX_H)
+    assert r.status == 400
+
+
 # ------------------------------------------------------------------ GET/PUT /layout
 
 async def test_api_layout_roundtrip_and_validation(redline_client):
@@ -411,7 +432,7 @@ async def test_api_photo_success_and_failure(redline_client):
 
 async def test_new_endpoints_require_owner_token(redline_client):
     for method, path in (("GET", "/api/v1/redline/dashboard"), ("GET", "/api/v1/redline/layout"), ("GET", "/api/v1/redline/history"),
-                         ("POST", "/api/v1/redline/water"), ("POST", "/api/v1/redline/mode"),
+                         ("POST", "/api/v1/redline/water"), ("POST", "/api/v1/redline/mode"), ("POST", "/api/v1/redline/mute"),
                          ("PUT", "/api/v1/redline/layout"), ("POST", "/api/v1/redline/photo")):
         r = await redline_client.request(method, path, headers={"Authorization": "Bearer bad"})
         assert r.status == 401, path

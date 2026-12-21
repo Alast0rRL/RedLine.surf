@@ -26,6 +26,7 @@ from redhead import monitor as monitor_mod
 from redhead.food.service import DaySummary, FoodService
 from redhead.gcal import HOME, VAHTA, GoogleCalendarClient, Where
 from redhead.gtasks import GoogleTasksClient, Task
+from redhead.mute import mute_block
 from redhead.redline.feed import RedlineFeed
 from redhead.reminders.service import ReminderService
 from redhead.settings_repo import Settings
@@ -389,8 +390,16 @@ async def build_dashboard(*, food: FoodService, settings: Settings, vahta: Vahta
         log.exception("Dashboard: не удалось выбрать фразу")
         phrase_part = greeting(now.astimezone(tz).hour)
 
+    # Мут напоминаний (переключатель «Напоминания» на экране).
+    try:
+        mute_part = await mute_block(settings, now)
+    except Exception:  # noqa: BLE001
+        log.exception("Dashboard: не удалось прочитать мут")
+        mute_part = {"state": "on", "label": "Включены"}
+
     return {
         "mode": mode_value(vahta_on, shift),
+        "mute": mute_part,
         "counter": counter_part,
         "session": session_part,
         "food": food_part,

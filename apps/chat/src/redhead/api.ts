@@ -143,12 +143,17 @@ export function setMonitorNotify(client: MatrixClient, notify: boolean): Promise
 /** Режим дня. «session» сервер пока не принимает — появится на этапе 2. */
 export type RedHeadMode = 'night' | 'vahta' | 'session' | 'home';
 
+/** Мут напоминаний: on — напоминает; day — молчит до label («до конца дня», «до 10:00»); forever — молчит, пока не включат. */
+export type RedHeadMute = { state: 'on' | 'day' | 'forever'; label: string };
+
 /** Одна задача на сегодня или просроченная (Google Tasks, только чтение). */
 export type RedHeadTask = { title: string; due: string | null; overdue: boolean; days_overdue: number };
 
 /** Всё для главного экрана одним запросом: GET /mari/dashboard. Любая часть может прийти пустой. */
 export type RedHeadDashboard = {
   mode: Exclude<RedHeadMode, 'session'>;
+  /** Нет у старого сервера — считаем «включены». */
+  mute?: RedHeadMute;
   counter: { label: string; days: number | null };
   /** Учебная сессия по календарю: null — календарь недоступен; none — события «Сессия» нет. */
   session: { state: 'none' | 'upcoming' | 'active'; days: number | null; first: string | null; last: string | null } | null;
@@ -213,6 +218,11 @@ export function mealSkip(client: MatrixClient, due: RedHeadMealDue): Promise<{ o
 
 export function setMode(client: MatrixClient, mode: RedHeadMode): Promise<{ mode: RedHeadDashboard['mode'] }> {
   return request(client, '/mari/mode', { method: 'POST', body: JSON.stringify({ mode }) });
+}
+
+/** Мут напоминаний: day — до конца дня (на ночной смене — до конца смены), forever — бессрочно, off — снять. */
+export function setMute(client: MatrixClient, mute: 'day' | 'forever' | 'off'): Promise<{ mute: RedHeadMute }> {
+  return request(client, '/mari/mute', { method: 'POST', body: JSON.stringify({ mute }) });
 }
 
 export function getLayout(client: MatrixClient): Promise<{ layout: RedHeadLayout | null }> {

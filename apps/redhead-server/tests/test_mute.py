@@ -240,3 +240,13 @@ async def test_dialog_mute_action_forever(dialog):
     assert r is not None
     assert "пока не включите" in r.text
     assert await is_muted(settings, now=clock()) is True
+
+
+async def test_mute_block(settings):
+    from redhead.mute import mute_block
+    now = datetime(2026, 11, 1, 12, 0, tzinfo=timezone.utc)
+    assert await mute_block(settings, now) == {"state": "on", "label": "Включены"}
+    await mute_day(settings, now=now)
+    assert await mute_block(settings, now) == {"state": "day", "label": "до конца дня"}
+    await mute_forever(settings)
+    assert await mute_block(settings, now) == {"state": "forever", "label": "Выключены"}

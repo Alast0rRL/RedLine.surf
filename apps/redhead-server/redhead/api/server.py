@@ -28,6 +28,7 @@ from redhead.plans.service import PlanService
 from redhead import diagnostics
 from redhead import monitor as monitor_mod
 from redhead.llm.client import LLMUnavailable
+from redhead import mute as mute_mod
 from redhead.redline import dashboard
 from redhead.redline.meal_prompt import MealPrompt
 from redhead.redline.notes import MAX_FILES, MAX_NOTE_TEXT, IncomingFile, NoteService
@@ -675,6 +676,22 @@ def create_app(
                 await vahta.set_shift(target)
         return web.json_response({"mode": dashboard.mode_value(await vahta.is_on(), await vahta.shift())})
 
+    async def redline_mute(request: web.Request) -> web.Response:
+        """Мут напоминаний с экрана: day — до конца дня (ночная смена — до конца смены),
+        forever — бессрочно, off — снять. Ответ — тот же блок, что в dashboard."""
+        data = await _json(request)
+        value = data.get("mute")
+        settings = redline.settings  # type: ignore[union-attr]
+        if value == "day":
+            await mute_mod.mute_day(settings)
+        elif value == "forever":
+            await mute_mod.mute_forever(settings)
+        elif value == "off":
+            await mute_mod.unmute(settings)
+        else:
+            return web.json_response({"error": "mute: day | forever | off"}, status=400)
+        return web.json_response({"mute": await mute_mod.mute_block(settings)})
+
     async def redline_layout_get(_: web.Request) -> web.Response:
         """Макет главного экрана из настроек (JSON или null, если не задан/испорчен)."""
         raw = await redline.settings.get(REDLINE_LAYOUT_KEY)  # type: ignore[union-attr]
@@ -902,6 +919,7 @@ def create_app(
         app.router.add_post("/api/v1/redline/meal/snooze", redline_meal_snooze)
         app.router.add_post("/api/v1/redline/meal/skip", redline_meal_skip)
         app.router.add_post("/api/v1/redline/mode", redline_mode)
+        app.router.add_post("/api/v1/redline/mute", redline_mute)
         app.router.add_get("/api/v1/redline/layout", redline_layout_get)
         app.router.add_put("/api/v1/redline/layout", redline_layout_put)
         app.router.add_post("/api/v1/redline/photo", redline_photo)

@@ -29,6 +29,8 @@
   min-height: 38px;
   border-radius: 999px;
 }
+.rh3-pills { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; align-self: center; }
+.rh3-mode.is-muted select, .rh3-mode.is-muted svg { color: var(--rl-color-text-muted); }
 .rh3-mode__hint { font-size: var(--rl-text-xs); color: var(--rl-color-text-muted); }
 .rh3-mode select {
   appearance: none;
