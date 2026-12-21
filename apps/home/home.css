@@ -779,3 +779,6 @@ rl-red-lines {
 .home-smart__link { color: var(--rl-red-500); font-weight: 700; }
 .home-smart__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 20px; align-content: start; }
 .home-smart__grid .home-device { min-height: 190px; }
+
+/* Кнопка видеозвонка на экран дома — ссылка в виде кнопки */
+.home-call-btn { text-decoration: none; }
