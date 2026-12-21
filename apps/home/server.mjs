@@ -1,6 +1,7 @@
 // Бэкенд дашборда «Redline Home»: статика + API мониторинга.
 // Node 20+, только встроенные модули.
 import http from 'node:http';
+import crypto from 'node:crypto';
 import net from 'node:net';
 import tls from 'node:tls';
 import fs from 'node:fs';
@@ -590,10 +591,50 @@ async function handleSmart(req, res, pathname) {
   }
 }
 
+// ===== «Экран сервера»: вход в Guacamole (RDP к экрану дома) по Redline ID, без отдельных паролей =====
+// Ключ JSON-входа Guacamole и учётка RDP лежат только на сервере (/run/secrets/screen.json, 0400) и в браузер не попадают:
+// Home шифрует их одноразовым блоком (живёт 60 с) и отправляет на /screen/?data=… (тот же сайт, тоже за Redline ID).
+const SCREEN_SECRET_FILE = process.env.SCREEN_SECRET_FILE || '/run/secrets/screen.json';
+const SCREEN_ALLOWED_USER = process.env.SCREEN_ALLOWED_USER || 'admin';
+function screenData(user) {
+  const cfg = JSON.parse(fs.readFileSync(SCREEN_SECRET_FILE, 'utf8'));
+  const key = Buffer.from(cfg.jsonSecretKey, 'hex');
+  const json = Buffer.from(JSON.stringify({
+    username: user,
+    expires: Date.now() + 60 * 1000,
+    connections: {
+      'Экран дома': {
+        protocol: 'rdp',
+        parameters: {
+          hostname: cfg.rdpHost, port: String(cfg.rdpPort || 3389),
+          username: cfg.rdpUser, password: cfg.rdpPass,
+          security: 'any', 'ignore-cert': 'true', 'resize-method': 'display-update',
+        },
+      },
+    },
+  }), 'utf8');
+  const sig = crypto.createHmac('sha256', key).update(json).digest();
+  const cipher = crypto.createCipheriv('aes-128-cbc', key, Buffer.alloc(16, 0));
+  return Buffer.concat([cipher.update(Buffer.concat([sig, json])), cipher.final()]).toString('base64');
+}
+function handleScreen(req, res) {
+  const user = String(req.headers['remote-user'] || '').trim();
+  if (!user || user !== SCREEN_ALLOWED_USER) { res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Экран сервера доступен только владельцу'); return; }
+  let data;
+  try { data = screenData(user); } catch (e) { console.error('screen: config error', e && e.code); res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Экран сервера не настроен'); return; }
+  console.log('screen: open by', user);
+  res.writeHead(302, { Location: '/screen/?data=' + encodeURIComponent(data), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+  res.end();
+}
+
 const server = http.createServer((req, res) => {
   const pathname = new URL(req.url, 'http://x').pathname;
   if (pathname === '/api/redhead/dashboard' || pathname === '/api/redhead/water') {
     proxyRedhead(req, res, pathname);
+    return;
+  }
+  if (pathname === '/api/screen/open') {
+    handleScreen(req, res);
     return;
   }
   if (pathname === '/api/smart' || pathname === '/api/smart/toggle') {
