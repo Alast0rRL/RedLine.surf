@@ -837,3 +837,14 @@ rl-red-lines {
 
 /* Кнопки карточки камеры переносятся на узком экране */
 .home-card__actions { flex-wrap: wrap; }
+
+/* «Позвонить домой» в шапке — видна всегда, на телефоне тоже */
+.home-call-cta { gap: 8px; text-decoration: none; }
+.rl-nav__cta.home-call-cta + .rl-nav__cta { background: transparent; color: var(--rl-color-text); border: 1px solid var(--rl-color-border-strong); }
+@media (max-width: 1099px) {
+  .rl-nav__cta.home-call-cta { display: inline-flex !important; padding: 8px 12px; letter-spacing: .04em; }
+}
+@media (max-width: 420px) {
+  .rl-nav__cta.home-call-cta span { display: none; }
+  .rl-nav__cta.home-call-cta { padding: 8px 10px; }
+}
