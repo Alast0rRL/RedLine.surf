@@ -185,7 +185,7 @@ def test_login_ok(server_client):
     client, host, port = server_client
     status, headers, body = http_post(host, port, "/login", {"contract": " 123456 ", "password": "s3cret"})
     assert status == 200
-    assert json.loads(body) == {"ok": True}
+    assert json.loads(body) == {"ok": True, "cameras": 1}
     assert client.login_calls == [("123456", "s3cret")]
     assert "Access-Control-Allow-Origin" not in headers
 
@@ -227,3 +227,12 @@ def test_login_failed_hides_password(server_client):
 def test_login_other_path_404(server_client):
     client, host, port = server_client
     assert http_post(host, port, "/nope", {"contract": "1", "password": "p"})[0] == 404
+
+
+def test_login_ok_but_cameras_fail(server_client):
+    client, host, port = server_client
+    client.logged_in = False  # cameras() raises NotLoggedIn (a UfanetError)
+    status, _, body = http_post(host, port, "/login", {"contract": "1", "password": "p"})
+    assert status == 200
+    data = json.loads(body)
+    assert data["ok"] is True and "cameras_error" in data

@@ -1,5 +1,6 @@
 import json
 import re
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -8,6 +9,11 @@ from .client import NotLoggedIn, UfanetClient, UfanetError
 
 def _json_bytes(data: Any) -> bytes:
     return json.dumps(data, ensure_ascii=False).encode("utf-8")
+
+
+def _log(msg: str) -> None:
+    # В журнал (journalctl -u ufanet-cam) — только коды и типы ошибок, без паролей и договоров
+    print(msg, file=sys.stderr, flush=True)
 
 
 _CONTRACT_RE = re.compile(r"[0-9A-Za-z-]{1,32}")
@@ -92,9 +98,11 @@ def make_server(client: UfanetClient, host: str, port: int) -> ThreadingHTTPServ
             except NotLoggedIn:
                 self._error(503, "not logged in")
             except UfanetError as e:
+                _log(f"GET {path}: {e}")
                 self._error(502, str(e))
             except Exception as e:
-                self._error(502, str(e))
+                _log(f"GET {path}: {type(e).__name__}")
+                self._error(502, type(e).__name__)
 
         def do_POST(self) -> None:  # noqa: N802
             # Вход в Уфанет из карточки Redline Home (через её бэкенд).
@@ -130,16 +138,28 @@ def make_server(client: UfanetClient, host: str, port: int) -> ThreadingHTTPServ
                 return
             try:
                 client.login(contract.strip(), password)
-            except UfanetError:
+            except UfanetError as e:
+                _log(f"web login: rejected by Ufanet ({e})")
                 self._send_json(401, {"error": "login failed"}, cors=False)
                 return
-            except Exception:
+            except Exception as e:
+                _log(f"web login: Ufanet unavailable ({type(e).__name__})")
                 self._send_json(502, {"error": "ufanet unavailable"}, cors=False)
                 return
             finally:
                 password = None
                 data = None
-            self._send_json(200, {"ok": True}, cors=False)
+            result: dict[str, Any] = {"ok": True}
+            try:
+                result["cameras"] = len(client.cameras())
+                _log(f"web login: ok, cameras={result['cameras']}")
+            except UfanetError as e:
+                result["cameras_error"] = str(e)
+                _log(f"web login: ok, but {e}")
+            except Exception as e:
+                result["cameras_error"] = type(e).__name__
+                _log(f"web login: ok, but cameras failed ({type(e).__name__})")
+            self._send_json(200, result, cors=False)
 
     def _find_camera(client: UfanetClient, cam_id: str) -> dict[str, Any]:
         for cam in client.cameras():
