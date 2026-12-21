@@ -898,7 +898,18 @@ function initCamera() {
   }
 }
 
+// С аккаунта самого экрана дома (home) звонить домой и смотреть его экран бессмысленно — кнопки прячем
+async function hideSelfButtons() {
+  try {
+    const me = await (await fetch('/api/me', { cache: 'no-store' })).json();
+    if (me && me.user === 'home') {
+      for (const el of document.querySelectorAll('.home-call-cta, .home-call-btn, .home-screen-cta')) el.hidden = true;
+    }
+  } catch {}
+}
+
 document.addEventListener('DOMContentLoaded', () => {
+  hideSelfButtons();
   initRedhead();
   initCamera();
   initMonitor();

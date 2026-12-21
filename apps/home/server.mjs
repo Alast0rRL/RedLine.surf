@@ -633,6 +633,11 @@ const server = http.createServer((req, res) => {
     proxyRedhead(req, res, pathname);
     return;
   }
+  if (pathname === '/api/me') {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ user: String(req.headers['remote-user'] || '').trim() }));
+    return;
+  }
   if (pathname === '/api/screen/open') {
     handleScreen(req, res);
     return;
