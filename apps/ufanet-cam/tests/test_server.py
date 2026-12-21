@@ -42,6 +42,8 @@ def make_jwt(exp: int) -> str:
 class FakeClient:
     def __init__(self):
         self.logged_in = True
+        self.login_calls = []
+        self.login_error = None
         self._cams = [
             {
                 "id": "42",
@@ -64,6 +66,11 @@ class FakeClient:
         if not self.logged_in:
             raise NotLoggedIn("run: python -m ufanet_cam login")
         return list(self._cams)
+
+    def login(self, contract, password):
+        self.login_calls.append((contract, password))
+        if self.login_error is not None:
+            raise self.login_error
 
     def snapshot(self, cam_id):
         if not self.logged_in:
@@ -158,3 +165,65 @@ def test_unknown_path_404(server_client):
     status, _, body = http_get(host, port, "/nope")
     assert status == 404
     assert json.loads(body) == {"error": "not found"}
+
+
+def http_post(host, port, path, body, headers=None):
+    conn = HTTPConnection(host, port, timeout=5)
+    raw = body if isinstance(body, bytes) else json.dumps(body).encode("utf-8")
+    hdrs = {"Content-Type": "application/json", "X-Home": "1"}
+    if headers is not None:
+        hdrs = headers
+    conn.request("POST", path, body=raw, headers=hdrs)
+    resp = conn.getresponse()
+    data = resp.read()
+    out = dict(resp.getheaders())
+    conn.close()
+    return resp.status, out, data
+
+
+def test_login_ok(server_client):
+    client, host, port = server_client
+    status, headers, body = http_post(host, port, "/login", {"contract": " 123456 ", "password": "s3cret"})
+    assert status == 200
+    assert json.loads(body) == {"ok": True}
+    assert client.login_calls == [("123456", "s3cret")]
+    assert "Access-Control-Allow-Origin" not in headers
+
+
+def test_login_requires_x_home(server_client):
+    client, host, port = server_client
+    status, _, _ = http_post(host, port, "/login", {"contract": "1", "password": "p"}, {"Content-Type": "application/json"})
+    assert status == 403
+    assert client.login_calls == []
+
+
+def test_login_requires_json(server_client):
+    client, host, port = server_client
+    status, _, _ = http_post(host, port, "/login", {"contract": "1", "password": "p"}, {"Content-Type": "text/plain", "X-Home": "1"})
+    assert status == 403
+    assert client.login_calls == []
+
+
+def test_login_bad_body(server_client):
+    client, host, port = server_client
+    assert http_post(host, port, "/login", b"{not json")[0] == 400
+    assert http_post(host, port, "/login", {"contract": "123"})[0] == 400
+    assert http_post(host, port, "/login", {"contract": "12 3;", "password": "p"})[0] == 400
+    assert client.login_calls == []
+
+
+def test_login_failed_hides_password(server_client):
+    from ufanet_cam.client import UfanetError
+
+    client, host, port = server_client
+    client.login_error = UfanetError("login failed: 400 s3cret")
+    status, headers, body = http_post(host, port, "/login", {"contract": "123", "password": "s3cret"})
+    assert status == 401
+    assert b"s3cret" not in body
+    assert json.loads(body) == {"error": "login failed"}
+    assert "Access-Control-Allow-Origin" not in headers
+
+
+def test_login_other_path_404(server_client):
+    client, host, port = server_client
+    assert http_post(host, port, "/nope", {"contract": "1", "password": "p"})[0] == 404

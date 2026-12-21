@@ -1,4 +1,5 @@
 import json
+import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -9,17 +10,21 @@ def _json_bytes(data: Any) -> bytes:
     return json.dumps(data, ensure_ascii=False).encode("utf-8")
 
 
+_CONTRACT_RE = re.compile(r"[0-9A-Za-z-]{1,32}")
+
+
 def make_server(client: UfanetClient, host: str, port: int) -> ThreadingHTTPServer:
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt: str, *args: Any) -> None:
             return
 
-        def _send_json(self, status: int, data: Any) -> None:
+        def _send_json(self, status: int, data: Any, cors: bool = True) -> None:
             body = _json_bytes(data)
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Access-Control-Allow-Origin", "*")
+            if cors:
+                self.send_header("Access-Control-Allow-Origin", "*")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
@@ -90,6 +95,51 @@ def make_server(client: UfanetClient, host: str, port: int) -> ThreadingHTTPServ
                 self._error(502, str(e))
             except Exception as e:
                 self._error(502, str(e))
+
+        def do_POST(self) -> None:  # noqa: N802
+            # Вход в Уфанет из карточки Redline Home (через её бэкенд).
+            # Пароль и договор не логируются и не попадают в ответы.
+            path = self.path.split("?", 1)[0]
+            if path != "/login":
+                self._send_json(404, {"error": "not found"}, cors=False)
+                return
+            ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            if self.headers.get("X-Home") != "1" or ctype != "application/json":
+                self._send_json(403, {"error": "forbidden"}, cors=False)
+                return
+            try:
+                length = int(self.headers.get("Content-Length") or "0")
+            except ValueError:
+                length = 0
+            if length < 1 or length > 4096:
+                self._send_json(413, {"error": "too large"}, cors=False)
+                return
+            try:
+                data = json.loads(self.rfile.read(length).decode("utf-8"))
+            except Exception:
+                data = None
+            contract = data.get("contract") if isinstance(data, dict) else None
+            password = data.get("password") if isinstance(data, dict) else None
+            if (
+                not isinstance(contract, str)
+                or not isinstance(password, str)
+                or not _CONTRACT_RE.fullmatch(contract.strip())
+                or not 1 <= len(password) <= 128
+            ):
+                self._send_json(400, {"error": "bad request"}, cors=False)
+                return
+            try:
+                client.login(contract.strip(), password)
+            except UfanetError:
+                self._send_json(401, {"error": "login failed"}, cors=False)
+                return
+            except Exception:
+                self._send_json(502, {"error": "ufanet unavailable"}, cors=False)
+                return
+            finally:
+                password = None
+                data = None
+            self._send_json(200, {"ok": True}, cors=False)
 
     def _find_camera(client: UfanetClient, cam_id: str) -> dict[str, Any]:
         for cam in client.cameras():

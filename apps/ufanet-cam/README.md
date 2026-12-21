@@ -27,6 +27,8 @@ sudo systemctl daemon-reload
 cd /opt/ufanet-cam && sudo -u ufanet-cam UFANET_CAM_STATE=/var/lib/ufanet-cam/tokens.json python3 -m ufanet_cam login
 ```
 
+Войти можно и с телефона: в карточке «Камера · Подъезд» Redline Home (за Redline ID) при статусе «нужен вход» показывается форма договора и пароля.
+
 Запуск сервиса:
 
 ```bash
@@ -44,6 +46,7 @@ sudo systemctl status ufanet-cam
 | GET | `/cameras` | `[{"id","title","address"}]` (без токенов/URL) |
 | GET | `/cameras/<id>/stream` | `{"id","title","hls","mse","rtsp","expires_at"}` |
 | GET | `/cameras/<id>/snapshot.jpg` | JPEG-снимок (проксируется) |
+| POST | `/login` | JSON `{"contract","password"}`, заголовки `X-Home: 1` и `application/json` (только от бэкенда Home) → `{"ok": true}`; ошибка входа — `401`. Пароль не сохраняется и не логируется |
 
 Ошибки: неизвестная камера — `404 {"error":"unknown camera"}`; нет валидного входа — `503 {"error":"not logged in"}`; ошибка Ufanet/сети — `502`.
 
