@@ -848,3 +848,9 @@ rl-red-lines {
   .rl-nav__cta.home-call-cta span { display: none; }
   .rl-nav__cta.home-call-cta { padding: 8px 10px; }
 }
+
+/* Карточка камеры с формой входа не сжимается сеткой Главной: растёт по содержимому, панель прокручивается */
+.home-card:has(.home-camera.is-login) { min-height: max-content; overflow: visible; }
+@media (min-width: 1100px) {
+  .home-panel[data-panel="main"]:has(.home-camera.is-login) { grid-template-rows: max-content max-content max-content; }
+}
