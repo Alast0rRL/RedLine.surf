@@ -364,12 +364,21 @@ async function handleCamera(req, res, pathname) {
         body: JSON.stringify({ contract, password }),
         signal: AbortSignal.timeout(25000),
       });
-      if (r.ok) sendJson(res, 200, { ok: true });
-      else if (r.status === 401) sendJson(res, 401, { error: 'Неверный договор или пароль' });
+      if (r.ok) {
+        let info = {};
+        try { info = await r.json(); } catch {}
+        const out = { ok: true };
+        if (Number.isInteger(info.cameras)) out.cameras = info.cameras;
+        if (info.cameras_error) out.cameras_error = String(info.cameras_error).slice(0, 80);
+        console.log(`camera login: ok${out.cameras_error ? ', cameras error: ' + out.cameras_error : ''}`);
+        sendJson(res, 200, out);
+      }
+      else if (r.status === 401) { console.log('camera login: rejected by Ufanet'); sendJson(res, 401, { error: 'Неверный договор или пароль' }); }
       else if (r.status === 400) sendJson(res, 400, { error: 'Проверьте договор и пароль' });
-      else sendJson(res, 502, { error: 'Уфанет не отвечает, попробуйте позже' });
-    } catch {
-      sendJson(res, 502, { error: 'Уфанет не отвечает, попробуйте позже' });
+      else { console.log(`camera login: ufanet-cam answered ${r.status}`); sendJson(res, 502, { error: 'Уфанет не отвечает, попробуйте позже' }); }
+    } catch (e) {
+      console.log(`camera login: ufanet-cam unreachable (${e && e.name})`);
+      sendJson(res, 502, { error: 'Сервис камеры на сервере не отвечает' });
     }
     return;
   }

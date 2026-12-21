@@ -626,29 +626,54 @@ function initCamera() {
       f.append(title, contract, pass, btn, note, msg);
       f.addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (btn.disabled) return;
         btn.disabled = true;
-        msg.textContent = 'Входим…';
+        btn.setAttribute('aria-busy', 'true');
+        btn.textContent = 'Входим…';
+        msg.classList.remove('is-error');
+        msg.textContent = 'Проверяем договор в Уфанете, до 30 секунд…';
+        const fail = (text) => { msg.classList.add('is-error'); msg.textContent = text; };
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 40000);
         try {
           const res = await fetch('/api/camera/login', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-Home': '1' },
             body: JSON.stringify({ contract: contract.value.trim(), password: pass.value }),
+            credentials: 'same-origin',
+            redirect: 'manual',
+            signal: ctrl.signal,
           });
           let data = null;
-          try { data = await res.json(); } catch {}
-          if (res.ok) {
-            msg.textContent = 'Готово, загружаем камеру…';
-            pass.value = '';
+          const ct = res.headers.get('content-type') || '';
+          if (ct.includes('application/json')) { try { data = await res.json(); } catch {} }
+          if (res.type === 'opaqueredirect' || (res.ok && !data) || res.status === 401 && data && data.error === 'нет входа') {
+            fail('Вход в Redline ID истёк — обновите страницу и войдите снова.');
+          } else if (res.ok && data && data.ok) {
+            if (data.cameras_error) fail('Вход в Уфанет выполнен, но камеры не загрузились (' + data.cameras_error + '). Попробуйте позже.');
+            else if (data.cameras === 0) fail('Вход в Уфанет выполнен, но камер на этом договоре нет.');
+            else msg.textContent = 'Готово, загружаем камеру…';
             if (document.activeElement) document.activeElement.blur();
             refreshCamera();
+          } else if (res.status === 401) {
+            fail('Неверный номер договора или пароль.');
+          } else if (res.status === 400) {
+            fail((data && data.error) || 'Проверьте номер договора и пароль.');
+          } else if (res.status === 403) {
+            fail('Запрос отклонён сервером (403). Обновите страницу.');
+          } else if (res.status === 502 || res.status === 504) {
+            fail((data && data.error) || 'Уфанет не отвечает, попробуйте позже.');
           } else {
-            msg.textContent = (data && data.error) || 'Не получилось войти';
+            fail('Внутренняя ошибка Home (' + res.status + ').');
           }
-        } catch {
-          msg.textContent = 'Не получилось войти';
+        } catch (err) {
+          fail(err && err.name === 'AbortError' ? 'Уфанет не ответил за 40 секунд, попробуйте ещё раз.' : 'Нет связи с сервером Home. Проверьте интернет.');
         } finally {
+          clearTimeout(timer);
           pass.value = '';
           btn.disabled = false;
+          btn.removeAttribute('aria-busy');
+          btn.textContent = 'Войти';
         }
       });
       return f;
@@ -672,7 +697,7 @@ function initCamera() {
     async function refreshCamera() {
       if (document.hidden) return;
       // Пока владелец вводит договор/пароль, карточку не перерисовываем
-      if (form && !form.hidden && form.contains(document.activeElement)) return;
+      if (form && !form.hidden && (form.contains(document.activeElement) || form.querySelector('[aria-busy]'))) return;
       try {
         const res = await fetch('/api/camera', { cache: 'no-store' });
         let data = null;
@@ -697,17 +722,23 @@ function initCamera() {
             showForm(false);
           };
           im.onerror = () => {
-            // keep previous image
+            // прежний кадр оставляем; если кадра ещё не было — пишем, что случилось
+            if (!img) { showPlaceholder('Камера найдена, но снимок не загрузился. Пробуем ещё…'); showForm(false); }
           };
           im.src = url;
           return;
         }
 
         const notLoggedIn = res.status === 503 || (data && data.error === 'not logged in');
-        showPlaceholder(notLoggedIn ? 'Камера не подключена: нужен вход в Уфанет' : originalText);
+        let text = originalText;
+        if (notLoggedIn) text = 'Камера не подключена: нужен вход в Уфанет';
+        else if (res.status === 502) text = 'Камера недоступна: ' + ((data && data.error) || 'Уфанет не отвечает');
+        else if (res.status === 401) text = 'Вход в Redline ID истёк — обновите страницу';
+        else if (res.ok) text = 'Вход в Уфанет есть, но камер на договоре нет';
+        showPlaceholder(text);
         showForm(notLoggedIn);
       } catch {
-        showPlaceholder(originalText);
+        showPlaceholder('Нет связи с сервером Home');
         showForm(false);
       }
     }
