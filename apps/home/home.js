@@ -591,6 +591,14 @@ function initCamera() {
     const originalText = placeholder ? placeholder.textContent : '';
     let img = null;
     let form = null;
+    // Бейдж в шапке карточки: LIVE только когда реально есть кадр
+    const badge = box.closest('.home-card') && box.closest('.home-card').querySelector('.home-live-badge');
+    const badgeText = badge && badge.querySelector('.home-live-badge__text');
+    const setBadge = (live, text) => {
+      if (!badge) return;
+      badge.classList.toggle('is-off', !live);
+      if (badgeText) badgeText.textContent = live ? 'LIVE' : text;
+    };
 
     // Форма входа в Уфанет (пароль не хранится — только токены в ufanet-cam)
     function buildForm() {
@@ -607,18 +615,16 @@ function initCamera() {
       contract.className = 'rl-input';
       contract.inputMode = 'numeric';
       contract.placeholder = 'Номер договора';
-      contract.required = true;
       const pass = document.createElement('input');
       pass.name = 'password';
       pass.type = 'password';
       pass.className = 'rl-input';
       pass.placeholder = 'Пароль';
       pass.autocomplete = 'current-password';
-      pass.required = true;
       const btn = document.createElement('button');
       btn.type = 'submit';
       btn.className = 'rl-btn rl-btn--sm rl-btn--primary';
-      btn.textContent = 'Войти';
+      btn.textContent = 'Войти по паролю';
       const note = document.createElement('p');
       note.className = 'home-camera__login-note';
       note.textContent = 'Пароль не сохраняется — хранятся только токены Уфанета.';
@@ -628,7 +634,7 @@ function initCamera() {
       // Вход по звонку — как в приложении «Уфанет» (если пароля от договора нет)
       const sep = document.createElement('p');
       sep.className = 'home-camera__login-note';
-      sep.textContent = 'Нет пароля? Войдите по звонку с телефона, указанного в договоре:';
+      sep.textContent = 'Укажите телефон из договора: Уфанет покажет номер, на него нужно позвонить — звонок бесплатный и сбросится сам.';
       const phone = document.createElement('input');
       phone.className = 'rl-input';
       phone.type = 'tel';
@@ -636,7 +642,7 @@ function initCamera() {
       phone.placeholder = '+7 900 000-00-00';
       const callBtn = document.createElement('button');
       callBtn.type = 'button';
-      callBtn.className = 'rl-btn rl-btn--sm';
+      callBtn.className = 'rl-btn rl-btn--sm rl-btn--primary';
       callBtn.textContent = 'Войти по звонку';
       const phoneBox = document.createElement('div');
       phoneBox.className = 'home-camera__login-phone';
@@ -704,7 +710,8 @@ function initCamera() {
         msg.classList.remove('is-error');
         msg.textContent = '';
         try {
-          const data = await post('/api/camera/phone/init', { phone: phone.value });
+          if (!phone.value.trim()) { fail('Введите номер телефона из договора.'); return; }
+        const data = await post('/api/camera/phone/init', { phone: phone.value });
           requestId = data.request_id;
           const hint = document.createElement('p');
           hint.className = 'home-camera__login-title';
@@ -726,10 +733,42 @@ function initCamera() {
         }
       });
 
-      f.append(title, contract, pass, btn, sep, phone, callBtn, phoneBox, note, msg);
+      // Две вкладки: «По звонку» (основной способ) и «По паролю»
+      const tabs = document.createElement('div');
+      tabs.className = 'rl-tabs home-camera__login-tabs';
+      tabs.setAttribute('role', 'tablist');
+      const panelCall = document.createElement('div');
+      panelCall.className = 'home-camera__login-panel';
+      panelCall.append(sep, phone, callBtn, phoneBox);
+      const panelPass = document.createElement('div');
+      panelPass.className = 'home-camera__login-panel';
+      panelPass.append(contract, pass, btn, note);
+      let mode = 'call';
+      const tabBtns = [['call', 'По звонку', panelCall], ['pass', 'По паролю', panelPass]].map(([key, label, panel]) => {
+        const t = document.createElement('button');
+        t.type = 'button';
+        t.className = 'rl-tab';
+        t.setAttribute('role', 'tab');
+        t.textContent = label;
+        t.addEventListener('click', () => {
+          mode = key;
+          for (const [b, pn] of tabBtns) { const on = b === t; b.setAttribute('aria-selected', String(on)); pn.hidden = !on; }
+          msg.classList.remove('is-error');
+          msg.textContent = '';
+        });
+        tabs.append(t);
+        return [t, panel];
+      });
+      tabBtns[0][0].setAttribute('aria-selected', 'true');
+      tabBtns[1][0].setAttribute('aria-selected', 'false');
+      panelPass.hidden = true;
+
+      f.append(title, tabs, panelCall, panelPass, msg);
       f.addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (mode === 'call') { callBtn.click(); return; }
         if (btn.disabled) return;
+        if (!contract.value.trim() || !pass.value) { fail('Введите номер договора и пароль.'); return; }
         btn.disabled = true;
         btn.setAttribute('aria-busy', 'true');
         btn.textContent = 'Входим…';
@@ -775,13 +814,14 @@ function initCamera() {
           pass.value = '';
           btn.disabled = false;
           btn.removeAttribute('aria-busy');
-          btn.textContent = 'Войти';
+          btn.textContent = 'Войти по паролю';
         }
       });
       return f;
     }
 
     function showForm(on) {
+      box.classList.toggle('is-login', on);
       if (!on) { if (form) form.hidden = true; return; }
       if (!form) { form = buildForm(); box.append(form); }
       form.hidden = false;
@@ -820,12 +860,13 @@ function initCamera() {
               }
             }
             img.src = url;
+            setBadge(true);
             if (placeholder) placeholder.hidden = true;
             showForm(false);
           };
           im.onerror = () => {
             // прежний кадр оставляем; если кадра ещё не было — пишем, что случилось
-            if (!img) { showPlaceholder('Камера найдена, но снимок не загрузился. Пробуем ещё…'); showForm(false); }
+            if (!img) { showPlaceholder('Камера найдена, но снимок не загрузился. Пробуем ещё…'); setBadge(false, 'Нет сигнала'); showForm(false); }
           };
           im.src = url;
           return;
@@ -838,9 +879,11 @@ function initCamera() {
         else if (res.status === 401) text = 'Вход в Redline ID истёк — обновите страницу';
         else if (res.ok) text = 'Вход в Уфанет есть, но камер на договоре нет';
         showPlaceholder(text);
+        setBadge(false, notLoggedIn ? 'Нет входа' : 'Нет сигнала');
         showForm(notLoggedIn);
       } catch {
         showPlaceholder('Нет связи с сервером Home');
+        setBadge(false, 'Нет связи');
         showForm(false);
       }
     }

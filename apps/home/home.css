@@ -810,3 +810,30 @@ rl-red-lines {
 
 /* Кнопка видеозвонка на экран дома — ссылка в виде кнопки */
 .home-call-btn { text-decoration: none; }
+
+/* ===== Вход в Уфанет: форма не в рамке 16:9, а карточка растёт по содержимому ===== */
+.home-live-badge.is-off { background: var(--rl-color-surface-glass); color: var(--rl-color-text-muted); }
+.home-live-badge.is-off .home-live-badge__dot { background: currentColor; animation: none; opacity: .6; }
+.home-camera.is-login {
+  flex: none; height: auto; min-height: 0 !important; aspect-ratio: auto !important;
+  overflow: visible; background: transparent; background-image: none;
+  border: 1px solid var(--rl-color-border); padding: 20px 16px;
+  display: flex; justify-content: center;
+}
+.home-camera.is-login .home-camera__login {
+  position: static; inset: auto; overflow: visible; margin: 0;
+  width: 100%; max-width: 340px; padding: 0; gap: 12px; justify-content: flex-start; align-items: stretch;
+}
+.home-camera__login-title { color: var(--rl-color-text); font-family: var(--rl-font-display); font-size: 15px; text-align: center; }
+.home-camera__login-note, .home-camera__login-msg { color: var(--rl-color-text-muted); }
+.home-camera__login-msg:empty { display: none; }
+.home-camera__login-msg.is-error { color: var(--rl-danger-500); }
+.home-camera__login-tabs { align-self: center; }
+.home-camera__login-panel { display: flex; flex-direction: column; gap: 10px; }
+.home-camera__login-panel[hidden] { display: none; }
+.home-camera__login .rl-input { min-height: 2.5rem; padding: 8px 14px; font-size: 14px; }
+.home-camera__login .rl-btn { width: 100%; justify-content: center; }
+.home-camera__login-call { color: var(--rl-red-500); }
+
+/* Кнопки карточки камеры переносятся на узком экране */
+.home-card__actions { flex-wrap: wrap; }
