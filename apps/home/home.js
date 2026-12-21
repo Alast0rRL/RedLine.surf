@@ -597,6 +597,8 @@ function initCamera() {
       const f = document.createElement('form');
       f.className = 'home-camera__login';
       f.autocomplete = 'off';
+      let msg = null;
+      const fail = (text) => { msg.classList.add('is-error'); msg.textContent = text; };
       const title = document.createElement('p');
       title.className = 'home-camera__login-title';
       title.textContent = 'Вход в Уфанет';
@@ -620,10 +622,111 @@ function initCamera() {
       const note = document.createElement('p');
       note.className = 'home-camera__login-note';
       note.textContent = 'Пароль не сохраняется — хранятся только токены Уфанета.';
-      const msg = document.createElement('p');
+      msg = document.createElement('p');
       msg.className = 'home-camera__login-msg';
       msg.setAttribute('aria-live', 'polite');
-      f.append(title, contract, pass, btn, note, msg);
+      // Вход по звонку — как в приложении «Уфанет» (если пароля от договора нет)
+      const sep = document.createElement('p');
+      sep.className = 'home-camera__login-note';
+      sep.textContent = 'Нет пароля? Войдите по звонку с телефона, указанного в договоре:';
+      const phone = document.createElement('input');
+      phone.className = 'rl-input';
+      phone.type = 'tel';
+      phone.inputMode = 'tel';
+      phone.placeholder = '+7 900 000-00-00';
+      const callBtn = document.createElement('button');
+      callBtn.type = 'button';
+      callBtn.className = 'rl-btn rl-btn--sm';
+      callBtn.textContent = 'Войти по звонку';
+      const phoneBox = document.createElement('div');
+      phoneBox.className = 'home-camera__login-phone';
+      let requestId = null;
+      const post = async (url, body) => {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Home': '1' },
+          body: JSON.stringify(body),
+          credentials: 'same-origin',
+          redirect: 'manual',
+        });
+        let data = null;
+        if ((res.headers.get('content-type') || '').includes('application/json')) { try { data = await res.json(); } catch {} }
+        if (res.type === 'opaqueredirect' || (res.ok && !data)) throw new Error('Вход в Redline ID истёк — обновите страницу и войдите снова.');
+        if (!res.ok) throw new Error((data && data.error) || ('Ошибка ' + res.status));
+        return data;
+      };
+      const busy = (b, on, text) => { b.disabled = on; if (on) b.setAttribute('aria-busy', 'true'); else b.removeAttribute('aria-busy'); if (text) b.textContent = text; };
+      const finish = (data) => {
+        if (data.cameras_error) fail('Вход в Уфанет выполнен, но камеры не загрузились (' + data.cameras_error + ').');
+        else if (data.cameras === 0) fail('Вход в Уфанет выполнен, но камер на этом договоре нет.');
+        else { msg.classList.remove('is-error'); msg.textContent = 'Готово, загружаем камеру…'; }
+        phoneBox.replaceChildren();
+        refreshCamera();
+      };
+      const apply = async (contractId) => {
+        msg.classList.remove('is-error');
+        msg.textContent = 'Входим…';
+        try { finish(await post('/api/camera/phone/apply', { request_id: requestId, contract_id: contractId })); }
+        catch (err) { fail(err.message); }
+      };
+      const check = async (checkBtn) => {
+        busy(checkBtn, true, 'Проверяем звонок…');
+        msg.classList.remove('is-error');
+        msg.textContent = 'Ждём, пока Уфанет увидит звонок…';
+        try {
+          let contracts = [];
+          for (let i = 0; i < 6 && !contracts.length; i++) {
+            const data = await post('/api/camera/phone/check', { request_id: requestId });
+            contracts = (data && data.contracts) || [];
+            if (!contracts.length) await new Promise((r) => setTimeout(r, 2500));
+          }
+          if (!contracts.length) { fail('Звонок не найден. Позвоните на номер выше и нажмите ещё раз (номер действует около минуты).'); return; }
+          if (contracts.length === 1) { await apply(contracts[0].id); return; }
+          msg.textContent = 'Выберите договор:';
+          phoneBox.replaceChildren();
+          for (const c of contracts) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'rl-btn rl-btn--sm';
+            b.textContent = (c.title || 'Договор') + (c.address ? ' — ' + c.address : '');
+            b.addEventListener('click', () => apply(c.id));
+            phoneBox.append(b);
+          }
+        } catch (err) {
+          fail(err.message);
+        } finally {
+          busy(checkBtn, false, 'Я позвонил');
+        }
+      };
+      callBtn.addEventListener('click', async () => {
+        if (callBtn.disabled) return;
+        busy(callBtn, true, 'Запрашиваем номер…');
+        msg.classList.remove('is-error');
+        msg.textContent = '';
+        try {
+          const data = await post('/api/camera/phone/init', { phone: phone.value });
+          requestId = data.request_id;
+          const hint = document.createElement('p');
+          hint.className = 'home-camera__login-title';
+          const link = document.createElement('a');
+          link.href = 'tel:' + String(data.phone_to_call).replace(/[^+\d]/g, '');
+          link.textContent = data.phone_to_call;
+          link.className = 'home-camera__login-call';
+          hint.append('Позвоните на ', link, ' — звонок сбросится сам, это бесплатно');
+          const checkBtn = document.createElement('button');
+          checkBtn.type = 'button';
+          checkBtn.className = 'rl-btn rl-btn--sm rl-btn--primary';
+          checkBtn.textContent = 'Я позвонил';
+          checkBtn.addEventListener('click', () => check(checkBtn));
+          phoneBox.replaceChildren(hint, checkBtn);
+        } catch (err) {
+          fail(err.message);
+        } finally {
+          busy(callBtn, false, 'Войти по звонку');
+        }
+      });
+
+      f.append(title, contract, pass, btn, sep, phone, callBtn, phoneBox, note, msg);
       f.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (btn.disabled) return;
@@ -632,7 +735,6 @@ function initCamera() {
         btn.textContent = 'Входим…';
         msg.classList.remove('is-error');
         msg.textContent = 'Проверяем договор в Уфанете, до 30 секунд…';
-        const fail = (text) => { msg.classList.add('is-error'); msg.textContent = text; };
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), 40000);
         try {
@@ -697,7 +799,7 @@ function initCamera() {
     async function refreshCamera() {
       if (document.hidden) return;
       // Пока владелец вводит договор/пароль, карточку не перерисовываем
-      if (form && !form.hidden && (form.contains(document.activeElement) || form.querySelector('[aria-busy]'))) return;
+      if (form && !form.hidden && (form.contains(document.activeElement) || form.querySelector('[aria-busy]') || form.querySelector('.home-camera__login-phone').childElementCount)) return;
       try {
         const res = await fetch('/api/camera', { cache: 'no-store' });
         let data = null;

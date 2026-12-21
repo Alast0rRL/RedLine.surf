@@ -344,6 +344,42 @@ async function proxyRedhead(req, res, pathname) {
 }
 
 async function handleCamera(req, res, pathname) {
+  const phoneStep = pathname.match(/^\/api\/camera\/phone\/(init|check|apply)$/);
+  if (phoneStep) {
+    // Вход в Уфанет по звонку: телефон/номер заявки идут только в ufanet-cam, не логируются.
+    if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end(); return; }
+    const user = String(req.headers['remote-user'] || '').trim();
+    if (!user) { sendJson(res, 401, { error: 'нет входа' }); return; }
+    const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (req.headers['x-home'] !== '1' || ct !== 'application/json') { sendJson(res, 403, { error: 'запрещено' }); return; }
+    let raw;
+    try { raw = await readBody(req, 4096); } catch { sendJson(res, 413, { error: 'слишком большой запрос' }); return; }
+    let parsed;
+    try { parsed = JSON.parse(raw); } catch { sendJson(res, 400, { error: 'неверный JSON' }); return; }
+    const body = {};
+    if (phoneStep[1] === 'init') body.phone = String((parsed && parsed.phone) || '');
+    else body.request_id = String((parsed && parsed.request_id) || '');
+    if (phoneStep[1] === 'apply') body.contract_id = Number.parseInt(parsed && parsed.contract_id, 10);
+    try {
+      const r = await fetch(UFANET_CAM_URL + '/phone/' + phoneStep[1], {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Home': '1' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(25000),
+      });
+      let data = {};
+      try { data = await r.json(); } catch {}
+      console.log(`camera phone ${phoneStep[1]}: ${r.status}`);
+      if (r.ok) sendJson(res, 200, data);
+      else if (r.status === 400) sendJson(res, 400, { error: phoneStep[1] === 'init' ? 'Проверьте номер телефона' : 'Неверный запрос' });
+      else if (r.status === 401) sendJson(res, 401, { error: phoneStep[1] === 'init' ? 'Уфанет не принял этот номер' : 'Уфанет не подтвердил вход, начните заново' });
+      else sendJson(res, 502, { error: 'Уфанет не отвечает, попробуйте позже' });
+    } catch (e) {
+      console.log(`camera phone ${phoneStep[1]}: ufanet-cam unreachable (${e && e.name})`);
+      sendJson(res, 502, { error: 'Сервис камеры на сервере не отвечает' });
+    }
+    return;
+  }
   if (pathname === '/api/camera/login') {
     // Вход в Уфанет из карточки: договор и пароль идут только в ufanet-cam, не логируются.
     if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end(); return; }
