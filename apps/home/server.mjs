@@ -603,7 +603,14 @@ function screenData(user) {
     username: user,
     expires: Date.now() + 60 * 1000,
     connections: {
-      'home-screen': {
+      // vnc: мост FreeRDP -> VNC (redline-screen-bridge); rdp: напрямую в GNOME Remote Desktop
+      'home-screen': cfg.protocol === 'vnc' ? {
+        protocol: 'vnc',
+        parameters: {
+          hostname: cfg.vncHost, port: String(cfg.vncPort || 5900), password: cfg.vncPass,
+          ...(cfg.extraParams || {}),
+        },
+      } : {
         protocol: 'rdp',
         parameters: {
           hostname: cfg.rdpHost, port: String(cfg.rdpPort || 3389),
