@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { useMatrix } from './state/MatrixContext';
 import { attach as attachCall, detach as detachCall } from './call/CallManager';
 import { CallOverlay } from './call/CallOverlay';
+import { attachAutoJoin } from './lib/autoJoin';
 import { navigate, useHashRoute } from './hooks/useHashRoute';
 import { useEdgeSwipeBack } from './hooks/useEdgeSwipeBack';
 import { Button, Card, Icon, Modal, RedLines } from './components/ui';
@@ -156,7 +157,8 @@ function CallHost() {
   useEffect(() => {
     if (status !== 'ready' || !client) return;
     attachCall(client);
-    return () => detachCall();
+    const stopAutoJoin = attachAutoJoin(client);
+    return () => { stopAutoJoin(); detachCall(); };
   }, [status, client]);
   if (status !== 'ready' || !client) return null;
   return <CallOverlay />;
