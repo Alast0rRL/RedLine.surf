@@ -623,7 +623,7 @@ function handleScreen(req, res) {
   let data;
   try { data = screenData(user); } catch (e) { console.error('screen: config error', e && e.code); res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Экран сервера не настроен'); return; }
   console.log('screen: open by', user);
-  res.writeHead(302, { Location: '/screen/?data=' + encodeURIComponent(data), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+  res.writeHead(302, { Location: '/screen/?data=' + encodeURIComponent(data) + '#/client/aG9tZS1zY3JlZW4AYwBqc29u', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
   res.end();
 }
 
