@@ -807,3 +807,6 @@ rl-red-lines {
 .home-camera__login-phone:empty { display: none; }
 .home-camera__login-call { color: #fff; font-size: 18px; text-decoration: underline; white-space: nowrap; }
 .home-camera__login { justify-content: flex-start; }
+
+/* Кнопка видеозвонка на экран дома — ссылка в виде кнопки */
+.home-call-btn { text-decoration: none; }
