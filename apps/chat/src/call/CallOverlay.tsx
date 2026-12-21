@@ -3,6 +3,7 @@ import { Track } from 'livekit-client';
 import { Avatar, Button } from '../components/ui';
 import { ExtraIcon } from '../components/extraIcons';
 import { formatDuration } from '../lib/events';
+import { getAutoAnswerList } from '../lib/autoAnswer';
 import { useClient } from '../state/MatrixContext';
 import {
   accept,
@@ -210,9 +211,10 @@ export function CallOverlay() {
   const name = state.peerName || 'Собеседник';
   const poor = state.quality === 'poor' || state.quality === 'lost';
   const showQuality = poor && (state.phase === 'active' || state.phase === 'reconnecting');
+  const kiosk = getAutoAnswerList().length > 0;
 
   return (
-    <div className="call" role="dialog" aria-modal="true" aria-label="Звонок">
+    <div className={`call${kiosk ? ' call--kiosk' : ''}`} role="dialog" aria-modal="true" aria-label="Звонок">
       <div className="call__stage">
         <video ref={remoteVideoRef} className={`call__remote${hasRemoteVideo ? '' : ' is-hidden'}`} autoPlay playsInline />
         {!hasRemoteVideo && (

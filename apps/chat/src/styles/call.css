@@ -43,6 +43,22 @@
 .call__remote.is-hidden,
 .call__local.is-hidden { display: none; }
 
+.call--kiosk .call__remote:not(.is-hidden) {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  object-fit: contain;
+  background: #000;
+  z-index: 0;
+}
+
+.call--kiosk .call__local,
+.call--kiosk .call__info,
+.call--kiosk .call__controls {
+  z-index: 2;
+}
+
 .call__avatar .rl-avatar {
   --_size: clamp(7rem, 32vw, 12rem);
   --_bg: rgb(var(--rl-red-500-rgb) / 0.85);

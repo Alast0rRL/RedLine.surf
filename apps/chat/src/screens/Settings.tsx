@@ -28,6 +28,7 @@ import {
   setNotifySound,
   setRingtone,
 } from '../lib/sounds';
+import { parseAutoAnswer, setAutoAnswerRaw, useAutoAnswerRaw } from '../lib/autoAnswer';
 import { getSoundName, MAX_SOUND_SIZE, saveSound } from '../lib/soundStore';
 import { nativeSoundId, nativeSoundsAvailable, syncNativeSound } from '../lib/nativeSounds';
 import '../styles/sounds.css';
@@ -424,6 +425,49 @@ function SoundsGroup() {
   );
 }
 
+function HomeScreenGroup() {
+  const raw = useAutoAnswerRaw();
+  const [draft, setDraft] = useState(raw);
+
+  useEffect(() => {
+    setDraft(raw);
+  }, [raw]);
+
+  const commit = () => {
+    if (draft !== raw) setAutoAnswerRaw(draft);
+  };
+
+  const ids = parseAutoAnswer(draft);
+
+  return (
+    <SettingsGroup title="Домашний экран">
+      <div className="settings-row" style={{ display: 'grid', gap: 8, alignItems: 'start' }}>
+        <div className="settings-row__label">
+          <span>Автоответ на видеозвонки</span>
+          <span className="settings-row__note">
+            Только для экрана дома: звонки от этих Matrix ID принимаются сами, с камерой. Остальные — как обычно.
+          </span>
+        </div>
+        <input
+          className="rl-input"
+          type="text"
+          value={draft}
+          placeholder="@user:redline.surf"
+          aria-label="Matrix ID для автоответа"
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.currentTarget.blur();
+          }}
+        />
+        <span className="settings-row__note">
+          {ids.length ? `Распознано ID: ${ids.length}` : 'ID не заданы'}
+        </span>
+      </div>
+    </SettingsGroup>
+  );
+}
+
 function AdminGroup() {
   const client = useClient();
   const admin = useMyAdmin();
@@ -794,6 +838,8 @@ export function Settings() {
         </SettingsGroup>
 
         <SoundsGroup />
+
+        <HomeScreenGroup />
 
         <SettingsGroup id="settings-account" title="Аккаунт">
           {pin && (

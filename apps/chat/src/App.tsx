@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { useMatrix } from './state/MatrixContext';
 import { attach as attachCall, detach as detachCall } from './call/CallManager';
 import { CallOverlay } from './call/CallOverlay';
@@ -10,7 +10,9 @@ import { UpdateBanner } from './components/UpdateBanner';
 import { useSmoothWheelSelector } from './hooks/useSmoothWheel';
 import { useNativeEvents } from './hooks/useNativeEvents';
 import { isPinUser } from './lib/pin';
-import { getConfig } from './config';
+import { callsEnabled, getConfig } from './config';
+import { start as startCall } from './call/CallManager';
+import { openDm } from './lib/rooms';
 import { ThemeToggle } from './components/ThemeToggle';
 import { McRegister } from './screens/McRegister';
 import { SplashOverlay } from './screens/Splash';
@@ -207,6 +209,28 @@ function AppContent() {
   useEffect(() => {
     if (status === 'ready' && client && redheadRoute && !isRedHeadOwner) navigate.list();
   }, [status, client, redheadRoute, isRedHeadOwner]);
+
+  // Домашний экран: ссылка вида #/call/@user:server открывает ЛС и сразу начинает видеозвонок.
+  const callRouteHandled = useRef<string | null>(null);
+  useEffect(() => {
+    if (status !== 'ready' || !client || route.name !== 'call') return;
+    if (callRouteHandled.current === route.userId) return;
+    callRouteHandled.current = route.userId;
+    if (!callsEnabled()) {
+      navigate.user(route.userId);
+      return;
+    }
+    void (async () => {
+      try {
+        const roomId = await openDm(client, route.userId);
+        navigate.room(roomId);
+        await startCall(roomId, true);
+      } catch (e) {
+        console.warn('home-call route failed', e);
+        navigate.list();
+      }
+    })();
+  }, [status, client, route]);
   useEdgeSwipeBack();
   useTgVersion();
   useSmoothWheelSelector('.settings');
@@ -331,7 +355,7 @@ function AppContent() {
             {route.name === 'roles' && <Roles />}
             {route.name === 'tg-connect' && <TgConnect />}
             {client && isRedHeadOwner && redheadRoute && <RedHeadFrame route={route} client={client} />}
-            {isList && (
+            {(isList || route.name === 'call') && (
               <section className="pane pane--room pane--placeholder" aria-hidden="true">
                 <p>Выберите чат</p>
               </section>

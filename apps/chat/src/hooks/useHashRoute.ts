@@ -25,7 +25,8 @@ export type Route =
   | { name: 'tg-chat'; peerId: number }
   | { name: 'redhead'; open?: 'food' | 'water' }
   | { name: 'redhead-chat' }
-  | { name: 'redhead-monitor' };
+  | { name: 'redhead-monitor' }
+  | { name: 'call'; userId: string };
 
 /** Битый `%` в адресе не должен ронять приложение: берём часть как есть. */
 function decode(part: string): string {
@@ -52,6 +53,11 @@ function parse(rawHash: string): Route {
   if (info) return { name: 'room-info', roomId: decode(info[1]) };
   const media = hash.match(/^#\/room\/([^/]+)\/media$/);
   if (media) return { name: 'room-media', roomId: decode(media[1]) };
+  const call = hash.match(/^#\/call\/([^/]+)$/);
+  if (call) {
+    const userId = decode(call[1]);
+    if (/^@[^:\s]+:[^\s]+$/.test(userId)) return { name: 'call', userId };
+  }
   const u = hash.match(/^#\/user\/([^/]+)$/);
   if (u) return { name: 'user', userId: decode(u[1]) };
   const m = hash.match(/^#\/room\/(.+)$/);
