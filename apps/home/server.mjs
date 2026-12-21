@@ -272,7 +272,8 @@ function serveFile(res, root, rel) {
     if (err || !st.isFile()) { res.writeHead(404); res.end('Not found'); return; }
     const type = MIME[path.extname(target).toLowerCase()];
     if (!type) { res.writeHead(404); res.end('Not found'); return; }
-    res.writeHead(200, { 'Content-Type': type, 'Content-Length': st.size });
+    // no-cache: браузер (особенно на телефоне) каждый раз сверяется с сервером и не держит старый home.js
+    res.writeHead(200, { 'Content-Type': type, 'Content-Length': st.size, 'Cache-Control': 'no-cache', 'Last-Modified': st.mtime.toUTCString() });
     fs.createReadStream(target).on('error', () => res.destroy()).pipe(res);
   });
 }
