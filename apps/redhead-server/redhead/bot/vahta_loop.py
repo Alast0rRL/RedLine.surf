@@ -11,6 +11,7 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING
 
+from redhead.mute import is_muted
 from redhead.vahta.service import CHECKS_BY_KEY, WATER_ML, Meal, VahtaService
 
 if TYPE_CHECKING:
@@ -57,14 +58,18 @@ def nag_actions(check) -> list[dict[str, str]]:
     kind = meal.kind if meal else "meal"
     if kind == "water":
         return [{"label": f"✅ Выпил {WATER_ML} мл", "action": f"vn:drink:{check.id}"},
-                {"label": "🙅 Пропустить", "action": f"vn:skip:{check.id}"}]
+                {"label": "🙅 Пропустить", "action": f"vn:skip:{check.id}"},
+                {"label": "🔕 Тише до конца дня", "action": "mu:day"}]
     if kind == "start":  # «Не ел» здесь рано — он есть у проверки после дедлайна
-        return [{"label": "🍽 Внести", "action": f"vn:eat:{check.id}"}]
+        return [{"label": "🍽 Внести", "action": f"vn:eat:{check.id}"},
+                {"label": "🔕 Тише до конца дня", "action": "mu:day"}]
     if kind == "zinc":
         return [{"label": f"✅ Принял (+{WATER_ML} мл воды)", "action": f"vn:took:{check.id}"},
-                {"label": "🙅 Пропустить", "action": f"vn:skip:{check.id}"}]
+                {"label": "🙅 Пропустить", "action": f"vn:skip:{check.id}"},
+                {"label": "🔕 Тише до конца дня", "action": "mu:day"}]
     return [{"label": "🍽 Внести", "action": f"vn:eat:{check.id}"},
-            {"label": "🙅 Не ел", "action": f"vn:skip:{check.id}"}]
+            {"label": "🙅 Не ел", "action": f"vn:skip:{check.id}"},
+            {"label": "🔕 Тише до конца дня", "action": "mu:day"}]
 
 
 def closed_text(meal: Meal, status: str) -> str:
@@ -105,6 +110,10 @@ async def _handle(vahta: VahtaService, out, outbox: "Outbox | None") -> int:
         log.info("Вахта: %s %s — %s", c.local_date, c.meal, status)
         return 0
     if outbox is None:
+        return 0
+    # Мут: проверку не отправляем, а закрываем как без ответа.
+    if await is_muted(vahta.settings):
+        await vahta.close(c.id, "expired")
         return 0
     # Канал только Redline: кнопки — действиями ленты, message_id не нужен.
     # Запись в БД только после успешной отправки.

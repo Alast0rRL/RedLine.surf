@@ -13,6 +13,7 @@ import {
   getLayout,
   putLayout,
   setMode,
+  setMute,
   undoWater,
   type RedHeadDashboard,
   type RedHeadLayout,
@@ -316,6 +317,19 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
     }
   };
 
+  const onMute = async (next: 'on' | 'day' | 'forever') => {
+    const prev = data?.mute;
+    setData((d) => (d ? { ...d, mute: { state: next, label: next === 'day' ? 'до конца дня' : next === 'on' ? 'Включены' : 'Выключены' } } : d));
+    try {
+      const r = await setMute(client, next === 'on' ? 'off' : next);
+      setData((d) => (d ? { ...d, mute: r.mute } : d));
+      toast(r.mute.state === 'on' ? 'Напоминания снова включены' : `Мари молчит ${r.mute.state === 'day' ? r.mute.label : 'до включения'}`);
+    } catch (e) {
+      setData((d) => (d ? { ...d, mute: prev } : d));
+      toast(apiError(e instanceof Error ? e.message : ''), { variant: 'error' });
+    }
+  };
+
   const setWater = (w: RedHeadWater) => setData((d) => (d ? { ...d, water: w } : d));
 
   // ref, а не только state: двойное касание успевало отправить два запроса до перерисовки
@@ -587,6 +601,8 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
       : session.state === 'active' ? `до конца сессии ${days(session.days ?? 0)}`
         : `до сессии ${days(session.days ?? 0)}`;
 
+  const muteState = data?.mute?.state ?? 'on';
+
   return (
     <section className="pane pane--room rh3" aria-label="RedHead">
       <header className="topbar topbar--room rh3-top">
@@ -615,6 +631,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
         <div className="rh3-state">Нет доступа</div>
       ) : (
         <div className="rh3-body">
+          <div className="rh3-pills">
           <label className="rh3-mode">
             <span className="rh3-mode__hint">Режим</span>
             <select value={mode ?? 'home'} onChange={(e) => void onMode(e.target.value as RedHeadMode)} aria-label="Режим дня">
@@ -626,6 +643,16 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
             </select>
             <Icon name="chevronUp" />
           </label>
+          <label className={`rh3-mode${muteState !== 'on' ? ' is-muted' : ''}`}>
+            <span className="rh3-mode__hint">Напоминания</span>
+            <select value={muteState} onChange={(e) => void onMute(e.target.value as 'on' | 'day' | 'forever')} aria-label="Напоминания">
+              <option value="on">Включены</option>
+              <option value="day">{muteState === 'day' && data?.mute ? data.mute.label : 'До конца дня'}</option>
+              <option value="forever">Выключены</option>
+            </select>
+            <Icon name="chevronUp" />
+          </label>
+          </div>
           <div className="rh3-counter">
             {loadError ? (
               `Не загрузилось: ${loadError}`

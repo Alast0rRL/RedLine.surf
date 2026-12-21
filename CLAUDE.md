@@ -38,6 +38,7 @@
 - **Специально оставлено «mari» ради совместимости:** пути API `/mari/*`, поле `mari` в пушах и `!mari:redline`, `mariOwner` / `MARI_OWNER`,
   звук и канал уведомлений `mari` (Android), `rl.mariSound.name`, события `surf.redline.mari.*`, `redline_bot_mxid=@mari:redline.surf`.
   Переименовывать — одним изменением клиента, шлюза, сервера и APK.
+- **Мут напоминаний** (`redhead/mute.py`, 21.12.2026): «мут» — статус и кнопки, «мут день» — до полуночи, на ночной смене вахты — до 10:00 (конец смены), «мут навсегда», «размут»; на главном экране RedHead пилюля «Напоминания» рядом с «Режимом» (`POST /mari/mute` day|forever|off, блок `mute` в `/dashboard`); кнопка «🔕 Тише до конца дня» под каждым напоминанием (`mu:day|forever|off`). Ключ `mute_until` в settings (UTC ISO или `forever`). Глушит обычные напоминания, проверки вахты и push окна еды (пропущенное закрывается «без ответа», после мута не догоняет); мониторинг, план и сводку не трогает.
 - Выкатка сервера: `cd /opt/redline/deploy && docker compose up -d --build redhead` (после `git pull`/bundle).
 
 ## Выкатка

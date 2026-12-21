@@ -24,11 +24,12 @@ from redhead.bot.plan_loop import split_text
 from redhead.food.calc import fmt_num
 from redhead.food.parse import parse_water
 from redhead.food.service import FoodService, Meal
+from redhead.mute import is_muted, mute_actions, mute_day, mute_forever, status_text, unmute, until_label
 from redhead.reminders.service import (ALL_DAYS, WEEKDAYS, WEEKEND,
                                        ReminderService, normalize_days, parse_times)
 from redhead.settings_repo import NUMBER_SETTINGS, Settings
 from redhead.timeutil import fmt_date, parse_date_ru, parse_tz
-from redhead.vahta.service import CHECKS_BY_KEY, WATER_ML, VahtaService
+from redhead.vahta.service import CHECKS_BY_KEY, WATER_ML, VahtaService, night_shift_on
 
 log = logging.getLogger(__name__)
 
@@ -48,6 +49,7 @@ HELP_TEXT = (
     "💧 Вода — «выпил 300».\n"
     "📋 «итоги», «итоги подробно», «неделя».\n"
     "⏰ «напоминания», «напомни 9:00, 13:00 вода 250 каждый день».\n"
+    "🔕 «мут» — тише: «мут день» (на ночной смене — до конца смены), «мут навсегда», «размут».\n"
     "⛑ «вахта» — режим вахты; «домой» — сколько до дома.\n"
     "🩺 «диагностика» — состояние серверов и VPN.\n"
     "🩺 «/hex» — шестиугольник; «/sleep 23:30 07:10», «/workout сила 40», «/med».\n"
@@ -244,6 +246,10 @@ class RedlineDialog:
         if low.startswith(("напомни ", "напомни ", "/remind ")):
             return await self._add_reminder(raw)
 
+        mute = await self._mute_command(low)
+        if mute is not None:
+            return mute
+
         if low in {"вахта", "/vahta", "режим вахта"}:
             return await self._vahta_card()
         if low in {"домой", "дом", "/home", "/дом"}:
@@ -285,12 +291,39 @@ class RedlineDialog:
             return Reply(HELP_TEXT)
         return None
 
+    async def _mute_command(self, low: str) -> Reply | None:
+        settings = self.food.settings
+        now = self.food.clock()
+        if low in {"мут", "/mute", "тише", "не напоминай"}:
+            muted = await is_muted(settings, now=now)
+            return Reply(await status_text(settings, now=now), mute_actions(muted))
+        if low in {"мут день", "мут на день", "тише сегодня", "/mute day"}:
+            until = await mute_day(settings, now=now)
+            night = await night_shift_on(settings)
+            text = await self._muted_until_text(until, night)
+            return Reply(text, mute_actions(True))
+        if low in {"мут навсегда", "мут бессрочно", "/mute forever"}:
+            await mute_forever(settings)
+            return Reply("🔕 Не напоминаю, пока не включите", mute_actions(True))
+        if low in {"размут", "включи напоминания", "/unmute"}:
+            was = await unmute(settings)
+            text = "🔔 Снова напоминаю" if was else "🔔 Напоминания и так включены"
+            return Reply(text, mute_actions(False))
+        return None
+
+    async def _muted_until_text(self, until: datetime, night: bool) -> str:
+        tz = ZoneInfo(await self.food.settings.tz())
+        when = until_label(until, self.food.clock(), tz)
+        suffix = " (конец смены)" if night else ""
+        return f"🔕 Не напоминаю до {when}{suffix}"
+
     async def _reminders_list(self) -> Reply:
         if self.reminders is None:
             return Reply("Напоминания сейчас не подключены.")
         items = await self.reminders.list()
         paused = await self.reminders.paused()
-        return Reply(RT.list_text(items, paused), RT.list_actions(items))
+        text = RT.list_text(items, paused) + "\n\n" + await status_text(self.food.settings)
+        return Reply(text, RT.list_actions(items))
 
     async def _add_reminder(self, raw: str) -> Reply:
         if self.reminders is None:
@@ -603,6 +636,8 @@ class RedlineDialog:
     async def handle_action(self, action: str) -> Reply | None:
         """Выполнить действие кнопки. None — действие устарело или неизвестно (API вернёт 409)."""
         try:
+            if action.startswith("mu:"):
+                return await self._action_mute(action)
             if action.startswith("rv:"):
                 return await self._action_reminder(action)
             if action.startswith("vn:"):
@@ -619,6 +654,21 @@ class RedlineDialog:
                 return await self._action_idp(action)
         except ValueError as exc:
             return Reply(f"Не получилось: {exc}.")
+        return None
+
+    async def _action_mute(self, action: str) -> Reply | None:
+        settings = self.food.settings
+        if action == "mu:day":
+            until = await mute_day(settings)
+            night = await night_shift_on(settings)
+            return Reply(await self._muted_until_text(until, night), mute_actions(True))
+        if action == "mu:forever":
+            await mute_forever(settings)
+            return Reply("🔕 Не напоминаю, пока не включите", mute_actions(True))
+        if action == "mu:off":
+            was = await unmute(settings)
+            text = "🔔 Снова напоминаю" if was else "🔔 Напоминания и так включены"
+            return Reply(text, mute_actions(False))
         return None
 
     async def _action_reminder(self, action: str) -> Reply | None:
