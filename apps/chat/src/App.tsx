@@ -35,6 +35,7 @@ import { PushPrompt } from './components/PushPrompt';
 import { syncNativeSoundsOnStart } from './lib/nativeSounds';
 import { getNotifySound, getRingtone } from './lib/sounds';
 import { RedHeadFrame } from './screens/RedHeadFrame';
+import { LoginConfirmModal } from './redhead/v3/LoginConfirmModal';
 
 // звуки, выбранные в настройках раньше, — в каналы Android-приложения (один раз при запуске)
 syncNativeSoundsOnStart(getNotifySound(), getRingtone());
@@ -348,6 +349,8 @@ function AppContent() {
   return (
     <>
       {beneath}
+      {/* Подтверждение входа в Redline ID прямо в чате (только владельцу); на экране RedHead окно показывает сам сайт RedHead */}
+      {showReadyApp && client && isRedHeadOwner && !redheadRoute && <LoginConfirmModal client={client} />}
       {splashMounted && (
         <SplashOverlay
           text={splashText}

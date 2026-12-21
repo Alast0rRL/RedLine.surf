@@ -1,0 +1,7 @@
+/* Окно «Вход в Redline ID»: и в чате, и на сайте RedHead */
+.rh3-login { width: min(100% - 2 * var(--rl-space-4), 30rem); }
+.rh3-login__text { margin: 0 0 var(--rl-space-3); white-space: pre-wrap; }
+.rh3-login__actions { display: flex; flex-wrap: wrap; gap: var(--rl-space-2); align-items: stretch; }
+.rh3-login__num { min-width: 72px; font-size: var(--rl-text-lg); font-weight: var(--rl-weight-bold); flex: 0 0 auto; }
+.rh3-login__no { margin-left: auto; }
+.rh3-login__reply { margin: 0; font-size: var(--rl-text-md); font-weight: var(--rl-weight-semibold); }
