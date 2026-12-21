@@ -89,11 +89,12 @@ def list_actions(items: list[Reminder]) -> list[dict[str, str]]:
 
 
 def event_actions(rem: Reminder, ev: Event) -> list[dict[str, str]]:
-    """Кнопки под напоминанием: выполнено, отложить, пропустить (префикс rv: как в Telegram)."""
+    """Кнопки под напоминанием: выполнено, отложить, пропустить, мут (префикс rv: как в Telegram)."""
     return [
         {"label": "✅ Выполнено", "action": f"rv:d:{ev.id}"},
         {"label": f"⏰ Отложить на {rem.snooze_min} мин", "action": f"rv:z:{ev.id}"},
         {"label": "⏭ Пропустить", "action": f"rv:s:{ev.id}"},
+        {"label": "🔕 Тише до конца дня", "action": "mu:day"},
     ]
 
 

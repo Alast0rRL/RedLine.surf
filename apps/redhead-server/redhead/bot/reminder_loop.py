@@ -13,6 +13,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from redhead.bot import reminder_texts as T
+from redhead.mute import is_muted
 from redhead.reminders.service import ReminderService
 
 if TYPE_CHECKING:
@@ -43,6 +44,10 @@ async def _handle(reminders: ReminderService, out, tz: str, outbox: "Outbox | No
         log.info("Напоминание %s (%s %s) — без ответа", rem.id, ev.local_date, ev.slot)
         return 0
     if outbox is None:
+        return 0
+    # Мут: напоминание не отправляем, но срабатывание закрываем как без ответа.
+    if await is_muted(reminders.settings):
+        await reminders.expire(ev.id)
         return 0
     text = T.event_text(rem, ev)
     # Канал только Redline: кнопки — действиями ленты, message_id не нужен.

@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
 from redhead.food.service import FoodService
+from redhead.mute import is_muted
 from redhead.settings_repo import Settings
 from redhead.timeutil import from_iso, to_iso
 from redhead.vahta.service import DAY, NIGHT, VahtaService
@@ -214,6 +215,9 @@ class MealPrompt:
         Показ — первое появление и каждое после «Позже». Отмечает push как отправленный."""
         if self.vahta is not None and await self.vahta.is_on():
             return None  # на вахте напоминает свой цикл
+        # Мут: push окна еды не отправляем и не отмечаем.
+        if await is_muted(self.settings):
+            return None
         due = await self.current()
         if due is None:
             return None
