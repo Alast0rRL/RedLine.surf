@@ -603,7 +603,7 @@ function screenData(user) {
     username: user,
     expires: Date.now() + 60 * 1000,
     connections: {
-      'Экран дома': {
+      'home-screen': {
         protocol: 'rdp',
         parameters: {
           hostname: cfg.rdpHost, port: String(cfg.rdpPort || 3389),
