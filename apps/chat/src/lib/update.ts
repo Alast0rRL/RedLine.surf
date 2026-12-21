@@ -2,7 +2,7 @@ import { nativeCheckUpdate, nativeUpdateStatus } from './native';
 
 const POLL_MS = 1000;
 const OLD_APP_MS = 60_000;
-const TOTAL_MS = 180_000;
+const TOTAL_MS = 300_000;
 
 const ERROR_TEXT = 'Не получилось обновить — скачайте APK';
 
@@ -66,8 +66,7 @@ export function startNativeUpdate(
         stop();
         break;
       case 'need_permission':
-        onText('Разрешите Redline устанавливать приложения, вернитесь и нажмите «Обновить» ещё раз', false, true);
-        stop();
+        onText('Разрешите Redline устанавливать приложения и вернитесь — установка продолжится сама', false, false);
         break;
       case 'error':
         onText(ERROR_TEXT, true, false);

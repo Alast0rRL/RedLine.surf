@@ -1,5 +1,6 @@
 package surf.redline.chat
 
+import android.app.Activity
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -13,8 +14,10 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import org.json.JSONObject
 import java.io.File
+import java.lang.ref.WeakReference
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
@@ -49,7 +52,53 @@ object Updater {
     /** Состояние ручного обновления для веб-интерфейса: idle, checking, downloading, installing, confirm, need_permission, latest, done, error. */
     @Volatile var status: String = "idle"
 
+    @Volatile var activity: WeakReference<Activity>? = null   // текущая видимая MainActivity
+    @Volatile var awaitingUser = false   // открыто системное окно (подтверждение или разрешение)
+    @Volatile var pendingManual = false  // пользователь нажал «Проверить обновления»
+
+    fun hasReady(): Boolean = ready?.exists() == true && readyCode > BuildConfig.VERSION_CODE
+
     private fun dir(ctx: Context) = File(ctx.cacheDir, "updates").apply { mkdirs() }
+
+    /** Запуск окна установки: из активной Activity, иначе уведомление. */
+    private fun launch(ctx: Context, intent: Intent, title: String, text: String): Boolean {
+        val a = activity?.get()
+        if (a != null && !a.isFinishing && !a.isDestroyed && Web.foreground) {
+            a.runOnUiThread {
+                try {
+                    a.startActivity(intent)
+                } catch (e: Exception) {
+                    Log.w(TAG, "не открыть окно: ${e.message}")
+                    notify(a.applicationContext, title, text, intent)
+                }
+            }
+            return true
+        }
+        notify(ctx.applicationContext, title, text, intent)
+        return false
+    }
+
+    /** Запасной установщик через системный просмотр APK. */
+    private fun fallbackInstall(ctx: Context) {
+        val file = ready
+        if (file == null || !file.exists()) {
+            status = "error"
+            pendingManual = false
+            return
+        }
+        try {
+            val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
+            val i = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            awaitingUser = launch(ctx, i, "Обновление Redline готово", "Нажмите, чтобы установить новую версию")
+            status = "confirm"
+        } catch (e: Exception) {
+            Log.w(TAG, "запасной установщик не запустился: ${e.message}")
+            status = "error"
+            pendingManual = false
+        }
+    }
 
     /** Приложение открыто: проверить (не чаще раза в 3 ч), скачать, если есть новее. */
     fun check(ctx: Context, force: Boolean = false, installNow: Boolean = false) {
@@ -62,13 +111,19 @@ object Updater {
             try {
                 if (installNow) status = "checking"
                 val info = fetchInfo() ?: run {
-                    if (installNow) status = "error"
+                    if (installNow) {
+                        status = "error"
+                        pendingManual = false
+                    }
                     return@execute
                 }
                 prefs.edit().putLong("checked", now).apply()
                 val code = info.optInt("versionCode")
                 if (code <= BuildConfig.VERSION_CODE) {
-                    if (installNow) status = "latest"
+                    if (installNow) {
+                        status = "latest"
+                        pendingManual = false
+                    }
                     dir(app).listFiles()?.forEach { it.delete() } // старые скачанные версии не нужны
                     return@execute
                 }
@@ -86,7 +141,10 @@ object Updater {
                     if (sha256(file) != sha) {
                         Log.w(TAG, "контрольная сумма не совпала — удаляю")
                         file.delete()
-                        if (installNow) status = "error"
+                        if (installNow) {
+                            status = "error"
+                            pendingManual = false
+                        }
                         return@execute
                     }
                 }
@@ -96,37 +154,38 @@ object Updater {
                 if (installNow) installIfReady(app, manual = true)
             } catch (e: Exception) {
                 Log.w(TAG, "проверка обновления не удалась: ${e.message}")
-                if (installNow) status = "error"
+                if (installNow) {
+                    status = "error"
+                    pendingManual = false
+                }
             }
         }
     }
 
     /** Кнопка «Проверить обновления»: проверить сразу и, как только APK готов, поставить. */
-    fun checkNow(ctx: Context) = check(ctx, force = true, installNow = true)
+    fun checkNow(ctx: Context) {
+        awaitingUser = false
+        pendingManual = true
+        check(ctx, force = true, installNow = true)
+    }
 
     /** Приложение свернули: если обновление скачано — ставим. manual — запрос пользователя, без суточного ограничения. */
     fun installIfReady(ctx: Context, manual: Boolean = false) {
         val file = ready ?: return
         if (installing || readyCode <= BuildConfig.VERSION_CODE) return
+        if (!manual && awaitingUser) return
         val app = ctx.applicationContext
         if (!app.packageManager.canRequestPackageInstalls()) {
-            if (manual && Web.foreground) {
-                // приложение на экране — сразу открываем настройку разрешения, а не уведомление
-                try {
-                    app.startActivity(
-                        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${app.packageName}"))
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                    )
-                } catch (e: Exception) {
-                    Log.w(TAG, "не открыть настройки разрешения: ${e.message}")
-                }
+            if (manual) {
+                val i = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${app.packageName}"))
+                awaitingUser = launch(app, i, "Обновление Redline готово", "Нажмите и разрешите Redline устанавливать обновления")
                 status = "need_permission"
                 return
             }
             // без разрешения «Установка неизвестных приложений» система не даст — просим уведомлением, не чаще раза в сутки
             val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val now = System.currentTimeMillis()
-            if (!manual && now - prefs.getLong("asked", 0) < 24 * 60 * 60 * 1000L) return
+            if (now - prefs.getLong("asked", 0) < 24 * 60 * 60 * 1000L) return
             prefs.edit().putLong("asked", now).apply()
             notify(app, "Обновление Redline готово", "Нажмите и разрешите Redline устанавливать обновления",
                 Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${app.packageName}")))
@@ -147,19 +206,25 @@ object Updater {
                         file.inputStream().use { it.copyTo(out) }
                         s.fsync(out)
                     }
-                    val status = PendingIntent.getBroadcast(
+                    val statusPi = PendingIntent.getBroadcast(
                         app, id,
                         Intent(app, UpdateReceiver::class.java).setAction(ACTION_STATUS),
                         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
                     )
-                    s.commit(status.intentSender)
+                    s.commit(statusPi.intentSender)
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "установка не удалась: ${e.message}")
                 installing = false
-                status = "error"
+                fallbackInstall(app)
             }
         }
+    }
+
+    /** Возврат из настройки разрешения — продолжаем установку. */
+    fun resumeAfterPermission(ctx: Context) {
+        awaitingUser = false
+        installIfReady(ctx, manual = true)
     }
 
     internal fun onStatus(ctx: Context, intent: Intent) {
@@ -168,29 +233,26 @@ object Updater {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 @Suppress("DEPRECATION")
                 val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
-                confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                if (Web.foreground) {
-                    try {
-                        ctx.startActivity(confirm)
-                        status = "confirm"
-                    } catch (e: Exception) {
-                        Log.w(TAG, "не открыть подтверждение: ${e.message}")
-                        notify(ctx, "Обновление Redline готово", "Нажмите, чтобы установить новую версию", confirm)
-                    }
-                } else {
-                    // приложение свёрнуто — окно системы из фона не открыть, показываем уведомление
-                    notify(ctx, "Обновление Redline готово", "Нажмите, чтобы установить новую версию", confirm)
-                }
                 installing = false
+                status = "confirm"
+                awaitingUser = launch(ctx, confirm, "Обновление Redline готово", "Нажмите, чтобы установить новую версию")
             }
             PackageInstaller.STATUS_SUCCESS -> {
                 Log.i(TAG, "обновлено")
+                awaitingUser = false
+                pendingManual = false
                 status = "done"
             }
             else -> {
                 Log.w(TAG, "установка: статус $result ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}")
                 installing = false
-                status = "error"
+                awaitingUser = false
+                if (result == PackageInstaller.STATUS_FAILURE_ABORTED) {
+                    status = "error"
+                    pendingManual = false
+                } else {
+                    fallbackInstall(ctx)
+                }
             }
         }
     }

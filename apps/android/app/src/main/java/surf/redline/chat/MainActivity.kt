@@ -38,6 +38,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import java.lang.ref.WeakReference
 
 class MainActivity : ComponentActivity() {
     companion object {
@@ -230,7 +231,10 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         Web.foreground = true
         web.onResume()
+        Updater.activity = WeakReference(this)
         Updater.check(this)
+        // вернулись из настройки «Установка неизвестных приложений» — продолжаем установку сами
+        if (Updater.pendingManual && Updater.status == "need_permission" && Updater.hasReady() && packageManager.canRequestPackageInstalls()) Updater.resumeAfterPermission(this)
     }
 
     override fun onStop() {
@@ -241,6 +245,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         Web.foreground = false
+        if (Updater.activity?.get() === this) Updater.activity = null
         super.onPause()
     }
 
