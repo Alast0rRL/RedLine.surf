@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MatrixClient } from 'matrix-js-sdk';
 import { Button, Modal, toast } from '../../components/ui';
 import { apiError, doAction, getFeed, type RedHeadItem } from '../api';
+import './login-confirm.css';
 
 /*
  * Окно подтверждения входа в Redline ID поверх главного экрана RedHead. Сервер кладёт в ленту
