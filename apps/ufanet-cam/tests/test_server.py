@@ -44,6 +44,8 @@ class FakeClient:
         self.logged_in = True
         self.login_calls = []
         self.login_error = None
+        self.phone_calls = []
+        self.applied = []
         self._cams = [
             {
                 "id": "42",
@@ -71,6 +73,16 @@ class FakeClient:
         self.login_calls.append((contract, password))
         if self.login_error is not None:
             raise self.login_error
+
+    def phone_init(self, phone):
+        self.phone_calls.append(phone)
+        return {"request_id": "req-1", "phone_to_call": "+73470000000"}
+
+    def phone_contracts(self, request_id):
+        return [{"id": 7, "title": "Договор", "address": "ул. Ленина 1"}]
+
+    def phone_apply(self, request_id, contract_id):
+        self.applied.append((request_id, contract_id))
 
     def snapshot(self, cam_id):
         if not self.logged_in:
@@ -236,3 +248,23 @@ def test_login_ok_but_cameras_fail(server_client):
     assert status == 200
     data = json.loads(body)
     assert data["ok"] is True and "cameras_error" in data
+
+
+def test_phone_flow(server_client):
+    client, host, port = server_client
+    st, _, body = http_post(host, port, "/phone/init", {"phone": "8 (917) 123-45-67"})
+    assert st == 200 and json.loads(body)["phone_to_call"] == "+73470000000"
+    assert client.phone_calls == ["+79171234567"]
+    st, _, body = http_post(host, port, "/phone/check", {"request_id": "req-1"})
+    assert st == 200 and json.loads(body)["contracts"][0]["id"] == 7
+    st, _, body = http_post(host, port, "/phone/apply", {"request_id": "req-1", "contract_id": 7})
+    assert st == 200 and json.loads(body)["ok"] is True
+    assert client.applied == [("req-1", 7)]
+
+
+def test_phone_bad_input(server_client):
+    client, host, port = server_client
+    assert http_post(host, port, "/phone/init", {"phone": "123"})[0] == 400
+    assert http_post(host, port, "/phone/check", {"request_id": "a b"})[0] == 400
+    assert http_post(host, port, "/phone/apply", {"request_id": "r", "contract_id": "7"})[0] == 400
+    assert http_post(host, port, "/phone/init", {"phone": "+79171234567"}, {"Content-Type": "application/json"})[0] == 403

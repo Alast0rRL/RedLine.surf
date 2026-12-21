@@ -263,3 +263,27 @@ def test_camera_cache_non_jwt_token_uses_time_ttl(tmp_path):
     cams3 = client.cameras()
     assert len(opener.calls) == 2
     assert cams3[0]["expires_at"] is None
+
+
+def test_phone_auth_flow_saves_tokens(tmp_path):
+    from ufanet_cam.client import TokenStore, UfanetClient
+    import json as _json
+    calls = []
+    responses = [
+        (200, {"data": {"request_id": "r1", "phone_to_call": "+73470000000"}}),
+        (200, {"data": {"contracts": [{"id": 5, "title": "Д", "addresses": [{"string_view": "ул. 1"}]}]}}),
+        (200, {"data": {"access": "a", "refresh": "b"}}),
+    ]
+    def opener(method, url, headers, body, timeout):
+        calls.append((url, _json.loads(body)))
+        st, b = responses.pop(0)
+        return st, _json.dumps(b).encode()
+    store = TokenStore(str(tmp_path / "t.json"))
+    c = UfanetClient(store, opener=opener)
+    assert c.phone_init("+79170000000")["request_id"] == "r1"
+    assert c.phone_contracts("r1") == [{"id": 5, "title": "Д", "address": "ул. 1"}]
+    c.phone_apply("r1", 5)
+    assert store.load() == {"access": "a", "refresh": "b"}
+    assert calls[0][0].endswith("api/v4/phone_auth/call/init/")
+    assert calls[0][1]["application_id"] == "ru.ufanet.smarthome" and calls[0][1]["country_id"] == 1
+    assert calls[2][1] == {"request_id": "r1", "contract_id": 5}

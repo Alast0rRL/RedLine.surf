@@ -188,6 +188,51 @@ class UfanetClient:
             self._camera_cache = None
             self._camera_cache_at = None
 
+    # ----- Вход по звонку (как в приложении «Уфанет»): телефон → звонок на номер → выбор договора -----
+    PHONE_APPLICATION_ID = "ru.ufanet.smarthome"
+    PHONE_COUNTRY_ID = 1
+
+    def _phone_post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
+        status, payload = self._request("POST", path, json_body=body, auth=False)
+        if status >= 400 or not isinstance(payload, dict):
+            raise UfanetError(f"phone auth failed: {status}")
+        data = payload.get("data")
+        return data if isinstance(data, dict) else {}
+
+    def phone_init(self, phone: str) -> dict[str, str]:
+        data = self._phone_post(
+            "api/v4/phone_auth/call/init/",
+            {"phone": phone, "application_id": self.PHONE_APPLICATION_ID, "country_id": self.PHONE_COUNTRY_ID},
+        )
+        request_id = data.get("request_id")
+        phone_to_call = data.get("phone_to_call")
+        if not request_id or not phone_to_call:
+            raise UfanetError("phone auth failed: unexpected init response")
+        return {"request_id": str(request_id), "phone_to_call": str(phone_to_call)}
+
+    def phone_contracts(self, request_id: str) -> list[dict[str, Any]]:
+        data = self._phone_post("api/v4/phone_auth/call/contact_list/", {"request_id": request_id})
+        out = []
+        for c in data.get("contracts") or []:
+            if not isinstance(c, dict) or c.get("id") is None:
+                continue
+            addrs = [a.get("string_view") for a in (c.get("addresses") or []) if isinstance(a, dict) and a.get("string_view")]
+            out.append({"id": int(c["id"]), "title": str(c.get("title") or ""), "address": ", ".join(addrs)})
+        return out
+
+    def phone_apply(self, request_id: str, contract_id: int) -> None:
+        with self._lock:
+            data = self._phone_post(
+                "api/v4/phone_auth/call/apply/", {"request_id": request_id, "contract_id": int(contract_id)}
+            )
+            access = data.get("access")
+            refresh = data.get("refresh")
+            if not access or not refresh:
+                raise UfanetError("phone auth failed: missing tokens")
+            self._save_tokens(access, refresh)
+            self._camera_cache = None
+            self._camera_cache_at = None
+
     def _camera_fresh(self, cameras: list[dict[str, Any]]) -> bool:
         now = self.clock()
         for cam in cameras:
