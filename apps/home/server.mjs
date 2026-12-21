@@ -609,6 +609,7 @@ function screenData(user) {
           hostname: cfg.rdpHost, port: String(cfg.rdpPort || 3389),
           username: cfg.rdpUser, password: cfg.rdpPass,
           security: 'any', 'ignore-cert': 'true', 'resize-method': 'display-update',
+          ...(cfg.extraParams || {}),
         },
       },
     },
