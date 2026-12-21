@@ -150,6 +150,11 @@ function isCurrent(s: Session): boolean {
   return session === s && !s.ending;
 }
 
+/** Идёт звонок (или звонит) — обновлять страницу нельзя. */
+export function isCallBusy(): boolean {
+  return isBusy();
+}
+
 function isBusy(): boolean {
   return state.phase === 'outgoing' || state.phase === 'incoming' || state.phase === 'connecting'
     || state.phase === 'active' || state.phase === 'reconnecting';
