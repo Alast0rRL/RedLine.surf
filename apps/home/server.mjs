@@ -281,6 +281,8 @@ function serveFile(res, root, rel) {
 const REDHEAD_URL = (process.env.REDHEAD_URL || 'http://127.0.0.1:8765').replace(/\/+$/, '');
 const REDHEAD_USER_HEADER = process.env.REDHEAD_USER_HEADER || 'Remote-User';
 
+const UFANET_CAM_URL = (process.env.UFANET_CAM_URL || 'http://127.0.0.1:8790').replace(/\/+$/, '');
+
 function sendJson(res, status, obj) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(obj));
@@ -338,6 +340,62 @@ async function proxyRedhead(req, res, pathname) {
   } catch {
     sendJson(res, 502, { error: 'RedHead недоступна' });
   }
+}
+
+async function handleCamera(req, res, pathname) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.writeHead(405, { Allow: 'GET' }); res.end(); return;
+  }
+  const user = String(req.headers['remote-user'] || '').trim();
+  if (!user) { sendJson(res, 401, { error: 'нет входа' }); return; }
+
+  if (pathname === '/api/camera') {
+    try {
+      const r = await fetch(UFANET_CAM_URL + '/cameras', { signal: AbortSignal.timeout(8000) });
+      if (r.ok) {
+        const arr = await r.json();
+        const cameras = (Array.isArray(arr) ? arr : []).map((c) => ({
+          id: String(c.id),
+          title: String(c.title || ''),
+        }));
+        sendJson(res, 200, { cameras });
+        return;
+      }
+      if (r.status === 503) { sendJson(res, 503, { cameras: [], error: 'not logged in' }); return; }
+      sendJson(res, 502, { cameras: [], error: 'ufanet error' });
+    } catch {
+      sendJson(res, 502, { cameras: [], error: 'ufanet-cam недоступен' });
+    }
+    return;
+  }
+
+  const m = pathname.match(/^\/api\/camera\/([A-Za-z0-9_.-]{1,64})\/snapshot\.jpg$/);
+  if (m) {
+    try {
+      const r = await fetch(UFANET_CAM_URL + '/cameras/' + encodeURIComponent(m[1]) + '/snapshot.jpg', {
+        signal: AbortSignal.timeout(8000),
+      });
+      if (r.ok) {
+        const buf = Buffer.from(await r.arrayBuffer());
+        res.writeHead(200, {
+          'Content-Type': r.headers.get('content-type') || 'image/jpeg',
+          'Cache-Control': 'no-store',
+        });
+        res.end(buf);
+        return;
+      }
+      if (r.status === 404 || r.status === 503) {
+        sendJson(res, r.status, { error: 'нет снимка' });
+        return;
+      }
+      sendJson(res, 502, { error: 'нет снимка' });
+    } catch {
+      sendJson(res, 502, { error: 'нет снимка' });
+    }
+    return;
+  }
+
+  sendJson(res, 404, { error: 'not found' });
 }
 
 // ---------- Home Assistant (умный дом) ----------
@@ -464,6 +522,10 @@ const server = http.createServer((req, res) => {
   }
   if (pathname === '/api/smart' || pathname === '/api/smart/toggle') {
     handleSmart(req, res, pathname);
+    return;
+  }
+  if (pathname === '/api/camera' || pathname.startsWith('/api/camera/')) {
+    handleCamera(req, res, pathname);
     return;
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); res.end(); return; }

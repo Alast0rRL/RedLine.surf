@@ -190,6 +190,7 @@ rl-red-lines {
   font-size: 14px;
   pointer-events: none;
 }
+.home-camera__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 
 .home-live-badge {
   display: inline-flex;

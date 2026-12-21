@@ -582,8 +582,74 @@ function initRedhead() {
   setInterval(updateRedhead, 60000);
 }
 
+// ===== Камера Уфанет =====
+function initCamera() {
+  try {
+    const box = document.querySelector('.home-camera');
+    if (!box) return;
+    const placeholder = box.querySelector('.home-camera__placeholder');
+    const originalText = placeholder ? placeholder.textContent : '';
+    let img = null;
+
+    function showPlaceholder(text) {
+      if (img) { img.remove(); img = null; }
+      if (placeholder) {
+        placeholder.hidden = false;
+        placeholder.textContent = text;
+      }
+    }
+
+    async function refreshCamera() {
+      if (document.hidden) return;
+      try {
+        const res = await fetch('/api/camera', { cache: 'no-store' });
+        let data = null;
+        try { data = await res.json(); } catch {}
+
+        if (res.ok && data && Array.isArray(data.cameras) && data.cameras.length > 0) {
+          const cam = data.cameras[0];
+          const url = '/api/camera/' + encodeURIComponent(String(cam.id)) + '/snapshot.jpg?t=' + Date.now();
+          const im = new Image();
+          im.onload = () => {
+            if (!img) {
+              img = box.querySelector('.home-camera__img');
+              if (!img) {
+                img = document.createElement('img');
+                img.className = 'home-camera__img';
+                img.alt = 'Камера подъезда';
+                box.append(img);
+              }
+            }
+            img.src = url;
+            if (placeholder) placeholder.hidden = true;
+          };
+          im.onerror = () => {
+            // keep previous image
+          };
+          im.src = url;
+          return;
+        }
+
+        const notLoggedIn = res.status === 503 || (data && data.error === 'not logged in');
+        showPlaceholder(notLoggedIn ? 'Камера не подключена: нужен вход в Уфанет на сервере' : originalText);
+      } catch {
+        showPlaceholder(originalText);
+      }
+    }
+
+    refreshCamera();
+    setInterval(refreshCamera, 5000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) refreshCamera();
+    });
+  } catch {
+    // camera widget must not break other cards
+  }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   initRedhead();
+  initCamera();
   initMonitor();
   initWeather();
   initTabs();
