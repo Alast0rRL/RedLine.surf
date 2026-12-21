@@ -590,6 +590,76 @@ function initCamera() {
     const placeholder = box.querySelector('.home-camera__placeholder');
     const originalText = placeholder ? placeholder.textContent : '';
     let img = null;
+    let form = null;
+
+    // Форма входа в Уфанет (пароль не хранится — только токены в ufanet-cam)
+    function buildForm() {
+      const f = document.createElement('form');
+      f.className = 'home-camera__login';
+      f.autocomplete = 'off';
+      const title = document.createElement('p');
+      title.className = 'home-camera__login-title';
+      title.textContent = 'Вход в Уфанет';
+      const contract = document.createElement('input');
+      contract.name = 'contract';
+      contract.className = 'rl-input';
+      contract.inputMode = 'numeric';
+      contract.placeholder = 'Номер договора';
+      contract.required = true;
+      const pass = document.createElement('input');
+      pass.name = 'password';
+      pass.type = 'password';
+      pass.className = 'rl-input';
+      pass.placeholder = 'Пароль';
+      pass.autocomplete = 'current-password';
+      pass.required = true;
+      const btn = document.createElement('button');
+      btn.type = 'submit';
+      btn.className = 'rl-btn rl-btn--sm rl-btn--primary';
+      btn.textContent = 'Войти';
+      const note = document.createElement('p');
+      note.className = 'home-camera__login-note';
+      note.textContent = 'Пароль не сохраняется — хранятся только токены Уфанета.';
+      const msg = document.createElement('p');
+      msg.className = 'home-camera__login-msg';
+      msg.setAttribute('aria-live', 'polite');
+      f.append(title, contract, pass, btn, note, msg);
+      f.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        btn.disabled = true;
+        msg.textContent = 'Входим…';
+        try {
+          const res = await fetch('/api/camera/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Home': '1' },
+            body: JSON.stringify({ contract: contract.value.trim(), password: pass.value }),
+          });
+          let data = null;
+          try { data = await res.json(); } catch {}
+          if (res.ok) {
+            msg.textContent = 'Готово, загружаем камеру…';
+            pass.value = '';
+            if (document.activeElement) document.activeElement.blur();
+            refreshCamera();
+          } else {
+            msg.textContent = (data && data.error) || 'Не получилось войти';
+          }
+        } catch {
+          msg.textContent = 'Не получилось войти';
+        } finally {
+          pass.value = '';
+          btn.disabled = false;
+        }
+      });
+      return f;
+    }
+
+    function showForm(on) {
+      if (!on) { if (form) form.hidden = true; return; }
+      if (!form) { form = buildForm(); box.append(form); }
+      form.hidden = false;
+      if (placeholder) placeholder.hidden = true;
+    }
 
     function showPlaceholder(text) {
       if (img) { img.remove(); img = null; }
@@ -601,6 +671,8 @@ function initCamera() {
 
     async function refreshCamera() {
       if (document.hidden) return;
+      // Пока владелец вводит договор/пароль, карточку не перерисовываем
+      if (form && !form.hidden && form.contains(document.activeElement)) return;
       try {
         const res = await fetch('/api/camera', { cache: 'no-store' });
         let data = null;
@@ -622,6 +694,7 @@ function initCamera() {
             }
             img.src = url;
             if (placeholder) placeholder.hidden = true;
+            showForm(false);
           };
           im.onerror = () => {
             // keep previous image
@@ -631,9 +704,11 @@ function initCamera() {
         }
 
         const notLoggedIn = res.status === 503 || (data && data.error === 'not logged in');
-        showPlaceholder(notLoggedIn ? 'Камера не подключена: нужен вход в Уфанет на сервере' : originalText);
+        showPlaceholder(notLoggedIn ? 'Камера не подключена: нужен вход в Уфанет' : originalText);
+        showForm(notLoggedIn);
       } catch {
         showPlaceholder(originalText);
+        showForm(false);
       }
     }
 

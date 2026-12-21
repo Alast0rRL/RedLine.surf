@@ -343,6 +343,36 @@ async function proxyRedhead(req, res, pathname) {
 }
 
 async function handleCamera(req, res, pathname) {
+  if (pathname === '/api/camera/login') {
+    // Вход в Уфанет из карточки: договор и пароль идут только в ufanet-cam, не логируются.
+    if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end(); return; }
+    const user = String(req.headers['remote-user'] || '').trim();
+    if (!user) { sendJson(res, 401, { error: 'нет входа' }); return; }
+    const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (req.headers['x-home'] !== '1' || ct !== 'application/json') { sendJson(res, 403, { error: 'запрещено' }); return; }
+    let raw;
+    try { raw = await readBody(req, 4096); } catch { sendJson(res, 413, { error: 'слишком большой запрос' }); return; }
+    let parsed;
+    try { parsed = JSON.parse(raw); } catch { sendJson(res, 400, { error: 'неверный JSON' }); return; }
+    const contract = String((parsed && parsed.contract) || '').trim();
+    const password = String((parsed && parsed.password) || '');
+    if (!contract || !password) { sendJson(res, 400, { error: 'нужны договор и пароль' }); return; }
+    try {
+      const r = await fetch(UFANET_CAM_URL + '/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Home': '1' },
+        body: JSON.stringify({ contract, password }),
+        signal: AbortSignal.timeout(25000),
+      });
+      if (r.ok) sendJson(res, 200, { ok: true });
+      else if (r.status === 401) sendJson(res, 401, { error: 'Неверный договор или пароль' });
+      else if (r.status === 400) sendJson(res, 400, { error: 'Проверьте договор и пароль' });
+      else sendJson(res, 502, { error: 'Уфанет не отвечает, попробуйте позже' });
+    } catch {
+      sendJson(res, 502, { error: 'Уфанет не отвечает, попробуйте позже' });
+    }
+    return;
+  }
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { Allow: 'GET' }); res.end(); return;
   }
