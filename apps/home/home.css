@@ -199,7 +199,7 @@ rl-red-lines {
 }
 .home-camera__login[hidden] { display: none; }
 .home-camera__login .rl-input { width: 100%; box-sizing: border-box; }
-.home-camera__login-title { margin: 0; font-weight: 600; color: var(--rl-color-text); }
+.home-camera__login-title { margin: 0; font-weight: 600; color: #fff; }
 .home-camera__login-note, .home-camera__login-msg { margin: 0; font-size: 12px; color: var(--rl-color-text-muted); }
 
 .home-live-badge {
@@ -789,3 +789,6 @@ rl-red-lines {
 .home-smart__link { color: var(--rl-red-500); font-weight: 700; }
 .home-smart__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 20px; align-content: start; }
 .home-smart__grid .home-device { min-height: 190px; }
+.home-camera__placeholder[hidden] { display: none; }
+/* С формой входа карточке нужно место (на телефоне она низкая) */
+.home-camera:has(.home-camera__login:not([hidden])) { min-height: 300px; }
