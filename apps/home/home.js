@@ -135,7 +135,9 @@ function renderCity(box, d) {
   const hours = box.querySelectorAll('.home-weather__hour');
   parts.forEach((idx, k) => {
     const el = hours[k];
-    if (!el || !idx.length) return;
+    if (!el) return;
+    el.classList.toggle('is-empty', !idx.length);
+    if (!idx.length) { el.querySelector('.home-weather__hour-temp').textContent = 'нет данных'; el.querySelector('.home-weather__hour-icon').innerHTML = ''; return; }
     const temps = idx.map(i => H.temperature_2m[i]);
     const t = k === 0 ? Math.max(...temps) : Math.min(...temps);
     const codes = idx.map(i => H.weather_code[i]);
@@ -154,12 +156,16 @@ async function updateWeather() {
     const data = await res.json();
     const list = Array.isArray(data) ? data : [data];
     document.querySelectorAll('.home-weather__city').forEach((box, i) => {
-      if (list[i]) renderCity(box, list[i]);
+      try { if (list[i]) renderCity(box, list[i]); } catch (e) { console.error('Погода: город', i, e); }
     });
   } catch (err) {
-    // Оставляем демо-значения
     console.error('Погода: не удалось загрузить', err);
   }
+  // Где прогноз так и не пришёл — понятная подпись вместо «…» и пустых значков
+  document.querySelectorAll('.home-weather__hour').forEach((el) => {
+    const t = el.querySelector('.home-weather__hour-temp');
+    if (t.textContent === '…') { t.textContent = 'нет данных'; el.classList.add('is-empty'); }
+  });
 }
 
 function initWeather() {

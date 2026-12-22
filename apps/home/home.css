@@ -1090,3 +1090,8 @@ rl-red-lines {
   .home-card--span .home-food__input, .home-card--span .home-food__btn { height: 30px; }
   .home-card--span .home-food__btn { width: 30px; }
 }
+/* Значки «День/Ночь» без красного — спокойный цвет текста; пока нет данных — без пустых квадратиков */
+.home-weather__hour:first-child .home-weather__hour-icon { color: var(--rl-color-text); }
+.home-weather__hour-icon:empty { visibility: hidden; }
+.home-weather__hour-icon svg { display: block; width: 18px; height: 18px; }
+.home-weather__hour.is-empty .home-weather__hour-temp { font-weight: 400; color: var(--rl-color-text-muted); font-size: 10px; }
