@@ -868,3 +868,20 @@ rl-red-lines {
 @media (max-width: 1099px) { .rl-nav__cta.home-screen-cta { display: inline-flex !important; padding: 8px 10px; letter-spacing: .04em; } }
 
 .home-call-cta[hidden], .home-call-btn[hidden], .home-screen-cta[hidden] { display: none !important; }
+
+/* Выбор камеры в шапке карточки */
+.home-camera__select {
+  width: auto; min-width: 0; max-width: 60%; min-height: 2.25rem; margin-right: auto;
+  padding: 4px 32px 4px 12px; font-size: 13px; cursor: pointer; appearance: none; -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23e53935' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center;
+}
+.home-camera__select option { color: #111; background: #fff; }
+.home-camera__play {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3;
+  padding: 12px 22px; border-radius: 999px; border: 0; cursor: pointer;
+  background: var(--rl-red-500); color: #fff; font-weight: 700; font-size: 15px;
+}
+/* Карточки не сливаются с фоном: тонкая приглушённая обводка фирменным красным (обе темы) */
+.home-card.rl-card { border-color: rgb(var(--rl-red-500-rgb) / .28); box-shadow: 0 1px 0 rgb(var(--rl-red-500-rgb) / .06), 0 8px 24px rgb(0 0 0 / .18); }
+.home-card.rl-card:hover { border-color: rgb(var(--rl-red-500-rgb) / .42); }

@@ -583,6 +583,24 @@ function initRedhead() {
 }
 
 // ===== Камера Уфанет =====
+// Открытая давно вкладка сама подтягивает новую версию Home (иначе на телефоне остаётся старый код)
+function initAutoReload() {
+  const mine = (document.querySelector('script[src*="home.js"]') || {}).src || '';
+  const cur = (mine.match(/[?&]v=([^&]+)/) || [])[1];
+  if (!cur) return;
+  const check = async () => {
+    if (document.hidden) return;
+    try {
+      const html = await (await fetch('/', { cache: 'no-store', credentials: 'same-origin' })).text();
+      const v = (html.match(/home\.js\?v=([^"'&]+)/) || [])[1];
+      if (v && v !== cur) location.reload();
+    } catch {}
+  };
+  setInterval(check, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+}
+initAutoReload();
+
 function initCamera() {
   try {
     const box = document.querySelector('.home-camera');
@@ -918,6 +936,17 @@ function initCamera() {
           v.src = src;
         } else { videoFailed(); return; }
         v.play().catch(() => {});
+        // Автозапуск заблокирован (экономия заряда/трафика на телефоне) — кнопка «Смотреть»
+        window.setTimeout(() => {
+          if (video !== v || videoOk || !v.paused) return;
+          const play = document.createElement('button');
+          play.type = 'button';
+          play.className = 'home-camera__play';
+          play.textContent = '▶ Смотреть видео';
+          play.addEventListener('click', () => { v.play().catch(() => {}); play.remove(); });
+          v.addEventListener('playing', () => play.remove(), { once: true });
+          box.append(play);
+        }, 6000);
       } catch { videoFailed(); }
     }
     // Застыло (нет кадров > 20 с) — перезапуск
@@ -928,6 +957,47 @@ function initCamera() {
       lastT = video.currentTime;
       if (stuck >= 20) { stuck = 0; videoFailed(); retryAt = 0; refreshCamera(); }
     }, 5000);
+
+    // ---- Выбор камеры договора: выпадающий список в шапке карточки, выбор запоминается ----
+    const CAM_KEY = 'rl.home.camera';
+    let camSelect = null;
+    const head = box.closest('.home-card') && box.closest('.home-card').querySelector('.home-card__head');
+    const headTitle = head && head.querySelector('.home-card__title');
+    function pickCamera(cams) {
+      let saved = '';
+      try { saved = localStorage.getItem(CAM_KEY) || ''; } catch {}
+      const cam = cams.find((c) => String(c.id) === saved) || cams[0];
+      const sig = cams.map((c) => c.id + '\u0001' + (c.title || '')).join('\u0002');
+      if (cams.length > 1 && head) {
+        if (!camSelect) {
+          camSelect = document.createElement('select');
+          camSelect.className = 'rl-input home-camera__select';
+          camSelect.setAttribute('aria-label', 'Камера');
+          camSelect.addEventListener('change', () => {
+            try { localStorage.setItem(CAM_KEY, camSelect.value); } catch {}
+            stopVideo();
+            retryAt = 0;
+            if (img) { img.remove(); img = null; }
+            if (placeholder) { placeholder.hidden = false; placeholder.textContent = 'Подключаем камеру…'; }
+            setBadge(false, 'Камера');
+            refreshCamera();
+          });
+          if (headTitle) headTitle.after(camSelect); else head.prepend(camSelect);
+        }
+        if (camSelect.dataset.sig !== sig) {
+          camSelect.dataset.sig = sig;
+          camSelect.replaceChildren(...cams.map((c, i) => {
+            const o = document.createElement('option');
+            o.value = String(c.id);
+            o.textContent = c.title || ('Камера ' + (i + 1));
+            return o;
+          }));
+        }
+        camSelect.value = String(cam.id);
+      }
+      if (headTitle) headTitle.textContent = 'Камера' + (cams.length > 1 ? '' : (cam.title ? ' · ' + cam.title : ' · Подъезд'));
+      return cam;
+    }
 
     function showPlaceholder(text) {
       stopVideo();
@@ -948,7 +1018,7 @@ function initCamera() {
         try { data = await res.json(); } catch {}
 
         if (res.ok && data && Array.isArray(data.cameras) && data.cameras.length > 0) {
-          const cam = data.cameras[0];
+          const cam = pickCamera(data.cameras);
           startVideo(String(cam.id));
           if (videoOk) return; // идёт живое видео — снимки не нужны
           const url = '/api/camera/' + encodeURIComponent(String(cam.id)) + '/snapshot.jpg?t=' + Date.now();
