@@ -746,7 +746,7 @@ async function handleSmart(req, res, pathname) {
 
 // ===== «Экран сервера»: вход в Guacamole (RDP к экрану дома) по Redline ID, без отдельных паролей =====
 // Ключ JSON-входа Guacamole и учётка RDP лежат только на сервере (/run/secrets/screen.json, 0400) и в браузер не попадают:
-// Home шифрует их одноразовым блоком (живёт 60 с) и отправляет на /screen/?data=… (тот же сайт, тоже за Redline ID).
+// Home шифрует их одноразовым блоком (живёт 12 ч — чтобы вкладка могла переподключаться) и отправляет на /screen/?data=… (тот же сайт, тоже за Redline ID).
 const SCREEN_SECRET_FILE = process.env.SCREEN_SECRET_FILE || '/run/secrets/screen.json';
 const SCREEN_ALLOWED_USER = process.env.SCREEN_ALLOWED_USER || 'admin';
 function screenData(user) {
@@ -754,7 +754,10 @@ function screenData(user) {
   const key = Buffer.from(cfg.jsonSecretKey, 'hex');
   const json = Buffer.from(JSON.stringify({
     username: user,
-    expires: Date.now() + 60 * 1000,
+    // Срок жизни входа = сколько вкладка может переподключаться. При 60 с любой обрыв (телефон уснул, сменилась сеть)
+    // заканчивался «Соединение не существует»: Guacamole отдаёт соединения из входа JSON только до его срока.
+    // Ссылка по-прежнему открывается только на /screen/* за Redline ID и только для владельца.
+    expires: Date.now() + 12 * 60 * 60 * 1000,
     connections: {
       // vnc: мост FreeRDP -> VNC (redline-screen-bridge); rdp: напрямую в GNOME Remote Desktop
       'home-screen': cfg.protocol === 'vnc' ? {
