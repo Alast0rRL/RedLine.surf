@@ -896,16 +896,20 @@ function initCamera() {
       retryAt = Date.now() + 15000; // снимки продолжают обновляться, видео пробуем снова через 15 с
     }
     async function startVideo(id) {
-      if (liveId === id || Date.now() < retryAt || document.hidden) return;
-      liveId = id;
-      const src = '/api/camera/' + encodeURIComponent(id) + '/live.m3u8';
+      const key = archiveFrom ? id + '@' + archiveFrom : id;
+      if (liveId === key || Date.now() < retryAt || document.hidden) return;
+      liveId = key;
+      const isArchive = !!archiveFrom;
+      const src = '/api/camera/' + encodeURIComponent(id) + (isArchive ? '/archive.m3u8?from=' + archiveFrom + '&dur=3600' : '/live.m3u8');
       const v = document.createElement('video');
       v.className = 'home-camera__video';
       v.muted = true;
       v.autoplay = true;
       v.playsInline = true;
       v.setAttribute('playsinline', '');
-      v.setAttribute('aria-label', 'Камера подъезда, живое видео');
+      v.setAttribute('aria-label', isArchive ? 'Камера, запись из архива' : 'Камера, живое видео');
+      if (isArchive) v.controls = true; // перемотка по часу записи — штатной шкалой плеера
+      box.classList.toggle('is-archive', isArchive);
       video = v;
       box.append(v);
       buildControls();
@@ -915,7 +919,7 @@ function initCamera() {
         if (video !== v) return;
         videoOk = true;
         box.classList.add('is-video');
-        setBadge(true);
+        if (isArchive) setBadge(false, 'Архив'); else setBadge(true);
         if (placeholder) placeholder.hidden = true;
         showForm(false);
       });
@@ -958,6 +962,82 @@ function initCamera() {
       if (stuck >= 20) { stuck = 0; videoFailed(); retryAt = 0; refreshCamera(); }
     }, 5000);
 
+    // ---- Архив выбранной камеры: время начала -> час записи (VOD через Home), «Прямой эфир» — назад ----
+    let archiveFrom = 0;
+    let currentCamId = '';
+    const card = box.closest('.home-card');
+    const archiveBtn = card && [...card.querySelectorAll('.home-card__actions button')].find((b) => b.textContent.trim() === 'Архив');
+    let arcPanel = null;
+    const pad2 = (n) => String(n).padStart(2, '0');
+    const toLocalInput = (sec) => { const d = new Date(sec * 1000); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + 'T' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()); };
+    function restartVideo() {
+      stopVideo();
+      retryAt = 0;
+      if (img) { img.remove(); img = null; }
+      if (placeholder) { placeholder.hidden = false; placeholder.textContent = archiveFrom ? 'Загружаем запись…' : 'Подключаем камеру…'; }
+      setBadge(false, archiveFrom ? 'Архив' : 'Камера');
+      refreshCamera();
+    }
+    function buildArchivePanel() {
+      const pnl = document.createElement('div');
+      pnl.className = 'home-camera-archive';
+      pnl.hidden = true;
+      const lbl = document.createElement('label');
+      lbl.className = 'home-camera-archive__label';
+      lbl.textContent = 'Запись с';
+      const inp = document.createElement('input');
+      inp.type = 'datetime-local';
+      inp.className = 'rl-input home-camera-archive__time';
+      const go = document.createElement('button');
+      go.type = 'button';
+      go.className = 'rl-btn rl-btn--sm rl-btn--primary';
+      go.textContent = 'Смотреть';
+      const quick = document.createElement('div');
+      quick.className = 'home-camera-archive__quick';
+      const msg = document.createElement('p');
+      msg.className = 'home-camera-archive__msg';
+      const play = (sec) => {
+        archiveFrom = Math.floor(sec);
+        inp.value = toLocalInput(archiveFrom);
+        msg.textContent = 'Час записи с ' + new Date(archiveFrom * 1000).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + '. Перематывайте шкалой плеера.';
+        restartVideo();
+      };
+      for (const [t, sec] of [['−15 мин', 900], ['−1 ч', 3600], ['−3 ч', 10800], ['−12 ч', 43200]]) {
+        const q = document.createElement('button');
+        q.type = 'button';
+        q.className = 'rl-btn rl-btn--sm';
+        q.textContent = t;
+        q.addEventListener('click', () => play(Date.now() / 1000 - sec));
+        quick.append(q);
+      }
+      go.addEventListener('click', () => { const t = new Date(inp.value).getTime(); if (t) play(t / 1000); });
+      lbl.append(inp);
+      pnl.append(lbl, go, quick, msg);
+      pnl.load = async () => {
+        msg.textContent = 'Проверяем архив…';
+        try {
+          const r = await fetch('/api/camera/' + encodeURIComponent(currentCamId) + '/archive/range', { cache: 'no-store' });
+          const d = r.ok ? await r.json() : null;
+          if (!d || !d.from) { msg.textContent = 'Архив этой камеры недоступен.'; return false; }
+          inp.min = toLocalInput(d.from);
+          inp.max = toLocalInput(d.to);
+          const days = Math.max(1, Math.round((d.to - d.from) / 86400));
+          msg.textContent = 'Архив хранится ' + days + ' дн. Выберите время или кнопку ниже.';
+          if (!inp.value) inp.value = toLocalInput(d.to - 3600);
+          return true;
+        } catch { msg.textContent = 'Архив не отвечает, попробуйте позже.'; return false; }
+      };
+      return pnl;
+    }
+    function setArchiveMode(on) {
+      if (!arcPanel) { arcPanel = buildArchivePanel(); box.after(arcPanel); }
+      arcPanel.hidden = !on;
+      if (archiveBtn) { archiveBtn.textContent = on ? 'Прямой эфир' : 'Архив'; archiveBtn.classList.toggle('rl-btn--primary', on); }
+      if (on) { arcPanel.load(); }
+      else if (archiveFrom) { archiveFrom = 0; restartVideo(); }
+    }
+    if (archiveBtn) archiveBtn.addEventListener('click', () => setArchiveMode(!arcPanel || arcPanel.hidden));
+
     // ---- Выбор камеры договора: выпадающий список в шапке карточки, выбор запоминается ----
     const CAM_KEY = 'rl.home.camera';
     let camSelect = null;
@@ -967,6 +1047,8 @@ function initCamera() {
       let saved = '';
       try { saved = localStorage.getItem(CAM_KEY) || ''; } catch {}
       const cam = cams.find((c) => String(c.id) === saved) || cams[0];
+      if (currentCamId && currentCamId !== String(cam.id) && arcPanel && !arcPanel.hidden) { currentCamId = String(cam.id); arcPanel.load(); }
+      currentCamId = String(cam.id);
       const sig = cams.map((c) => c.id + '\u0001' + (c.title || '')).join('\u0002');
       if (cams.length > 1 && head) {
         if (!camSelect) {

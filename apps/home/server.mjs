@@ -494,6 +494,64 @@ async function handleCamera(req, res, pathname) {
     return;
   }
 
+  // Архив камеры (DVR Уфанета, ключ token_r — только на сервере): диапазон, VOD-плейлист на час, сегменты
+  const arc = pathname.match(/^\/api\/camera\/([A-Za-z0-9_.-]{1,64})\/(?:archive\/range|archive\.m3u8|aseg\/(\d{4}\/\d{2}\/\d{2}\/\d{2}\/[A-Za-z0-9_.~-]{1,120}\.ts))$/);
+  if (arc) {
+    try {
+      const s = await fetch(UFANET_CAM_URL + '/cameras/' + encodeURIComponent(arc[1]) + '/stream', { signal: AbortSignal.timeout(8000) });
+      if (!s.ok) { sendJson(res, s.status === 503 || s.status === 404 ? s.status : 502, { error: 'нет архива' }); return; }
+      const info = await s.json();
+      if (!info.dvr) { sendJson(res, 404, { error: 'архив недоступен' }); return; }
+      const u = new URL(String(info.dvr));
+      if (u.protocol !== 'https:' || !/\.ufanet\.ru$/.test(u.hostname)) { sendJson(res, 502, { error: 'нет архива' }); return; }
+      const token = u.searchParams.get('token') || '';
+      const base = u.origin + u.pathname.replace(/\/index\.m3u8$/, '');
+      const get = (p, ms) => fetch(base + '/' + p + '?token=' + encodeURIComponent(token), { signal: AbortSignal.timeout(ms), headers: { 'User-Agent': 'okhttp/4.9.0' } });
+      if (arc[2]) {
+        const dir = CAM_VARIANT.get(arc[1]) || '0';
+        const r = await get(dir + '/' + arc[2], 20000);
+        if (!r.ok) { sendJson(res, 502, { error: 'нет сегмента' }); return; }
+        const buf = Buffer.from(await r.arrayBuffer());
+        res.writeHead(200, { 'Content-Type': 'video/mp2t', 'Cache-Control': 'private, max-age=3600' });
+        res.end(buf);
+        return;
+      }
+      if (pathname.endsWith('/range')) {
+        const r = await get('recording_status.json', 8000);
+        const j = r.ok ? await r.json().catch(() => null) : null;
+        const rec = j && (j[arc[1]] || Object.values(j)[0]);
+        if (!rec || !Number.isFinite(rec.from) || !Number.isFinite(rec.to)) { sendJson(res, 404, { error: 'архив недоступен' }); return; }
+        sendJson(res, 200, { from: rec.from, to: rec.to });
+        return;
+      }
+      const q = new URL(req.url, 'http://x').searchParams;
+      const from = Math.floor(Number(q.get('from')));
+      const dur = Math.min(3600, Math.max(60, Math.floor(Number(q.get('dur')) || 3600)));
+      if (!Number.isFinite(from) || from < 1e9) { sendJson(res, 400, { error: 'нужно время from' }); return; }
+      const mr = await get('index-' + from + '-' + dur + '.m3u8', 10000);
+      if (!mr.ok) { sendJson(res, mr.status === 404 ? 404 : 502, { error: 'нет записи на это время' }); return; }
+      const variant = (await mr.text()).split('\n').map((l) => l.trim()).find((l) => l && !l.startsWith('#')) || '';
+      const vpath = variant.split('?')[0];
+      const vm = vpath.match(/^([A-Za-z0-9_-]{1,16})\/index-\d+-\d+\.m3u8$/);
+      if (!vm) { sendJson(res, 502, { error: 'нет записи на это время' }); return; }
+      CAM_VARIANT.set(arc[1], vm[1]);
+      const vr = await get(vpath, 15000);
+      if (!vr.ok) { sendJson(res, 502, { error: 'нет записи на это время' }); return; }
+      const out = (await vr.text()).split('\n').map((l) => {
+        const t = l.trim();
+        if (!t || t.startsWith('#')) return t;
+        const name = t.split('?')[0];
+        return /^\d{4}\/\d{2}\/\d{2}\/\d{2}\/[A-Za-z0-9_.~-]{1,120}\.ts$/.test(name) ? 'aseg/' + name : '';
+      }).join('\n');
+      res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl', 'Cache-Control': 'no-store' });
+      res.end(out);
+    } catch (e) {
+      console.log(`camera archive: ${e && e.name}`);
+      sendJson(res, 502, { error: 'нет архива' });
+    }
+    return;
+  }
+
   const m = pathname.match(/^\/api\/camera\/([A-Za-z0-9_.-]{1,64})\/snapshot\.jpg$/);
   if (m) {
     try {
