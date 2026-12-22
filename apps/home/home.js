@@ -3,7 +3,7 @@
  * Данные: мониторинг, RedHead и умный дом с локального API.
  */
 
-const TABS = document.querySelectorAll('.rl-nav__link[role="tab"]');
+const TABS = document.querySelectorAll('.home-tab[role="tab"]');
 const PANELS = document.querySelectorAll('.home-panel[role="tabpanel"]');
 const CLOCK_TIME = document.getElementById('clockTime');
 const CLOCK_DATE = document.getElementById('clockDate');
@@ -58,7 +58,7 @@ function initStatusCard() {
 
 // ===== Погода: Open-Meteo, 3 города одним запросом, без ключа =====
 const WEATHER_URL = 'https://api.open-meteo.com/v1/forecast?latitude=60.7585,59.9386,54.4815&longitude=72.8364,30.3141,53.4710'
-  + '&current=temperature_2m,weather_code,wind_speed_10m&hourly=temperature_2m,weather_code'
+  + '&current=temperature_2m,weather_code,wind_speed_10m&hourly=temperature_2m,weather_code,is_day'
   + '&wind_speed_unit=ms&timezone=auto&forecast_days=2';
 
 function fmtTemp(t) {
@@ -94,17 +94,29 @@ function renderCity(box, d) {
   box.querySelector('.home-weather__temp').textContent = fmtTemp(cur.temperature_2m);
   box.querySelector('.home-weather__desc').textContent =
     weatherText(cur.weather_code) + ', ' + Math.round(cur.wind_speed_10m) + ' м/с';
-  // 4 ближайшие точки с шагом 3 часа, начиная со следующего часа (время в поясе города)
-  const times = d.hourly.time;
-  let start = times.findIndex(t => t > cur.time);
+  // День и ночь: ближайший светлый отрезок (макс. температура) и ближайшая ночь (мин.) — без почасовой росписи
+  const H = d.hourly;
+  const times = H.time;
+  let start = times.findIndex(t => t >= cur.time.slice(0, 13));
   if (start < 0) start = 0;
+  const span = (day) => {
+    let i = start;
+    while (i < times.length && !!H.is_day[i] !== day) i++;
+    const idx = [];
+    while (i < times.length && !!H.is_day[i] === day) idx.push(i++);
+    return idx;
+  };
+  const parts = [span(true), span(false)];
   const hours = box.querySelectorAll('.home-weather__hour');
-  hours.forEach((el, i) => {
-    const idx = start + i * 3;
-    if (idx >= times.length) return;
-    el.querySelector('.home-weather__hour-time').textContent = times[idx].slice(11, 13) + ':00';
-    el.querySelector('.home-weather__hour-temp').textContent = fmtTemp(d.hourly.temperature_2m[idx]);
-    el.querySelector('.home-weather__hour-icon').textContent = weatherIcon(d.hourly.weather_code[idx]);
+  parts.forEach((idx, k) => {
+    const el = hours[k];
+    if (!el || !idx.length) return;
+    const temps = idx.map(i => H.temperature_2m[i]);
+    const t = k === 0 ? Math.max(...temps) : Math.min(...temps);
+    const codes = idx.map(i => H.weather_code[i]);
+    const code = codes.sort((x, y) => codes.filter(c => c === y).length - codes.filter(c => c === x).length)[0];
+    el.querySelector('.home-weather__hour-temp').textContent = fmtTemp(t);
+    el.querySelector('.home-weather__hour-icon').textContent = weatherIcon(code);
   });
 }
 
@@ -393,7 +405,7 @@ function startSmartPolling() {
   loadSmart();
   if (smartTimer) clearInterval(smartTimer);
   smartTimer = setInterval(() => {
-    const active = document.querySelector('.rl-nav__link[role="tab"][aria-selected="true"]');
+    const active = document.querySelector('.home-tab[role="tab"][aria-selected="true"]');
     if (active && active.dataset.panel === 'smart') loadSmart();
   }, 30000);
 }

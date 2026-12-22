@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Redline Home</title>
   <link rel="stylesheet" href="/ui/index.css">
-  <link rel="stylesheet" href="./home.css?v=20261222l">
+  <link rel="stylesheet" href="./home.css?v=20261222m">
   <script type="module">
     import { initTheme } from '/ui/theme.js';
     initTheme();
@@ -16,10 +16,10 @@
   <header class="rl-nav home-nav">
     <div class="rl-nav__inner">
       <h1 class="rl-nav__logo">Redline <span>Home</span></h1>
-      <nav class="rl-nav__links" role="tablist" aria-label="Основные разделы">
-        <button class="rl-nav__link" role="tab" aria-selected="true" data-panel="main" tabindex="0">Главная</button>
-        <button class="rl-nav__link" role="tab" aria-selected="false" data-panel="smart" tabindex="-1">Умный дом</button>
-        <button class="rl-nav__link" role="tab" aria-selected="false" data-panel="monitor" tabindex="-1">Мониторинг</button>
+      <nav class="home-tabs" role="tablist" aria-label="Основные разделы">
+        <button class="rl-goo__tab home-tab" role="tab" aria-selected="true" data-panel="main" tabindex="0">Главная</button>
+        <button class="rl-goo__tab home-tab" role="tab" aria-selected="false" data-panel="smart" tabindex="-1">Умный дом</button>
+        <button class="rl-goo__tab home-tab" role="tab" aria-selected="false" data-panel="monitor" tabindex="-1">Мониторинг</button>
       </nav>
       <div class="home-nav__right">
         <div class="home-clock" aria-live="polite">
@@ -38,8 +38,7 @@
   <div class="home">
     <main class="home-panels">
       <section class="home-panel" role="tabpanel" data-panel="main">
-        <h2 class="home-section" style="grid-column: 1 / 11; grid-row: 1;">Дом</h2>
-        <article class="rl-card home-card home-card--media" style="grid-column: 1 / 6; grid-row: 2 / 4;">
+        <article class="rl-card home-card home-card--media" style="grid-column: 1 / 8; grid-row: 1 / 5;">
           <header class="home-card__head">
             <h2 class="home-card__title">Камера · Подъезд</h2>
             <span class="home-live-badge is-off"><span class="home-live-badge__dot"></span><span class="home-live-badge__text">Загрузка</span></span>
@@ -54,7 +53,7 @@
           </footer>
         </article>
 
-        <article class="rl-card home-card" style="grid-column: 6 / 11; grid-row: 2;">
+        <article class="rl-card home-card home-card--weather" style="grid-column: 8 / 13; grid-row: 1;">
           <header class="home-card__head">
             <h2 class="home-card__title">Погода</h2>
           </header>
@@ -63,24 +62,24 @@
               <div class="home-weather__name">Пыть-Ях</div>
               <div class="home-weather__temp">−24°</div>
               <div class="home-weather__desc">Снег</div>
-              <div class="home-weather__hourly" role="list" aria-label="Прогноз: Пыть-Ях"><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div></div>
+              <div class="home-weather__hourly" role="list" aria-label="Прогноз: Пыть-Ях"><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">День</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">Ночь</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div></div>
             </div>
             <div class="home-weather__city" data-city="1">
               <div class="home-weather__name">Санкт-Петербург</div>
               <div class="home-weather__temp">−2°</div>
               <div class="home-weather__desc">Облачно</div>
-              <div class="home-weather__hourly" role="list" aria-label="Прогноз: Санкт-Петербург"><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div></div>
+              <div class="home-weather__hourly" role="list" aria-label="Прогноз: Санкт-Петербург"><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">День</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">Ночь</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div></div>
             </div>
             <div class="home-weather__city" data-city="2">
               <div class="home-weather__name">Октябрьский</div>
               <div class="home-weather__temp">−8°</div>
               <div class="home-weather__desc">Облачно</div>
-              <div class="home-weather__hourly" role="list" aria-label="Прогноз: Октябрьский"><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">--:--</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div></div>
+              <div class="home-weather__hourly" role="list" aria-label="Прогноз: Октябрьский"><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">День</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">Ночь</span><span class="home-weather__hour-temp">--</span><span class="home-weather__hour-icon">·</span></div></div>
             </div>
           </div>
         </article>
 
-        <article class="rl-card home-card" style="grid-column: 6 / 11; grid-row: 3;">
+        <article class="rl-card home-card home-card--room" style="grid-column: 11 / 13; grid-row: 2;">
           <header class="home-card__head">
             <h2 class="home-card__title">В комнате</h2>
           </header>
@@ -102,7 +101,7 @@
           </div>
         </article>
 
-        <article class="rl-card home-card home-card--span" style="grid-column: 11 / 13; grid-row: 1 / 6;">
+        <article class="rl-card home-card home-card--span" style="grid-column: 8 / 13; grid-row: 3;">
           <header class="home-card__head">
             <h2 class="home-card__title">RedHead</h2>
           </header>
@@ -138,9 +137,7 @@
             <a href="https://chat.redline.surf/#/redhead" class="rl-btn rl-btn--ghost rl-btn--sm rl-btn--block">Открыть RedHead</a>
           </div>
         </article>
-
-        <h2 class="home-section" style="grid-column: 1 / 11; grid-row: 4;">Сервер и проекты</h2>
-        <article class="rl-card home-card home-card--interactive" style="grid-column: 1 / 11; grid-row: 5;" data-switch-tab="monitor">
+        <article class="rl-card home-card home-card--interactive home-card--status" style="grid-column: 8 / 11; grid-row: 2;" data-switch-tab="monitor">
           <header class="home-card__head">
             <h2 class="home-card__title">Состояние</h2>
             <span id="statusErr" class="home-services__detail" hidden>нет связи с сервером</span>
@@ -153,7 +150,7 @@
           </ul>
         </article>
 
-        <article class="rl-card home-card" style="grid-column: 1 / 13; grid-row: 6;">
+        <article class="rl-card home-card home-card--apps" style="grid-column: 8 / 13; grid-row: 4;">
           <header class="home-card__head">
             <h2 class="home-card__title">Проекты</h2>
           </header>
@@ -223,6 +220,7 @@
   </div>
 
   <script type="module" src="/ui/index.js"></script>
-  <script type="module" src="./home.js?v=20261222k"></script>
+  <script type="module">import { gooSwitch } from '/ui/goo-switch.js'; gooSwitch(document.querySelector('.home-tabs'));</script>
+  <script type="module" src="./home.js?v=20261222m"></script>
 </body>
 </html>

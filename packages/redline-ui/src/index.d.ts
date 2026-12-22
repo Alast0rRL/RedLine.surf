@@ -33,3 +33,4 @@ declare global {
     'rl-red-lines': RedLines;
   }
 }
+export function gooSwitch(track: HTMLElement): { go(index: number): void; measure(): void } | undefined;

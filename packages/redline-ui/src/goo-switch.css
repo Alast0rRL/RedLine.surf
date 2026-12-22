@@ -1,0 +1,52 @@
+/* Переключатель с красной «каплей» — тот же вид и анимация, что «Чаты | Telegram» в Redline Чате
+   (apps/chat: ChatSwitch.tsx + styles/app.css .chat-switch). Здесь — для любого числа вкладок, без React.
+   Разметка и запуск — goo-switch.js. */
+.rl-goo {
+  position: relative;
+  display: flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgb(var(--rl-red-500-rgb) / 0.06);
+  box-shadow: inset 0 0 0 1px var(--rl-color-border);
+  isolation: isolate;
+  touch-action: pan-y;
+}
+.rl-goo__defs { position: absolute; width: 0; height: 0; }
+/* слой капель: фильтр «слипает» их в одну жидкость; текст вкладок над ним и не размывается */
+.rl-goo__goo { position: absolute; inset: 3px 0; z-index: 0; pointer-events: none; }
+.rl-goo__blob {
+  position: absolute; top: 0; left: 0; height: 100%;
+  border-radius: 999px; background: var(--rl-red-500); transform-origin: center;
+}
+/* капля = два круга-конца + середина 100px, растянутая scaleX */
+.rl-goo__blob--l, .rl-goo__blob--r { aspect-ratio: 1; width: auto; }
+.rl-goo__blob--m { width: 100px; border-radius: 0; transform-origin: 0 50%; }
+.rl-goo__blob--l, .rl-goo__blob--m, .rl-goo__blob--r { will-change: transform; }
+.rl-goo__blob--drop { top: 50%; width: 16px; height: 16px; margin-top: -8px; opacity: 0; }
+.rl-goo__blob--drop + .rl-goo__blob--drop { width: 11px; height: 11px; margin-top: -5.5px; }
+/* мягкое свечение под каплей: ярче, пока она в движении */
+.rl-goo__glow {
+  position: absolute; top: 50%; left: 0; width: 80px; height: 44px; margin-top: -18px; z-index: -1;
+  border-radius: 50%; pointer-events: none; opacity: 0.15;
+  background: radial-gradient(closest-side, rgb(var(--rl-red-500-rgb) / 0.55), transparent);
+}
+.rl-goo__tab {
+  position: relative; z-index: 1; flex: 1;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 34px; padding: 0 var(--rl-space-3, 12px);
+  border: 0; border-radius: 999px; background: transparent;
+  color: var(--rl-color-text-muted); font: inherit; font-weight: var(--rl-weight-semibold, 600);
+  cursor: pointer; white-space: nowrap; -webkit-tap-highlight-color: transparent;
+  transition: color 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.rl-goo__tab.is-active, .rl-goo__tab[aria-selected="true"] { cursor: default; }
+/* белые буквы поверх: обрезаны ровно по капле, поэтому «заливаются» по мере её хода */
+.rl-goo__lit {
+  position: absolute; inset: 0; z-index: 2; display: flex; padding: 3px; pointer-events: none;
+  color: #fff; font-weight: var(--rl-weight-semibold, 600);
+}
+.rl-goo__lit > span {
+  flex: 1; display: inline-flex; align-items: center; justify-content: center;
+  padding: 0 var(--rl-space-3, 12px); white-space: nowrap;
+}
+@media (hover: hover) { .rl-goo__tab:not(.is-active):not([aria-selected="true"]):hover { color: var(--rl-color-text); } }
