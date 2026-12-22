@@ -5,6 +5,7 @@ FROM node:24-alpine
 RUN apk add --no-cache curl
 WORKDIR /app
 COPY apps/home/index.html apps/home/home.css apps/home/home.js apps/home/hls.light.min.js apps/home/server.mjs /app/
+COPY apps/home/icons/ /app/icons/
 COPY packages/redline-ui/src/ /app/ui/
 ENV STATIC_DIR=/app UI_DIR=/app/ui HOST=127.0.0.1 PORT=3010 STATE_FILE=/data/home-state.json
 USER node

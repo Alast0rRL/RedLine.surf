@@ -50,9 +50,12 @@ function initClock() {
 }
 
 function initStatusCard() {
-  if (STATUS_CARD) {
-    STATUS_CARD.addEventListener('click', () => activateTab('monitor'));
-    STATUS_CARD.style.cursor = 'pointer';
+  // Карточки-ссылки на вкладки: «Мониторинг» → monitor, «В комнате» → smart (мышь, Enter, пробел)
+  for (const card of document.querySelectorAll('[data-switch-tab]')) {
+    const go = () => activateTab(card.dataset.switchTab);
+    card.addEventListener('click', go);
+    card.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+    card.style.cursor = 'pointer';
   }
 }
 
@@ -89,6 +92,28 @@ function weatherIcon(code) {
   return '\u2601';
 }
 
+// Значки погоды одного стиля (линии 2px, 18×18) вместо эмодзи
+const WX_SVG = {
+  sun: '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>',
+  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  cloud: '<path d="M7 18h10a4 4 0 0 0 .4-8 5.5 5.5 0 0 0-10.6 1.2A3.5 3.5 0 0 0 7 18z"/>',
+  rain: '<path d="M7 15h10a4 4 0 0 0 .4-8 5.5 5.5 0 0 0-10.6 1.2A3.5 3.5 0 0 0 7 15z"/><path d="M9 18l-1 3M13 18l-1 3M17 18l-1 3"/>',
+  snow: '<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/><path d="M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5"/>',
+  fog: '<path d="M4 9h16M3 13h18M5 17h14"/>',
+  storm: '<path d="M7 14h10a4 4 0 0 0 .4-8 5.5 5.5 0 0 0-10.6 1.2A3.5 3.5 0 0 0 7 14z"/><path d="M12.5 15 10 19h4l-2.5 4"/>',
+};
+function weatherKind(code, night) {
+  if (code === 0) return night ? 'moon' : 'sun';
+  if (code === 45 || code === 48) return 'fog';
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return 'rain';
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snow';
+  if (code >= 95 && code <= 99) return 'storm';
+  return 'cloud';
+}
+function weatherSvg(code, night) {
+  return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + WX_SVG[weatherKind(code, night)] + '</svg>';
+}
+
 function renderCity(box, d) {
   const cur = d.current;
   box.querySelector('.home-weather__temp').textContent = fmtTemp(cur.temperature_2m);
@@ -116,7 +141,9 @@ function renderCity(box, d) {
     const codes = idx.map(i => H.weather_code[i]);
     const code = codes.sort((x, y) => codes.filter(c => c === y).length - codes.filter(c => c === x).length)[0];
     el.querySelector('.home-weather__hour-temp').textContent = fmtTemp(t);
-    el.querySelector('.home-weather__hour-icon').textContent = weatherIcon(code);
+    const ic = el.querySelector('.home-weather__hour-icon');
+    ic.innerHTML = weatherSvg(code, k === 1);
+    ic.title = weatherText(code);
   });
 }
 
@@ -525,17 +552,6 @@ function rhRenderFood(f) {
   }
 }
 
-function rhRenderTasks(tasks) {
-  const items = ((tasks && tasks.items) || []).slice(0, 4);
-  document.getElementById('rhTasksBox').hidden = items.length === 0;
-  document.getElementById('rhTasks').replaceChildren(...items.map(it => {
-    const li = mkEl('li', null, it.overdue ? 'is-overdue' : '');
-    li.append(mkEl('span', it.title));
-    if (it.overdue) li.append(mkEl('span', 'просрочено ' + (it.days_overdue || 0) + ' дн.', 'home-redhead__due'));
-    return li;
-  }));
-}
-
 function rhRender(d) {
   rhShowError('');
   const phrase = document.getElementById('rhPhrase');
@@ -543,7 +559,6 @@ function rhRender(d) {
   phrase.hidden = !d.phrase;
   rhRenderWater(d.water);
   rhRenderFood(d.food);
-  rhRenderTasks(d.tasks);
   const c = document.getElementById('rhCounter');
   if (d.counter && d.counter.label) {
     c.textContent = d.counter.label + ' ' + d.counter.days + ' дн.';
@@ -588,8 +603,42 @@ async function addWater(ml) {
   }
 }
 
+// Еда с Главной: текст уходит в RedHead как сообщение «съел …» — тот же разбор и учёт калорий, что в чате RedHead
+async function addFood(ev) {
+  ev.preventDefault();
+  const input = document.getElementById('rhFoodInput');
+  const msg = document.getElementById('rhFoodMsg');
+  const btn = document.querySelector('.home-food__btn');
+  const text = input.value.trim();
+  if (text.length < 2) { input.focus(); return; }
+  btn.disabled = true; input.disabled = true;
+  msg.className = 'home-food__msg'; msg.textContent = 'Отправляю…';
+  try {
+    const res = await fetch('/api/redhead/food', {
+      method: 'POST',
+      headers: { 'X-Home': '1', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
+    });
+    if (res.status === 401) throw new Error('нет входа в RedHead');
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'ошибка ' + res.status);
+    const items = data.items || [];
+    const out = items[items.length - 1] || {};
+    let reply = String(out.text || 'Записала').split('\n').filter(Boolean).slice(0, 2).join(' · ');
+    if (out.actions && out.actions.length) reply += ' — уточни в RedHead';
+    msg.classList.add('is-ok'); msg.textContent = reply;
+    input.value = '';
+    updateRedhead();
+  } catch (e) {
+    msg.classList.add('is-err'); msg.textContent = 'Не записалось: ' + (e.message || 'RedHead недоступна');
+  } finally {
+    btn.disabled = false; input.disabled = false;
+  }
+}
+
 function initRedhead() {
   document.getElementById('rhWaterBtn').addEventListener('click', () => addWater(250));
+  document.getElementById('rhFoodForm').addEventListener('submit', addFood);
   updateRedhead();
   setInterval(updateRedhead, 60000);
 }

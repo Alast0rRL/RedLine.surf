@@ -308,6 +308,7 @@ function readBody(req, limit) {
 
 async function proxyRedhead(req, res, pathname) {
   const isDash = pathname === '/api/redhead/dashboard';
+  const isFood = pathname === '/api/redhead/food';
   const method = isDash ? 'GET' : 'POST';
   if (req.method !== method && !(isDash && req.method === 'HEAD')) {
     res.writeHead(405, { Allow: method }); res.end(); return;
@@ -326,17 +327,24 @@ async function proxyRedhead(req, res, pathname) {
     try { raw = await readBody(req, 4096); } catch { sendJson(res, 413, { error: 'слишком большой запрос' }); return; }
     let parsed;
     try { parsed = JSON.parse(raw); } catch { sendJson(res, 400, { error: 'неверный JSON' }); return; }
-    const ml = parsed && parsed.ml;
-    if (!Number.isInteger(ml) || ml < 50 || ml > 2000) { sendJson(res, 400, { error: 'ml: целое от 50 до 2000' }); return; }
-    body = JSON.stringify({ ml });
+    if (isFood) {
+      // Еда с Главной — тем же путём, что сообщение в чате RedHead: она разбирает текст и считает калории
+      const t = typeof (parsed && parsed.text) === 'string' ? parsed.text.trim() : '';
+      if (t.length < 2 || t.length > 300) { sendJson(res, 400, { error: 'text: от 2 до 300 символов' }); return; }
+      body = JSON.stringify({ text: /^(съел|съела|выпил|выпила)\s/i.test(t) ? t : 'съел ' + t });
+    } else {
+      const ml = parsed && parsed.ml;
+      if (!Number.isInteger(ml) || ml < 50 || ml > 2000) { sendJson(res, 400, { error: 'ml: целое от 50 до 2000' }); return; }
+      body = JSON.stringify({ ml });
+    }
   }
 
   try {
-    const r = await fetch(REDHEAD_URL + (isDash ? '/api/v1/redline/dashboard' : '/api/v1/redline/water'), {
+    const r = await fetch(REDHEAD_URL + (isDash ? '/api/v1/redline/dashboard' : isFood ? '/api/v1/redline/message' : '/api/v1/redline/water'), {
       method: isDash ? 'GET' : 'POST',
       headers: isDash ? { [REDHEAD_USER_HEADER]: user } : { [REDHEAD_USER_HEADER]: user, 'Content-Type': 'application/json' },
       body,
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(isFood ? 30000 : 8000),
     });
     const text = await r.text();
     res.writeHead(r.status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -759,7 +767,7 @@ function handleScreen(req, res) {
 
 const server = http.createServer((req, res) => {
   const pathname = new URL(req.url, 'http://x').pathname;
-  if (pathname === '/api/redhead/dashboard' || pathname === '/api/redhead/water') {
+  if (pathname === '/api/redhead/dashboard' || pathname === '/api/redhead/water' || pathname === '/api/redhead/food') {
     proxyRedhead(req, res, pathname);
     return;
   }

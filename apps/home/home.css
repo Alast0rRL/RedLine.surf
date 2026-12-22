@@ -1038,3 +1038,55 @@ rl-red-lines {
   .home-card--room .home-room__bar-wrap { display: none; }
   .home-card--room .home-room { gap: 6px; }
 }
+/* Погода: «День / Ночь» — одинаковая сетка под каждым городом: подпись | значок | температура */
+.home-weather__hourly { display: grid !important; grid-template-columns: minmax(0, 1fr) !important; gap: 4px !important; margin-top: 8px; }
+.home-weather__hour {
+  display: grid !important; grid-template-columns: 1fr 18px 3.2em; align-items: center; justify-items: start;
+  gap: 8px !important; padding: 5px 10px !important; min-height: 28px; font-size: 12px !important;
+  background: var(--rl-color-fill); border-radius: var(--rl-radius-md);
+}
+.home-weather__hour-time { font-weight: 600; color: var(--rl-color-text-muted); font-size: 11px; letter-spacing: .04em; }
+.home-weather__hour-icon { display: inline-flex; width: 18px; height: 18px; color: var(--rl-color-text-muted); }
+.home-weather__hour:first-child .home-weather__hour-icon { color: var(--rl-red-500); }
+.home-weather__hour-temp { justify-self: end; font-weight: 700; color: var(--rl-color-text); font-variant-numeric: tabular-nums; }
+/* Поле «Внести еду» в карточке RedHead */
+.home-food__row { display: flex; gap: 6px; }
+.home-food__input { flex: 1; min-width: 0; height: 34px; padding: 0 10px; font-size: 13px; }
+.home-food__btn { flex: none; width: 34px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.home-food__msg { min-height: 1.2em; font-size: 11px; line-height: 1.3; color: var(--rl-color-text-muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.home-food__msg.is-ok { color: var(--rl-color-text); }
+.home-food__msg.is-err { color: var(--rl-red-500); }
+/* Значки проектов — настоящие значки сайтов (apps/home/icons), запасной — линейный в стиле Redline */
+.home-app__icon--img { background: var(--rl-color-fill); overflow: hidden; }
+.home-app__icon--img img { width: 70%; height: 70%; object-fit: contain; border-radius: 6px; }
+.home-app__icon--mono { background: #0082c9; }
+.home-app__icon--fallback { color: var(--rl-red-500); }
+/* «В комнате» ведёт на «Умный дом» */
+.home-card--room { cursor: pointer; }
+.home-card--room:focus-visible { outline: 2px solid var(--rl-red-500); outline-offset: 2px; }
+.home-weather__hour { grid-template-columns: 1fr 18px 3.4em; grid-template-areas: "t i v"; }
+.home-weather__hour-time { grid-area: t; }
+.home-weather__hour-icon { grid-area: i; }
+.home-weather__hour-temp { grid-area: v; }
+@media (min-width: 1100px) and (max-height: 900px) {
+  .home-card--span .home-redhead__body { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; }
+  .home-card--span .home-food { grid-column: 1 / -1; }
+  .home-card--span .home-redhead__label { font-size: 10px; }
+  .home-card--span .home-redhead__row { margin-top: 2px; }
+  .home-card--apps .home-apps { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .home-card--apps .home-app { height: 48px; padding: 2px; }
+  .home-card--apps .home-app__name { display: none; }
+}
+@media (max-width: 1099px) {
+  .home-weather__hour { grid-template-columns: 1fr 16px auto !important; gap: 4px !important; padding: 4px 6px !important; font-size: 11px !important; }
+  .home-weather__hour-icon, .home-weather__hour-icon svg { width: 16px; height: 16px; }
+}
+@media (min-width: 1100px) and (max-height: 900px) {
+  .home-card--span .home-redhead__row { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: nowrap; }
+  .home-card--span .home-redhead__progress-text { white-space: nowrap; font-size: 11px; }
+  .home-card--span #rhWaterBtn { padding: 2px 8px; min-height: 0; font-size: 10px; }
+  .home-card--span .home-card__head { margin-bottom: 8px; }
+  .home-card--span .home-food__msg:empty { display: none; }
+  .home-card--span .home-food__input, .home-card--span .home-food__btn { height: 30px; }
+  .home-card--span .home-food__btn { width: 30px; }
+}
