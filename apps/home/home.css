@@ -1118,3 +1118,26 @@ rl-red-lines {
   .home-card--span .home-redhead__vahta { padding: 4px 10px; font-size: 11px; justify-self: start; }
   .home-card--span .home-food__msg { -webkit-line-clamp: 2; }
 }
+/* 22.12 вечер: RedHead на ПК — компактно и без обрезки (скриншот владельца, Edge, окно ~1920×920) */
+@media (min-width: 1100px) {
+  .home-card--span .home-redhead { gap: 6px; }
+  .home-card--span .home-card__head { margin-bottom: 6px; }
+  .home-card--span .home-redhead__body { gap: 6px 18px; align-content: start; }
+  .home-card--span .home-redhead__item { gap: 4px; }
+  .home-card--span .home-redhead__row { justify-content: flex-start; gap: 10px; }
+  .home-card--span #rhWaterBtn { height: 22px; min-height: 0; padding: 0 8px; font-size: 10px; }
+  .home-card--span .home-redhead__progress-text,
+  .home-card--span #rhWaterNext,
+  .home-card--span #rhFoodText { text-align: left; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .home-card--span #rhWaterNext { display: block; }
+  .home-card--span .home-food__input, .home-card--span .home-food__btn { height: 30px; min-height: 0; }
+  .home-card--span .home-food__btn { width: 30px; padding: 0; }
+  .home-card--span .home-food__msg:empty { display: none; }
+  /* «до дома N дн.» и плашка вахты — одной строкой под колонками */
+  .home-card--span #rhCounter { grid-column: 1 / 2; align-self: center; }
+  .home-card--span #rhVahta { grid-column: 2 / -1; justify-self: start; align-self: center; margin: 0; padding: 2px 10px; font-size: 11px; }
+  .home-card--span #rhCounter[hidden] + #rhVahta { grid-column: 1 / -1; }
+}
+@media (min-width: 1100px) and (max-height: 760px) {
+  .home-card--span #rhWaterNext, .home-card--span .home-redhead__phrase { display: none; }
+}

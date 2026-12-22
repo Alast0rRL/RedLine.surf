@@ -968,16 +968,53 @@ function initCamera() {
     }
     let pcImg = null;
     let pcSig = '';
+    let pcSame = 0;
+    let pcSince = 0;
+    // Камера ПК отдаёт MJPEG не дольше 5 мин за раз (redline-pc-cam MAX_SEC), а конец потока картинка <img>
+    // не сообщает — последний кадр просто застывает. Поэтому: LIVE только пока кадры реально меняются,
+    // застыл кадр — «IMG» и переподключение; заранее, до 5 мин, подменяем поток новым без мигания.
+    function pcSwap() {
+      const old = pcImg;
+      if (!old) return;
+      const im = document.createElement('img');
+      im.className = old.className;
+      im.alt = old.alt;
+      im.style.cssText = 'position:absolute;opacity:0;pointer-events:none';
+      im.onload = () => {
+        if (pcImg !== old) { im.src = ''; im.remove(); return; }
+        im.style.cssText = '';
+        im.onload = null;
+        im.onerror = old.onerror;
+        old.onerror = null; old.src = ''; old.remove();
+        pcImg = im; pcSince = Date.now(); pcSame = 0;
+      };
+      im.onerror = () => { im.remove(); };
+      old.after(im);
+      im.src = '/api/camera/pc/stream.mjpg?t=' + Date.now();
+    }
     setInterval(() => {
       if (!pcImg || !videoOk || document.hidden) return;
+      if (Date.now() - pcSince > 270000) pcSwap();
+      let sig = '', dark = false;
       try {
-        const c = document.createElement('canvas'); c.width = 16; c.height = 9;
-        const x = c.getContext('2d'); x.drawImage(pcImg, 0, 0, 16, 9);
-        const sig = Array.from(x.getImageData(0, 0, 16, 9).data).join(',');
-        setBadge(sig !== pcSig, 'IMG');
-        pcSig = sig;
-      } catch {}
-    }, 4000);
+        const c = document.createElement('canvas'); c.width = 32; c.height = 18;
+        const x = c.getContext('2d'); x.drawImage(pcImg, 0, 0, 32, 18);
+        const d = x.getImageData(0, 0, 32, 18).data;
+        let sum = 0;
+        for (let i = 0; i < d.length; i += 4) sum += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
+        dark = sum / (d.length / 4) < 28;
+        sig = Array.from(d).join(',');
+      } catch { sig = ''; }
+      pcSame = sig && sig !== pcSig ? 0 : pcSame + 1;
+      pcSig = sig;
+      if (pcSame === 0) {
+        setBadge(true);
+        if (dark && badgeText) badgeText.textContent = 'LIVE · темно';
+      } else {
+        setBadge(false, 'IMG');
+        if (pcSame >= 2) { pcSame = 0; videoFailed('Кадр застыл, переподключаемся…'); retryAt = Date.now() + 1500; }
+      }
+    }, 3000);
     function stopVideo() {
       if (pcImg) { pcImg.src = ''; pcImg.remove(); pcImg = null; }
       if (hls) { try { hls.destroy(); } catch {} hls = null; }
@@ -1011,6 +1048,7 @@ function initCamera() {
       im.onload = () => {
         if (pcImg !== im) return;
         videoOk = true;
+        pcSince = Date.now(); pcSame = 0; pcSig = '';
         box.style.setProperty('--cam-hw', String(im.naturalHeight / im.naturalWidth || 0.5625));
         box.classList.add('is-video', 'is-pc');
         setBadge(true);
