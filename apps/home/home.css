@@ -1141,3 +1141,10 @@ rl-red-lines {
 @media (min-width: 1100px) and (max-height: 760px) {
   .home-card--span #rhWaterNext, .home-card--span .home-redhead__phrase { display: none; }
 }
+@media (min-width: 1100px) and (max-height: 700px) {
+  /* очень низкое окно (1366×650): только строки «вода / еда» и поле еды, без подписей и полосок */
+  .home-card--span .home-redhead__label, .home-card--span .home-redhead__progress-wrap { display: none; }
+  .home-card--span .home-card__head { margin-bottom: 4px; }
+  .home-card--span .home-food__input, .home-card--span .home-food__btn { height: 28px; }
+  .home-card--span .home-food__btn { width: 28px; }
+}
