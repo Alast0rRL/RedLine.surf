@@ -265,6 +265,8 @@ class UfanetClient:
                     continue
                 cam = str(number)
                 token = str(token_l)
+                # token_r — ключ архива (DVR); с token_l архив отвечает 403
+                token_r = item.get("token_r")
                 result.append(
                     {
                         "id": cam,
@@ -274,6 +276,7 @@ class UfanetClient:
                         "hls": f"https://{domain}/{cam}/index.m3u8?token={token}",
                         "mse": f"wss://{domain}/{cam}/mse_ld?tracks=a1v1&realtime=true&token={token}",
                         "snapshot": f"https://{screenshot_domain}/api/v0/screenshots/{cam}~600.jpg?token={token}",
+                        "dvr": f"https://{domain}/{cam}/index.m3u8?token={token_r}" if token_r else None,
                         "expires_at": jwt_exp(token),
                     }
                 )

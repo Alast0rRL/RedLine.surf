@@ -82,6 +82,7 @@ def make_server(client: UfanetClient, host: str, port: int) -> ThreadingHTTPServ
                             "hls": cam["hls"],
                             "mse": cam["mse"],
                             "rtsp": cam["rtsp"],
+                            "dvr": cam.get("dvr"),
                             "expires_at": cam["expires_at"],
                         },
                     )
