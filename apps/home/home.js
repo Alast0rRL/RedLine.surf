@@ -481,7 +481,7 @@ function renderRoomClimate(climate) {
       noteEl.textContent = 'нет датчика';
       noteEl.classList.add('is-muted');
     } else {
-      noteEl.textContent = 'норма 40–60%';
+      noteEl.textContent = '';
       noteEl.classList.remove('is-muted');
     }
   }
