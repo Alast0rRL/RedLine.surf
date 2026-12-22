@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Button, Icon } from '../components/ui';
+import { ServiceLogo } from '../components/ServiceLogo';
 import { TgAvatar } from './TgAvatar';
 import { ChatSwitch } from '../components/ChatSwitch';
 import { ThemeToggle } from '../components/ThemeToggle';
@@ -33,7 +34,7 @@ export function TgList({ ready, activeId, connectError, onRetry }: {
         <Button variant="ghost" icon aria-label="Меню" className="topbar__menu" onClick={() => setSideMenu(true)}>
           <Icon name="menu" />
         </Button>
-        <span className="topbar__logo">Redline</span>
+        <ServiceLogo />
         <span className="topbar__actions">
           <ThemeToggle className="topbar__wide" />
           <Button variant="ghost" icon aria-label="Настройки Telegram" className="topbar__wide" onClick={() => navigate.tgConnect()}>

@@ -1,0 +1,100 @@
+/* Меню сервисов с логотипа: та же стеклянная поверхность и красный акцент, что у карточек и меню. */
+.rl-svcmenu {
+  position: fixed;
+  z-index: calc(var(--rl-z-overlay) + 10);
+  width: min(17rem, calc(100vw - 16px));
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--rl-space-1-5);
+  border: 1px solid var(--rl-color-border-strong);
+  border-radius: var(--rl-radius-lg);
+  background: var(--rl-color-surface-raised);
+  box-shadow: var(--rl-shadow-xl);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+  opacity: 0;
+  transform: translateY(-4px);
+  pointer-events: none;
+}
+
+.rl-svcmenu[data-state="open"] {
+  pointer-events: auto;
+  animation: rl-svcmenu-in var(--rl-duration-fast) var(--rl-ease-out-quart) forwards;
+}
+
+.rl-svcmenu__item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: var(--rl-space-2) var(--rl-space-3);
+  border: 0;
+  border-radius: var(--rl-radius-md);
+  background: none;
+  color: var(--rl-color-text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.rl-svcmenu__item:hover,
+.rl-svcmenu__item:focus-visible {
+  background: var(--rl-color-fill);
+  outline: none;
+}
+
+.rl-svcmenu__item:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--rl-color-accent);
+}
+
+.rl-svcmenu__label {
+  font-family: var(--rl-font-display);
+  font-size: var(--rl-text-sm);
+  font-weight: var(--rl-weight-bold);
+  letter-spacing: var(--rl-tracking-tight);
+  text-transform: uppercase;
+}
+
+.rl-svcmenu__hint {
+  color: var(--rl-color-text-muted);
+  font-size: var(--rl-text-xs);
+  line-height: var(--rl-leading-normal);
+}
+
+.rl-svcmenu__item--current {
+  background: rgb(var(--rl-red-500-rgb) / 0.08);
+  padding-right: calc(var(--rl-space-3) + 12px);
+}
+
+.rl-svcmenu__item--current .rl-svcmenu__label {
+  color: var(--rl-color-accent);
+}
+
+.rl-svcmenu__mark {
+  position: absolute;
+  top: 50%;
+  right: var(--rl-space-3);
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: var(--rl-radius-full);
+  background: var(--rl-color-accent);
+}
+
+@keyframes rl-svcmenu-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rl-svcmenu[data-state="open"] {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}

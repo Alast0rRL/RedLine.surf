@@ -28,6 +28,19 @@ export declare function toast(
 export declare function avatarColor(seed: string): number;
 export declare function initials(name: string): string;
 
+export interface ServiceMenuItem {
+  id: string;
+  label: string;
+  hint?: string;
+  href?: string;
+  onSelect?: () => void;
+  current?: boolean;
+}
+export declare function attachServiceMenu(
+  anchorElement: HTMLElement,
+  options: { items: ServiceMenuItem[] },
+): () => void;
+
 declare global {
   interface HTMLElementTagNameMap {
     'rl-red-lines': RedLines;

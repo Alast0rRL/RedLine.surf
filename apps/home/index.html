@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Redline Home</title>
   <link rel="stylesheet" href="/ui/index.css">
+  <link rel="stylesheet" href="/ui/service-menu.css">
   <link rel="stylesheet" href="./home.css?v=20261222s">
   <script type="module">
     import { initTheme } from '/ui/theme.js';
@@ -15,7 +16,7 @@
   <rl-red-lines></rl-red-lines>
   <header class="rl-nav home-nav">
     <div class="rl-nav__inner">
-      <h1 class="rl-nav__logo">Redline <span>Home</span></h1>
+      <h1 class="rl-nav__logo" id="redline-logo">Redline <span>Home</span></h1>
       <nav class="home-tabs" role="tablist" aria-label="Основные разделы">
         <button class="rl-goo__tab home-tab" role="tab" aria-selected="true" data-panel="main" tabindex="0">Главная</button>
         <button class="rl-goo__tab home-tab" role="tab" aria-selected="false" data-panel="smart" tabindex="-1">Умный дом</button>
@@ -225,6 +226,16 @@
 
   <script type="module" src="/ui/index.js"></script>
   <script type="module">import { gooSwitch } from '/ui/goo-switch.js'; gooSwitch(document.querySelector('.home-tabs'));</script>
+  <script type="module">
+    import { attachServiceMenu } from '/ui/service-menu.js';
+    attachServiceMenu(document.getElementById('redline-logo'), {
+      items: [
+        { id: 'chat', label: 'Redline Чат', hint: 'chat.redline.surf', href: 'https://chat.redline.surf' },
+        { id: 'minecraft', label: 'Redline Minecraft', hint: 'minecraft.redline.surf', href: 'https://minecraft.redline.surf' },
+        { id: 'redhead', label: 'RedHead', hint: 'redhead.redline.surf', href: 'https://redhead.redline.surf' },
+      ],
+    });
+  </script>
   <script type="module" src="./home.js?v=20261222s"></script>
 </body>
 </html>

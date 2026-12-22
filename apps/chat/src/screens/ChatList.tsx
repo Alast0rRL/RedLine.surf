@@ -24,6 +24,7 @@ import { InviteModal, useCanInvite } from '../components/InviteModal';
 import { toggleTheme, useTheme } from '../lib/theme';
 import { useSmoothWheel } from '../hooks/useSmoothWheel';
 import { getConfig } from '../config';
+import { ServiceLogo } from '../components/ServiceLogo';
 import { EASE, exitThen, glide, glideMs } from '../lib/motion';
 import '../styles/info.css';
 
@@ -344,6 +345,8 @@ export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings, onRedHead
   }, []);
 
   const onTouchStart = (e: RTouchEvent) => {
+    // долгое нажатие на логотип открывает меню сервисов, а не свайп панели
+    if ((e.target as HTMLElement).closest?.('.topbar__logo')) return;
     if (leaving.current || e.touches.length !== 1) return;
     const t = e.touches[0];
     drag.current = { id: t.identifier, x: t.clientX, y: t.clientY, t: e.timeStamp, mode: 'idle', dx: 0, v: 0 };
@@ -397,7 +400,7 @@ export function SideMenu({ onClose, onInvite, onNewChat, onTgSettings, onRedHead
       <div ref={backdrop} className="side-menu-backdrop" onClick={close} {...touch} />
       <nav ref={nav} className="side-menu" aria-label="Меню" {...touch}>
         <div className="side-menu__head">
-          <span className="topbar__logo">Redline</span>
+          <ServiceLogo />
           <Button variant="ghost" icon aria-label="Закрыть меню" onClick={close}><Icon name="close" /></Button>
         </div>
         {/* Самый верх — переход между чатами и RedHead (баг из бота, 15.12.2026: «почему в RedHead есть
@@ -590,7 +593,7 @@ export function ChatList({ activeRoomId }: { activeRoomId?: string }) {
         <Button variant="ghost" icon aria-label="Меню" className="topbar__menu" onClick={() => setSideMenu(true)}>
           <Icon name="menu" />
         </Button>
-        <span className="topbar__logo">Redline</span>
+        <ServiceLogo />
         <span className="topbar__actions">
           <ThemeToggle className="topbar__wide" />
           {canInvite && (
