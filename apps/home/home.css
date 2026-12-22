@@ -905,7 +905,7 @@ rl-red-lines {
 .home-camera.is-pc .home-camera__ctl button:first-child { display: none; } /* у камеры ПК звука нет */
 /* ПК: камера не больше разумной высоты — карточки рядом не растягиваются */
 @media (min-width: 1100px) {
-  .home-camera { height: max(220px, min(calc(100cqw * var(--cam-hw, .75)), calc(100dvh - 560px), 420px)); }
+  .home-camera { height: max(300px, min(calc(100cqw * var(--cam-hw, .75)), calc(100dvh - 440px), 460px)); }
 }
 /* Разделы Главной: «Дом», «Сервер и проекты» */
 .home-section {
@@ -920,3 +920,45 @@ rl-red-lines {
 .home-act svg { flex: none; }
 .home-act:disabled { opacity: .45; cursor: not-allowed; }
 .home-act.is-on { background: var(--rl-red-500); color: #fff; border-color: transparent; }
+/* Карточка камеры: видео на всю карточку, управление поверх кадра (без «квадрата в квадрате») */
+.home-card--media { padding: 0; position: relative; }
+.home-card--media .home-camera { border-radius: 0; background-color: #000; }
+.home-card--media > .home-card__head {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 5; margin: 0; padding: 12px 14px 28px;
+  background: linear-gradient(rgb(0 0 0 / .72), rgb(0 0 0 / 0)); pointer-events: none;
+}
+.home-card--media > .home-card__head > * { pointer-events: auto; }
+.home-card--media > .home-card__head .home-card__title { color: #fff; }
+.home-card--media .home-camera__select { background-color: rgb(10 10 12 / .55); color: #fff; border-color: rgb(255 255 255 / .2); }
+.home-card--media > .home-card__actions {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; margin: 0; padding: 32px 116px 12px 14px;
+  background: linear-gradient(rgb(0 0 0 / 0), rgb(0 0 0 / .75)); pointer-events: none; flex-wrap: wrap;
+}
+.home-card--media > .home-card__actions > * { pointer-events: auto; }
+.home-card--media .home-act:not(.rl-btn--primary):not(.is-on) { background: rgb(10 10 12 / .55); color: #fff; border-color: rgb(255 255 255 / .2); }
+.home-card--media .home-camera__ctl { z-index: 6; bottom: 12px; right: 14px; }
+.home-card--media .home-camera:not(.is-video) .home-camera__ctl { display: none; }
+.home-card--media .home-camera-archive { margin: 0; padding: 12px 14px 14px; }
+/* Архив открыт — кнопки уходят под видео, чтобы не закрывать шкалу перемотки */
+.home-card--media:has(.home-camera.is-archive) > .home-card__actions { position: static; background: none; padding: 0 14px 14px; }
+/* Вход в Уфанет: всё обычным потоком */
+.home-card--media:has(.home-camera.is-login) { padding: 20px 22px; }
+.home-card--media:has(.home-camera.is-login) > .home-card__head,
+.home-card--media:has(.home-camera.is-login) > .home-card__actions { position: static; background: none; padding: 0; margin: 0 0 14px; }
+.home-card--media:has(.home-camera.is-login) > .home-card__head .home-card__title { color: var(--rl-color-text); }
+@media (max-width: 600px) {
+  .home-card--media > .home-card__actions { padding-right: 104px; gap: 6px; }
+  .home-card--media .home-act:not(.rl-btn--primary) span { display: none; }
+  .home-card--media .home-act:not(.rl-btn--primary) { padding-inline: 10px; }
+}
+/* Значок состояния */
+.home-live-badge.is-img { background: rgb(245 158 11 / .9); color: #111; }
+.home-live-badge.is-arc { background: rgb(255 255 255 / .9); color: #111; }
+.home-live-badge.is-err { background: rgb(var(--rl-red-500-rgb) / .25); color: #ffb4b4; }
+.home-live-badge.is-img .home-live-badge__dot, .home-live-badge.is-arc .home-live-badge__dot { background: currentColor; animation: none; }
+.home-card--media > .home-card__actions { flex-wrap: nowrap; gap: 6px; }
+@media (max-width: 600px) {
+  .home-card--media > .home-card__actions { padding-right: 100px; }
+  .home-card--media .home-act__more { display: none; }
+  .home-card--media .home-act { padding-inline: 12px; }
+}

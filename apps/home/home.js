@@ -612,10 +612,14 @@ function initCamera() {
     // Бейдж в шапке карточки: LIVE только когда реально есть кадр
     const badge = box.closest('.home-card') && box.closest('.home-card').querySelector('.home-live-badge');
     const badgeText = badge && badge.querySelector('.home-live-badge__text');
+    // Значок состояния по реальному плееру: LIVE — время идёт; IMG — кадр стоит; АРХИВ; иначе — ошибка/ожидание
     const setBadge = (live, text) => {
       if (!badge) return;
+      const t = live ? 'LIVE' : String(text || '');
+      const kind = live ? 'live' : t === 'IMG' ? 'img' : t === 'Архив' ? 'arc' : /нет|ошиб|занят/i.test(t) ? 'err' : 'wait';
       badge.classList.toggle('is-off', !live);
-      if (badgeText) badgeText.textContent = live ? 'LIVE' : text;
+      for (const k of ['live', 'img', 'arc', 'err', 'wait']) badge.classList.toggle('is-' + k, k === kind);
+      if (badgeText) badgeText.textContent = t;
     };
 
     // Форма входа в Уфанет (пароль не хранится — только токены в ufanet-cam)
@@ -896,6 +900,17 @@ function initCamera() {
       setSnd();
     }
     let pcImg = null;
+    let pcSig = '';
+    setInterval(() => {
+      if (!pcImg || !videoOk || document.hidden) return;
+      try {
+        const c = document.createElement('canvas'); c.width = 16; c.height = 9;
+        const x = c.getContext('2d'); x.drawImage(pcImg, 0, 0, 16, 9);
+        const sig = Array.from(x.getImageData(0, 0, 16, 9).data).join(',');
+        setBadge(sig !== pcSig, 'IMG');
+        pcSig = sig;
+      } catch {}
+    }, 4000);
     function stopVideo() {
       if (pcImg) { pcImg.src = ''; pcImg.remove(); pcImg = null; }
       if (hls) { try { hls.destroy(); } catch {} hls = null; }
@@ -908,7 +923,7 @@ function initCamera() {
       stopVideo();
       retryAt = Date.now() + 3000; // снимков вместо видео не показываем — переподключаемся через 3 с
       if (placeholder) { placeholder.hidden = false; placeholder.textContent = text || 'Видео прервалось, переподключаемся…'; }
-      setBadge(false, 'Нет сигнала');
+      setBadge(false, text && /занят/i.test(text) ? 'Занята' : 'Нет сигнала');
     }
     // Веб-камера домашнего ПК: MJPEG через Home; камера уступается видеозвонку
     async function startPc() {
@@ -1024,6 +1039,7 @@ function initCamera() {
         return;
       }
       startWait = 0;
+      if (video && videoOk && !archiveFrom) setBadge(video.currentTime !== lastT, 'IMG');
       if (video && videoOk && video.currentTime === lastT && !video.paused && nudge(video)) { stuck = 0; return; }
       if (!video || !videoOk || document.hidden || archiveFrom) { stuck = 0; return; }
       if (video.currentTime === lastT && !video.paused) stuck += 4; else stuck = 0;
@@ -1045,7 +1061,7 @@ function initCamera() {
       retryAt = 0;
       if (img) { img.remove(); img = null; }
       if (placeholder) { placeholder.hidden = false; placeholder.textContent = archiveFrom ? 'Загружаем запись…' : 'Подключаем камеру…'; }
-      setBadge(false, archiveFrom ? 'Архив' : 'Камера');
+      setBadge(false, archiveFrom ? 'Архив' : 'Загрузка');
       refreshCamera();
     }
     function buildArchivePanel() {
@@ -1138,7 +1154,7 @@ function initCamera() {
             retryAt = 0;
             if (img) { img.remove(); img = null; }
             if (placeholder) { placeholder.hidden = false; placeholder.textContent = 'Подключаем камеру…'; }
-            setBadge(false, 'Камера');
+            setBadge(false, 'Загрузка');
             refreshCamera();
           });
           if (headTitle) headTitle.after(camSelect); else head.prepend(camSelect);
@@ -1193,7 +1209,7 @@ function initCamera() {
         else if (res.status === 401) text = 'Вход в Redline ID истёк — обновите страницу';
         else if (res.ok) text = 'Вход в Уфанет есть, но камер на договоре нет';
         showPlaceholder(text);
-        setBadge(false, notLoggedIn ? 'Нет входа' : 'Нет сигнала');
+        setBadge(false, notLoggedIn ? 'Нет входа' : 'Ошибка ' + res.status);
         showForm(notLoggedIn);
       } catch {
         if (video || pcImg) return;
