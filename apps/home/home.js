@@ -828,7 +828,109 @@ function initCamera() {
       if (placeholder) placeholder.hidden = true;
     }
 
+    // ---- Живое видео (HLS через Home). Снимок остаётся подложкой, пока видео не пошло ----
+    let video = null, hls = null, liveId = null, videoOk = false, retryAt = 0, ctl = null;
+    const loadHls = () => window.Hls ? Promise.resolve(window.Hls) : new Promise((ok, no) => {
+      const sc = document.createElement('script');
+      sc.src = './hls.light.min.js?v=1.7.5';
+      sc.onload = () => ok(window.Hls);
+      sc.onerror = no;
+      document.head.append(sc);
+    });
+    const icon = (d) => '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+    const ICON_MUTED = icon('<path d="M11 5 6 9H2v6h4l5 4z"/><path d="m22 9-6 6M16 9l6 6"/>');
+    const ICON_SOUND = icon('<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>');
+    const ICON_FULL = icon('<path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/>');
+    function buildControls() {
+      if (ctl) return;
+      ctl = document.createElement('div');
+      ctl.className = 'home-camera__ctl';
+      const snd = document.createElement('button');
+      snd.type = 'button';
+      snd.className = 'home-camera__btn';
+      const setSnd = () => { const m = !video || video.muted; snd.innerHTML = m ? ICON_MUTED : ICON_SOUND; snd.title = m ? 'Включить звук' : 'Выключить звук'; snd.setAttribute('aria-label', snd.title); };
+      snd.addEventListener('click', () => { if (!video) return; video.muted = !video.muted; video.play().catch(() => {}); setSnd(); });
+      const full = document.createElement('button');
+      full.type = 'button';
+      full.className = 'home-camera__btn';
+      full.innerHTML = ICON_FULL;
+      full.title = 'На весь экран';
+      full.setAttribute('aria-label', full.title);
+      full.addEventListener('click', () => {
+        if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
+        if (box.requestFullscreen) box.requestFullscreen().catch(() => { if (video && video.webkitEnterFullscreen) video.webkitEnterFullscreen(); });
+        else if (video && video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+      });
+      ctl.append(snd, full);
+      ctl.setSnd = setSnd;
+      box.append(ctl);
+      setSnd();
+    }
+    function stopVideo() {
+      if (hls) { try { hls.destroy(); } catch {} hls = null; }
+      if (video) { try { video.pause(); video.removeAttribute('src'); video.load(); } catch {} video.remove(); video = null; }
+      liveId = null;
+      videoOk = false;
+      box.classList.remove('is-video');
+    }
+    function videoFailed() {
+      stopVideo();
+      retryAt = Date.now() + 15000; // снимки продолжают обновляться, видео пробуем снова через 15 с
+    }
+    async function startVideo(id) {
+      if (liveId === id || Date.now() < retryAt || document.hidden) return;
+      liveId = id;
+      const src = '/api/camera/' + encodeURIComponent(id) + '/live.m3u8';
+      const v = document.createElement('video');
+      v.className = 'home-camera__video';
+      v.muted = true;
+      v.autoplay = true;
+      v.playsInline = true;
+      v.setAttribute('playsinline', '');
+      v.setAttribute('aria-label', 'Камера подъезда, живое видео');
+      video = v;
+      box.append(v);
+      buildControls();
+      ctl.setSnd();
+      v.addEventListener('loadedmetadata', () => { if (v.videoWidth && v.videoHeight) box.style.setProperty('--cam-hw', String(v.videoHeight / v.videoWidth)); });
+      v.addEventListener('playing', () => {
+        if (video !== v) return;
+        videoOk = true;
+        box.classList.add('is-video');
+        setBadge(true);
+        if (placeholder) placeholder.hidden = true;
+        showForm(false);
+      });
+      try {
+        const Hls = await loadHls().catch(() => null);
+        if (video !== v) return;
+        if (Hls && Hls.isSupported()) {
+          hls = new Hls({ liveSyncDurationCount: 2, maxBufferLength: 12, backBufferLength: 10, manifestLoadingMaxRetry: 3, levelLoadingMaxRetry: 4, fragLoadingMaxRetry: 4 });
+          hls.on(Hls.Events.ERROR, (_e, d) => {
+            if (!d || !d.fatal) return;
+            if (d.type === Hls.ErrorTypes.MEDIA_ERROR) { try { hls.recoverMediaError(); return; } catch {} }
+            videoFailed();
+          });
+          hls.loadSource(src);
+          hls.attachMedia(v);
+        } else if (v.canPlayType('application/vnd.apple.mpegurl')) {
+          v.addEventListener('error', videoFailed);
+          v.src = src;
+        } else { videoFailed(); return; }
+        v.play().catch(() => {});
+      } catch { videoFailed(); }
+    }
+    // Застыло (нет кадров > 20 с) — перезапуск
+    let lastT = -1, stuck = 0;
+    setInterval(() => {
+      if (!video || !videoOk || document.hidden) { stuck = 0; return; }
+      if (video.currentTime === lastT && !video.paused) stuck += 5; else stuck = 0;
+      lastT = video.currentTime;
+      if (stuck >= 20) { stuck = 0; videoFailed(); retryAt = 0; refreshCamera(); }
+    }, 5000);
+
     function showPlaceholder(text) {
+      stopVideo();
       if (img) { img.remove(); img = null; }
       if (placeholder) {
         placeholder.hidden = false;
@@ -847,6 +949,8 @@ function initCamera() {
 
         if (res.ok && data && Array.isArray(data.cameras) && data.cameras.length > 0) {
           const cam = data.cameras[0];
+          startVideo(String(cam.id));
+          if (videoOk) return; // идёт живое видео — снимки не нужны
           const url = '/api/camera/' + encodeURIComponent(String(cam.id)) + '/snapshot.jpg?t=' + Date.now();
           const im = new Image();
           im.onload = () => {
@@ -891,7 +995,9 @@ function initCamera() {
     refreshCamera();
     setInterval(refreshCamera, 5000);
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) refreshCamera();
+      // вкладка скрыта — видео останавливаем (не качаем поток впустую), вернулись — запускаем снова
+      if (document.hidden) stopVideo();
+      else { retryAt = 0; refreshCamera(); }
     });
   } catch {
     // camera widget must not break other cards

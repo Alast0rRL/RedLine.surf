@@ -21,6 +21,7 @@ const BACKUP_DIR = '/var/lib/redline-backup';
 // Каталог с метриками нагрузки (fornex.json, relay.json), которые пишут агенты на хостах
 const STATS_DIR = process.env.STATS_DIR || '/var/lib/redline-stats';
 
+const CAM_VARIANT = new Map(); // id камеры -> папка варианта HLS у Уфанета
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -442,6 +443,53 @@ async function handleCamera(req, res, pathname) {
       sendJson(res, 502, { cameras: [], error: 'ufanet error' });
     } catch {
       sendJson(res, 502, { cameras: [], error: 'ufanet-cam недоступен' });
+    }
+    return;
+  }
+
+  // Живое видео: HLS Уфанета через Home — токен камеры в браузер не уходит, доступ только после Redline ID
+  const live = pathname.match(/^\/api\/camera\/([A-Za-z0-9_.-]{1,64})\/(?:live\.m3u8|seg\/([A-Za-z0-9_.~-]{1,160}\.ts))$/);
+  if (live) {
+    try {
+      const s = await fetch(UFANET_CAM_URL + '/cameras/' + encodeURIComponent(live[1]) + '/stream', { signal: AbortSignal.timeout(8000) });
+      if (!s.ok) { sendJson(res, s.status === 503 || s.status === 404 ? s.status : 502, { error: 'нет потока' }); return; }
+      const info = await s.json();
+      const u = new URL(String(info.hls || ''));
+      if (u.protocol !== 'https:' || !/\.ufanet\.ru$/.test(u.hostname)) { sendJson(res, 502, { error: 'нет потока' }); return; }
+      const token = u.searchParams.get('token') || '';
+      const base = u.origin + u.pathname.replace(/\/index\.m3u8$/, '');
+      const withToken = (p) => base + '/' + p + '?token=' + encodeURIComponent(token);
+      const get = (p, ms) => fetch(withToken(p), { signal: AbortSignal.timeout(ms), headers: { 'User-Agent': 'okhttp/4.9.0' } });
+      if (live[2]) {
+        const dir = CAM_VARIANT.get(live[1]) || '0';
+        const r = await get(dir + '/' + live[2], 20000);
+        if (!r.ok) { sendJson(res, 502, { error: 'нет сегмента' }); return; }
+        const buf = Buffer.from(await r.arrayBuffer());
+        res.writeHead(200, { 'Content-Type': 'video/mp2t', 'Cache-Control': 'private, max-age=120' });
+        res.end(buf);
+        return;
+      }
+      // Мастер-плейлист -> первый вариант (у Уфанета один); сегменты переписываем на свой путь, без токена
+      const mr = await get('index.m3u8', 8000);
+      if (!mr.ok) { sendJson(res, 502, { error: 'нет потока' }); return; }
+      const variant = (await mr.text()).split('\n').map((l) => l.trim()).find((l) => l && !l.startsWith('#')) || '0/index.m3u8';
+      const vpath = variant.split('?')[0];
+      if (!/^[A-Za-z0-9_-]{1,16}\/index\.m3u8$/.test(vpath)) { sendJson(res, 502, { error: 'нет потока' }); return; }
+      const dir = vpath.split('/')[0];
+      CAM_VARIANT.set(live[1], dir);
+      const vr = await get(vpath, 8000);
+      if (!vr.ok) { sendJson(res, 502, { error: 'нет потока' }); return; }
+      const out = (await vr.text()).split('\n').map((l) => {
+        const t = l.trim();
+        if (!t || t.startsWith('#')) return t;
+        const name = t.split('?')[0];
+        return /^[A-Za-z0-9_.~-]{1,160}\.ts$/.test(name) ? 'seg/' + name : '';
+      }).join('\n');
+      res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl', 'Cache-Control': 'no-store' });
+      res.end(out);
+    } catch (e) {
+      console.log(`camera live: ${e && e.name}`);
+      sendJson(res, 502, { error: 'нет потока' });
     }
     return;
   }
