@@ -21,6 +21,7 @@ const BACKUP_DIR = '/var/lib/redline-backup';
 // Каталог с метриками нагрузки (fornex.json, relay.json), которые пишут агенты на хостах
 const STATS_DIR = process.env.STATS_DIR || '/var/lib/redline-stats';
 
+const PC_CAM_PORT = Number(process.env.PC_CAM_PORT || 8791);
 const CAM_VARIANT = new Map(); // id камеры -> папка варианта HLS у Уфанета
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -346,6 +347,18 @@ async function proxyRedhead(req, res, pathname) {
 }
 
 async function handleCamera(req, res, pathname) {
+  // Веб-камера домашнего ПК (та, что для видеозвонков): только владелец, MJPEG через redline-pc-cam (127.0.0.1:8791)
+  if (pathname === '/api/camera/pc/stream.mjpg' || pathname === '/api/camera/pc/status') {
+    if (String(req.headers['remote-user'] || '').trim() !== 'admin') { sendJson(res, 403, { error: 'только для владельца' }); return; }
+    const up = http.get({ host: '127.0.0.1', port: PC_CAM_PORT, path: pathname.endsWith('status') ? '/status' : '/stream.mjpg' }, (r) => {
+      if (r.statusCode !== 200) { r.resume(); sendJson(res, r.statusCode === 409 ? 409 : 502, { error: r.statusCode === 409 ? 'камера занята звонком' : 'камера ПК недоступна' }); return; }
+      res.writeHead(200, { 'Content-Type': r.headers['content-type'] || 'text/plain', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+      r.pipe(res);
+    });
+    up.on('error', () => { if (!res.headersSent) sendJson(res, 502, { error: 'камера ПК недоступна' }); else res.end(); });
+    res.on('close', () => up.destroy());
+    return;
+  }
   const phoneStep = pathname.match(/^\/api\/camera\/phone\/(init|check|apply)$/);
   if (phoneStep) {
     // Вход в Уфанет по звонку: телефон/номер заявки идут только в ufanet-cam, не логируются.
@@ -469,11 +482,14 @@ async function handleCamera(req, res, pathname) {
         res.end(buf);
         return;
       }
-      // Мастер-плейлист -> первый вариант (у Уфанета один); сегменты переписываем на свой путь, без токена
-      const mr = await get('index.m3u8', 8000);
-      if (!mr.ok) { sendJson(res, 502, { error: 'нет потока' }); return; }
-      const variant = (await mr.text()).split('\n').map((l) => l.trim()).find((l) => l && !l.startsWith('#')) || '0/index.m3u8';
-      const vpath = variant.split('?')[0];
+      // Мастер-плейлист -> первый вариант (у Уфанета один; запоминаем, чтобы не спрашивать каждые 6 с)
+      let vpath = CAM_VARIANT.has(live[1]) ? CAM_VARIANT.get(live[1]) + '/index.m3u8' : '';
+      if (!vpath) {
+        const mr = await get('index.m3u8', 8000);
+        if (!mr.ok) { sendJson(res, 502, { error: 'нет потока' }); return; }
+        const variant = (await mr.text()).split('\n').map((l) => l.trim()).find((l) => l && !l.startsWith('#')) || '0/index.m3u8';
+        vpath = variant.split('?')[0];
+      }
       if (!/^[A-Za-z0-9_-]{1,16}\/index\.m3u8$/.test(vpath)) { sendJson(res, 502, { error: 'нет потока' }); return; }
       const dir = vpath.split('/')[0];
       CAM_VARIANT.set(live[1], dir);

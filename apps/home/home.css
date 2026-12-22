@@ -100,7 +100,7 @@ rl-red-lines {
     min-height: 0;
   }
   /* Строки по содержимому: высоту ряда задают погода и «Состояние», камера и RedHead подстраиваются (без пустых хвостов) */
-  .home-panel[data-panel="main"] { grid-template-rows: max-content max-content max-content; align-content: start; }
+  .home-panel[data-panel="main"] { grid-template-rows: repeat(6, max-content); align-content: start; }
   .home-panel[data-panel="main"] .home-card--span { contain: size; overflow: hidden; }
   .home-panel[data-panel="monitor"] { grid-template-rows: 1fr 1fr; }
   .home-panel[data-panel="smart"] { grid-template-rows: auto 1fr 1fr; }
@@ -894,3 +894,29 @@ rl-red-lines {
 .home-camera-archive__quick { display: flex; flex-wrap: wrap; gap: 6px; }
 .home-camera-archive__msg { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--rl-color-text-muted); }
 .home-camera.is-archive .home-camera__ctl { display: none; } /* в архиве — штатные кнопки плеера */
+/* Полный экран: крупная кнопка «Свернуть» */
+.home-camera__exitfs { display: none; }
+.home-camera.is-fs .home-camera__exitfs {
+  display: inline-flex; align-items: center; gap: 8px; position: absolute; top: 16px; right: 16px; z-index: 4;
+  padding: 12px 18px; border-radius: 999px; border: 1px solid rgba(255,255,255,.25); cursor: pointer;
+  background: rgba(10,10,12,.65); color: #fff; font-weight: 700; font-size: 15px;
+}
+.home-camera.is-fs .home-camera__ctl { bottom: 20px; right: 20px; }
+.home-camera.is-pc .home-camera__ctl button:first-child { display: none; } /* у камеры ПК звука нет */
+/* ПК: камера не больше разумной высоты — карточки рядом не растягиваются */
+@media (min-width: 1100px) {
+  .home-camera { height: max(220px, min(calc(100cqw * var(--cam-hw, .75)), calc(100dvh - 560px), 420px)); }
+}
+/* Разделы Главной: «Дом», «Сервер и проекты» */
+.home-section {
+  display: flex; align-items: center; gap: 10px; margin: 4px 0 -4px; padding: 0 4px;
+  font-family: var(--rl-font-display); font-size: 13px; letter-spacing: .14em; text-transform: uppercase;
+  color: var(--rl-color-text-muted);
+}
+.home-section::after { content: ""; flex: 1; height: 1px; background: rgb(var(--rl-red-500-rgb) / .22); }
+@media (max-width: 1099px) { .home-section { grid-column: 1 / -1 !important; grid-row: auto !important; margin-top: 8px; } }
+/* Единые кнопки действий: одинаковая высота, иконка + подпись */
+.home-act { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 2.5rem; padding-inline: 16px; text-decoration: none; }
+.home-act svg { flex: none; }
+.home-act:disabled { opacity: .45; cursor: not-allowed; }
+.home-act.is-on { background: var(--rl-red-500); color: #fff; border-color: transparent; }

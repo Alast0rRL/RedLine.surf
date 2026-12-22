@@ -876,26 +876,75 @@ function initCamera() {
       full.setAttribute('aria-label', full.title);
       full.addEventListener('click', () => {
         if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
-        if (box.requestFullscreen) box.requestFullscreen().catch(() => { if (video && video.webkitEnterFullscreen) video.webkitEnterFullscreen(); });
+        if (box.requestFullscreen) box.requestFullscreen({ navigationUI: 'hide' }).then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch {} }).catch(() => { if (video && video.webkitEnterFullscreen) video.webkitEnterFullscreen(); });
         else if (video && video.webkitEnterFullscreen) video.webkitEnterFullscreen();
       });
+      // В полном экране — крупная кнопка «Свернуть» в углу (системная «назад» на Android тоже выходит)
+      const exitFs = document.createElement('button');
+      exitFs.type = 'button';
+      exitFs.className = 'home-camera__exitfs';
+      exitFs.innerHTML = icon('<path d="M18 6 6 18M6 6l12 12"/>') + '<span>Свернуть</span>';
+      exitFs.setAttribute('aria-label', 'Свернуть видео');
+      exitFs.addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else if (document.webkitFullscreenElement && document.webkitExitFullscreen) document.webkitExitFullscreen(); });
+      box.append(exitFs);
+      const onFs = () => { const on = (document.fullscreenElement || document.webkitFullscreenElement) === box; box.classList.toggle('is-fs', on); full.title = on ? 'Свернуть' : 'На весь экран'; full.setAttribute('aria-label', full.title); };
+      document.addEventListener('fullscreenchange', onFs);
+      document.addEventListener('webkitfullscreenchange', onFs);
       ctl.append(snd, full);
       ctl.setSnd = setSnd;
       box.append(ctl);
       setSnd();
     }
+    let pcImg = null;
     function stopVideo() {
+      if (pcImg) { pcImg.src = ''; pcImg.remove(); pcImg = null; }
       if (hls) { try { hls.destroy(); } catch {} hls = null; }
       if (video) { try { video.pause(); video.removeAttribute('src'); video.load(); } catch {} video.remove(); video = null; }
       liveId = null;
       videoOk = false;
       box.classList.remove('is-video');
     }
-    function videoFailed() {
+    function videoFailed(text) {
       stopVideo();
-      retryAt = Date.now() + 15000; // снимки продолжают обновляться, видео пробуем снова через 15 с
+      retryAt = Date.now() + 3000; // снимков вместо видео не показываем — переподключаемся через 3 с
+      if (placeholder) { placeholder.hidden = false; placeholder.textContent = text || 'Видео прервалось, переподключаемся…'; }
+      setBadge(false, 'Нет сигнала');
+    }
+    // Веб-камера домашнего ПК: MJPEG через Home; камера уступается видеозвонку
+    async function startPc() {
+      if (liveId === 'pc' || Date.now() < retryAt || document.hidden) return;
+      liveId = 'pc';
+      box.classList.remove('is-archive');
+      if (placeholder) { placeholder.hidden = false; placeholder.textContent = 'Подключаем камеру дома…'; }
+      try {
+        const st = await fetch('/api/camera/pc/status', { cache: 'no-store' });
+        const t = st.ok ? await st.text() : '';
+        if (liveId !== 'pc') return;
+        if (st.status === 403) { videoFailed('Камера дома — только для владельца'); retryAt = Date.now() + 60000; return; }
+        if (t === 'busy') { videoFailed('Камера дома занята видеозвонком'); retryAt = Date.now() + 10000; return; }
+      } catch {}
+      const im = document.createElement('img');
+      im.className = 'home-camera__video home-camera__pc';
+      im.alt = 'Камера дома, живое видео';
+      im.onload = () => {
+        if (pcImg !== im) return;
+        videoOk = true;
+        box.style.setProperty('--cam-hw', String(im.naturalHeight / im.naturalWidth || 0.5625));
+        box.classList.add('is-video', 'is-pc');
+        setBadge(true);
+        if (placeholder) placeholder.hidden = true;
+        showForm(false);
+      };
+      im.onerror = () => { if (pcImg === im) { videoFailed('Камера дома занята видеозвонком или недоступна'); retryAt = Date.now() + 10000; } };
+      pcImg = im;
+      box.append(im);
+      buildControls();
+      im.src = '/api/camera/pc/stream.mjpg?t=' + Date.now();
     }
     async function startVideo(id) {
+      if (id === 'pc') { if (liveId !== 'pc') stopVideo(); return startPc(); }
+      box.classList.remove('is-pc');
+      if (liveId === 'pc') stopVideo();
       const key = archiveFrom ? id + '@' + archiveFrom : id;
       if (liveId === key || Date.now() < retryAt || document.hidden) return;
       liveId = key;
@@ -914,6 +963,7 @@ function initCamera() {
       box.append(v);
       buildControls();
       ctl.setSnd();
+      v.addEventListener('canplay', () => { if (video === v && !videoOk) nudge(v); });
       v.addEventListener('loadedmetadata', () => { if (v.videoWidth && v.videoHeight) box.style.setProperty('--cam-hw', String(v.videoHeight / v.videoWidth)); });
       v.addEventListener('playing', () => {
         if (video !== v) return;
@@ -927,7 +977,7 @@ function initCamera() {
         const Hls = await loadHls().catch(() => null);
         if (video !== v) return;
         if (Hls && Hls.isSupported()) {
-          hls = new Hls({ liveSyncDurationCount: 2, maxBufferLength: 12, backBufferLength: 10, manifestLoadingMaxRetry: 3, levelLoadingMaxRetry: 4, fragLoadingMaxRetry: 4 });
+          hls = new Hls({ liveSyncDurationCount: 3, liveMaxLatencyDurationCount: 8, maxBufferLength: 30, backBufferLength: 10, manifestLoadingMaxRetry: 6, levelLoadingMaxRetry: 8, fragLoadingMaxRetry: 8 });
           hls.on(Hls.Events.ERROR, (_e, d) => {
             if (!d || !d.fatal) return;
             if (d.type === Hls.ErrorTypes.MEDIA_ERROR) { try { hls.recoverMediaError(); return; } catch {} }
@@ -954,19 +1004,39 @@ function initCamera() {
       } catch { videoFailed(); }
     }
     // Застыло (нет кадров > 20 с) — перезапуск
-    let lastT = -1, stuck = 0;
+    // Время воспроизведения вне буфера (дыра в начале потока Уфанета) — перепрыгиваем к буферу
+    const nudge = (vv) => {
+      const b = vv.buffered;
+      if (!b.length) return false;
+      for (let i = 0; i < b.length; i++) if (vv.currentTime >= b.start(i) - 0.05 && vv.currentTime < b.end(i) - 0.2) return false;
+      const i = b.length - 1;
+      vv.currentTime = Math.max(b.start(i) + 0.1, b.end(i) - 8);
+      vv.play().catch(() => {});
+      return true;
+    };
+    let lastT = -1, stuck = 0, startWait = 0;
     setInterval(() => {
-      if (!video || !videoOk || document.hidden) { stuck = 0; return; }
-      if (video.currentTime === lastT && !video.paused) stuck += 5; else stuck = 0;
+      // Видео создано, но так и не пошло: подталкиваем, через 16 с пересоздаём
+      if (video && !videoOk && !document.hidden && !archiveFrom) {
+        startWait += 4;
+        nudge(video);
+        if (startWait >= 16) { startWait = 0; videoFailed(); retryAt = 0; refreshCamera(); }
+        return;
+      }
+      startWait = 0;
+      if (video && videoOk && video.currentTime === lastT && !video.paused && nudge(video)) { stuck = 0; return; }
+      if (!video || !videoOk || document.hidden || archiveFrom) { stuck = 0; return; }
+      if (video.currentTime === lastT && !video.paused) stuck += 4; else stuck = 0;
       lastT = video.currentTime;
-      if (stuck >= 20) { stuck = 0; videoFailed(); retryAt = 0; refreshCamera(); }
+      if (stuck >= 12) { stuck = 0; videoFailed(); retryAt = 0; refreshCamera(); }
     }, 5000);
 
     // ---- Архив выбранной камеры: время начала -> час записи (VOD через Home), «Прямой эфир» — назад ----
     let archiveFrom = 0;
     let currentCamId = '';
     const card = box.closest('.home-card');
-    const archiveBtn = card && [...card.querySelectorAll('.home-card__actions button')].find((b) => b.textContent.trim() === 'Архив');
+    const archiveBtn = card && card.querySelector('[data-cam-archive]');
+    const archiveLabel = archiveBtn && archiveBtn.querySelector('span');
     let arcPanel = null;
     const pad2 = (n) => String(n).padStart(2, '0');
     const toLocalInput = (sec) => { const d = new Date(sec * 1000); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + 'T' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()); };
@@ -1032,7 +1102,7 @@ function initCamera() {
     function setArchiveMode(on) {
       if (!arcPanel) { arcPanel = buildArchivePanel(); box.after(arcPanel); }
       arcPanel.hidden = !on;
-      if (archiveBtn) { archiveBtn.textContent = on ? 'Прямой эфир' : 'Архив'; archiveBtn.classList.toggle('rl-btn--primary', on); }
+      if (archiveBtn) { (archiveLabel || archiveBtn).textContent = on ? 'Прямой эфир' : 'Архив'; archiveBtn.classList.toggle('is-on', on); }
       if (on) { arcPanel.load(); }
       else if (archiveFrom) { archiveFrom = 0; restartVideo(); }
     }
@@ -1041,24 +1111,29 @@ function initCamera() {
     // ---- Выбор камеры договора: выпадающий список в шапке карточки, выбор запоминается ----
     const CAM_KEY = 'rl.home.camera';
     let camSelect = null;
+    let pcChosen = false;
     const head = box.closest('.home-card') && box.closest('.home-card').querySelector('.home-card__head');
     const headTitle = head && head.querySelector('.home-card__title');
     // Подписи камер: у Уфанета «1, Камера 5» — номер подъезда стоит первым
-    const camLabel = (c, i) => { const m = String(c.title || '').match(/^\s*(\d+)\s*,/); return (m ? m[1] : String(i + 1)) + ' подъезд'; };
+    const camLabel = (c, i) => { if (c.id === 'pc') return 'Камера дома (ПК)'; const m = String(c.title || '').match(/^\s*(\d+)\s*,/); return (m ? m[1] : String(i + 1)) + ' подъезд'; };
     function pickCamera(cams) {
       let saved = '';
       try { saved = localStorage.getItem(CAM_KEY) || ''; } catch {}
-      const cam = cams.find((c) => String(c.id) === saved) || cams[0];
+      cams = cams.concat([{ id: 'pc', title: 'Камера дома (ПК)' }]);
+      // по умолчанию — 3 подъезд; камеру ПК не запоминаем (чтобы забытая вкладка не держала камеру звонков)
+      const cam = cams.find((c) => String(c.id) === saved && c.id !== 'pc') || cams.find((c) => /^\s*3\s*,/.test(String(c.title || ''))) || cams[0];
       if (currentCamId && currentCamId !== String(cam.id) && arcPanel && !arcPanel.hidden) { currentCamId = String(cam.id); arcPanel.load(); }
       currentCamId = String(cam.id);
       const sig = cams.map((c) => c.id + '\u0001' + (c.title || '')).join('\u0002');
+      const chosen = pcChosen ? cams.find((c) => c.id === 'pc') : cam;
       if (cams.length > 1 && head) {
         if (!camSelect) {
           camSelect = document.createElement('select');
           camSelect.className = 'rl-input home-camera__select';
           camSelect.setAttribute('aria-label', 'Камера');
           camSelect.addEventListener('change', () => {
-            try { localStorage.setItem(CAM_KEY, camSelect.value); } catch {}
+            try { if (camSelect.value !== 'pc') localStorage.setItem(CAM_KEY, camSelect.value); } catch {}
+            pcChosen = camSelect.value === 'pc';
             stopVideo();
             retryAt = 0;
             if (img) { img.remove(); img = null; }
@@ -1077,10 +1152,10 @@ function initCamera() {
             return o;
           }));
         }
-        camSelect.value = String(cam.id);
+        camSelect.value = String(chosen.id);
       }
-      if (headTitle) headTitle.textContent = 'Камера · ' + camLabel(cam, cams.indexOf(cam));
-      return cam;
+      if (headTitle) headTitle.textContent = chosen.id === 'pc' ? 'Камера дома (ПК)' : 'Камера · ' + camLabel(chosen, cams.indexOf(chosen));
+      return chosen;
     }
 
     function showPlaceholder(text) {
@@ -1094,6 +1169,7 @@ function initCamera() {
 
     async function refreshCamera() {
       if (document.hidden) return;
+      if (videoOk) return; // видео идёт — опрашивать незачем (за застыванием следит отдельный таймер)
       // Пока владелец вводит договор/пароль, карточку не перерисовываем
       if (form && !form.hidden && (form.contains(document.activeElement) || form.querySelector('[aria-busy]') || form.querySelector('.home-camera__login-phone').childElementCount)) return;
       try {
@@ -1103,32 +1179,12 @@ function initCamera() {
 
         if (res.ok && data && Array.isArray(data.cameras) && data.cameras.length > 0) {
           const cam = pickCamera(data.cameras);
+          if (!video && !pcImg && placeholder && Date.now() >= retryAt) { placeholder.hidden = false; placeholder.textContent = 'Подключаем видео…'; }
           startVideo(String(cam.id));
-          if (videoOk) return; // идёт живое видео — снимки не нужны
-          const url = '/api/camera/' + encodeURIComponent(String(cam.id)) + '/snapshot.jpg?t=' + Date.now();
-          const im = new Image();
-          im.onload = () => {
-            if (!img) {
-              img = box.querySelector('.home-camera__img');
-              if (!img) {
-                img = document.createElement('img');
-                img.className = 'home-camera__img';
-                img.alt = 'Камера подъезда';
-                box.append(img);
-              }
-            }
-            img.src = url;
-            setBadge(true);
-            if (placeholder) placeholder.hidden = true;
-            showForm(false);
-          };
-          im.onerror = () => {
-            // прежний кадр оставляем; если кадра ещё не было — пишем, что случилось
-            if (!img) { showPlaceholder('Камера найдена, но снимок не загрузился. Пробуем ещё…'); setBadge(false, 'Нет сигнала'); showForm(false); }
-          };
-          im.src = url;
+          showForm(false);
           return;
         }
+        if (video || pcImg) return; // видео уже подключается — временную ошибку списка камер не показываем
 
         const notLoggedIn = res.status === 503 || (data && data.error === 'not logged in');
         let text = originalText;
@@ -1140,6 +1196,7 @@ function initCamera() {
         setBadge(false, notLoggedIn ? 'Нет входа' : 'Нет сигнала');
         showForm(notLoggedIn);
       } catch {
+        if (video || pcImg) return;
         showPlaceholder('Нет связи с сервером Home');
         setBadge(false, 'Нет связи');
         showForm(false);
@@ -1147,7 +1204,7 @@ function initCamera() {
     }
 
     refreshCamera();
-    setInterval(refreshCamera, 5000);
+    setInterval(refreshCamera, 3000);
     document.addEventListener('visibilitychange', () => {
       // вкладка скрыта — видео останавливаем (не качаем поток впустую), вернулись — запускаем снова
       if (document.hidden) stopVideo();
