@@ -265,6 +265,29 @@ function buildMonitor() {
 }
 
 // ---------- HTTP ----------
+// Погода: Home сам ходит в Open-Meteo и кэширует ответ на 10 мин — браузеру не нужен доступ к api.open-meteo.com
+// (у владельца из браузера он не открывался, и в карточке оставались заглушки)
+const WEATHER_API = 'https://api.open-meteo.com/v1/forecast?latitude=60.7585,59.9386,54.4815&longitude=72.8364,30.3141,53.4710'
+  + '&current=temperature_2m,weather_code,wind_speed_10m&hourly=temperature_2m,weather_code,is_day'
+  + '&wind_speed_unit=ms&timezone=auto&forecast_days=2';
+let weatherCache = { at: 0, body: null };
+async function serveWeather(res) {
+  if (!weatherCache.body || Date.now() - weatherCache.at > 10 * 60 * 1000) {
+    try {
+      const r = await fetch(WEATHER_API, { signal: AbortSignal.timeout(10000) });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const body = await r.text();
+      JSON.parse(body);
+      weatherCache = { at: Date.now(), body };
+    } catch (e) {
+      console.error('weather:', e && e.message);
+      if (!weatherCache.body) { sendJson(res, 502, { error: 'прогноз недоступен' }); return; }
+    }
+  }
+  res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(weatherCache.body);
+}
+
 function serveFile(res, root, rel) {
   let target;
   try { target = path.resolve(root, '.' + path.sep + decodeURIComponent(rel)); } catch { target = null; }
@@ -789,6 +812,7 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); res.end(); return; }
+  if (pathname === '/api/weather') { serveWeather(res); return; }
   if (pathname === '/api/monitor') {
     const body = JSON.stringify(buildMonitor());
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });

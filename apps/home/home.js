@@ -60,10 +60,6 @@ function initStatusCard() {
 }
 
 // ===== Погода: Open-Meteo, 3 города одним запросом, без ключа =====
-const WEATHER_URL = 'https://api.open-meteo.com/v1/forecast?latitude=60.7585,59.9386,54.4815&longitude=72.8364,30.3141,53.4710'
-  + '&current=temperature_2m,weather_code,wind_speed_10m&hourly=temperature_2m,weather_code,is_day'
-  + '&wind_speed_unit=ms&timezone=auto&forecast_days=2';
-
 function fmtTemp(t) {
   const r = Math.round(t);
   return (r < 0 ? '\u2212' : r > 0 ? '+' : '') + Math.abs(r) + '\u00B0';
@@ -151,7 +147,7 @@ function renderCity(box, d) {
 
 async function updateWeather() {
   try {
-    const res = await fetch(WEATHER_URL);
+    const res = await fetch('/api/weather');
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
     const list = Array.isArray(data) ? data : [data];
@@ -165,6 +161,10 @@ async function updateWeather() {
   document.querySelectorAll('.home-weather__hour').forEach((el) => {
     const t = el.querySelector('.home-weather__hour-temp');
     if (t.textContent === '…') { t.textContent = 'нет данных'; el.classList.add('is-empty'); }
+  });
+  document.querySelectorAll('.home-weather__city').forEach((box) => {
+    const t = box.querySelector('.home-weather__temp');
+    if (t.textContent === '…') { t.textContent = '—'; box.querySelector('.home-weather__desc').textContent = 'прогноз недоступен'; }
   });
 }
 
