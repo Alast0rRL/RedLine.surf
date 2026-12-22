@@ -1043,6 +1043,8 @@ function initCamera() {
     let camSelect = null;
     const head = box.closest('.home-card') && box.closest('.home-card').querySelector('.home-card__head');
     const headTitle = head && head.querySelector('.home-card__title');
+    // Подписи камер: у Уфанета «1, Камера 5» — номер подъезда стоит первым
+    const camLabel = (c, i) => { const m = String(c.title || '').match(/^\s*(\d+)\s*,/); return (m ? m[1] : String(i + 1)) + ' подъезд'; };
     function pickCamera(cams) {
       let saved = '';
       try { saved = localStorage.getItem(CAM_KEY) || ''; } catch {}
@@ -1071,13 +1073,13 @@ function initCamera() {
           camSelect.replaceChildren(...cams.map((c, i) => {
             const o = document.createElement('option');
             o.value = String(c.id);
-            o.textContent = c.title || ('Камера ' + (i + 1));
+            o.textContent = camLabel(c, i);
             return o;
           }));
         }
         camSelect.value = String(cam.id);
       }
-      if (headTitle) headTitle.textContent = 'Камера' + (cams.length > 1 ? '' : (cam.title ? ' · ' + cam.title : ' · Подъезд'));
+      if (headTitle) headTitle.textContent = 'Камера · ' + camLabel(cam, cams.indexOf(cam));
       return cam;
     }
 
