@@ -1,10 +1,14 @@
 /* Карточки поездок вверху экрана RedHead (поверх .rl-card) */
-.trips { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 0; max-height: 46%; overflow-y: auto; }
-.trips .trip { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 16px; }
-.trip__route { font-weight: var(--rl-weight-semibold); }
+.trips { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 0; max-height: 44%; overflow-y: auto; }
+/* несколько поездок: край списка гаснет — видно, что он листается */
+.trips:has(.trip + .trip) { padding-bottom: 24px; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent); }
+.trips .trip { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 16px; }
+.trip__route { font-weight: var(--rl-weight-semibold); line-height: 1.3; }
 .trip__meta, .trip__times { font-size: var(--rl-text-xs); color: var(--rl-color-text-muted); }
 .trip__times { display: flex; flex-wrap: wrap; gap: 2px 14px; }
 .trip__left { font-size: var(--rl-text-sm); font-variant-numeric: tabular-nums; }
 .trip__bar { height: 6px; border-radius: 3px; overflow: hidden; background: var(--rl-color-border); }
 .trip__bar > span { display: block; height: 100%; background: var(--rl-color-accent); }
-.trip__actions { display: flex; flex-wrap: wrap; gap: 6px; }
+/* кнопки в один ряд и не ниже 44px (на главном sm-кнопка иначе 36px) */
+.trip__actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.trips .trip__actions .rl-btn { --_h: 2.75rem; flex: 1 0 auto; min-width: 2.75rem; padding-inline: 8px; font-size: 11px; letter-spacing: 0.02em; }
