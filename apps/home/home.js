@@ -931,7 +931,8 @@ function rhRender(d) {
   rhRenderWater(d.water);
   rhRenderFood(d.food);
   const c = document.getElementById('rhCounter');
-  if (d.counter && d.counter.label) {
+  // Даты нет (в календаре нет следующей вахты или он недоступен) — строку не показываем, без «null дн.»
+  if (d.counter && d.counter.label && Number.isFinite(d.counter.days)) {
     c.textContent = d.counter.label + ' ' + d.counter.days + ' дн.';
     c.hidden = false;
   } else {
