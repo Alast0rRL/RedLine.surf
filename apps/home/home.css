@@ -679,6 +679,11 @@ rl-red-lines {
 .rl-nav__cta.home-screen-cta { background: transparent; color: var(--rl-color-text); border: 1px solid var(--rl-color-border-strong); text-decoration: none; }
 @media (max-width: 1099px) { .rl-nav__cta.home-screen-cta { display: inline-flex !important; padding: 8px 10px; letter-spacing: .04em; } }
 
+.rl-nav__cta.home-logout { display: inline-flex !important; align-items: center; gap: 8px; cursor: pointer; background: transparent; color: var(--rl-color-text); border: 1px solid var(--rl-color-border-strong); }
+@media (max-width: 1099px) {
+  .rl-nav__cta.home-logout { padding: 8px 10px; }
+  .rl-nav__cta.home-logout span { display: none; }
+}
 .home-call-cta[hidden], .home-call-btn[hidden], .home-screen-cta[hidden] { display: none !important; }
 
 /* Выбор камеры в шапке карточки */

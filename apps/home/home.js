@@ -1571,8 +1571,24 @@ async function hideSelfButtons() {
   } catch {}
 }
 
+// Выход из Redline ID на этом устройстве. Уходим на вход только если сервер подтвердил выход
+function initLogout() {
+  const btn = document.querySelector('.home-logout');
+  if (!btn) return;
+  btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    try {
+      const res = await fetch('/auth/api/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      if (res.ok) { location.replace('/auth/'); return; }
+    } catch {}
+    btn.disabled = false;
+    alert('Не удалось выйти: вы всё ещё в аккаунте');
+  });
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   hideSelfButtons();
+  initLogout();
   initRedhead();
   initCamera();
   initMonitor();
