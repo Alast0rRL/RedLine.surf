@@ -635,7 +635,14 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
       </header>
 
       {authError ? (
-        <div className="rh3-state">Нет доступа</div>
+        <div className="rh3-state">
+          <p>Нет доступа</p>
+          {standalone && !embedded && (
+            <a className="rl-btn rl-btn--primary" href={`https://home.redline.surf/auth/?rd=${encodeURIComponent(location.href)}`}>
+              Войти
+            </a>
+          )}
+        </div>
       ) : (
         <div className="rh3-body">
           <div className="rh3-pills">
