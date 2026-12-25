@@ -1,7 +1,9 @@
 /**
  * Меню сервисов Redline с логотипа.
  * Наведение мыши (~350 мс), удержание кнопки/долгое нажатие (~450 мс), клавиатура.
- * Подключение: const detach = attachServiceMenu(anchor, { items: [...] });
+ * Подключение: const detach = attachServiceMenu(anchor, { items: [...], header });
+ * header — шапка сайта: меню выезжает из её нижней границы и берёт её фон.
+ * item.logo — логотип сервиса как на его сайте: [{ text, accent }] (accent — красная часть).
  */
 const HOVER_OPEN = 350;
 const HOLD_OPEN = 450;
@@ -10,7 +12,7 @@ const MOVE_CANCEL = 10;
 
 let active = null;
 
-export function attachServiceMenu(anchor, { items = [] } = {}) {
+export function attachServiceMenu(anchor, { items = [], header = null } = {}) {
   let detached = false;
   let opened = false;
   let overAnchor = false;
@@ -45,6 +47,7 @@ export function attachServiceMenu(anchor, { items = [] } = {}) {
   menu.setAttribute('role', 'menu');
   menu.setAttribute('aria-label', 'Сервисы Redline');
   menu.dataset.state = 'closed';
+  if (header) menu.classList.add('rl-svcmenu--header');
 
   const menuItems = items.map((item) => {
     const isLink = typeof item.href === 'string' && item.href.length > 0;
@@ -63,8 +66,19 @@ export function attachServiceMenu(anchor, { items = [] } = {}) {
     }
 
     const label = document.createElement('span');
-    label.className = 'rl-svcmenu__label';
-    label.textContent = item.label;
+    if (Array.isArray(item.logo) && item.logo.length) {
+      label.className = 'rl-svcmenu__logo';
+      label.setAttribute('aria-label', item.label || item.logo.map((p) => p.text).join(''));
+      for (const part of item.logo) {
+        const span = document.createElement('span');
+        if (part.accent) span.className = 'rl-svcmenu__accent';
+        span.textContent = part.text;
+        label.append(span);
+      }
+    } else {
+      label.className = 'rl-svcmenu__label';
+      label.textContent = item.label;
+    }
     el.append(label);
     if (item.hint) {
       const hint = document.createElement('span');
@@ -105,7 +119,29 @@ export function attachServiceMenu(anchor, { items = [] } = {}) {
     cancelGesture();
   }
 
+  function positionUnderHeader() {
+    const r = anchor.getBoundingClientRect();
+    const h = header.getBoundingClientRect();
+    const cs = getComputedStyle(header);
+    const vw = document.documentElement.clientWidth;
+    const w = menu.offsetWidth;
+    // Текст логотипов в меню стоит ровно под логотипом шапки.
+    menu.style.left = '0px';
+    const text = menu.querySelector('.rl-svcmenu__logo, .rl-svcmenu__label');
+    const offset = text ? text.getBoundingClientRect().left - menu.getBoundingClientRect().left : 0;
+    const left = Math.max(0, Math.min(r.left - offset, vw - w));
+    menu.style.left = `${Math.round(left)}px`;
+    menu.style.top = `${Math.round(h.bottom)}px`;
+    menu.style.setProperty('--rl-svcmenu-bg', cs.backgroundColor);
+    menu.style.setProperty('--rl-svcmenu-blur', cs.backdropFilter && cs.backdropFilter !== 'none' ? cs.backdropFilter : 'blur(12px)');
+    menu.style.setProperty('--rl-svcmenu-border', cs.borderBottomColor);
+  }
+
   function position() {
+    if (header) {
+      positionUnderHeader();
+      return;
+    }
     const r = anchor.getBoundingClientRect();
     const vw = document.documentElement.clientWidth;
     const vh = document.documentElement.clientHeight;

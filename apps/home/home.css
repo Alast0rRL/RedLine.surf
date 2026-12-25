@@ -1439,3 +1439,6 @@ rl-red-lines {
   .home-panels { padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
 }
 .home-smart-chip { background: var(--rl-color-fill, rgb(0 0 0 / .04)); }
+
+/* === Логотип как на сайтах Redline: Montserrat 900 (на Home подключён как 'Redline Logo') === */
+.home-nav .rl-nav__logo { font-family: 'Redline Logo', 'Montserrat', var(--rl-font-display); cursor: default; }

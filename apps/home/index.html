@@ -6,6 +6,7 @@
   <title>Redline Home</title>
   <link rel="stylesheet" href="/ui/index.css">
   <link rel="stylesheet" href="/ui/service-menu.css">
+  <link rel="stylesheet" href="/ui/fonts/logo.css">
   <link rel="stylesheet" href="./home.css?v=20261222u">
   <script type="module">
     import { initTheme } from '/ui/theme.js';
@@ -276,13 +277,14 @@
   <script type="module">
     import { attachServiceMenu } from '/ui/service-menu.js';
     attachServiceMenu(document.getElementById('redline-logo'), {
+      header: document.querySelector('.home-nav'),
       items: [
-        { id: 'chat', label: 'Redline Чат', hint: 'chat.redline.surf', href: 'https://chat.redline.surf' },
-        { id: 'minecraft', label: 'Redline Minecraft', hint: 'minecraft.redline.surf', href: 'https://minecraft.redline.surf' },
-        { id: 'redhead', label: 'RedHead', hint: 'redhead.redline.surf', href: 'https://redhead.redline.surf' },
+        { id: 'chat', label: 'Redline Чат', logo: [{ text: 'Redline', accent: true }, { text: ' Чат' }], hint: 'chat.redline.surf', href: 'https://chat.redline.surf' },
+        { id: 'minecraft', label: 'Redline Minecraft', logo: [{ text: 'Redline', accent: true }, { text: ' Minecraft' }], hint: 'minecraft.redline.surf', href: 'https://minecraft.redline.surf' },
+        { id: 'redhead', label: 'RedHead', logo: [{ text: 'Red' }, { text: 'Head', accent: true }], hint: 'redhead.redline.surf', href: 'https://redhead.redline.surf' },
       ],
     });
   </script>
-  <script type="module" src="./home.js?v=20261222u"></script>
+  <script type="module" src="./home.js?v=20261225l"></script>
 </body>
 </html>
