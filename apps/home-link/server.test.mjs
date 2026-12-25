@@ -415,3 +415,20 @@ test('api/end с text/plain sendBeacon-стилем и верным ключом
   assert.equal(st2.status, 200);
   assert.equal(st2.json.state, 'idle');
 });
+
+test('без окна дома: prepare 503, пока помощник молчит; после его /state -> 200; открывшееся позже окно сразу получает live', async (t) => {
+  const { ports, key, auth } = await setup(t, { beatTimeout: 5000 });
+  auth.state.allowed.add('step3');
+  const headers = { Cookie: 'sid=ok', 'X-Home': '1' };
+  assert.equal((await postJson(ports.publicPort, '/api/prepare', {}, headers)).status, 503);
+  await get(ports.kioskPort, '/state');
+  const prep = await postJson(ports.publicPort, '/api/prepare', {}, headers);
+  assert.equal(prep.status, 200);
+  const start = await postJson(ports.publicPort, '/api/start', { session: prep.json.session, stepup: 'step3' }, headers);
+  assert.equal(start.status, 200);
+  const sse = openSse(ports.kioskPort, `/events?key=${encodeURIComponent(key)}`);
+  t.after(() => sse.close());
+  const first = await sse.next(2000, (e) => e.type === 'state');
+  assert.equal(first.data.state, 'live');
+  assert.equal(typeof first.data.token, 'string');
+});

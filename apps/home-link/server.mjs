@@ -195,9 +195,16 @@ export function createApp(config = {}) {
   let homeReport = { cam: false, mic: false, error: null };
   let tickTimer = null;
   let pingTimer = null;
+  let agentSeen = 0; // когда помощник дома последний раз спрашивал /state
 
   function kioskConnected() {
     return sseClients.size > 0;
+  }
+
+  // Окна дома вне связи нет: оно запускается помощником после подтверждения.
+  // Поэтому дом «на связи», если жив помощник (опрашивает /state) или уже открыто окно.
+  function homeReady() {
+    return kioskConnected() || Date.now() - agentSeen < 5000;
   }
 
   function phase() {
@@ -398,7 +405,7 @@ export function createApp(config = {}) {
       cleanupPrepared();
       const sessionId = url.searchParams.get('session') || '';
       const isLive = live ? (sessionId ? live.session === sessionId : true) : false;
-      return json(res, 200, { online: kioskConnected(), live: isLive, home: { ...homeReport } });
+      return json(res, 200, { online: homeReady(), live: isLive, home: { ...homeReport } });
     }
 
     // дальше только POST
@@ -428,7 +435,7 @@ export function createApp(config = {}) {
     }
 
     if (pathname === '/api/prepare') {
-      if (!kioskConnected()) {
+      if (!homeReady()) {
         logEvent('prepare', 'rejected reason=offline');
         return json(res, 503, { error: 'Домашний экран не на связи' });
       }
@@ -546,6 +553,7 @@ export function createApp(config = {}) {
       return serveFile(res, path.join(HERE, 'livekit-client.umd.js'));
     }
     if (req.method === 'GET' && pathname === '/state') {
+      agentSeen = Date.now();
       return json(res, 200, { state: phase() });
     }
 
