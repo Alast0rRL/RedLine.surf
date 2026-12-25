@@ -339,6 +339,7 @@
 /* ---------- история еды и воды (HistoryModal) ---------- */
 .rh3-thought--food, .rh3-thought--water { cursor: pointer; }
 .rh3-hist { width: min(100% - 2 * var(--rl-space-4), 30rem); }
+.rh3-hist .rl-btn--sm { --_h: 2.75rem; }
 .rh3-hist .rl-modal__body { max-height: min(70vh, 34rem); overflow-y: auto; }
 .rh3-hist__week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-bottom: var(--rl-space-2); }
 .rh3-hist__bar { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0; background: none; border: 0; color: var(--rl-color-text-muted); cursor: pointer; font: inherit; }

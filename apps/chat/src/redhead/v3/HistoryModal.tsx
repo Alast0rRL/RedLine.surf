@@ -139,6 +139,15 @@ export function HistoryModal({
   const max = data ? Math.max(goal ?? 0, ...data.days.map((d) => d.value), 1) : 1;
   const isToday = !!data && data.day === data.today;
 
+  const loadFailed = (
+    <div className="rh3-hist__empty" role="alert">
+      <p>{error}</p>
+      <Button variant="secondary" size="sm" onClick={() => setReload((n) => n + 1)}>
+        Повторить
+      </Button>
+    </div>
+  );
+
   return (
     <Modal
       open
@@ -154,7 +163,7 @@ export function HistoryModal({
       }
     >
       {!data && !error && <p className="rh3-hist__empty">Загружаю…</p>}
-      {error && !data && <p className="rh3-hist__empty">{error}</p>}
+      {error && !data && loadFailed}
       {data && (
         <>
           <div className={`rh3-hist__week rh3-hist__week--${kind}`} role="list">
@@ -204,7 +213,7 @@ export function HistoryModal({
               ›
             </Button>
           </div>
-          {error && <p className="rh3-hist__empty">{error}</p>}
+          {error && loadFailed}
 
           {data.kind === 'food' ? (
             <>
