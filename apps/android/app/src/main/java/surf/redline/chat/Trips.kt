@@ -102,13 +102,15 @@ object Trips {
 
     /**
      * Новый список с сервера. [full] = false для push: туда дальние поездки могут не поместиться,
-     * поэтому по нему билеты не удаляем.
+     * поэтому такой список только дополняет и обновляет сохранённый по id, ничего не удаляя.
      */
     @Synchronized
     fun apply(ctx: Context, json: String, full: Boolean = true) {
         val arr = runCatching { JSONArray(json) }.getOrNull() ?: return
         val ids = arr.objects().map { it.optInt("id") }.toSet()
-        list(ctx).filter { it.id !in ids }.forEach { drop(ctx, it.id) }
+        if (!full) array(ctx, "list").objects().filter { it.optInt("id") !in ids }.forEach { arr.put(it) }
+        val kept = arr.objects().map { it.optInt("id") }.toSet()
+        list(ctx).filter { it.id !in kept }.forEach { drop(ctx, it.id) }
         prefs(ctx).edit().putString("list", arr.toString()).apply()
         if (full) ticketDir(ctx).listFiles()?.filter { it.nameWithoutExtension.toIntOrNull() !in ids }?.forEach { it.delete() }
         refresh(ctx)
@@ -241,7 +243,7 @@ object Trips {
             exact(ctx, next, tick)
 
             val at = t.alarmAt
-            if (at == null || prefs(ctx).getLong("set_${t.id}", 0) == at) {
+            if (at == null || coveredByClock(ctx, t, at)) {
                 am.cancel(ring)
                 nm.cancel(ringTag(t.id), 0)
             } else if (at > now) {
@@ -253,6 +255,19 @@ object Trips {
             }
         }
     }
+
+    /**
+     * Заменяет ли будильник в «Часах» запасной сигнал. «Часы» знают только ЧЧ:ММ в поясе телефона, поэтому
+     * нет, если пояс при установке или сейчас не совпадает с поясом прибытия: тогда держим точный сигнал.
+     */
+    private fun coveredByClock(ctx: Context, t: Trip, at: Long): Boolean {
+        val arrive = t.arrive?.offset?.totalSeconds ?: return false
+        val p = prefs(ctx)
+        return p.getLong("set_${t.id}", 0) == at && p.getInt("offset_${t.id}", Int.MIN_VALUE) == arrive &&
+            phoneOffset(at) == arrive
+    }
+
+    private fun phoneOffset(at: Long) = ZoneId.systemDefault().rules.getOffset(Instant.ofEpochMilli(at)).totalSeconds
 
     private fun openApp(ctx: Context) = PendingIntent.getActivity(
         ctx, "/#/redhead".hashCode(), Notifier.openRouteIntent(ctx, "/#/redhead"),
@@ -359,7 +374,7 @@ object Trips {
                         .putExtra(AlarmClock.EXTRA_ALARM_SEARCH_MODE, AlarmClock.ALARM_SEARCH_MODE_LABEL)
                         .putExtra(AlarmClock.EXTRA_MESSAGE, label))
                 }
-                p.edit().remove("set_$id").remove("label_$id").apply()
+                p.edit().remove("set_$id").remove("label_$id").remove("offset_$id").apply()
             }
             val t = trips[id]
             if (t == null || at == null) continue
@@ -375,7 +390,7 @@ object Trips {
                 .putExtra(AlarmClock.EXTRA_MINUTES, c.get(Calendar.MINUTE))
                 .putExtra(AlarmClock.EXTRA_MESSAGE, label)
                 .putExtra(AlarmClock.EXTRA_SKIP_UI, true))
-            if (ok) p.edit().putLong("set_$id", at).putString("label_$id", label).apply()
+            if (ok) p.edit().putLong("set_$id", at).putString("label_$id", label).putInt("offset_$id", phoneOffset(at)).apply()
             else if (id == force) toast(activity, "Не удалось открыть «Часы»")
         }
         refresh(activity)
