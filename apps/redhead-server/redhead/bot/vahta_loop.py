@@ -72,6 +72,13 @@ def nag_actions(check) -> list[dict[str, str]]:
             {"label": "🔕 Тише до конца дня", "action": "mu:day"}]
 
 
+def nag_section(check) -> str | None:
+    """Раздел экрана по нажатию на push: вода — вода, цинк — главный экран, приёмы еды — еда."""
+    meal = CHECKS_BY_KEY.get(check.meal)
+    kind = meal.kind if meal else "meal"
+    return {"water": "water", "zinc": None}.get(kind, "food")
+
+
 def closed_text(meal: Meal, status: str) -> str:
     """Итог проверки после закрытия."""
     if meal.kind == "water":
@@ -117,7 +124,7 @@ async def _handle(vahta: VahtaService, out, outbox: "Outbox | None") -> int:
         return 0
     # Канал только Redline: кнопки — действиями ленты, message_id не нужен.
     # Запись в БД только после успешной отправки.
-    if not await outbox.redline("vahta", nag_text(meal, c.sends), actions=nag_actions(c)):
+    if not await outbox.redline("vahta", nag_text(meal, c.sends), nag_section(c), actions=nag_actions(c)):
         return 0
     await vahta.mark_sent(c.id, None)
     return 1

@@ -29,7 +29,7 @@ const STUB = { getAccessToken: () => embedToken } as unknown as MatrixClient;
 
 initTheme();
 
-/** Не во фрейме: первый запрос к API без доступа или с сетевой ошибкой — на страницу входа Redline ID. */
+/** Не во фрейме: первый запрос к API без доступа (401) — на страницу входа Redline ID. Нет сети — остаёмся. */
 function guardFirstApiCall(): void {
   const orig = window.fetch.bind(window);
   let first = true;
@@ -40,14 +40,9 @@ function guardFirstApiCall(): void {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     const watch = first && url.includes('/mari/');
     if (watch) first = false;
-    try {
-      const res = await orig(input, init);
-      if (watch && res.status === 401) toLogin();
-      return res;
-    } catch (e) {
-      if (watch && e instanceof TypeError) toLogin();
-      throw e;
-    }
+    const res = await orig(input, init);
+    if (watch && res.status === 401) toLogin();
+    return res;
   };
 }
 

@@ -3,6 +3,7 @@ import type { MatrixClient } from 'matrix-js-sdk';
 import { Button, Icon, Modal, toast } from '../../components/ui';
 import { addWater, apiError, getHistory, sendMessage, sendPhoto, type RedHeadHistory, type RedHeadHistoryKind, type RedHeadItem, type RedHeadWater } from '../api';
 import { clearNativeMealReminder, clearNativeWaterReminder } from '../../lib/native';
+import { useFoodSubmit } from './useFoodSubmit';
 
 /*
  * История еды или воды: нажатие на модуль «Еда» / «Вода» на главном экране RedHead
@@ -44,22 +45,28 @@ export function HistoryModal({
   kind,
   onClose,
   onWater,
+  onChanged,
 }: {
   client: MatrixClient;
   kind: RedHeadHistoryKind;
   onClose: () => void;
   /** вода записана из окна — главный экран обновляет кольцо */
   onWater?: (w: RedHeadWater) => void;
+  /** отправляли еду — главный экран перечитывает dashboard (кольцо, окно приёма) */
+  onChanged?: () => void;
 }) {
   // day === null — сегодня (дату «сегодня» знает только сервер: пояс владельца)
   const [day, setDay] = useState<string | null>(null);
   const [data, setData] = useState<RedHeadHistory | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  // ошибка записи — внутри окна: всплывашка оказалась бы под <dialog>
+  const [addError, setAddError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [foodText, setFoodText] = useState('');
   const [foodBusy, setFoodBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const submit = useFoodSubmit(client);
 
   useEffect(() => {
     let alive = true;
@@ -75,6 +82,7 @@ export function HistoryModal({
   const onAdd = async () => {
     if (busy) return;
     setBusy(true);
+    setAddError(null);
     try {
       const r = await addWater(client, 250);
       onWater?.(r.water);
@@ -83,7 +91,7 @@ export function HistoryModal({
       setReload((n) => n + 1);
       toast('+250 мл');
     } catch (e) {
-      toast(apiError(e instanceof Error ? e.message : '', 0) || 'Не записалось', { variant: 'error' });
+      setAddError(apiError(e instanceof Error ? e.message : '', 0) || 'Не записалось');
     } finally {
       setBusy(false);
     }
@@ -93,15 +101,18 @@ export function HistoryModal({
     const value = foodText.trim();
     if (!value || foodBusy) return;
     setFoodBusy(true);
+    setAddError(null);
     try {
-      const r = await sendMessage(client, value);
+      const items = await submit(() => sendMessage(client, value));
       clearNativeMealReminder();
-      toast(firstLine(r.items));
+      toast(items ? firstLine(items) : 'Записано');
       setFoodText('');
       setReload((n) => n + 1);
     } catch (e) {
-      toast(apiError(e instanceof Error ? e.message : '', 0) || 'Не получилось, попробуйте ещё раз', { variant: 'error' });
+      setAddError(apiError(e instanceof Error ? e.message : '', 0) || 'Не получилось, попробуйте ещё раз');
+      setReload((n) => n + 1);
     } finally {
+      onChanged?.();
       setFoodBusy(false);
     }
   };
@@ -109,14 +120,17 @@ export function HistoryModal({
   const onFoodPhoto = async (file: File | undefined) => {
     if (!file || foodBusy) return;
     setFoodBusy(true);
+    setAddError(null);
     try {
-      const r = await sendPhoto(client, file);
+      const items = await submit(() => sendPhoto(client, file));
       clearNativeMealReminder();
-      toast(firstLine(r.items));
+      toast(items ? firstLine(items) : 'Записано');
       setReload((n) => n + 1);
     } catch (e) {
-      toast(apiError(e instanceof Error ? e.message : '', 0) || 'Не получилось, попробуйте ещё раз', { variant: 'error' });
+      setAddError(apiError(e instanceof Error ? e.message : '', 0) || 'Не получилось, попробуйте ещё раз');
+      setReload((n) => n + 1);
     } finally {
+      onChanged?.();
       setFoodBusy(false);
     }
   };
@@ -241,7 +255,7 @@ export function HistoryModal({
                     type="text"
                     value={foodText}
                     onChange={(e) => setFoodText(e.target.value)}
-                    placeholder="Что съел? Гречка 200 г, котлета…"
+                    placeholder="Что ел?"
                     aria-label="Что ел"
                     disabled={foodBusy}
                     enterKeyHint="send"
@@ -249,8 +263,14 @@ export function HistoryModal({
                   <Button variant="ghost" icon aria-label="Фото еды" disabled={foodBusy} onClick={() => fileRef.current?.click()}>
                     <Icon name="image" />
                   </Button>
-                  <Button type="submit" variant="primary" icon aria-label="Внести" disabled={foodBusy || !foodText.trim()}>
-                    <Icon name="send" />
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    icon={!foodBusy}
+                    aria-label={foodBusy ? 'Считаю…' : 'Внести'}
+                    disabled={foodBusy || !foodText.trim()}
+                  >
+                    {foodBusy ? 'Считаю…' : <Icon name="send" />}
                   </Button>
                   <input
                     ref={fileRef}
@@ -281,6 +301,11 @@ export function HistoryModal({
             </ul>
           )}
         </>
+      )}
+      {addError && (
+        <p className="rl-hint rl-hint--error" role="alert" ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>
+          {addError}
+        </p>
       )}
     </Modal>
   );

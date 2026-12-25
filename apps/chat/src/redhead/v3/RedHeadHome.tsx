@@ -209,12 +209,12 @@ function taskDue(t: RedHeadTask): string {
 }
 
 /** Последний dashboard в localStorage: экран сразу рисует прошлые цифры, свежие приходят следом
- *  (иначе при медленной сети секунды видны пустые блоки «…»). Окно еды из кэша не открываем. */
+ *  (иначе при медленной сети секунды видны пустые блоки «…»). Окна еды и вахты из кэша не открываем. */
 const CACHE_KEY = 'rh.dashboard';
 function readCache(): RedHeadDashboard | null {
   try {
     const raw = localStorage.getItem(CACHE_KEY);
-    return raw ? { ...(JSON.parse(raw) as RedHeadDashboard), meal_due: null } : null;
+    return raw ? { ...(JSON.parse(raw) as RedHeadDashboard), meal_due: null, vahta_due: null } : null;
   } catch {
     return null;
   }
@@ -230,10 +230,15 @@ export async function prefetchRedHead(client: MatrixClient): Promise<void> {
   }
 }
 
-/** route — маршрут экрана: route.open из уведомления сразу открывает историю воды или еды. */
-/** Заменить адрес без записи в историю и без hashchange. */
-const history_replace = (hash: string) => window.history.replaceState(window.history.state, '', hash);
+/** Вошли по push о воде — окно еды само не всплывает до конца этого посещения (пока страницу не свернули). */
+let mealAutoOff = false;
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') mealAutoOff = false;
+  });
+}
 
+/** route — маршрут экрана: route.open из уведомления сразу открывает историю воды или еды. */
 export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food' | 'water' } } = {}) {
   const client = useRedHeadClient();
   const standalone = useRedHeadStandalone();
@@ -263,7 +268,9 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
   useEffect(() => {
     const open = route?.open;
     if (!open) return;
-    history_replace('#/redhead');
+    navigate.replace('#/redhead');
+    mealAutoOff = open === 'water';
+    if (open === 'food') setMealHidden(null);
     setHistory(open === 'food' && data?.meal_due ? null : open);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route]);
@@ -323,7 +330,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
     try {
       const r = await setMute(client, next === 'on' ? 'off' : next);
       setData((d) => (d ? { ...d, mute: r.mute } : d));
-      toast(r.mute.state === 'on' ? 'Напоминания снова включены' : `Мари молчит ${r.mute.state === 'day' ? r.mute.label : 'до включения'}`);
+      toast(r.mute.state === 'on' ? 'Напоминания снова включены' : `RedHead молчит ${r.mute.state === 'day' ? r.mute.label : 'до включения'}`);
     } catch (e) {
       setData((d) => (d ? { ...d, mute: prev } : d));
       toast(apiError(e instanceof Error ? e.message : ''), { variant: 'error' });
@@ -628,7 +635,14 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
       </header>
 
       {authError ? (
-        <div className="rh3-state">Нет доступа</div>
+        <div className="rh3-state">
+          <p>Нет доступа</p>
+          {standalone && !embedded && (
+            <a className="rl-btn rl-btn--primary" href={`https://home.redline.surf/auth/?rd=${encodeURIComponent(location.href)}`}>
+              Войти
+            </a>
+          )}
+        </div>
       ) : (
         <div className="rh3-body">
           <div className="rh3-pills">
@@ -655,7 +669,12 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
           </div>
           <div className="rh3-counter">
             {loadError ? (
-              `Не загрузилось: ${loadError}`
+              <>
+                <span>{`Не загрузилось: ${loadError}`}</span>
+                <Button variant="ghost" size="sm" onClick={() => void load()}>
+                  Повторить
+                </Button>
+              </>
             ) : (
               <>
                 <span>{counter}</span>
@@ -687,9 +706,9 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
         </div>
       )}
 
-      {history && <HistoryModal client={client} kind={history} onClose={() => setHistory(null)} onWater={setWater} />}
+      {history && <HistoryModal client={client} kind={history} onClose={() => setHistory(null)} onWater={setWater} onChanged={() => void load()} />}
 
-      {!history && !authError && !editing && data?.meal_due && mealHidden !== `${data.meal_due.day}:${data.meal_due.key}` && (
+      {!mealAutoOff && !history && !authError && !editing && data?.meal_due && mealHidden !== `${data.meal_due.day}:${data.meal_due.key}` && (
         <MealPromptModal
           key={`${data.meal_due.day}:${data.meal_due.key}`}
           client={client}

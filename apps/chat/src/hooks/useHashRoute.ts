@@ -223,6 +223,16 @@ export const navigate = {
     history.pushState({ rlFromList: true }, '', '#/redhead/chat');
     window.dispatchEvent(new HashChangeEvent('hashchange'));
   },
+  /** Заменить адрес без записи в историю и сообщить роутеру: иначе он считает, что маршрут не менялся,
+   *  и такое же уведомление второй раз окно не откроет. */
+  replace: (hash: string) => {
+    history.replaceState(history.state, '', hash);
+    // не прямо из эффекта React: роутер обновляет состояние через flushSync
+    queueMicrotask(() => {
+      skipNextRouteTransition();
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+  },
   /** Назад из информации/профиля: шаг истории, иначе — запасной экран. */
   back: (fallback: string) => {
     if (history.state?.rlFromList) history.back();

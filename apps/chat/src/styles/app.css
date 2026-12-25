@@ -188,6 +188,10 @@ a { color: inherit; }
   .app[data-view] .pane--room { display: flex; }
   .pane--list { border-right: 1px solid var(--rl-color-border-strong); }
   .topbar__back { display: none; }
+  /* отдельный сайт RedHead: списка чатов нет — одна колонка по центру и кнопка «назад» на месте */
+  .app.app--rhsite { grid-template-columns: minmax(0, 720px); justify-content: center; }
+  .app--rhsite .topbar__back { display: inline-flex; }
+  .app.app--rhsite[data-view] > .app__waves { width: 100%; }
 }
 .pane--placeholder { display: grid !important; place-items: center; color: var(--rl-color-text-subtle); }
 @media (max-width: 899px) { .pane--placeholder { display: none !important; } }
