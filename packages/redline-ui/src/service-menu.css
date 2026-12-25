@@ -121,7 +121,7 @@
 }
 .rl-svcmenu--header[data-state="open"] {
   height: var(--rl-svcmenu-h, auto);
-  padding: var(--rl-space-1) var(--rl-space-1-5) var(--rl-space-2);
+  padding: 0 var(--rl-space-1-5) var(--rl-space-2);
   visibility: visible;
   box-shadow: 0 18px 32px -18px rgb(0 0 0 / 0.6);
   animation: none;
@@ -136,7 +136,8 @@
 .rl-svcmenu__item--separated .rl-svcmenu__label { color: var(--rl-color-text-muted); }
 
 /* Логотипы в меню из шапки — того же размера и высоты строки, что логотип шапки, по центру строки. */
-.rl-svcmenu--header .rl-svcmenu__item { justify-content: center; padding-left: var(--rl-space-2); padding-right: var(--rl-space-2); }
+/* Плотный шаг: вертикальный отступ пункта 2px, расстояние между логотипами задаёт gap (считается в service-menu.js) */
+.rl-svcmenu--header .rl-svcmenu__item { justify-content: center; padding: 2px var(--rl-space-2); }
 .rl-svcmenu--header .rl-svcmenu__logo {
   font-size: var(--rl-svcmenu-logo-size, 24px);
   line-height: var(--rl-svcmenu-logo-lh, 32px);
