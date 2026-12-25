@@ -327,6 +327,16 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
     );
   }, [client]);
 
+  // кэш повторяет экран: вода из истории и мут не должны «откатываться» при следующем открытии
+  useEffect(() => {
+    if (!data) return;
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify(data));
+    } catch {
+      /* нет места — не страшно */
+    }
+  }, [data]);
+
   const load = useCallback(async () => {
     const seq = ++loadSeq.current;
     const stale = () => seq !== loadSeq.current || mutating.current > 0;
@@ -335,11 +345,6 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
       if (stale()) return;
       setData(d);
       if (Array.isArray(d.trips)) saveTrips(client, d.trips);
-      try {
-        localStorage.setItem(CACHE_KEY, JSON.stringify(d));
-      } catch {
-        /* нет места — не страшно */
-      }
       if (!d.meal_due) setMealHidden(null);
       setModeState(d.mode);
       setAuthError(false);
