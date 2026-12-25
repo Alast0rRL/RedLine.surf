@@ -40,6 +40,13 @@ export interface ServiceMenuItem {
   /** Пункт отдельно от остальных (линия сверху), например «Выйти». */
   separated?: boolean;
 }
+export declare function serviceItems(options: {
+  current: string;
+  roles?: string[];
+  overrides?: Record<string, { href?: string; onSelect?: () => void }>;
+}): ServiceMenuItem[];
+export declare function menuRolesFromCookie(cookie?: string): string[];
+
 export declare function attachServiceMenu(
   anchorElement: HTMLElement,
   /** header — шапка, из нижней линии которой выезжает меню (как на Redline Home). */

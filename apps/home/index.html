@@ -6,7 +6,7 @@
   <title>Redline Home</title>
   <link rel="stylesheet" href="/ui/index.css?v=20261226">
   <link rel="stylesheet" href="/ui/goo-switch.css?v=20261226">
-  <link rel="stylesheet" href="/ui/service-menu.css?v=20261226e">
+  <link rel="stylesheet" href="/ui/service-menu.css?v=20261226roles">
   <link rel="stylesheet" href="/ui/fonts/logo.css">
   <link rel="stylesheet" href="/ui/waves.css?v=20261226">
   <link rel="stylesheet" href="/ui/splash.css?v=20261226">
@@ -291,6 +291,7 @@
   <script type="module">import { gooSwitch } from '/ui/goo-switch.js?v=20261226'; gooSwitch(document.querySelector('.home-tabs'));</script>
   <script type="module">
     import { attachServiceMenu } from '/ui/service-menu.js?v=20261226d';
+    import { serviceItems } from '/ui/services.js?v=20261226roles';
     // Семье — только чат (Home уже открыт) и без карточек владельца; сами данные закрыты на сервере
     const me = await fetch('/api/me', { cache: 'no-store' }).then((r) => r.json()).catch(() => ({}));
     const family = Boolean(me.user) && me.user !== 'admin';
@@ -302,15 +303,14 @@
       document.querySelectorAll('.home-tabs .rl-goo__lit > span')[2]?.remove();
       window.dispatchEvent(new Event('resize'));
     }
+    // Подсказка для меню сайта Minecraft, кто смотрит (только вид меню, доступа не даёт)
+    const menuCookie = (value, age) => { document.cookie = `rl_menu=${value}; Domain=redline.surf; Path=/; Max-Age=${age}; Secure; SameSite=Lax`; };
+    if (me.user) menuCookie(family ? 'family' : 'owner', 604800);
+    window.addEventListener('home:logout', () => menuCookie('', 0));
     attachServiceMenu(document.getElementById('redline-logo'), {
       header: document.querySelector('.home-nav'),
       items: [
-        { id: 'chat', label: 'Redline Chat', logo: [{ text: 'Redline', accent: true }, { text: ' Chat' }], href: 'https://chat.redline.surf' },
-        ...(family ? [] : [
-          { id: 'minecraft', label: 'Redline Minecraft', logo: [{ text: 'Redline', accent: true }, { text: ' Minecraft' }], href: 'https://minecraft.redline.surf' },
-          { id: 'redhead', label: 'RedHead', logo: [{ text: 'Red', accent: true }, { text: 'Head' }], href: 'https://redhead.redline.surf' },
-          { id: 'dvai', label: 'DvAI', logo: [{ text: 'Dv', accent: true }, { text: 'AI' }], href: 'https://dvai.home.redline.surf' },
-        ]),
+        ...serviceItems({ current: 'home', roles: [family ? 'family' : 'owner'] }),
         // «Выйти» — в самом низу, отдельно от сервисов, чтобы не нажать случайно
         { id: 'logout', label: 'Выйти', separated: true, onSelect: () => window.dispatchEvent(new CustomEvent('home:logout')) },
       ],

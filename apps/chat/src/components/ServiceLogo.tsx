@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { attachServiceMenu, type ServiceMenuItem } from '@redline/ui';
+import { attachServiceMenu, serviceItems } from '@redline/ui';
 import '@redline/ui/service-menu.css';
 import '@redline/ui/fonts/logo.css';
 import { useMatrix } from '../state/matrixCtx';
@@ -22,34 +22,16 @@ export function ServiceLogo() {
   useEffect(() => {
     const anchor = ref.current;
     if (!anchor) return;
-    // Меню сервисов — как на Redline Home: логотипы сайтов, выезжает из нижней линии шапки.
-    // Текущий сайт (чат) в списке не повторяем. По ролям: владельцу всё, семье Home, Minecraft — сайт игры.
-    // Это только меню: доступ проверяют сами сервисы.
-    const items: ServiceMenuItem[] = [
-      ...(isOwner || family ? [{
-        id: 'home',
-        label: 'Redline Home',
-        logo: [{ text: 'Redline', accent: true }, { text: ' Home' }],
-        ...(hasHome ? { onSelect: () => openAddon('home') } : { href: 'https://home.redline.surf' }),
-      }] : []),
-      ...(isOwner || minecraft ? [{
-        id: 'minecraft',
-        label: 'Redline Minecraft',
-        logo: [{ text: 'Redline', accent: true }, { text: ' Minecraft' }],
-        href: 'https://minecraft.redline.surf',
-      }] : []),
-      ...(isOwner ? [{
-        id: 'redhead',
-        label: 'RedHead',
-        logo: [{ text: 'Red', accent: true }, { text: 'Head' }],
-        onSelect: () => navigate.redhead(),
-      }, {
-        id: 'dvai',
-        label: 'DvAI',
-        logo: [{ text: 'Dv', accent: true }, { text: 'AI' }],
-        href: 'https://dvai.home.redline.surf',
-      }] : []),
-    ];
+    // Меню сервисов — одно на все сайты (redline-ui/services.js); чат в нём отмечен как текущий.
+    const items = serviceItems({
+      current: 'chat',
+      roles: [...(isOwner ? ['owner'] : []), ...(family ? ['family'] : []), ...(minecraft ? ['minecraft'] : [])],
+      overrides: {
+        // внутри приложения: Home — дополнением, если стоит; RedHead — своим экраном
+        ...(hasHome ? { home: { onSelect: () => openAddon('home') } } : {}),
+        redhead: { onSelect: () => navigate.redhead() },
+      },
+    });
     // в шапке списка чатов — из её нижней линии, в боковом меню — обычным всплывающим списком
     const header = anchor.closest<HTMLElement>('.topbar');
     return attachServiceMenu(anchor, header ? { items, header } : { items });

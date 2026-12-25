@@ -4,3 +4,4 @@ export { toast } from './toast.js';
 export { avatarColor, initials } from './avatar.js';
 export { gooSwitch } from './goo-switch.js';
 export { attachServiceMenu } from './service-menu.js';
+export { serviceItems, menuRolesFromCookie } from './services.js';

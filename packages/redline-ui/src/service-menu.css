@@ -138,6 +138,8 @@
 /* Логотипы в меню из шапки — того же размера и высоты строки, что логотип шапки, по центру строки. */
 /* Плотный шаг: вертикальный отступ пункта 2px, расстояние между логотипами задаёт gap (считается в service-menu.js) */
 .rl-svcmenu--header .rl-svcmenu__item { justify-content: center; padding: 2px var(--rl-space-2); }
+/* отметка текущего сайта не налезает на длинный логотип */
+.rl-svcmenu--header .rl-svcmenu__item--current { padding-right: calc(var(--rl-space-2) + 16px); }
 .rl-svcmenu--header .rl-svcmenu__logo {
   font-size: var(--rl-svcmenu-logo-size, 24px);
   line-height: var(--rl-svcmenu-logo-lh, 32px);

@@ -39,13 +39,16 @@
 </dialog>
 
 <script type="module">
-    // Меню сервисов — как на Redline Home: логотипы сайтов, выезжает из нижней линии шапки (текущий сайт не повторяем)
+    // Меню сервисов — как на Redline Home: логотипы сайтов, выезжает из нижней линии шапки ; одно на все сайты, текущий отмечен
     import { attachServiceMenu } from '/ui/service-menu.js?v=20261226';
+    import { serviceItems, menuRolesFromCookie } from '/ui/services.js?v=20261226roles';
     const logo = document.getElementById('redline-logo');
     attachServiceMenu(logo, {
         header: logo.closest('nav'),
-        items: [
-            { id: 'chat', label: 'Redline Chat', logo: [{ text: 'Redline', accent: true }, { text: ' Chat' }], href: 'https://chat.redline.surf/#/mc' },
-        ],
+        items: serviceItems({
+            current: 'minecraft',
+            roles: menuRolesFromCookie(),
+            overrides: { chat: { href: 'https://chat.redline.surf/#/mc' } },
+        }),
     });
 </script>

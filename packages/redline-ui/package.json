@@ -17,6 +17,7 @@
     "./components.css": "./src/components.css",
     "./red-lines.css": "./src/red-lines.css",
     "./red-lines.js": "./src/red-lines.js",
+    "./services": "./src/services.js",
     "./service-menu.css": "./src/service-menu.css",
     "./fonts/logo.css": "./src/fonts/logo.css",
     "./waves.css": "./src/waves.css",
