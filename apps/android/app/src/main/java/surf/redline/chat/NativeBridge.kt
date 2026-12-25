@@ -26,6 +26,7 @@ class NativeBridge(private val activity: MainActivity) {
     fun ready() {
         Web.markReady()
         PendingReplies.flush(ctx)
+        Trips.flush(ctx)
         Push.refresh(ctx)
     }
 
@@ -84,6 +85,8 @@ class NativeBridge(private val activity: MainActivity) {
     fun clearSession() {
         Session.clear(ctx)
         Notifier.clearAll(ctx)
+        Trips.clear(ctx)
+        activity.runOnUiThread { if (Web.foreground) Trips.syncAlarms(activity) }
     }
 
     /** Уведомление, нарисованное по событию из веб-части (поля как в push). */
@@ -108,6 +111,23 @@ class NativeBridge(private val activity: MainActivity) {
     /** Еда внесена или напоминание отвечено — снять висящее уведомление «пора внести еду». */
     @JavascriptInterface
     fun clearMealReminder() = Notifier.clearMeal(ctx)
+
+    /** Поездки из веб-части: уведомление с отсчётом, а пока приложение на экране — ещё и будильник. */
+    @JavascriptInterface
+    fun setTrips(json: String) {
+        Trips.apply(ctx, json)
+        Trips.flush(ctx)
+        activity.runOnUiThread { if (Web.foreground) Trips.syncAlarms(activity) }
+    }
+
+    /** Сохранить PDF билета поездки, чтобы он открывался без сети; data — base64 или data URL. */
+    @JavascriptInterface
+    fun saveTicket(tripId: Int, base64: String): Boolean =
+        runCatching { Trips.saveTicket(ctx, tripId, base64) }.getOrDefault(false)
+
+    /** Открыть сохранённый билет; false — копии нет или нечем открыть PDF. */
+    @JavascriptInterface
+    fun openTicket(tripId: Int): Boolean = Trips.openTicket(activity, tripId)
 
     /** Цвет шапки страницы → цвет статус-бара; dark = тёмный фон (светлые значки). */
     @JavascriptInterface

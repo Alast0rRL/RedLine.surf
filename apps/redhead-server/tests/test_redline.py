@@ -630,3 +630,56 @@ async def test_api_media_serves_files_and_blocks_traversal(redline_client):
     for bad in ("nope.png", "..%2Fsecret", "a%5Cb"):
         r = await redline_client.get(f"/api/v1/redline/media/{bad}", headers=MATRIX_H)
         assert r.status == 404
+
+
+async def test_api_message_request_id_no_duplicates(redline_client):
+    body = {"text": "вода 300", "request_id": "abc-1"}
+    # два одинаковых одновременно: второй ждёт первый
+    r1, r2 = await asyncio.gather(*(redline_client.post("/api/v1/redline/message", json=body, headers=MATRIX_H)
+                                    for _ in range(2)))
+    # и повтор после ответа
+    r3 = await redline_client.post("/api/v1/redline/message", json=body, headers=MATRIX_H)
+    assert await r1.json() == await r2.json() == await r3.json()
+    assert (await redline_client.food.summary(DAY)).water_ml == 300
+    # другой id и запрос без id записывают как обычно
+    for extra in ({"request_id": "abc-2"}, {}, {}):
+        await redline_client.post("/api/v1/redline/message", json={"text": "вода 300", **extra}, headers=MATRIX_H)
+    assert (await redline_client.food.summary(DAY)).water_ml == 1200
+
+
+async def test_api_message_request_id_failure_not_remembered(redline_client, monkeypatch):
+    calls = {"n": 0}
+    real = redline_client.redline.dialog.reply
+
+    async def flaky(text):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("boom")
+        return await real(text)
+
+    monkeypatch.setattr(redline_client.redline.dialog, "reply", flaky)
+    body = {"text": "вода 100", "request_id": "abc-3"}
+    assert (await redline_client.post("/api/v1/redline/message", json=body, headers=MATRIX_H)).status == 500
+    assert (await redline_client.post("/api/v1/redline/message", json=body, headers=MATRIX_H)).status == 200
+    assert calls["n"] == 2
+
+
+async def test_api_photo_request_id_no_duplicates(redline_client, monkeypatch):
+    calls = {"n": 0}
+
+    async def items_from_photo(image):
+        calls["n"] += 1
+        return []
+
+    monkeypatch.setattr(redline_client.food.estimator, "items_from_photo", items_from_photo)
+    import aiohttp
+
+    answers = []
+    for _ in range(2):
+        form = aiohttp.FormData()
+        form.add_field("image", b"x", filename="p.jpg", content_type="image/jpeg")
+        form.add_field("request_id", "photo-1")
+        r = await redline_client.post("/api/v1/redline/photo", data=form, headers=MATRIX_H)
+        assert r.status == 200
+        answers.append(await r.json())
+    assert answers[0] == answers[1] and calls["n"] == 1

@@ -43,6 +43,12 @@ export interface RedlineNativeApi {
   clearMealReminder?(): void;
   /** Проверить обновление приложения и сразу поставить (сборка 13+). */
   checkUpdate?(): void;
+  /** Поездки (JSON-массив Trip) для уведомления и будильника (сборка 18+). */
+  setTrips?(json: string): void;
+  /** Сохранить PDF билета в приложении, чтобы он открывался без сети (сборка 18+). */
+  saveTicket?(tripId: number, base64: string): boolean;
+  /** Открыть сохранённый билет; false — копии нет или нечем открыть PDF (сборка 18+). */
+  openTicket?(tripId: number): boolean;
   /** Состояние обновления: idle | checking | downloading | installing | confirm | need_permission | latest | done | error (сборка 15+). */
   updateStatus?(): string;
   /** Дополнения (сборка 18+): состояние списка в JSON, см. lib/addons.ts. */
@@ -163,6 +169,29 @@ export async function saveNativeBlob(blob: Blob, name: string): Promise<boolean>
 export async function saveNativeFromUrl(url: string, name: string): Promise<boolean> {
   const blob = await (await fetch(url)).blob();
   return saveNativeBlob(blob, name);
+}
+
+/** Передать поездки нативной части (в iframe без моста — через родителя). */
+export function setNativeTrips(json: string): void {
+  if (!nativeApi) postToParent({ type: 'rl:native', action: 'set-trips', json });
+  try {
+    nativeApi?.setTrips?.(json);
+  } catch {
+    /* старый WebView/браузер */
+  }
+}
+
+/** Отдать PDF билета нативной части; true — передан (в iframe без моста — родителю). */
+export function saveNativeTicket(tripId: number, data: string): boolean {
+  if (!nativeApi) {
+    postToParent({ type: 'rl:native', action: 'save-ticket', id: tripId, data });
+    return true;
+  }
+  try {
+    return nativeApi.saveTicket?.(tripId, data) ?? false;
+  } catch {
+    return false;
+  }
 }
 
 /** Снять нативное напоминание о воде (в браузере/старом APK — нет операции). */

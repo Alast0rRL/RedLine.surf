@@ -23,6 +23,7 @@ from redhead.bot.food_loops import food_loop
 from redhead.bot.monitor_loop import monitor_loop
 from redhead.bot.plan_loop import plan_loop
 from redhead.bot.reminder_loop import close_water_reminders, reminder_loop
+from redhead.bot.trip_loop import trip_loop
 from redhead.bot.vahta_loop import vahta_loop
 from redhead.config import Config
 from redhead.daily.dirty import mark_dirty
@@ -52,6 +53,7 @@ from redhead.redline.service import RedlineService
 from redhead.settings_repo import Settings
 from redhead.sheets.sync import GspreadSheet, SheetSync
 from redhead.timeutil import fmt_date, parse_date_ru
+from redhead.trips.service import TripService
 from redhead.vahta.service import VahtaService
 from redhead.weather import NoForecast, Weather, for_settings
 
@@ -77,6 +79,7 @@ async def run(cfg: Config) -> int:
     meal_task = None
     sheet_task = None
     monitor_task = None
+    trip_task = None
     redline: RedlineService | None = None
     llm: LLMClient | OpenCodeClient | None = None
     vision: LLMClient | None = None
@@ -148,6 +151,7 @@ async def run(cfg: Config) -> int:
             redline_auth = MatrixAuth(cfg.redline_homeserver_url, cfg.redline_owner_mxid)
             redline_pusher = RedlinePusher(cfg.redline_push_url, redline_feed, cfg.redline_bot_mxid)
             monitor_state_path = cfg.data_dir / "monitor.json"
+            trips = TripService(db, settings.lock, cfg.tickets_dir)
             redline_dialog = RedlineDialog(
                 food, cfg.owner_chat_id,
                 on_water=lambda: close_water_reminders(reminders),
@@ -155,12 +159,13 @@ async def run(cfg: Config) -> int:
                 reminders=reminders, hexes=hexes, plans=plans, calendar=google_calendar,
                 media_dir=cfg.media_dir,  # картинки /hex и файлы заметок
                 monitor_state=monitor_state_path,
+                trips=trips,
                 idp_url=cfg.redline_id_url,
                 idp_hook_token=cfg.redline_id_hook_token.get_secret_value(),
             )
             redline = RedlineService(redline_feed, redline_auth, redline_pusher, redline_dialog, settings,
                                      vahta=vahta, reminders=reminders, calendar=google_calendar,
-                                     tasks=google_tasks)
+                                     tasks=google_tasks, trips=trips)
             log.info("Redline включён (homeserver %s, владелец %s)", cfg.redline_homeserver_url, cfg.redline_owner_mxid)
 
         # Маршрутизатор проактивных сообщений (напоминания/вахта/план/мониторинг) — только Redline
@@ -192,6 +197,7 @@ async def run(cfg: Config) -> int:
         vahta_task = asyncio.create_task(vahta_loop(vahta, outbox=outbox))
         if redline is not None:  # окно «пора внести еду»: push дома, когда приложение закрыто
             meal_task = asyncio.create_task(meal_prompt_loop(MealPrompt(food, settings, vahta), outbox))
+            trip_task = asyncio.create_task(trip_loop(redline.trips, outbox))  # type: ignore[arg-type]
         if cfg.monitor_enabled:
             # Состояние — рядом с БД: после перезапуска RedHead помнит, что лежало
             monitor_task = asyncio.create_task(monitor_loop(cfg.data_dir / "monitor.json", outbox=outbox))
@@ -215,7 +221,7 @@ async def run(cfg: Config) -> int:
         except (KeyboardInterrupt, asyncio.CancelledError):
             pass
     finally:
-        for task in (maint_task, food_task, reminder_task, plan_task, vahta_task, meal_task, sheet_task, monitor_task):
+        for task in (maint_task, food_task, reminder_task, plan_task, vahta_task, meal_task, sheet_task, monitor_task, trip_task):
             if task:
                 task.cancel()
         if runner:

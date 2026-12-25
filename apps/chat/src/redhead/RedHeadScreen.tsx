@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent, type Keyboa
 import { useRedHeadClient } from './clientContext';
 import { navigate } from '../hooks/useHashRoute';
 import { Button, Icon } from '../components/ui';
+import { ExtraIcon } from '../components/extraIcons';
 import {
   RedHeadAuthError,
   apiError,
@@ -11,12 +12,16 @@ import {
   sendMessage,
   sendNote,
   sendPhoto,
+  sendTicket,
   waitFeed,
   type RedHeadItem,
 } from './api';
 import type { MatrixClient } from 'matrix-js-sdk';
 import { clearNativeMealReminder, clearNativeWaterReminder } from '../lib/native';
 import { useRedHeadPush } from './usePush';
+import { NoAccess } from './NoAccess';
+import { TripCards } from './TripCards';
+import { refreshTrips } from './trips';
 import '../styles/redhead.css';
 
 /*
@@ -35,6 +40,7 @@ const KIND_ICON: Partial<Record<RedHeadItem['kind'], string>> = {
 };
 
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024; // столько же принимает сервер RedHead (POST /mari/photo)
+const MAX_TICKET_BYTES = 10 * 1024 * 1024; // POST /mari/ticket
 const MAX_NOTE_FILES = 10; // столько же принимает POST /mari/note
 const MAX_NOTE_FILE_BYTES = 20 * 1024 * 1024;
 
@@ -100,6 +106,7 @@ export function RedHeadScreen() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
   const noteInput = useRef<HTMLInputElement>(null);
+  const ticketInput = useRef<HTMLInputElement>(null);
 
   const scrollToBottom = useCallback((smooth = true) => {
     bottomRef.current?.scrollIntoView({ block: 'end', behavior: smooth ? 'smooth' : 'auto' });
@@ -138,6 +145,18 @@ export function RedHeadScreen() {
       alive = false;
     };
   }, [client, scrollToBottom, reload]);
+
+  // Поездки для карточки сверху: в чате dashboard больше никто не грузит.
+  useEffect(() => {
+    void refreshTrips(client);
+    const timer = window.setInterval(() => void refreshTrips(client), 60_000);
+    const onVis = () => document.visibilityState === 'visible' && void refreshTrips(client);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [client]);
 
   // Длинный опрос: новые сообщения RedHead (напоминания, ответы) появляются сами.
   useEffect(() => {
@@ -219,6 +238,27 @@ export function RedHeadScreen() {
     }
   };
 
+  const onTicket = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || sending) return;
+    if (file.size > MAX_TICKET_BYTES) {
+      setError('Билет больше 10 МБ');
+      return;
+    }
+    setSending(true);
+    setError(null);
+    try {
+      takeItems((await sendTicket(client, file)).items ?? []);
+      void refreshTrips(client);
+    } catch (err) {
+      if (err instanceof RedHeadAuthError) setAuthError(true);
+      else setError(err instanceof Error ? err.message : 'Не удалось отправить билет');
+    } finally {
+      setSending(false);
+    }
+  };
+
   // Кнопка под сообщением: сразу прячем все кнопки этого сообщения, ответ RedHead добавляем в ленту.
   const clearActions = (id: number) => setItems((prev) => prev.map((p) => (p.id === id ? { ...p, actions: null } : p)));
   const isWaterAction = (action: string) => action.startsWith('vn:drink') || action.includes('water') || action.includes('drink');
@@ -292,9 +332,11 @@ export function RedHeadScreen() {
         </span>
       </header>
 
+      {!authError && <TripCards client={client} />}
+
       <div className="rh-body">
         {authError ? (
-          <div className="rh-state">Нет доступа</div>
+          <NoAccess className="rh-state" />
         ) : (
           <div className="rh-feed" aria-live="polite">
             {loadError && (
@@ -307,7 +349,8 @@ export function RedHeadScreen() {
             )}
             {visible.map((it) => {
                 const own = it.direction === 'in';
-                const icon = KIND_ICON[it.kind];
+                // у текста уже есть свой эмодзи — второй значок перед ним не нужен
+                const icon = /^\p{Extended_Pictographic}/u.test(it.text) ? null : KIND_ICON[it.kind];
                 return (
                   <div key={it.id} className={`rh-msg ${own ? 'rh-msg--own' : 'rh-msg--bot'}`}>
                     <div className="rh-msg__bubble">
@@ -361,10 +404,15 @@ export function RedHeadScreen() {
             <Button variant="ghost" icon aria-label="Фото еды" disabled={sending} onClick={() => photoInput.current?.click()}>
               <Icon name="image" />
             </Button>
+            {/* PDF-билет на поезд или самолёт */}
+            <input ref={ticketInput} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => void onTicket(e)} />
+            <Button variant="ghost" icon aria-label="Билет (PDF)" title="Отправить билет" disabled={sending} onClick={() => ticketInput.current?.click()}>
+              <span aria-hidden="true">🎫</span>
+            </Button>
             {/* заметка в Obsidian: текст из поля + файлы */}
             <input ref={noteInput} type="file" multiple hidden onChange={(e) => void onNoteFiles(e)} />
             <Button variant="ghost" icon aria-label="В заметки (файлы)" title="В заметки Obsidian" disabled={sending} onClick={() => noteInput.current?.click()}>
-              <span aria-hidden="true">📎</span>
+              <ExtraIcon name="paperclip" size={20} />
             </Button>
             <textarea
               className="rh-compose__input"
