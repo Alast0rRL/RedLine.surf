@@ -3,6 +3,7 @@ import type { MatrixClient } from 'matrix-js-sdk';
 import { Button, Icon, Modal, toast } from '../../components/ui';
 import { addWater, apiError, getHistory, sendMessage, sendPhoto, type RedHeadHistory, type RedHeadHistoryKind, type RedHeadItem, type RedHeadWater } from '../api';
 import { clearNativeMealReminder, clearNativeWaterReminder } from '../../lib/native';
+import { useFoodSubmit } from './useFoodSubmit';
 
 /*
  * История еды или воды: нажатие на модуль «Еда» / «Вода» на главном экране RedHead
@@ -62,6 +63,7 @@ export function HistoryModal({
   const [foodText, setFoodText] = useState('');
   const [foodBusy, setFoodBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const submit = useFoodSubmit(client);
 
   useEffect(() => {
     let alive = true;
@@ -98,13 +100,14 @@ export function HistoryModal({
     setFoodBusy(true);
     setAddError(null);
     try {
-      const r = await sendMessage(client, value);
+      const items = await submit(() => sendMessage(client, value));
       clearNativeMealReminder();
-      toast(firstLine(r.items));
+      toast(items ? firstLine(items) : 'Записано');
       setFoodText('');
       setReload((n) => n + 1);
     } catch (e) {
       setAddError(apiError(e instanceof Error ? e.message : '', 0) || 'Не получилось, попробуйте ещё раз');
+      setReload((n) => n + 1);
     } finally {
       setFoodBusy(false);
     }
@@ -115,12 +118,13 @@ export function HistoryModal({
     setFoodBusy(true);
     setAddError(null);
     try {
-      const r = await sendPhoto(client, file);
+      const items = await submit(() => sendPhoto(client, file));
       clearNativeMealReminder();
-      toast(firstLine(r.items));
+      toast(items ? firstLine(items) : 'Записано');
       setReload((n) => n + 1);
     } catch (e) {
       setAddError(apiError(e instanceof Error ? e.message : '', 0) || 'Не получилось, попробуйте ещё раз');
+      setReload((n) => n + 1);
     } finally {
       setFoodBusy(false);
     }
@@ -254,8 +258,14 @@ export function HistoryModal({
                   <Button variant="ghost" icon aria-label="Фото еды" disabled={foodBusy} onClick={() => fileRef.current?.click()}>
                     <Icon name="image" />
                   </Button>
-                  <Button type="submit" variant="primary" icon aria-label="Внести" disabled={foodBusy || !foodText.trim()}>
-                    <Icon name="send" />
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    icon={!foodBusy}
+                    aria-label={foodBusy ? 'Считаю…' : 'Внести'}
+                    disabled={foodBusy || !foodText.trim()}
+                  >
+                    {foodBusy ? 'Считаю…' : <Icon name="send" />}
                   </Button>
                   <input
                     ref={fileRef}

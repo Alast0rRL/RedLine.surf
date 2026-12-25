@@ -10,6 +10,7 @@ import {
   type RedHeadItem,
   type RedHeadMealDue,
 } from '../api';
+import { useFoodSubmit } from './useFoodSubmit';
 import { clearNativeMealReminder } from '../../lib/native';
 
 /*
@@ -45,6 +46,7 @@ export function MealPromptModal({
   // ошибка — внутри окна: всплывашка оказалась бы под <dialog>
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const submit = useFoodSubmit(client);
 
   const run = async (kind: Exclude<Busy, null>, action: () => Promise<string | null>) => {
     if (busy) return;
@@ -62,15 +64,20 @@ export function MealPromptModal({
     }
   };
 
+  const added = async (send: () => Promise<{ items: RedHeadItem[] }>) => {
+    const items = await submit(send);
+    return items ? firstLine(items) : 'Записано';
+  };
+
   const onSend = () => {
     const value = text.trim();
     if (!value) return;
-    void run('send', async () => firstLine((await sendMessage(client, value)).items));
+    void run('send', async () => added(() => sendMessage(client, value)));
   };
 
   const onPhoto = (file: File | undefined) => {
     if (!file) return;
-    void run('send', async () => firstLine((await sendPhoto(client, file)).items));
+    void run('send', async () => added(() => sendPhoto(client, file)));
   };
 
   const onSnooze = () => void run('snooze', async () => (await mealSnooze(client, due), 'Напомню через 15 минут'));
@@ -116,8 +123,14 @@ export function MealPromptModal({
         <Button variant="ghost" icon aria-label="Фото еды" disabled={!!busy} onClick={() => fileRef.current?.click()}>
           <Icon name="image" />
         </Button>
-        <Button type="submit" variant="primary" icon aria-label="Внести" disabled={!!busy || !text.trim()}>
-          <Icon name="send" />
+        <Button
+          type="submit"
+          variant="primary"
+          icon={busy !== 'send'}
+          aria-label={busy === 'send' ? 'Считаю…' : 'Внести'}
+          disabled={!!busy || !text.trim()}
+        >
+          {busy === 'send' ? 'Считаю…' : <Icon name="send" />}
         </Button>
         <input
           ref={fileRef}
