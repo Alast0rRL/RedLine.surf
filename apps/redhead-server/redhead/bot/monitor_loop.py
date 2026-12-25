@@ -31,11 +31,12 @@ HEADER = "🛰 Мониторинг redline"
 async def monitor_tick(state_path: Path, now: float | None = None,
                        checks: Callable[[], Awaitable[dict[str, str | None]]] = monitor.run_checks,
                        certs: Callable[[], Awaitable[list[str]]] = monitor.check_certs,
-                       outbox: "Outbox | None" = None) -> int:
+                       outbox: "Outbox | None" = None,
+                       tz: str | None = None) -> int:
     """Один проход. Возвращает, сколько сообщений отправлено (для тестов)."""
     now = time.time() if now is None else now
     state = monitor.load_state(state_path)
-    msgs = monitor.evaluate(state, await checks(), now)
+    msgs = monitor.evaluate(state, await checks(), now, tz)
     if now - state.get("cert_checked", 0) > CERT_EVERY_SEC:
         state["cert_checked"] = now
         warn = await certs()
@@ -65,7 +66,8 @@ async def monitor_loop(state_path: Path, outbox: "Outbox | None" = None) -> None
     log.info("Мониторинг redline включён, состояние: %s", state_path)
     while True:
         try:
-            await monitor_tick(state_path, outbox=outbox)
+            tz = await outbox.settings.tz() if outbox is not None else None  # пояс владельца
+            await monitor_tick(state_path, outbox=outbox, tz=tz)
         except asyncio.CancelledError:
             raise
         except Exception:  # noqa: BLE001 — цикл не должен умирать из-за одной ошибки
