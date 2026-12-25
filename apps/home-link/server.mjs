@@ -151,7 +151,7 @@ export function createApp(config = {}) {
     livekitApiKey: config.livekitApiKey ?? env('LIVEKIT_API_KEY', ''),
     livekitApiSecret: config.livekitApiSecret ?? env('LIVEKIT_API_SECRET', ''),
     uiDir: config.uiDir ?? env('UI_DIR', path.resolve(HERE, '../../packages/redline-ui/src')),
-    prepareTimeout: config.prepareTimeout ?? 180000,
+    prepareTimeout: config.prepareTimeout ?? 90000,
     beatTimeout: config.beatTimeout ?? 15000,
     pingInterval: config.pingInterval ?? 5000,
     timeoutTick: config.timeoutTick ?? 1000,
@@ -196,6 +196,8 @@ export function createApp(config = {}) {
   let tickTimer = null;
   let pingTimer = null;
   let agentSeen = 0; // когда помощник дома последний раз спрашивал /state
+  let startedAt = 0; // для замера: сколько проходит от подтверждения до окна и камеры
+  const sinceStart = () => (startedAt ? `+${Date.now() - startedAt}ms` : '-');
 
   function kioskConnected() {
     return sseClients.size > 0;
@@ -489,6 +491,7 @@ export function createApp(config = {}) {
         endSession('replaced');
       }
       prepared = null;
+      startedAt = Date.now();
       live = {
         session: target.session,
         room: target.room,
@@ -567,6 +570,7 @@ export function createApp(config = {}) {
       });
       res.write(': connected\n\n');
       sseClients.add(res);
+      logEvent('window', `connected phase=${phase()} ${sinceStart()}`);
       // немедленный state при (пере)подключении
       sseSend(res, 'state', statePayload());
       req.on('close', () => {
@@ -581,6 +585,7 @@ export function createApp(config = {}) {
       try { raw = await readBody(req); } catch { return json(res, 400, { error: 'bad body' }); }
       let body;
       try { body = raw ? JSON.parse(raw) : {}; } catch { return json(res, 400, { error: 'bad json' }); }
+      logEvent('report', `cam=${!!body.cam} mic=${!!body.mic} ${sinceStart()}${body.error ? ' error=' + String(body.error).slice(0, 200) : ''}`);
       homeReport = {
         cam: !!body.cam,
         mic: !!body.mic,

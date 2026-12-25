@@ -1,7 +1,5 @@
 const videoEl = document.getElementById('video');
 const audioEl = document.getElementById('audio');
-const placeholderEl = document.getElementById('placeholder');
-const indicatorEl = document.getElementById('indicator');
 
 const key = new URLSearchParams(location.hash.slice(1)).get('key') || '';
 let gen = 0;
@@ -12,14 +10,6 @@ let source = null;
 let lastMessageAt = Date.now();
 let liveStartedAt = 0;
 let lastRemoteAt = 0;
-
-function showPlaceholder(show) {
-  placeholderEl.classList.toggle('hidden', !show);
-}
-
-function showIndicator(show) {
-  indicatorEl.classList.toggle('hidden', !show);
-}
 
 function clearMedia() {
   videoEl.srcObject = null;
@@ -38,11 +28,6 @@ function hasRemoteVideo() {
   return false;
 }
 
-function updatePlaceholder() {
-  const show = phase === 'live' && !hasRemoteVideo();
-  showPlaceholder(show);
-}
-
 async function report(cam, mic, error) {
   try {
     await fetch('/report?key=' + encodeURIComponent(key), {
@@ -56,7 +41,6 @@ async function report(cam, mic, error) {
 function attachTrack(track) {
   if (track.kind === 'video') {
     track.attach(videoEl);
-    updatePlaceholder();
   } else if (track.kind === 'audio') {
     track.attach(audioEl);
     room?.startAudio().catch(() => {});
@@ -68,7 +52,6 @@ function detachTrack(track) {
     track.detach(videoEl);
     track.detach(audioEl);
   } catch {}
-  updatePlaceholder();
 }
 
 function bindRoom(r) {
@@ -86,15 +69,12 @@ function bindRoom(r) {
   });
   r.on(LivekitClient.RoomEvent.ParticipantDisconnected, () => {
     if (r !== room) return;
-    updatePlaceholder();
   });
   r.on(LivekitClient.RoomEvent.TrackMuted, () => {
     if (r !== room) return;
-    updatePlaceholder();
   });
   r.on(LivekitClient.RoomEvent.TrackUnmuted, () => {
     if (r !== room) return;
-    updatePlaceholder();
   });
   r.on(LivekitClient.RoomEvent.Disconnected, () => {
     if (r !== room) return;
@@ -181,15 +161,12 @@ async function handlePrepare(msg) {
   const myGen = ++gen;
   phase = 'prepare';
   liveStartedAt = 0;
-  showIndicator(false);
-  showPlaceholder(false);
   clearMedia();
   try {
     const r = await ensureConnected(msg.url, msg.token, msg.room, myGen);
     if (!r || myGen !== gen) return;
     await stopLocalTracks();
     if (myGen !== gen) return;
-    updatePlaceholder();
   } catch (e) {
     if (myGen !== gen) return;
     await report(false, false, String(e && e.message || e));
@@ -202,30 +179,21 @@ async function handleLive(msg) {
   phase = 'live';
   liveStartedAt = Date.now();
   lastRemoteAt = Date.now();
-  showPlaceholder(true);
   try {
     const r = await ensureConnected(msg.url, msg.token, msg.room, myGen);
     if (!r || myGen !== gen) return;
-    let micOn = false;
-    let camOn = false;
-    let err = '';
-    try {
-      await r.localParticipant.setMicrophoneEnabled(true);
-      micOn = !!r.localParticipant.isMicrophoneEnabled;
-    } catch (e) {
-      err = String(e && e.message || e);
-    }
+    // камера и микрофон включаются одновременно — так картинка появляется раньше
+    const errors = [];
+    const note = (e) => { errors.push(String(e && e.message || e)); };
+    await Promise.all([
+      r.localParticipant.setMicrophoneEnabled(true).catch(note),
+      enableWithRetry(myGen, () => r.localParticipant.setCameraEnabled(true), 5, 500).catch(note),
+    ]);
     if (myGen !== gen) return;
-    try {
-      await enableWithRetry(myGen, () => r.localParticipant.setCameraEnabled(true), 5, 500);
-      camOn = !!r.localParticipant.isCameraEnabled;
-    } catch (e) {
-      err = err ? err + '; ' + String(e && e.message || e) : String(e && e.message || e);
-    }
-    if (myGen !== gen) return;
+    const micOn = !!r.localParticipant.isMicrophoneEnabled;
+    const camOn = !!r.localParticipant.isCameraEnabled;
+    const err = errors.join('; ');
     r.startAudio().catch(() => {});
-    showIndicator(micOn || camOn);
-    updatePlaceholder();
     await report(camOn, micOn, err);
   } catch (e) {
     if (myGen !== gen) return;
@@ -238,8 +206,6 @@ async function handleIdle() {
   const myGen = ++gen;
   phase = 'idle';
   liveStartedAt = 0;
-  showIndicator(false);
-  showPlaceholder(false);
   clearMedia();
   await stopLocalTracks();
   if (myGen !== gen) return;
@@ -262,8 +228,6 @@ async function failSafe(reason) {
   const myGen = ++gen;
   phase = 'idle';
   liveStartedAt = 0;
-  showIndicator(false);
-  showPlaceholder(false);
   clearMedia();
   await stopLocalTracks();
   if (myGen !== gen) return;
