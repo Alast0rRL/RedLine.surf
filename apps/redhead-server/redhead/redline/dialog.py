@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Awaitable, Callable
 from zoneinfo import ZoneInfo
@@ -27,7 +27,7 @@ from redhead.food.service import FoodService, Meal
 from redhead.mute import is_muted, mute_actions, mute_day, mute_forever, status_text, unmute, until_label
 from redhead.reminders.service import (ALL_DAYS, WEEKDAYS, WEEKEND,
                                        ReminderService, normalize_days, parse_times)
-from redhead.settings_repo import NUMBER_SETTINGS, Settings
+from redhead.settings_repo import NUMBER_SETTINGS
 from redhead.timeutil import fmt_date, parse_date_ru, parse_tz
 from redhead.trips import texts as trip_texts
 from redhead.trips.parse import parse_manual
