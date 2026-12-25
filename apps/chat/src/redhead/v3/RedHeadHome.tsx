@@ -704,7 +704,9 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
 
   // ---------- счётчик под режимом ----------
   const days = (n: number) => `${n} ${plural(n, 'день', 'дня', 'дней')}`;
-  const counter = data
+  // на вахте без вахт в календаре «до вахты: нет данных» ни о чём не говорит — не показываем
+  const noCounter = !!data && data.counter.days === null && data.counter.label === 'до вахты' && mode !== 'home';
+  const counter = data && !noCounter
     ? data.counter.days === null
       ? `${data.counter.label}: нет данных календаря`
       : `${data.counter.label} ${days(data.counter.days)}`
@@ -780,7 +782,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
               </>
             ) : (
               <>
-                <span>{counter}</span>
+                {counter && <span>{counter}</span>}
                 {sessionText && <span className={session?.state === 'none' ? 'is-warn' : undefined}>{sessionText}</span>}
               </>
             )}
