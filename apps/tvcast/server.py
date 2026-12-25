@@ -83,7 +83,13 @@ def stop_session(sid=None):
         old = session if sid is None else current(sid)
         if old:
             session = None
+    if old:
+        note(f"{old['tv']}: session ended")
     release(old)
+
+
+def note(text):
+    print(time.strftime('%H:%M:%S ') + text, flush=True)
 
 
 def start_session(tv, offer):
@@ -96,6 +102,7 @@ def start_session(tv, offer):
         try:
             new['cast'] = connect_tv(TVS[tv])
             launch(new['cast'], f"{LAN_BASE}/tv?s={new['id']}")
+            note(f'{tv}: page sent to TV')
         except Exception as e:
             print(f'cast to {tv} failed: {type(e).__name__}', flush=True)
             stop_session(new['id'])
@@ -212,6 +219,7 @@ class Lan(Handler):
         if not s:
             return self.reply(404)
         if path == '/tv':
+            note(f"{s['tv']}: TV opened the page")
             return self.reply(200, TV_PAGE, 'text/html; charset=utf-8')
         if path == '/offer':
             return self.json(200, offer)
@@ -224,9 +232,16 @@ class Lan(Handler):
         sid = query.get('s', [''])[0]
         with lock:
             known = current(sid) is not None
-        if path != '/answer' or not known:
+        if path not in ('/answer', '/diag') or not known:
             return self.reply(404)
         data = self.body()
+        if path == '/diag':
+            # состояние приёмника для разбора «чёрного экрана»: без SDP и id
+            with lock:
+                s = current(sid)
+            if s and data:
+                note(f"{s['tv']}: tv {json.dumps(data, ensure_ascii=True)[:600]}")
+            return self.reply(204 if s else 404)
         if not valid_sdp(data, 'answer'):
             return self.reply(400)
         with lock:

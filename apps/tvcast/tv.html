@@ -69,7 +69,28 @@ async function alive() {
   setTimeout(alive, 3000);
 }
 
-start().catch(end);
+function diag(extra) {
+  return fetch('/diag?s=' + s, { method: 'POST', body: JSON.stringify(extra) }).catch(() => {});
+}
+
+let ticks = 0;
+async function report() {
+  if (over) return;
+  const info = { conn: pc.connectionState, ice: pc.iceConnectionState, paused: video.paused, muted: video.muted, w: video.videoWidth };
+  try {
+    const all = [...(await pc.getStats()).values()];
+    const v = all.find((r) => r.type === 'inbound-rtp' && r.kind === 'video');
+    if (v) {
+      const codec = all.find((r) => r.id === v.codecId);
+      Object.assign(info, { bytes: v.bytesReceived, got: v.framesReceived, decoded: v.framesDecoded, keys: v.keyFramesDecoded,
+        dec: v.decoderImplementation, codec: codec && codec.mimeType + ' ' + (codec.sdpFmtpLine || '') });
+    }
+  } catch (e) {}
+  diag(info);
+  setTimeout(report, ++ticks < 10 ? 3000 : 30000);
+}
+
+start().then(report).catch((e) => { diag({ error: String(e) }); end(); });
 alive();
 </script>
 </body>
