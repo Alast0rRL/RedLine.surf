@@ -135,6 +135,12 @@ def create_app(
             log.exception("Ошибка обработки доставленных заметок")
     media_root = media_dir.resolve()
 
+    def _push_trips(item: dict) -> None:
+        """Push о поездке в фоне: клиент ждёт ответ 4 с, а шлюз может отвечать до 10 с."""
+        task = asyncio.create_task(redline.push_trips(item))  # type: ignore[union-attr]
+        background.add(task)
+        task.add_done_callback(background.discard)
+
     @web.middleware
     async def auth(request: web.Request, handler):
         # Маршруты Redline живут в том же приложении, но авторизуются Matrix-токеном владельца,
@@ -524,7 +530,7 @@ def create_app(
             out_item = await redline.feed.add("out", "reply", reply.text,  # type: ignore[union-attr]
                                              actions=reply.actions, image=reply.image)
             if reply.trips:
-                await redline.push_trips(out_item)  # type: ignore[union-attr]
+                _push_trips(out_item)
             return {"items": [in_item, out_item]}
 
         return await _once(data.get("request_id"), add)
@@ -870,7 +876,7 @@ def create_app(
             trip = await trips.add(data, pdf)
             item = await redline.feed.add(  # type: ignore[union-attr]
                 "out", "trip", "Нашла в билете:\n" + trip_texts.card(trip), actions=trip_texts.actions(trip["id"]))
-            await redline.push_trips(item)  # type: ignore[union-attr]
+            _push_trips(item)
         return web.json_response({"items": [in_item, item]})
 
     async def redline_ticket_get(request: web.Request) -> web.StreamResponse:
@@ -902,7 +908,7 @@ def create_app(
                 else "🗑 Поездку удалила: " + trip_texts.title(trip))
         item = await redline.feed.add(  # type: ignore[union-attr]
             "out", "trip", text, actions=trip_texts.actions(trip_id) if action == "delay" else None)
-        await redline.push_trips(item)  # type: ignore[union-attr]
+        _push_trips(item)
         return web.json_response({"trips": await trips.upcoming()})
 
     async def redline_action(request: web.Request) -> web.Response:
@@ -933,7 +939,7 @@ def create_app(
         item = await redline.feed.add("out", "reply", reply.text,  # type: ignore[union-attr]
                                       actions=reply.actions, image=reply.image)
         if reply.trips:
-            await redline.push_trips(item)  # type: ignore[union-attr]
+            _push_trips(item)
         return web.json_response({"items": [item] if item else [], "cleared": cleared})
 
     async def redline_note(request: web.Request) -> web.Response:

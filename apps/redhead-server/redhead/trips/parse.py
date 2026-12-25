@@ -99,22 +99,59 @@ def _dates(text: str, now: datetime) -> list[tuple[int, int, datetime]]:
     return out
 
 
+def _columns(text: str, dates: list, times: list) -> list[_Stamp]:
+    """Колонки: N дат подряд, за ними N времён подряд — сопоставляем по порядку."""
+    def adjacent(left: tuple, right: tuple, limit: int = 8) -> bool:
+        gap = text[left[1]:right[0]]
+        return left[1] <= right[0] and len(gap) <= limit and not re.search(r"\d", gap)
+
+    i = 0
+    while i < len(dates):
+        j = i
+        while j + 1 < len(dates) and adjacent(dates[j], dates[j + 1]):
+            j += 1
+        size = j - i + 1
+        k = next((n for n, t in enumerate(times) if adjacent(dates[j], t, 40)), None)
+        if size > 1 and k is not None:
+            group = times[k:k + size]
+            if len(group) == size and all(adjacent(x, y) for x, y in zip(group, group[1:])):
+                return [_Stamp(d[0], t[1], d[2].replace(hour=t[2], minute=t[3]))
+                        for d, t in zip(dates[i:j + 1], group)]
+        i = j + 1
+    return []
+
+
+def _pairs(text: str, dates: list, times: list, time_first: bool) -> tuple[list[_Stamp], int]:
+    """Пары «дата время» или «время дата» и суммарное расстояние внутри пар."""
+    used: set[int] = set()
+    out: list[_Stamp] = []
+    total = 0
+    for i, (start, end, value) in enumerate(dates):
+        if time_first:
+            found = next((t for t in reversed(times) if t[0] not in used and start - 8 <= t[1] <= start
+                          and not re.search(r"\d", text[t[1]:start])), None)
+        else:
+            next_start = dates[i + 1][0] if i + 1 < len(dates) else len(text)
+            found = next((t for t in times if t[0] not in used and end <= t[0] < min(end + 20, next_start)
+                          and not re.search(r"\d", text[end:t[0]])), None)
+        if found is not None:
+            used.add(found[0])
+            total += start - found[1] if time_first else found[0] - end
+            out.append(_Stamp(min(start, found[0]), max(end, found[1]),
+                              value.replace(hour=found[2], minute=found[3])))
+    return out, total
+
+
 def _stamps(text: str, now: datetime) -> list[_Stamp]:
     dates = _dates(text, now)
     times = [(m.start(), m.end(), int(m.group(1)), int(m.group(2))) for m in _TIME_RE.finditer(text)]
-    used: set[int] = set()
-    out: list[_Stamp] = []
-    for i, (start, end, value) in enumerate(dates):
-        next_start = dates[i + 1][0] if i + 1 < len(dates) else len(text)
-        found = next((t for t in times if t[0] not in used and end <= t[0] < min(end + 20, next_start)
-                      and not re.search(r"\d", text[end:t[0]])), None)
-        if found is None:  # «14:30 12.01.2027»
-            found = next((t for t in times if t[0] not in used and start - 8 <= t[1] <= start), None)
-        if found is not None:
-            used.add(found[0])
-            out.append(_Stamp(min(start, found[0]), max(end, found[1]),
-                              value.replace(hour=found[2], minute=found[3])))
-    if not out and dates and len(dates) == len(times):  # колонки: все даты, потом все времена
+    columns = _columns(text, dates, times)
+    if columns:
+        return columns
+    # Порядок один на весь билет: где пар больше, при равенстве — где они теснее
+    out, _ = max((_pairs(text, dates, times, first) for first in (False, True)),
+                 key=lambda x: (len(x[0]), -x[1]))
+    if not out and dates and len(dates) == len(times):  # все даты, потом все времена вразбивку
         out = [_Stamp(d[0], t[1], d[2].replace(hour=t[2], minute=t[3])) for d, t in zip(dates, times)]
     return out
 
@@ -197,7 +234,7 @@ def parse_text(raw: str, now: datetime) -> TripData | None:
     dep = _labelled(text, stamps, dep_label) or stamps[0]
     arr = _labelled(text, stamps, arr_label, skip=dep)
     if arr is None or arr.value <= dep.value - timedelta(hours=14):
-        arr = next((s for s in stamps if s.start >= dep.end and s.value != dep.value), None)
+        arr = next((s for s in stamps if s.start > dep.start and s.value != dep.value), None)
     if arr is None:  # одна дата и два времени
         m = _TIME_RE.search(text, dep.end, dep.end + 100)
         if m:

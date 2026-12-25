@@ -1,6 +1,7 @@
 """Поездки: разбор билетов (выдуманные данные), напоминания, задержка, удаление, API и команды."""
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import datetime, timedelta, timezone
 
@@ -104,6 +105,18 @@ def test_parse_table_layout_and_moscow_mark():
     assert t.arrive_at.isoformat() == "2027-01-06T11:10:00+03:00"
 
 
+@pytest.mark.parametrize("text", [
+    "Отправление Прибытие\n12.01.2027 13.01.2027\n14:30 08:15",
+    "12.01.2027 13.01.2027\n14:30 08:15",
+    "Отправление 14:30 12.01.2027 Прибытие 08:15 13.01.2027",
+    "14:30 12.01.2027 08:15 13.01.2027",
+])
+def test_parse_column_and_time_first_layouts(text):
+    t = parse_text("Поезд 049Й\n" + text + "\nПенза - Москва", NOW)
+    assert t.depart_at.isoformat() == "2027-01-12T14:30:00+03:00"
+    assert t.arrive_at.isoformat() == "2027-01-13T08:15:00+03:00"
+
+
 def test_parse_no_departure():
     assert parse_text("Паспорт 5604 123456, дата рождения 01.02.1990", NOW) is None
     assert parse_ticket(b"%PDF-1.4 broken", NOW) is None
@@ -168,6 +181,14 @@ async def ctx(db, aiohttp_client, tmp_path):
     return client
 
 
+async def pushed(ctx, count: int) -> dict:
+    """Push о поездке уходит фоновой задачей — дождаться нужного по счёту."""
+    async with asyncio.timeout(5):
+        while len(ctx.redline.pusher.calls) < count:
+            await asyncio.sleep(0.01)
+    return ctx.redline.pusher.calls[count - 1]
+
+
 async def upload(ctx, data: bytes):
     form = aiohttp.FormData()
     form.add_field("file", data, filename="t.pdf", content_type="application/pdf")
@@ -183,7 +204,7 @@ async def test_api_upload_get_delay_delete(ctx):
     assert "049Й" in answer["text"] and "123456" not in answer["text"]
     assert [a["label"] for a in answer["actions"]] == ["Задержка +10 мин", "Задержка +30 мин", "Удалить поездку"]
 
-    push = ctx.redline.pusher.calls[-1]
+    push = await pushed(ctx, 1)
     assert push["section"] == "trip"
     [trip] = json.loads(push["trips"])
     assert set(trip) == {"id", "kind", "number", "carriage", "seat", "from", "to", "depart_at",
@@ -205,7 +226,7 @@ async def test_api_upload_get_delay_delete(ctx):
     assert (await post({"id": trip["id"], "action": "delay", "minutes": 2000})).status == 400
     assert (await post({"id": 999, "action": "delete"})).status == 404
     assert (await (await post({"id": trip["id"], "action": "delete"})).json()) == {"trips": []}
-    assert ctx.redline.pusher.calls[-1]["trips"] == "[]"
+    assert (await pushed(ctx, 3))["trips"] == "[]"
     assert list(ctx.tickets.iterdir()) == []
 
 
@@ -230,7 +251,7 @@ async def test_commands_and_actions(ctx):
                           json={"item_id": 0, "action": f"tr:delay:{trip_id}:10"})
     assert resp.status == 200
     assert (await ctx.trips.get(trip_id))["delay_min"] == 30
-    assert ctx.redline.pusher.calls[-1]["section"] == "trip"
+    assert (await pushed(ctx, 1))["section"] == "trip"
     await ctx.dialog.reply("удалить поездку")
     assert await ctx.trips.upcoming() == []
     assert await ctx.dialog.handle_action(f"tr:del:{trip_id}") is None
