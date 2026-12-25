@@ -42,18 +42,21 @@ export function MealPromptModal({
 }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState<Busy>(null);
+  // ошибка — внутри окна: всплывашка оказалась бы под <dialog>
+  const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const run = async (kind: Exclude<Busy, null>, action: () => Promise<string | null>) => {
     if (busy) return;
     setBusy(kind);
+    setError(null);
     try {
       const msg = await action();
       clearNativeMealReminder(); // ответил на окно — снять висящее уведомление
       if (msg) toast(msg);
       onDone();
     } catch (e) {
-      toast(errText(e) || 'Не получилось, попробуйте ещё раз', { variant: 'error' });
+      setError(errText(e) || 'Не получилось, попробуйте ещё раз');
     } finally {
       setBusy(null);
     }
@@ -127,6 +130,11 @@ export function MealPromptModal({
           }}
         />
       </form>
+      {error && (
+        <p className="rl-hint rl-hint--error" role="alert" ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>
+          {error}
+        </p>
+      )}
       <p className="rh3-meal__hint">Напишите или пришлите фото — запишу как обычно в чате.</p>
     </Modal>
   );
