@@ -634,7 +634,7 @@ function smartControlRows(dev, children) {
       c.effects.forEach((v) => sel.append(new Option(v, v)));
       sel.value = c.effect || '';
       sel.addEventListener('change', () => { if (sel.value) setSmart(dev.id, 'effect', sel.value); });
-      row.append(mkEl('span', 'Сцена', 'home-smart-ctl__head'), sel);
+      row.append(mkEl('span', 'Оттенок или сцена', 'home-smart-ctl__head'), sel);
       rows.push(row);
     }
   }
@@ -646,8 +646,17 @@ function smartControlRows(dev, children) {
     rows.push(smartSlider('Держать влажность', { min: c.humidity.min, max: c.humidity.max, step: 5, value: c.humidity.value, format: pct, send: set('humidity') }));
     if (c.modes && c.modes.length) rows.push(smartChoice('Режим', c.modes, c.mode, set('mode')));
   }
-  children.filter((x) => x.domain === 'select' && x.options).forEach((x) => {
-    rows.push(smartChoice('Напиток', x.options, x.state, (v) => setSmart(x.id, 'option', v)));
+  if (dev.domain === 'climate') {
+    if (c.temperature) rows.push(smartSlider('Температура', { min: c.temperature.min, max: c.temperature.max, step: c.temperature.step, value: c.temperature.value, format: (v) => v + '°', send: set('temperature') }));
+    if (c.modes && c.modes.length) rows.push(smartChoice('Режим', c.modes, dev.state, set('mode')));
+  }
+  if (dev.domain === 'cover' && c.position !== undefined) rows.push(smartSlider('Открыто', { min: 0, max: 100, value: c.position, format: pct, send: set('position') }));
+  // списки и числовые настройки прибора подписываем так, как назвал их сам прибор
+  [dev, ...children].forEach((x) => {
+    const own = x === dev ? '' : String(x.name || '').slice(String(dev.name || '').length).trim();
+    const label = own ? own.charAt(0).toUpperCase() + own.slice(1) : 'Значение';
+    if (x.domain === 'select' && x.options) rows.push(smartChoice(label, x.options, x.state, (v) => setSmart(x.id, 'option', v)));
+    if (x.domain === 'number' && x.controls) rows.push(smartSlider(label, { ...x.controls, value: Number(x.state), format: (v) => v + ' ' + x.controls.unit, send: (v) => setSmart(x.id, 'value', v) }));
   });
   if (dev.domain === 'media_player' && dev.controls && dev.on) {
     rows.push(smartSlider('Громкость', { min: 0, max: 100, value: c.volume, format: pct, send: set('volume') }));
@@ -723,7 +732,7 @@ function renderSmartDevices(devices) {
         ctls.append(...rows);
         tile.append(ctls);
       }
-      children = children.filter((x) => x.domain !== 'select');
+      children = children.filter((x) => x.domain !== 'select' && x.domain !== 'number');
 
       if (children.length) {
         const chips = mkEl('div', null, 'home-smart-tile__chips');

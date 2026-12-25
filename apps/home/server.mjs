@@ -656,7 +656,7 @@ async function handleCamera(req, res, pathname) {
 // ---------- Home Assistant (умный дом) ----------
 const HA_URL = (process.env.HA_URL || 'http://127.0.0.1:8123').replace(/\/+$/, '');
 const HA_TOKEN_FILE = process.env.HA_TOKEN_FILE || '/run/secrets/ha_token';
-const SMART_DOMAINS = new Set(['light', 'switch', 'fan', 'humidifier', 'climate', 'media_player', 'vacuum', 'cover', 'select']);
+const SMART_DOMAINS = new Set(['light', 'switch', 'fan', 'humidifier', 'climate', 'media_player', 'vacuum', 'cover', 'select', 'number']);
 // «Источник сигнала» у приборов Polaris — служебные «один…четыре», на странице не показываем
 const SMART_HIDDEN_RE = /istochnik_signala$/;
 const TV_KEYS = new Set(['DPAD_UP', 'DPAD_DOWN', 'DPAD_LEFT', 'DPAD_RIGHT', 'DPAD_CENTER', 'BACK', 'HOME', 'MEDIA_PLAY_PAUSE']);
@@ -690,18 +690,28 @@ function smartControls(domain, a, on) {
       mode: typeof a.mode === 'string' ? a.mode : '',
     };
   }
+  if (domain === 'climate') {
+    return {
+      temperature: num(a.temperature) === null ? undefined : { value: a.temperature, min: num(a.min_temp), max: num(a.max_temp), step: num(a.target_temp_step) || 1 },
+      modes: list(a.hvac_modes),
+    };
+  }
+  if (domain === 'cover') return num(a.current_position) === null ? undefined : { position: a.current_position };
+  if (domain === 'number') return { min: num(a.min), max: num(a.max), step: num(a.step) || 1, unit: typeof a.unit_of_measurement === 'string' ? a.unit_of_measurement : '' };
   if (domain === 'media_player' && a.device_class === 'tv') {
     return { volume: num(a.volume_level) === null ? null : Math.round(a.volume_level * 100), muted: a.is_volume_muted === true };
   }
   return undefined;
 }
 
+const withoutColor = (c, white) => (white && c ? { ...c, color: undefined } : c);
+
 // Одно действие регулировки -> вызов сервиса HA; всё проверяется по текущему состоянию устройства
-function smartAction(state, action, value) {
+function smartAction(state, action, value, whiteOnly = false) {
   const id = state.entity_id;
   const domain = id.split('.')[0];
   const a = state.attributes || {};
-  const c = smartControls(domain, a, true) || {};
+  const c = withoutColor(smartControls(domain, a, true), whiteOnly) || {};
   const n = typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : null;
   const inRange = (min, max) => n !== null && n >= min && n <= max;
   const has = (arr) => typeof value === 'string' && Array.isArray(arr) && arr.includes(value);
@@ -720,6 +730,12 @@ function smartAction(state, action, value) {
     if (action === 'humidity' && inRange(c.humidity.min, c.humidity.max)) return call('humidifier/set_humidity', { humidity: n });
     if (action === 'mode' && has(c.modes)) return call('humidifier/set_mode', { mode: value });
   }
+  if (domain === 'climate') {
+    if (action === 'temperature' && c.temperature && typeof value === 'number' && value >= c.temperature.min && value <= c.temperature.max) return call('climate/set_temperature', { temperature: value });
+    if (action === 'mode' && has(c.modes)) return call('climate/set_hvac_mode', { hvac_mode: value });
+  }
+  if (domain === 'cover' && action === 'position' && c.position !== undefined && inRange(0, 100)) return call('cover/set_cover_position', { position: n });
+  if (domain === 'number' && action === 'value' && typeof value === 'number' && value >= c.min && value <= c.max) return call('number/set_value', { value });
   if (domain === 'select' && action === 'option' && !SMART_HIDDEN_RE.test(id) && has(a.options)) return call('select/select_option', { option: value });
   if (domain === 'media_player' && a.device_class === 'tv') {
     if (action === 'volume' && inRange(0, 100)) return call('media_player/volume_set', { volume_level: n / 100 });
@@ -746,7 +762,35 @@ async function haFetch(token, p, init = {}) {
   return { status: res.status, text };
 }
 
-function buildSmart(states) {
+// Лампы, у которых в палитре только оттенки белого: HA всё равно объявляет им «цвет» (hs),
+// поэтому тип палитры берём из диагностики интеграции Яндекса. Другие приборы — как есть в HA.
+let whiteOnlyCache = { at: 0, names: new Set() };
+async function whiteOnlyLights(token) {
+  if (Date.now() - whiteOnlyCache.at < 10 * 60 * 1000) return whiteOnlyCache.names;
+  try {
+    const entries = JSON.parse((await haFetch(token, '/api/config/config_entries/entry')).text);
+    const entry = entries.find((e) => e.domain === 'yandex_station');
+    if (!entry) return whiteOnlyCache.names;
+    const r = await haFetch(token, '/api/diagnostics/config_entry/' + entry.entry_id);
+    if (r.status !== 200) return whiteOnlyCache.names;
+    const names = new Set();
+    const walk = (o) => {
+      if (!o || typeof o !== 'object') return;
+      if (o.type === 'devices.types.light' && typeof o.name === 'string' && Array.isArray(o.capabilities)) {
+        const palette = o.capabilities.find((c) => c.type === 'devices.capabilities.color_setting')?.parameters?.palette;
+        if (Array.isArray(palette) && palette.length && palette.every((p) => p.type === 'white')) names.add(o.name);
+      }
+      Object.values(o).forEach(walk);
+    };
+    walk(JSON.parse(r.text).data);
+    whiteOnlyCache = { at: Date.now(), names };
+  } catch {
+    // нет диагностики — оставляем прошлый ответ
+  }
+  return whiteOnlyCache.names;
+}
+
+function buildSmart(states, whiteOnly = new Set()) {
   const list = Array.isArray(states) ? states : [];
   const devices = [];
   let climate = {};
@@ -782,7 +826,7 @@ function buildSmart(states) {
       domain,
       on: SMART_ON.has(e.state),
       state: String(e.state ?? ''),
-      controls: smartControls(domain, attrs, SMART_ON.has(e.state)),
+      controls: withoutColor(smartControls(domain, attrs, SMART_ON.has(e.state)), whiteOnly.has(attrs.friendly_name)),
       options: domain === 'select' && Array.isArray(attrs.options) ? attrs.options : undefined,
       // пульт телевизора: сущность remote того же устройства (имя совпадает)
       remote: domain === 'media_player' && attrs.device_class === 'tv'
@@ -841,14 +885,16 @@ async function handleSmart(req, res, pathname) {
     const id = typeof body?.id === 'string' ? body.id : '';
     const action = String(body?.action || '');
     const isKey = action === 'key' && /^remote\.[a-z0-9_]+$/.test(id) && TV_KEYS.has(body.value);
-    if (!isKey && !/^(light|fan|humidifier|select|media_player)\.[a-z0-9_]+$/.test(id)) { sendJson(res, 400, { error: 'неверный id устройства' }); return; }
+    if (!isKey && !/^(light|fan|humidifier|climate|cover|number|select|media_player)\.[a-z0-9_]+$/.test(id)) { sendJson(res, 400, { error: 'неверный id устройства' }); return; }
     if (!token) { sendJson(res, 503, { error: 'Home Assistant не подключён' }); return; }
     try {
       let call = isKey ? { service: 'remote/send_command', data: { entity_id: id, command: body.value } } : null;
       if (!call) {
         const s = await haFetch(token, '/api/states/' + id);
         if (s.status !== 200) { sendJson(res, 404, { error: 'нет такого устройства' }); return; }
-        call = smartAction(JSON.parse(s.text), action, body.value);
+        const current = JSON.parse(s.text);
+        const white = (await whiteOnlyLights(token)).has(current.attributes?.friendly_name);
+        call = smartAction(current, action, body.value, white);
       }
       if (!call) { sendJson(res, 400, { error: 'это устройство так не регулируется' }); return; }
       const r = await haFetch(token, '/api/services/' + call.service, {
@@ -869,7 +915,7 @@ async function handleSmart(req, res, pathname) {
     if (r.status < 200 || r.status >= 300) { sendJson(res, 502, { error: 'Home Assistant не отвечает' }); return; }
     let states;
     try { states = JSON.parse(r.text); } catch { sendJson(res, 502, { error: 'Home Assistant не отвечает' }); return; }
-    sendJson(res, 200, buildSmart(states));
+    sendJson(res, 200, buildSmart(states, await whiteOnlyLights(token)));
   } catch {
     sendJson(res, 502, { error: 'Home Assistant не отвечает' });
   }
