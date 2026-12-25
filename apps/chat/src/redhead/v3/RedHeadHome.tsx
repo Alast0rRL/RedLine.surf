@@ -215,6 +215,17 @@ function taskDue(t: RedHeadTask): string {
   return t.due ? 'сегодня' : 'без срока';
 }
 
+/** Длинный список задач свёрнут до пяти; раскрыл — помним. */
+const TASKS_SHOWN = 5;
+const TASKS_KEY = 'rh.tasksOpen';
+function readTasksOpen(): boolean {
+  try {
+    return localStorage.getItem(TASKS_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 /** Последний dashboard в localStorage: экран сразу рисует прошлые цифры, свежие приходят следом
  *  (иначе при медленной сети секунды видны пустые блоки «…»). Окна еды и вахты из кэша не открываем. */
 const CACHE_KEY = 'rh.dashboard';
@@ -276,6 +287,15 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
   const [mode, setModeState] = useState<RedHeadMode | null>(() => readCache()?.mode ?? null);
   const [place, setPlace] = useState<Placement>(readLayoutCache);
   const [editing, setEditing] = useState(false);
+  const [tasksOpen, setTasksOpen] = useState(readTasksOpen);
+  const toggleTasks = () => {
+    try {
+      localStorage.setItem(TASKS_KEY, tasksOpen ? '' : '1');
+    } catch {
+      /* нет места — не страшно */
+    }
+    setTasksOpen(!tasksOpen);
+  };
   const [picked, setPicked] = useState<ModuleId | null>(null);
   const [undo, setUndo] = useState<{ id: number; text: string } | null>(null);
   const [waterBusy, setWaterBusy] = useState(false);
@@ -653,13 +673,18 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
               <div className="rh3-thought__sub">На сегодня задач нет</div>
             ) : (
               <ul className="rh3-tasks">
-                {data.tasks.items.map((t, i) => (
+                {data.tasks.items.slice(0, tasksOpen ? undefined : TASKS_SHOWN).map((t, i) => (
                   <li key={`${t.title}-${i}`} className={t.overdue ? 'is-overdue' : undefined}>
                     <span className="rh3-tasks__title">{t.title}</span>
                     <span className="rh3-tasks__due">{taskDue(t)}</span>
                   </li>
                 ))}
               </ul>
+            )}
+            {!data.tasks.error && data.tasks.items.length > TASKS_SHOWN && (
+              <Button variant="ghost" size="sm" aria-expanded={tasksOpen} onClick={toggleTasks}>
+                {tasksOpen ? 'Свернуть' : `Ещё ${data.tasks.items.length - TASKS_SHOWN}`}
+              </Button>
             )}
           </div>
         );
