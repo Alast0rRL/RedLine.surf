@@ -71,6 +71,26 @@ const CERT_HOSTS = [
   { host: 'ndc.redline.surf', address: null },
 ];
 
+// Понятная причина сбоя вместо имени ошибки (fetch на любой сбой сети бросает TypeError)
+function failText(e) {
+  const code = e?.cause?.code || e?.code || '';
+  if (e?.name === 'TimeoutError' || /TIMEOUT|TIMEDOUT/.test(code)) return 'нет ответа';
+  if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') return 'адрес не найден';
+  if (code === 'ECONNREFUSED') return 'соединение отклонено';
+  if (/CERT|SSL|TLS|SELF_SIGNED/.test(code)) return 'ошибка сертификата';
+  return 'нет соединения';
+}
+
+// Один короткий сбой не краснит сервис: пока неудача одна, показываем прошлый удачный результат
+const lastGood = new Map();
+const failStreak = new Map();
+function settle(c) {
+  if (c.ok) { lastGood.set(c.key, c); failStreak.set(c.key, 0); return c; }
+  const n = (failStreak.get(c.key) || 0) + 1;
+  failStreak.set(c.key, n);
+  return n < 2 && lastGood.has(c.key) ? lastGood.get(c.key) : c;
+}
+
 async function checkHttp(c) {
   const t0 = Date.now();
   try {
@@ -80,7 +100,7 @@ async function checkHttp(c) {
     try { await res.body?.cancel(); } catch {}
     return { key: c.key, title: c.title, group: c.group, ok, ms, detail: `HTTP ${res.status}` };
   } catch (e) {
-    return { key: c.key, title: c.title, group: c.group, ok: false, ms: null, detail: e?.name || 'error' };
+    return { key: c.key, title: c.title, group: c.group, ok: false, ms: null, detail: failText(e) };
   }
 }
 
@@ -94,7 +114,7 @@ function checkVpnExit() {
       const out = String(stdout || '').trim();
       const ok = /^[23]/.test(out);
       resolve({ ...base, ok, ms: ok ? Date.now() - t0 : null,
-        detail: out && out !== '000' ? `HTTP ${out}` : (err?.code ? `curl: ${err.code}` : 'нет ответа') });
+        detail: out && out !== '000' ? `HTTP ${out}` : ('нет ответа') });
     });
   });
 }
@@ -108,8 +128,8 @@ function checkTcp(c) {
     const fin = (r) => { if (done) return; done = true; sock.destroy(); resolve({ ...base, ...r }); };
     sock.setTimeout(8000);
     sock.once('connect', () => fin({ ok: true, ms: Date.now() - t0, detail: 'connect' }));
-    sock.once('timeout', () => fin({ ok: false, ms: null, detail: 'timeout' }));
-    sock.once('error', (e) => fin({ ok: false, ms: null, detail: e.code || 'error' }));
+    sock.once('timeout', () => fin({ ok: false, ms: null, detail: 'нет ответа' }));
+    sock.once('error', (e) => fin({ ok: false, ms: null, detail: failText(e) }));
   });
 }
 
@@ -216,13 +236,12 @@ async function runChecks() {
   if (running) return;
   running = true;
   try {
-    const checks = await Promise.all([
+    const network = [
       ...HTTP_CHECKS.map(checkHttp),
       checkVpnExit(),
       ...TCP_CHECKS.map(checkTcp),
-      checkCerts(),
-      checkBackup(),
-    ]);
+    ].map((p) => p.then(settle));
+    const checks = await Promise.all([...network, checkCerts(), checkBackup()]);
     latest = { updated: new Date().toISOString(), checks };
     processEvents(checks);
     const up = checks.filter((c) => c.ok).length;
