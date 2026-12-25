@@ -1608,6 +1608,7 @@ function initCamera() {
       let saved = '';
       try { saved = localStorage.getItem(CAM_KEY) || ''; } catch {}
       cams = cams.concat([{ id: 'pc', title: 'Камера дома (ПК)' }]);
+      const screenOk = !!document.querySelector('.home-screen-cta:not([hidden])');
       // по умолчанию — 3 подъезд; камеру ПК не запоминаем (чтобы забытая вкладка не держала камеру звонков)
       const cam = cams.find((c) => String(c.id) === saved && c.id !== 'pc') || cams.find((c) => /^\s*3\s*,/.test(String(c.title || ''))) || cams[0];
       if (currentCamId && currentCamId !== String(cam.id) && arcPanel && !arcPanel.hidden) { currentCamId = String(cam.id); arcPanel.load(); }
@@ -1620,6 +1621,12 @@ function initCamera() {
           camSelect.className = 'rl-input home-camera__select';
           camSelect.setAttribute('aria-label', 'Камера');
           camSelect.addEventListener('change', () => {
+            // «Экран сервера» — не камера: открываем экран (как кнопка рядом с «Позвонить»), выбор камеры не меняем
+            if (camSelect.value === 'screen') {
+              camSelect.value = camSelect.dataset.cur || '';
+              window.open('/api/screen/open', '_blank', 'noopener');
+              return;
+            }
             try { if (camSelect.value !== 'pc') localStorage.setItem(CAM_KEY, camSelect.value); } catch {}
             pcChosen = camSelect.value === 'pc';
             stopVideo();
@@ -1639,8 +1646,15 @@ function initCamera() {
             o.textContent = camLabel(c, i);
             return o;
           }));
+          if (screenOk) {
+            const o = document.createElement('option');
+            o.value = 'screen';
+            o.textContent = 'Экран сервера ↗';
+            camSelect.append(o);
+          }
         }
         camSelect.value = String(chosen.id);
+        camSelect.dataset.cur = camSelect.value;
       }
       if (headTitle) headTitle.textContent = chosen.id === 'pc' ? 'Камера дома (ПК)' : 'Камера · ' + camLabel(chosen, cams.indexOf(chosen));
       return chosen;

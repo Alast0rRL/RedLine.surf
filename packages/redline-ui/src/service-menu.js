@@ -153,6 +153,19 @@ export function attachServiceMenu(anchor, { items = [], header = null } = {}) {
     menu.style.transition = 'none';
     menu.dataset.state = 'open';
     menu.style.height = 'auto';
+    // Шаг между логотипами: от логотипа шапки до первого пункта столько же, сколько между пунктами.
+    // Если шапка высокая (на телефоне под логотипом ещё ряд кнопок), шаг не раздуваем.
+    menu.style.gap = '';
+    const logos = menu.querySelectorAll('.rl-svcmenu__logo');
+    if (logos.length > 1) {
+      const a = anchor.getBoundingClientRect();
+      const r0 = logos[0].getBoundingClientRect();
+      const r1 = logos[1].getBoundingClientRect();
+      const toFirst = r0.top - a.bottom;
+      const between = r1.top - r0.bottom;
+      const gap = (parseFloat(getComputedStyle(menu).rowGap) || 0) + toFirst - between;
+      if (gap >= 0 && gap <= 40) menu.style.gap = `${gap}px`;
+    }
     const full = menu.offsetHeight;
     menu.style.height = '';
     menu.dataset.state = state;
