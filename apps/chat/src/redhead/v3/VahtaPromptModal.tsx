@@ -42,11 +42,11 @@ export function VahtaPromptModal({
       try {
         const r = await doAction(client, 0, action);
         if (due.kind === 'water') clearNativeWaterReminder();
-        toast(firstLine(r.items));
+        onHide(); // окно уходит сразу, кнопки до этого заблокированы — второй раз не нажать
+        toast(firstLine(r.items)); // окна уже нет — всплывашку видно
         onDone();
       } catch (e) {
         setError(errText(e) || 'Не получилось, попробуйте ещё раз');
-      } finally {
         setBusy(null);
       }
     })();
