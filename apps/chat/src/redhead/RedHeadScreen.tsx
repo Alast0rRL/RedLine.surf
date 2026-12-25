@@ -93,6 +93,9 @@ export function RedHeadScreen() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [authError, setAuthError] = useState(false);
+  // лента не загрузилась — сообщение с кнопкой «Повторить»
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
   const lastId = useRef(0);
   const bottomRef = useRef<HTMLDivElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
@@ -107,6 +110,7 @@ export function RedHeadScreen() {
     (next: RedHeadItem[]) => {
       if (!next.length) return;
       setItems((prev) => mergeItems(prev, next));
+      setLoadError(null);
       lastId.current = Math.max(lastId.current, next[next.length - 1].id);
       requestAnimationFrame(() => scrollToBottom(true));
     },
@@ -122,17 +126,18 @@ export function RedHeadScreen() {
         setItems(feed.items);
         lastId.current = feed.last_id || (feed.items.length ? feed.items[feed.items.length - 1].id : 0);
         setAuthError(false);
+        setLoadError(null);
         requestAnimationFrame(() => scrollToBottom(false));
       } catch (e) {
         if (!alive) return;
         if (e instanceof RedHeadAuthError) setAuthError(true);
-        else setError(e instanceof Error ? e.message : 'Не удалось загрузить RedHead');
+        else setLoadError(e instanceof Error ? e.message : 'Не удалось загрузить RedHead');
       }
     })();
     return () => {
       alive = false;
     };
-  }, [client, scrollToBottom]);
+  }, [client, scrollToBottom, reload]);
 
   // Длинный опрос: новые сообщения RedHead (напоминания, ответы) появляются сами.
   useEffect(() => {
@@ -292,6 +297,14 @@ export function RedHeadScreen() {
           <div className="rh-state">Нет доступа</div>
         ) : (
           <div className="rh-feed" aria-live="polite">
+            {loadError && (
+              <div className="rh-state" role="status">
+                <p>{loadError}</p>
+                <Button variant="secondary" size="sm" onClick={() => setReload((n) => n + 1)}>
+                  Повторить
+                </Button>
+              </div>
+            )}
             {visible.map((it) => {
                 const own = it.direction === 'in';
                 const icon = KIND_ICON[it.kind];

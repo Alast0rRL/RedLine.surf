@@ -41,6 +41,31 @@ export class RedHeadAuthError extends Error {
   }
 }
 
+/** Ошибка fetch → короткий текст для человека (не «Failed to fetch»). */
+function netError(e: unknown): Error {
+  if (e instanceof DOMException && e.name === 'AbortError') return new Error('Сервер не ответил, попробуйте ещё раз');
+  return new Error('Нет связи с RedHead');
+}
+
+/** Ответ не 2xx: текст из {"error": "..."} сервера, иначе только код — тело (HTML страницы 502) не показываем. */
+async function httpError(res: Response): Promise<Error> {
+  try {
+    const j = (await res.json()) as { error?: unknown };
+    if (typeof j.error === 'string' && j.error) return new Error(j.error);
+  } catch {
+    /* не JSON */
+  }
+  return new Error(res.status >= 500 ? `Сервер недоступен (${res.status})` : `Ошибка сервера (${res.status})`);
+}
+
+async function readJson<T>(res: Response): Promise<T> {
+  try {
+    return (await res.json()) as T;
+  } catch {
+    throw new Error('Сервер прислал непонятный ответ');
+  }
+}
+
 async function request<T>(client: MatrixClient, path: string, init?: RequestInit, timeoutMs = 60_000): Promise<T> {
   const token = client.getAccessToken();
   const ctrl = new AbortController();
@@ -52,26 +77,23 @@ async function request<T>(client: MatrixClient, path: string, init?: RequestInit
     else init.signal.addEventListener('abort', onAbort, { once: true });
   }
   try {
-    const res = await fetch(path, {
-      ...init,
-      signal: ctrl.signal,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(init?.headers ?? {}),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-    });
+    let res: Response;
+    try {
+      res = await fetch(path, {
+        ...init,
+        signal: ctrl.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(init?.headers ?? {}),
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+    } catch (e) {
+      throw netError(e);
+    }
     if (res.status === 401) throw new RedHeadAuthError();
-    if (!res.ok) {
-      const text = await res.text().catch(() => '');
-      throw new Error(text || `HTTP ${res.status}`);
-    }
-    return (await res.json()) as T;
-  } catch (e) {
-    if (e instanceof DOMException && e.name === 'AbortError') {
-      throw new Error('Сервер не ответил, попробуйте ещё раз');
-    }
-    throw e;
+    if (!res.ok) throw await httpError(res);
+    return await readJson<T>(res);
   } finally {
     clearTimeout(timer);
     init?.signal?.removeEventListener('abort', onAbort);
@@ -205,7 +227,7 @@ export function undoWater(client: MatrixClient, undoId: number): Promise<{ water
   return request(client, '/mari/water/undo', { method: 'POST', body: JSON.stringify({ undo_id: undoId }) });
 }
 
-/** Сменить режим. Ошибка сервера (например, «Сессия» до этапа 2) приходит как Error с текстом JSON. */
+/** Сменить режим. Ошибка сервера (например, «Сессия» до этапа 2) приходит как Error с его текстом. */
 /** «Позже»: окно вернётся через 15 минут. */
 export function mealSnooze(client: MatrixClient, due: RedHeadMealDue): Promise<{ ok: true; until: string }> {
   return request(client, '/mari/meal/snooze', { method: 'POST', body: JSON.stringify({ key: due.key, day: due.day }) });
@@ -249,14 +271,13 @@ export async function sendPhoto(client: MatrixClient, file: Blob): Promise<{ ite
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
   } catch (e) {
-    if (e instanceof DOMException && e.name === 'AbortError') throw new Error('Сервер не ответил, попробуйте ещё раз');
-    throw e;
+    throw netError(e);
   } finally {
     clearTimeout(timer);
   }
   if (res.status === 401) throw new RedHeadAuthError();
-  if (!res.ok) throw new Error(apiError(await res.text().catch(() => ''), res.status));
-  return (await res.json()) as { items: RedHeadItem[] };
+  if (!res.ok) throw await httpError(res);
+  return readJson<{ items: RedHeadItem[] }>(res);
 }
 
 /** Текст ошибки для человека: сервер RedHead отвечает {"error": "..."}; иначе — как есть. */
@@ -326,21 +347,22 @@ export async function sendNote(client: MatrixClient, text: string, files: File[]
   try {
     res = await fetch('/mari/note', { method: 'POST', body: form, signal: ctrl.signal, headers: token ? { Authorization: `Bearer ${token}` } : {} });
   } catch (e) {
-    if (e instanceof DOMException && e.name === 'AbortError') throw new Error('Сервер не ответил, попробуйте ещё раз');
-    throw e;
+    throw netError(e);
   } finally {
     clearTimeout(timer);
   }
   if (res.status === 401) throw new RedHeadAuthError();
-  if (!res.ok) throw new Error(apiError(await res.text().catch(() => ''), res.status));
-  return (await res.json()) as { ok: true; note: string; items?: RedHeadItem[] };
+  if (!res.ok) throw await httpError(res);
+  return readJson<{ ok: true; note: string; items?: RedHeadItem[] }>(res);
 }
 
 /** Картинка ленты: <img> не умеет слать токен, поэтому берём файл fetch'ем и отдаём blob-адрес. */
 export async function fetchMedia(client: MatrixClient, url: string): Promise<string> {
   const token = client.getAccessToken();
-  const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} }).catch((e: unknown) => {
+    throw netError(e);
+  });
   if (res.status === 401) throw new RedHeadAuthError();
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw await httpError(res);
   return URL.createObjectURL(await res.blob());
 }

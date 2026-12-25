@@ -662,7 +662,12 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
           </div>
           <div className="rh3-counter">
             {loadError ? (
-              `Не загрузилось: ${loadError}`
+              <>
+                <span>{`Не загрузилось: ${loadError}`}</span>
+                <Button variant="ghost" size="sm" onClick={() => void load()}>
+                  Повторить
+                </Button>
+              </>
             ) : (
               <>
                 <span>{counter}</span>

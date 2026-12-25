@@ -69,6 +69,7 @@ export function MonitorScreen() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [atEnd, setAtEnd] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [reload, setReload] = useState(0);
 
   const fail = useCallback((e: unknown) => {
     setError(e instanceof RedHeadAuthError ? 'Нет доступа' : e instanceof Error ? e.message : 'Не удалось загрузить мониторинг');
@@ -78,12 +79,13 @@ export function MonitorScreen() {
     let alive = true;
     getMonitor(client, 0, PAGE).then((m) => {
       if (!alive) return;
+      setError(null);
       setData(m);
       setItems(m.items);
       setAtEnd(m.items.length < PAGE);
     }, (e) => alive && fail(e));
     return () => { alive = false; };
-  }, [client, fail]);
+  }, [client, fail, reload]);
 
   const more = async () => {
     const last = items.at(-1);
@@ -128,7 +130,14 @@ export function MonitorScreen() {
       </header>
 
       <div className="rh-body">
-        {error && <div className="rh-state">{error}</div>}
+        {error && (
+          <div className="rh-state" role="status">
+            <p>{error}</p>
+            <Button variant="secondary" size="sm" onClick={() => setReload((n) => n + 1)}>
+              Повторить
+            </Button>
+          </div>
+        )}
         {data && (
           <div className="rh-monitor-card">
             <div className="rh-monitor-card__row">
