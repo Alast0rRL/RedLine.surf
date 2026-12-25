@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { Button, Field } from '../components/ui';
 import { QrCode } from '../components/QrCode';
+import { AuthKeys } from './AuthKeys';
+import { passkeySupported } from './passkeyClient';
 import { errMsg, postJson, type ApiErr, type MeRes, type SessionInfo } from './authApi';
 
 type Props = {
@@ -12,6 +14,7 @@ type Props = {
 /** Короткое имя браузера из UA. */
 function browserName(ua: string): string {
   const s = ua || '';
+  if (s === 'Домашний компьютер') return s;
   if (/Edg\//.test(s)) return 'Edge';
   if (/OPR\/|Opera/.test(s)) return 'Opera';
   if (/YaBrowser\//.test(s)) return 'Яндекс Браузер';
@@ -52,6 +55,20 @@ export function AuthAccount({ me, onReload, onLoggedOut }: Props) {
       const { res, data } = await postJson<ApiErr & { ok?: boolean }>('/auth/api/sessions/revoke', { id });
       if (res.ok) { onReload(); return; }
       setMsg(errMsg(data, 'Не удалось завершить сессию'));
+    } catch {
+      setMsg('Нет связи с сервером');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const toggleDevice = async (enabled: boolean) => {
+    setBusyId('device');
+    setMsg(null);
+    try {
+      const { res, data } = await postJson<ApiErr>('/auth/api/device/toggle', { enabled });
+      if (res.ok) { onReload(); return; }
+      setMsg(errMsg(data, 'Не удалось изменить'));
     } catch {
       setMsg('Нет связи с сервером');
     } finally {
@@ -219,6 +236,20 @@ export function AuthAccount({ me, onReload, onLoggedOut }: Props) {
           {totpMsg && !setup && <p className="rl-hint rl-hint--error">{totpMsg}</p>}
         </div>
       )}
+
+      {me.device && (
+        <div className="rlid-block">
+          <div className="rlid-row">
+            <span className="rl-label">Домашний компьютер</span>
+            <span className="rlid-muted">{me.device.enabled ? 'вход в один клик' : 'выключен'}</span>
+          </div>
+          <Button type="button" variant="ghost" size="sm" disabled={busyId !== null} onClick={() => void toggleDevice(!me.device?.enabled)}>
+            {me.device.enabled ? 'Выключить' : 'Включить'}
+          </Button>
+        </div>
+      )}
+
+      {passkeySupported() && <AuthKeys />}
 
       <div className="rlid-block">
         <div className="rlid-row">

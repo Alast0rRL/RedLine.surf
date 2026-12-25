@@ -19,6 +19,8 @@ export type MeRes = {
   totp: boolean;
   backupLeft: number;
   sessions: SessionInfo[];
+  /** Вход в один клик с домашнего компьютера; null — не настроен. */
+  device: { enabled: boolean } | null;
 };
 
 export type ApiErr = { error?: string; status?: string };
@@ -31,7 +33,7 @@ async function readJson<T>(res: Response): Promise<T | null> {
 export async function postJson<T>(url: string, body: unknown): Promise<{ res: Response; data: T | null }> {
   const res = await fetch(url, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', 'x-home': '1' },
     body: JSON.stringify(body),
   });
   const data = await readJson<T>(res);
