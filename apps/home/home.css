@@ -700,8 +700,8 @@ rl-red-lines {
   background: var(--rl-red-500); color: #fff; font-weight: 700; font-size: 15px;
 }
 /* Карточки не сливаются с фоном: тонкая приглушённая обводка фирменным красным (обе темы) */
-.home-card.rl-card { border-color: rgb(var(--rl-red-500-rgb) / .28); box-shadow: 0 1px 0 rgb(var(--rl-red-500-rgb) / .06), 0 8px 24px rgb(0 0 0 / .18); }
-.home-card.rl-card:hover { border-color: rgb(var(--rl-red-500-rgb) / .42); }
+.home-card.rl-card { border-color: var(--rl-color-border-card); box-shadow: 0 1px 0 rgb(var(--rl-red-500-rgb) / .06), 0 8px 24px rgb(0 0 0 / .18); }
+.home-card.rl-card:hover { border-color: var(--rl-color-border-card-hover); }
 /* Архив камеры */
 .home-camera-archive { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
 .home-camera-archive[hidden] { display: none; }
@@ -1064,7 +1064,7 @@ rl-red-lines {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--rl-color-border);
+  border: 1px solid var(--rl-color-border-card);
   background: var(--rl-color-surface, rgba(255,255,255,0.03));
   transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
 }
@@ -1170,7 +1170,7 @@ rl-red-lines {
 /* ПК: комнаты рядом, а не столбиком с пустотой справа */
 @media (min-width: 1100px) {
   .home-smart-rooms { display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); align-items: start; gap: 24px; }
-  .home-smart-room { padding: 20px; border: 1px solid var(--rl-color-border); border-radius: var(--rl-radius-md, 16px); }
+  .home-smart-room { padding: 20px; border: 1px solid var(--rl-color-border-card); border-radius: var(--rl-radius-md, 16px); }
 }
 
 @media (max-width: 700px) {
