@@ -45,12 +45,15 @@ export function HistoryModal({
   kind,
   onClose,
   onWater,
+  onChanged,
 }: {
   client: MatrixClient;
   kind: RedHeadHistoryKind;
   onClose: () => void;
   /** вода записана из окна — главный экран обновляет кольцо */
   onWater?: (w: RedHeadWater) => void;
+  /** отправляли еду — главный экран перечитывает dashboard (кольцо, окно приёма) */
+  onChanged?: () => void;
 }) {
   // day === null — сегодня (дату «сегодня» знает только сервер: пояс владельца)
   const [day, setDay] = useState<string | null>(null);
@@ -109,6 +112,7 @@ export function HistoryModal({
       setAddError(apiError(e instanceof Error ? e.message : '', 0) || 'Не получилось, попробуйте ещё раз');
       setReload((n) => n + 1);
     } finally {
+      onChanged?.();
       setFoodBusy(false);
     }
   };
@@ -126,6 +130,7 @@ export function HistoryModal({
       setAddError(apiError(e instanceof Error ? e.message : '', 0) || 'Не получилось, попробуйте ещё раз');
       setReload((n) => n + 1);
     } finally {
+      onChanged?.();
       setFoodBusy(false);
     }
   };

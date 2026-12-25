@@ -685,7 +685,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
         </div>
       )}
 
-      {history && <HistoryModal client={client} kind={history} onClose={() => setHistory(null)} onWater={setWater} />}
+      {history && <HistoryModal client={client} kind={history} onClose={() => setHistory(null)} onWater={setWater} onChanged={() => void load()} />}
 
       {!history && !authError && !editing && data?.meal_due && mealHidden !== `${data.meal_due.day}:${data.meal_due.key}` && (
         <MealPromptModal
