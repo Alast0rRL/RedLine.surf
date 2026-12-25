@@ -819,7 +819,6 @@ function buildSmart(states, whiteOnly = new Set()) {
       continue;
     }
     if (!SMART_DOMAINS.has(domain) || SMART_HIDDEN_RE.test(e.entity_id)) continue;
-    if (e.state === 'unavailable') continue;
     devices.push({
       id: e.entity_id,
       name: attrs.friendly_name || e.entity_id,

@@ -413,9 +413,16 @@ function initMonitor() {
 // ===== Умный дом: устройства из Home Assistant =====
 let smartTimer = null;
 let smartLoading = false;
+// ошибка команды показывается на плитке своего прибора, остальные не трогает
+const smartErrors = new Map();
+function failSmart(id, text) {
+  smartErrors.set(id, { text: text || 'Не ответил', until: Date.now() + 30000 });
+  setTimeout(() => loadSmart(true), 1500);
+}
 
 function smartStateText(dev) {
-  if (dev && dev.state === 'unavailable') return 'Нет связи';
+  if (dev && smartErrors.has(dev.id) && smartErrors.get(dev.id).until > Date.now()) return smartErrors.get(dev.id).text;
+  if (dev && dev.state === 'unavailable') return 'Не в сети';
   if (dev && dev.on) return 'Включено';
   return 'Выключено';
 }
@@ -550,8 +557,8 @@ async function toggleSmartDevice(dev, control, onDone) {
   } catch (e) {
     dev.on = prevOn;
     dev.state = prevState;
+    failSmart(dev.id);
     if (onDone) onDone();
-    setSmartMessage(e && e.message ? e.message : 'Home Assistant не отвечает', { error: true });
   } finally {
     control.removeAttribute('aria-busy');
     control.classList.remove('is-busy');
@@ -564,7 +571,7 @@ const SMART_WORDS = {
 };
 const smartWord = (v) => SMART_WORDS[v] || v;
 
-async function setSmart(id, action, value) {
+async function setSmart(id, action, value, tileId = id) {
   try {
     const res = await fetch('/api/smart/set', {
       method: 'POST',
@@ -572,15 +579,14 @@ async function setSmart(id, action, value) {
       body: JSON.stringify({ id, action, value }),
     });
     if (!res.ok) {
-      let msg = 'Не удалось изменить настройку';
-      try { const data = await res.json(); if (data && data.error) msg = data.error; } catch {}
-      throw new Error(msg);
+      throw new Error('HTTP ' + res.status);
     }
-    clearSmartMessage();
+    smartErrors.delete(tileId);
     // Яндекс подтверждает новое значение не сразу
     if (action !== 'key') setTimeout(() => loadSmart(true), 2500);
-  } catch (e) {
-    setSmartMessage(e && e.message ? e.message : 'Home Assistant не отвечает', { error: true });
+  } catch {
+    failSmart(tileId);
+    loadSmart(true);
   }
 }
 
@@ -657,8 +663,8 @@ function smartControlRows(dev, children) {
   [dev, ...children].forEach((x) => {
     const own = x === dev ? '' : String(x.name || '').slice(String(dev.name || '').length).trim();
     const label = own ? own.charAt(0).toUpperCase() + own.slice(1) : 'Значение';
-    if (x.domain === 'select' && x.options) rows.push(smartChoice(label, x.options, x.state, (v) => setSmart(x.id, 'option', v)));
-    if (x.domain === 'number' && x.controls) rows.push(smartSlider(label, { ...x.controls, value: Number(x.state), format: (v) => v + ' ' + x.controls.unit, send: (v) => setSmart(x.id, 'value', v) }));
+    if (x.domain === 'select' && x.options) rows.push(smartChoice(label, x.options, x.state, (v) => setSmart(x.id, 'option', v, dev.id)));
+    if (x.domain === 'number' && x.controls) rows.push(smartSlider(label, { ...x.controls, value: Number(x.state), format: (v) => v + ' ' + x.controls.unit, send: (v) => setSmart(x.id, 'value', v, dev.id) }));
   });
   if (dev.domain === 'media_player' && dev.controls && dev.on) {
     rows.push(smartSlider('Громкость', { min: 0, max: 100, value: c.volume, format: pct, send: set('volume') }));
@@ -708,7 +714,17 @@ function renderSmartDevices(devices) {
       };
       syncTile();
 
-      power.addEventListener('click', () => toggleSmartDevice(dev, power, syncTile));
+      let armedAt = 0;
+      power.addEventListener('click', () => {
+        if (dev.on && /сервер/i.test(dev.name || '') && Date.now() - armedAt > 4000) {
+          armedAt = Date.now();
+          state.textContent = 'Точно выключить? Нажмите ещё раз';
+          setTimeout(syncTile, 4000);
+          return;
+        }
+        armedAt = 0;
+        toggleSmartDevice(dev, power, syncTile);
+      });
       main.append(power, name, state);
       tile.append(main);
 
