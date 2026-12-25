@@ -130,7 +130,10 @@ function certExpiry(h) {
 
 async function checkCerts() {
   const base = { key: 'certs', title: 'Сертификаты', group: 'sites' };
-  if (certCache.check && Date.now() - certCache.at < 6 * 3600 * 1000) return certCache.check;
+  // Удачную проверку помним 6 ч, неудачную — 5 мин: после загрузки сети может ещё не быть,
+  // и разовый сбой не должен висеть «проблемой» до вечера.
+  const ttl = certCache.check && certCache.check.ok ? 6 * 3600 * 1000 : 5 * 60 * 1000;
+  if (certCache.check && Date.now() - certCache.at < ttl) return certCache.check;
   const t0 = Date.now();
   const res = await Promise.all(CERT_HOSTS.map(async (h) => ({ h, exp: await certExpiry(h) })));
   const bad = [];
