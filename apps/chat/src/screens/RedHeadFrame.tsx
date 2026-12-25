@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { MatrixClient } from 'matrix-js-sdk';
-import type { Route } from '../hooks/useHashRoute';
+import { navigate, type Route } from '../hooks/useHashRoute';
 import { OPEN_SIDE_MENU } from '../lib/sideMenu';
 import { clearNativeMealReminder, clearNativeWaterReminder } from '../lib/native';
 import { REDHEAD_ORIGIN, redheadHash, redheadSrc } from '../lib/redheadSite';
@@ -20,6 +20,14 @@ export function RedHeadFrame({ route, client }: { route: Route; client: MatrixCl
     lastHash.current = hash;
     ref.current?.contentWindow?.postMessage({ type: 'rl:redhead-nav', hash }, REDHEAD_ORIGIN);
   }, [hash]);
+
+  // Раздел из уведомления передан фрейму — адрес возвращаем на #/redhead, чтобы такое же уведомление
+  // второй раз снова сменило маршрут и дошло до фрейма.
+  useEffect(() => {
+    if (route.name !== 'redhead' || !route.open) return;
+    lastHash.current = '#/redhead';
+    navigate.replace('#/redhead');
+  }, [route]);
 
   const sendToken = () => {
     const token = client.getAccessToken();

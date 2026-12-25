@@ -10,6 +10,7 @@ import {
   type RedHeadItem,
   type RedHeadMealDue,
 } from '../api';
+import { useFoodSubmit } from './useFoodSubmit';
 import { clearNativeMealReminder } from '../../lib/native';
 
 /*
@@ -42,32 +43,41 @@ export function MealPromptModal({
 }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState<Busy>(null);
+  // ошибка — внутри окна: всплывашка оказалась бы под <dialog>
+  const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const submit = useFoodSubmit(client);
 
   const run = async (kind: Exclude<Busy, null>, action: () => Promise<string | null>) => {
     if (busy) return;
     setBusy(kind);
+    setError(null);
     try {
       const msg = await action();
       clearNativeMealReminder(); // ответил на окно — снять висящее уведомление
       if (msg) toast(msg);
       onDone();
     } catch (e) {
-      toast(errText(e) || 'Не получилось, попробуйте ещё раз', { variant: 'error' });
+      setError(errText(e) || 'Не получилось, попробуйте ещё раз');
     } finally {
       setBusy(null);
     }
   };
 
+  const added = async (send: () => Promise<{ items: RedHeadItem[] }>) => {
+    const items = await submit(send);
+    return items ? firstLine(items) : 'Записано';
+  };
+
   const onSend = () => {
     const value = text.trim();
     if (!value) return;
-    void run('send', async () => firstLine((await sendMessage(client, value)).items));
+    void run('send', async () => added(() => sendMessage(client, value)));
   };
 
   const onPhoto = (file: File | undefined) => {
     if (!file) return;
-    void run('send', async () => firstLine((await sendPhoto(client, file)).items));
+    void run('send', async () => added(() => sendPhoto(client, file)));
   };
 
   const onSnooze = () => void run('snooze', async () => (await mealSnooze(client, due), 'Напомню через 15 минут'));
@@ -105,7 +115,7 @@ export function MealPromptModal({
           type="text"
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Гречка 200 г, котлета…"
+          placeholder="Что ел?"
           aria-label="Что ел"
           disabled={busy === 'send'}
           enterKeyHint="send"
@@ -113,8 +123,14 @@ export function MealPromptModal({
         <Button variant="ghost" icon aria-label="Фото еды" disabled={!!busy} onClick={() => fileRef.current?.click()}>
           <Icon name="image" />
         </Button>
-        <Button type="submit" variant="primary" icon aria-label="Внести" disabled={!!busy || !text.trim()}>
-          <Icon name="send" />
+        <Button
+          type="submit"
+          variant="primary"
+          icon={busy !== 'send'}
+          aria-label={busy === 'send' ? 'Считаю…' : 'Внести'}
+          disabled={!!busy || !text.trim()}
+        >
+          {busy === 'send' ? 'Считаю…' : <Icon name="send" />}
         </Button>
         <input
           ref={fileRef}
@@ -127,6 +143,11 @@ export function MealPromptModal({
           }}
         />
       </form>
+      {error && (
+        <p className="rl-hint rl-hint--error" role="alert" ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>
+          {error}
+        </p>
+      )}
       <p className="rh3-meal__hint">Напишите или пришлите фото — запишу как обычно в чате.</p>
     </Modal>
   );

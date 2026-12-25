@@ -20,7 +20,7 @@ export function SiteApp() {
     return () => window.removeEventListener('message', onMsg);
   }, []);
   return (
-    <div className="app" data-view="detail">
+    <div className="app app--rhsite" data-view="detail">
       <Waves className="app__waves" />
       {route.name === 'redhead-chat' ? (
         <RedHeadScreen />
