@@ -1123,6 +1123,11 @@ rl-red-lines {
 .home-smart-tile__state[data-state="on"] { color: var(--rl-color-accent); font-weight: 600; }
 .home-smart-tile__state[data-state="unavailable"] { color: var(--rl-color-text-muted); }
 
+.home-smart-cast { display: flex; flex-direction: column; gap: 6px; }
+.home-smart-cast__btn { width: 100%; justify-content: center; }
+.home-smart-cast__status { font-size: 13px; line-height: 1.3; color: var(--rl-color-text-muted); text-align: center; }
+.home-smart-cast__status:empty { display: none; }
+
 .home-smart-tile__chips {
   display: flex;
   flex-wrap: wrap;
