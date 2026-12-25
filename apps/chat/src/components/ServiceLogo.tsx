@@ -3,6 +3,7 @@ import { attachServiceMenu, type ServiceMenuItem } from '@redline/ui';
 import '@redline/ui/service-menu.css';
 import { useMatrix } from '../state/matrixCtx';
 import { getConfig } from '../config';
+import { openAddon, useAddons } from '../lib/addons';
 import { navigate } from '../hooks/useHashRoute';
 
 export function ServiceLogo() {
@@ -10,6 +11,8 @@ export function ServiceLogo() {
   const { client } = useMatrix();
   const owner = getConfig().mariOwner;
   const isOwner = !!owner && client?.getUserId() === owner;
+  const addons = useAddons(isOwner);
+  const hasHome = isOwner && !!addons?.installed.some((a) => a.id === 'home' && a.valid);
 
   useEffect(() => {
     const anchor = ref.current;
@@ -33,9 +36,14 @@ export function ServiceLogo() {
         label: 'RedHead',
         onSelect: () => navigate.redhead(),
       }] : []),
+      ...(hasHome ? [{
+        id: 'home',
+        label: 'Redline Home',
+        onSelect: () => openAddon('home'),
+      }] : []),
     ];
     return attachServiceMenu(anchor, { items });
-  }, [isOwner]);
+  }, [isOwner, hasHome]);
 
   return <span className="topbar__logo" ref={ref}>Redline</span>;
 }

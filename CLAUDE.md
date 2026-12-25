@@ -46,6 +46,7 @@
   `infra/services/chat.md`, `infra/services/site.md`.
 - Сторож багов `redline-bug-agent` на сервере сам коммитит в `main` и выкладывает чат — перед работой `git pull`.
 - APK: `apps/android/sign.ps1`, затем `scripts/publish-apk.ps1` — всем только по слову владельца.
+- Дополнения приложения (2.0.16+, только владелец, подписанные пакеты, Redline Home) — `apps/addons/README.md`.
 
 ## Бот «Баги» (@bugs:redline.surf)
 - Баги присылают в личку бота. Прочитать: `node scripts/bugs.mjs` (новые; `--all` — все), вложения — `bug-reports/` (личные данные, не в git).

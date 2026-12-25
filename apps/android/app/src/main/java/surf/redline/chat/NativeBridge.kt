@@ -37,6 +37,25 @@ class NativeBridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun updateStatus(): String = Updater.status
 
+    // Дополнения (только владелец: список и пакеты отдаёт сервер после Redline ID)
+    @JavascriptInterface
+    fun addonsState(): String = Addons.stateJson(ctx)
+
+    @JavascriptInterface
+    fun addonsRefresh() = Addons.refresh(ctx)
+
+    @JavascriptInterface
+    fun addonInstall(id: String) = Addons.install(ctx, id)
+
+    @JavascriptInterface
+    fun addonRemove(id: String) = Addons.remove(ctx, id)
+
+    @JavascriptInterface
+    fun addonOpen(id: String) = activity.runOnUiThread { Addons.open(activity, id) }
+
+    @JavascriptInterface
+    fun addonLogin() = activity.runOnUiThread { Addons.login(activity) }
+
     @JavascriptInterface
     fun requestNotifications() = activity.runOnUiThread { activity.requestNotificationPermission() }
 

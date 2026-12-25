@@ -45,6 +45,13 @@ export interface RedlineNativeApi {
   checkUpdate?(): void;
   /** Состояние обновления: idle | checking | downloading | installing | confirm | need_permission | latest | done | error (сборка 15+). */
   updateStatus?(): string;
+  /** Дополнения (сборка 18+): состояние списка в JSON, см. lib/addons.ts. */
+  addonsState?(): string;
+  addonsRefresh?(): void;
+  addonInstall?(id: string): void;
+  addonRemove?(id: string): void;
+  addonOpen?(id: string): void;
+  addonLogin?(): void;
 }
 
 export interface NativeGalleryItem {
@@ -68,7 +75,8 @@ export type NativeEvent =
   | { type: 'call-hangup'; roomId: string }
   | { type: 'notifications'; granted: boolean }
   | { type: 'push-token'; token: string }
-  | { type: 'gallery'; state: GalleryAccess };
+  | { type: 'gallery'; state: GalleryAccess }
+  | { type: 'addons-changed' };
 
 type NativeEventOf<T extends NativeEvent['type']> = Extract<NativeEvent, { type: T }>;
 

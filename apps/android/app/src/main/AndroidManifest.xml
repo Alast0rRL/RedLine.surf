@@ -61,6 +61,15 @@
             </intent-filter>
         </activity>
 
+        <!-- отдельное окно дополнения (свой список задач, без моста чата) -->
+        <activity
+            android:name=".AddonActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode"
+            android:exported="false"
+            android:label="Redline Home"
+            android:taskAffinity="surf.redline.chat.addon"
+            android:windowSoftInputMode="adjustResize" />
+
         <receiver
             android:name=".ActionReceiver"
             android:exported="false" />

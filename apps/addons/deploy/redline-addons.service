@@ -1,0 +1,18 @@
+# Витрина дополнений приложения Redline: статические файлы для Caddy (home.redline.surf/addons/, только владелец).
+# Слушает только 127.0.0.1; доступ снаружи — через Caddy после Redline ID и проверки Remote-User admin.
+[Unit]
+Description=Redline addons store (static, 127.0.0.1:8797)
+After=network.target
+
+[Service]
+User=nobody
+Group=nogroup
+ExecStart=/usr/bin/python3 -m http.server 8797 --bind 127.0.0.1 --directory /opt/redline-addons/public
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
