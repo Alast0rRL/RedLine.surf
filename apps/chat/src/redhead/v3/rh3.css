@@ -226,6 +226,10 @@
 .rh3-slot__hide::before { content: ''; position: absolute; inset: -10px -6px -10px -14px; }
 @keyframes rh3-wiggle { from { transform: rotate(-0.8deg); } to { transform: rotate(0.8deg); } }
 
+/* всплывашки — над панелью с микрофоном и плашкой «Отменить», а не поверх них */
+/* TODO(redline-ui): отступ всплывашек снизу — переменной в общем toast */
+body:has(.rh3-dock) > .rl-toaster { bottom: calc(172px + var(--chat-safe-bottom, 0px)); }
+
 /* ---------- низ: микрофон по центру, чат сбоку ---------- */
 .rh3 > .rh3-dock {
   position: relative;
