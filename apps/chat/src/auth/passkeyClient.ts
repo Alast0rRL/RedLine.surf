@@ -42,15 +42,35 @@ export type RegisterOptions = {
   excludeCredentials: string[];
 };
 
-/** Создаёт ключ (Windows Hello или USB-ключ) и отправляет его серверу. Вызывать по нажатию. */
-export async function createPasskey(o: RegisterOptions): Promise<void> {
+/** Есть ли в самом устройстве, чем подтверждать (Windows Hello, отпечаток). */
+export async function builtInKeyAvailable(): Promise<boolean> {
+  if (!passkeySupported()) return false;
+  try {
+    return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Создаёт ключ и отправляет его серверу. Вызывать по нажатию.
+ * builtIn — только встроенный ключ этого устройства, без USB и телефона.
+ * Возвращает, где ключ сохранён.
+ */
+export async function createPasskey(o: RegisterOptions, builtIn: boolean): Promise<string> {
   const cred = (await navigator.credentials.create({
     publicKey: {
       challenge: fromB64url(o.challenge),
       rp: { id: o.rpId, name: 'Redline' },
       user: { id: fromB64url(o.user.id), name: o.user.name, displayName: o.user.name },
       pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
-      authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+      authenticatorSelection: {
+        residentKey: 'required',
+        userVerification: 'required',
+        ...(builtIn ? { authenticatorAttachment: 'platform' as const } : {}),
+      },
+      // просим браузер начать с Windows Hello, а не с менеджера паролей
+      ...(builtIn ? { hints: ['client-device'] } : {}),
       excludeCredentials: o.excludeCredentials.map((id) => ({ type: 'public-key' as const, id: fromB64url(id) })),
       attestation: 'none',
     },
@@ -58,14 +78,17 @@ export async function createPasskey(o: RegisterOptions): Promise<void> {
   const r = cred.response as AuthenticatorAttestationResponse;
   const publicKey = r.getPublicKey();
   if (!publicKey) throw new Error('Этот тип ключа не поддерживается');
-  const { res, data } = await postJson<ApiErr>('/auth/api/passkey/register', {
+  const { res, data } = await postJson<ApiErr & { place?: string }>('/auth/api/passkey/register', {
     credential: {
       id: cred.id,
       clientDataJSON: toB64url(r.clientDataJSON),
       authenticatorData: toB64url(r.getAuthenticatorData()),
       publicKey: toB64url(publicKey),
       alg: r.getPublicKeyAlgorithm(),
+      transports: r.getTransports?.() ?? [],
+      attachment: cred.authenticatorAttachment,
     },
   });
   if (!res.ok) throw new Error(errMsg(data, 'Не удалось привязать ключ'));
+  return data?.place ?? '';
 }
