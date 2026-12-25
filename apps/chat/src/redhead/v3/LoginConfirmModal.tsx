@@ -36,6 +36,8 @@ export function LoginConfirmModal({ client }: { client: MatrixClient }) {
   const [item, setItem] = useState<RedHeadItem | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [reply, setReply] = useState<string | null>(null);
+  // ошибка — внутри окна (всплывашка оказалась бы под <dialog>); помним, к какому входу она
+  const [error, setError] = useState<{ id: number; text: string } | null>(null);
   const dismissed = useRef<Set<number>>(new Set());
   const answered = useRef<Set<number>>(new Set());
   const lastId = useRef(0);
@@ -122,6 +124,7 @@ export function LoginConfirmModal({ client }: { client: MatrixClient }) {
     replyRef.current = null;
     setReply(null);
     setBusy(null);
+    setError(null);
     setItem(null);
   };
 
@@ -130,6 +133,7 @@ export function LoginConfirmModal({ client }: { client: MatrixClient }) {
     const target = item;
     void (async () => {
       setBusy(action);
+      setError(null);
       try {
         const res = await doAction(client, target.id, action);
         answered.current.add(res.cleared ?? target.id);
@@ -147,10 +151,13 @@ export function LoginConfirmModal({ client }: { client: MatrixClient }) {
       } catch (e) {
         const msg = errText(e);
         if (/не актуально/i.test(msg)) {
+          // окно закрывается — всплывашку теперь видно
           answered.current.add(target.id);
           setItem((cur) => (cur && cur.id === target.id ? null : cur));
+          toast(msg, { variant: 'error' });
+        } else {
+          setError({ id: target.id, text: msg || 'Не получилось, попробуйте ещё раз' });
         }
-        toast(msg || 'Не получилось, попробуйте ещё раз', { variant: 'error' });
         setBusy(null);
       }
     })();
@@ -183,6 +190,11 @@ export function LoginConfirmModal({ client }: { client: MatrixClient }) {
             );
           })}
         </div>
+      )}
+      {error?.id === item.id && (
+        <p className="rl-hint rl-hint--error" role="alert" ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>
+          {error.text}
+        </p>
       )}
     </Modal>
   );

@@ -50,7 +50,7 @@ class Outbox:
 
     async def redline(self, kind: str, text: str, section: str | None = None,
                       actions: list[dict[str, str]] | None = None,
-                      image: str | None = None) -> bool:
+                      image: str | None = None, trips: str | None = None) -> bool:
         """Отправить уведомление в Redline. True — Redline настроен и попытка выполнена.
 
         actions/image — кнопки и картинка сообщения (см. RedlineService.notify).
@@ -60,7 +60,8 @@ class Outbox:
             return False
         try:
             await self._redline.notify(kind, text, section or SECTION_BY_KIND.get(kind),
-                                       actions=actions, image=image)
+                                       actions=actions, image=image,
+                                       **({} if trips is None else {"trips": trips}))
         except Exception:  # noqa: BLE001 — подстраховка: канал не должен ронять цикл
             log.exception("Outbox: ошибка отправки в Redline (%s)", kind)
         return True

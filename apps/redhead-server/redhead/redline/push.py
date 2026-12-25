@@ -37,10 +37,12 @@ class RedlinePusher:
             self._session = self._session_factory()
         return self._session
 
-    async def send(self, item_id: int, text: str, section: str | None = None) -> int:
+    async def send(self, item_id: int, text: str, section: str | None = None,
+                   trips: str | None = None) -> int:
         """Отправить push о записи ленты. Возвращает число устройств, которым отправили.
 
-        section — раздел экрана RedHead, который откроет нажатие на уведомление (water, food, monitor).
+        section — раздел экрана RedHead, который откроет нажатие на уведомление (water, food, monitor, trip).
+        trips — JSON-строка списка поездок (для section="trip").
 
         Ошибки не поднимаются наружу: уведомление не критичнее самой записи в ленте.
         """
@@ -63,7 +65,8 @@ class RedlinePusher:
                 "sender_display_name": "Мари",
                 "room_name": "Мари",
                 "content": {"msgtype": "m.notice", "body": text[:PUSH_TEXT_MAX],
-                            **({"section": section} if section else {})},
+                            **({"section": section} if section else {}),
+                            **({"trips": trips} if trips is not None else {})},
                 "prio": "high",
                 "counts": {"unread": 1},
                 "devices": [

@@ -23,6 +23,9 @@ import {
 } from '../api';
 import { clearNativeWaterReminder } from '../../lib/native';
 import { useRedHeadPush } from '../usePush';
+import { NoAccess } from '../NoAccess';
+import { TripCards } from '../TripCards';
+import { saveTrips } from '../trips';
 import { MealPromptModal } from './MealPromptModal';
 import { VahtaPromptModal } from './VahtaPromptModal';
 import { LoginConfirmModal } from './LoginConfirmModal';
@@ -224,7 +227,9 @@ function readCache(): RedHeadDashboard | null {
  *  уже с цифрами. Ошибки молча: откроет экран — загрузит сам и покажет, что не так. */
 export async function prefetchRedHead(client: MatrixClient): Promise<void> {
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify(await getDashboard(client)));
+    const d = await getDashboard(client);
+    if (Array.isArray(d.trips)) saveTrips(client, d.trips);
+    localStorage.setItem(CACHE_KEY, JSON.stringify(d));
   } catch {
     /* сеть или нет доступа — не страшно */
   }
@@ -280,6 +285,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
     try {
       const d = await getDashboard(client);
       setData(d);
+      if (Array.isArray(d.trips)) saveTrips(client, d.trips);
       try {
         localStorage.setItem(CACHE_KEY, JSON.stringify(d));
       } catch {
@@ -634,15 +640,10 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
         </Button>
       </header>
 
+      {!authError && <TripCards client={client} />}
+
       {authError ? (
-        <div className="rh3-state">
-          <p>Нет доступа</p>
-          {standalone && !embedded && (
-            <a className="rl-btn rl-btn--primary" href={`https://home.redline.surf/auth/?rd=${encodeURIComponent(location.href)}`}>
-              Войти
-            </a>
-          )}
-        </div>
+        <NoAccess className="rh3-state" />
       ) : (
         <div className="rh3-body">
           <div className="rh3-pills">

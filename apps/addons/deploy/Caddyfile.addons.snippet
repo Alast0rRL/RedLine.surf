@@ -1,0 +1,13 @@
+    # Дополнения приложения Redline (2026-12-26, /opt/redline-addons/public через 127.0.0.1:8797): только владелец
+    handle_path /addons/* {
+        route {
+            request_header -Remote-User
+            import redline_id
+            @notowner not header Remote-User admin
+            respond @notowner "Только для владельца" 403
+            header Cache-Control "no-store"
+            reverse_proxy 127.0.0.1:8797 {
+                header_up -Remote-User
+            }
+        }
+    }

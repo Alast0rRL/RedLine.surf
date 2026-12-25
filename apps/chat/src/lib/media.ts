@@ -142,7 +142,9 @@ export async function clearMediaCache(): Promise<void> {
   for (const e of cache.values()) if (e.url) URL.revokeObjectURL(e.url);
   cache.clear();
   try {
-    if (typeof caches !== 'undefined') await caches.delete(STORE);
+    // билеты и поездки RedHead тоже принадлежат прежнему аккаунту
+    localStorage.removeItem('rh.trips');
+    if (typeof caches !== 'undefined') await Promise.all([caches.delete(STORE), caches.delete('rl-tickets-v1')]);
   } catch {
     /* нечего чистить */
   }

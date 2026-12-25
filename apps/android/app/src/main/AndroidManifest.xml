@@ -11,6 +11,9 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- поездки (Trips.kt): будильник в «Часах» и восстановление отсчёта после перезагрузки -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- встроенная галерея (Gallery.kt): последние фото и видео без системного окна выбора -->
@@ -61,6 +64,15 @@
             </intent-filter>
         </activity>
 
+        <!-- отдельное окно дополнения (свой список задач, без моста чата) -->
+        <activity
+            android:name=".AddonActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode"
+            android:exported="false"
+            android:label="Redline Home"
+            android:taskAffinity="surf.redline.chat.addon"
+            android:windowSoftInputMode="adjustResize" />
+
         <receiver
             android:name=".ActionReceiver"
             android:exported="false" />
@@ -72,6 +84,31 @@
         <receiver
             android:name=".ReminderRepeatReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".TripReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <!-- сменился пояс в пути — пересчитать, нужен ли запасной сигнал -->
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <activity
+            android:name=".AlarmSetActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <activity
+            android:name=".TicketActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <service
             android:name=".PushService"
