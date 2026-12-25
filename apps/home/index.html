@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="/ui/goo-switch.css?v=20261226">
   <link rel="stylesheet" href="/ui/service-menu.css?v=20261226e">
   <link rel="stylesheet" href="/ui/fonts/logo.css">
+  <link rel="stylesheet" href="/ui/waves.css?v=20261226">
+  <link rel="stylesheet" href="/ui/splash.css?v=20261226">
   <link rel="stylesheet" href="./home.css?v=20261226u">
   <script type="module">
     import { initTheme } from '/ui/theme.js';
@@ -15,7 +17,20 @@
   </script>
 </head>
 <body>
+  <!-- первый кадр до запуска JS: фон заставки (стили уже загружены), splash.js заменит его заставкой -->
+  <div class="splash-overlay" id="splashBoot" aria-hidden="true"><div class="splash-panel splash-panel--full"></div></div>
+  <script type="module">
+    // Заставка загрузки — общая для всех сайтов Redline (redline-ui/splash.js), как в чате
+    import { showSplash } from '/ui/splash.js?v=20261226';
+    const splash = showSplash();
+    document.getElementById('splashBoot')?.remove();
+    const go = () => splash.ready();
+    if (document.readyState === 'complete') go(); else window.addEventListener('load', go, { once: true });
+  </script>
   <rl-red-lines></rl-red-lines>
+  <!-- волны внизу экрана — общие для всех сайтов Redline (redline-ui/waves.js) -->
+  <rl-waves fixed></rl-waves>
+  <script type="module" src="/ui/waves.js?v=20261226"></script>
   <header class="rl-nav home-nav">
     <div class="rl-nav__inner">
       <h1 class="rl-nav__logo" id="redline-logo">Redline <span>Home</span></h1>
