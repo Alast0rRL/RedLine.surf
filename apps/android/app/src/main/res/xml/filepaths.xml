@@ -7,6 +7,6 @@
     <files-path name="sounds" path="sounds/" />
     <!-- скачанные обновления APK (Updater, запасной установщик) -->
     <cache-path name="updates" path="updates/" />
-    <!-- PDF билетов для системного просмотрщика (Files.openFile) -->
-    <cache-path name="tickets" path="tickets/" />
+    <!-- PDF билетов поездок (Trips.saveTicket) — открывает системный просмотрщик -->
+    <files-path name="tickets" path="tickets/" />
 </paths>

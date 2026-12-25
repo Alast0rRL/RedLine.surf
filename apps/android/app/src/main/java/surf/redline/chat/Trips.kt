@@ -15,12 +15,15 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.AlarmClock
+import android.util.Base64
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Instant
@@ -97,13 +100,17 @@ object Trips {
         }
     }
 
-    /** Новый список с сервера (веб-часть, push, ответ на задержку). */
+    /**
+     * Новый список с сервера. [full] = false для push: туда дальние поездки могут не поместиться,
+     * поэтому по нему билеты не удаляем.
+     */
     @Synchronized
-    fun apply(ctx: Context, json: String) {
+    fun apply(ctx: Context, json: String, full: Boolean = true) {
         val arr = runCatching { JSONArray(json) }.getOrNull() ?: return
         val ids = arr.objects().map { it.optInt("id") }.toSet()
         list(ctx).filter { it.id !in ids }.forEach { drop(ctx, it.id) }
         prefs(ctx).edit().putString("list", arr.toString()).apply()
+        if (full) ticketDir(ctx).listFiles()?.filter { it.nameWithoutExtension.toIntOrNull() !in ids }?.forEach { it.delete() }
         refresh(ctx)
     }
 
@@ -111,6 +118,55 @@ object Trips {
     fun clear(ctx: Context) {
         apply(ctx, "[]")
         prefs(ctx).edit().remove("pending").apply()
+    }
+
+    // ---------- билеты ----------
+
+    private fun ticketDir(ctx: Context) = File(ctx.filesDir, "tickets")
+
+    private fun ticketFile(ctx: Context, id: Int) = File(ticketDir(ctx), "$id.pdf")
+
+    @Synchronized
+    fun saveTicket(ctx: Context, id: Int, base64: String): Boolean {
+        // после выхода из аккаунта запоздавшую загрузку не сохраняем
+        if (Session.get(ctx) == null) return false
+        val bytes = Base64.decode(base64.substringAfter("base64,"), Base64.DEFAULT)
+        if (bytes.isEmpty()) return false
+        ticketDir(ctx).mkdirs()
+        val tmp = File(ticketDir(ctx), "$id.tmp").apply { writeBytes(bytes) }
+        if (!tmp.renameTo(ticketFile(ctx, id))) return false
+        refresh(ctx) // в уведомлении появится кнопка «Билет»
+        return true
+    }
+
+    /** Открыть сохранённый PDF системным просмотрщиком — без сети. */
+    fun openTicket(ctx: Context, id: Int): Boolean = runCatching {
+        val file = ticketFile(ctx, id)
+        if (!file.isFile) return false
+        val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
+        ctx.startActivity(
+            Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/pdf")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        true
+    }.getOrDefault(false)
+
+    /** О какой поездке напоминание: по номеру в тексте, иначе ближайшая с сохранённым билетом. */
+    fun tripFor(ctx: Context, text: String): Int? {
+        val trips = list(ctx).filter { ticketFile(ctx, it.id).isFile }.sortedBy { it.departMs }
+        return (trips.firstOrNull { it.number.isNotEmpty() && text.contains(it.number) } ?: trips.firstOrNull())?.id
+    }
+
+    fun addTicketAction(ctx: Context, builder: NotificationCompat.Builder, id: Int?) {
+        if (id == null || !ticketFile(ctx, id).isFile) return
+        val pi = PendingIntent.getActivity(
+            ctx, id,
+            Intent(ctx, TicketActivity::class.java).setData(Uri.parse("redline://ticket/$id"))
+                .putExtra(TripReceiver.EXTRA_ID, id)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        builder.addAction(R.drawable.ic_notification_icon, "Билет", pi)
     }
 
     private fun drop(ctx: Context, id: Int) {
@@ -233,7 +289,8 @@ object Trips {
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setTimeoutAfter((arr ?: t.departMs) - now)
             .setContentIntent(openApp(ctx))
-            .addAction(R.drawable.ic_notification_icon, "+10 мин", broadcast(ctx, TripReceiver.DELAY, t.id))
+        addTicketAction(ctx, builder, t.id)
+        builder.addAction(R.drawable.ic_notification_icon, "+10 мин", broadcast(ctx, TripReceiver.DELAY, t.id))
         t.alarmAt?.let { at ->
             val clock = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).format(HHMM)
             val set = PendingIntent.getActivity(
@@ -254,7 +311,7 @@ object Trips {
     private fun ring(ctx: Context, t: Trip): Boolean {
         if (!Notifier.canPost(ctx)) return false
         val arrive = t.arrive ?: return false
-        val n = NotificationCompat.Builder(ctx, CH_ALARM)
+        val builder = NotificationCompat.Builder(ctx, CH_ALARM)
             .setSmallIcon(R.drawable.ic_notification_icon)
             .setColor(ContextCompat.getColor(ctx, R.color.accent))
             .setContentTitle("Скоро прибытие: ${t.to}")
@@ -265,7 +322,8 @@ object Trips {
             .setContentIntent(openApp(ctx))
             .setAutoCancel(true)
             .setTimeoutAfter(20 * 60_000L)
-            .build()
+        addTicketAction(ctx, builder, t.id)
+        val n = builder.build()
         n.flags = n.flags or Notification.FLAG_INSISTENT
         return try {
             NotificationManagerCompat.from(ctx).notify(ringTag(t.id), 0, n)
@@ -402,6 +460,17 @@ object Trips {
 
     private fun later(ctx: Context) =
         Notifier.simple(ctx, "Поездка", "Задержка пока не отправлена: нет связи. Отправим, когда откроете RedHead", null)
+}
+
+/** Прозрачная активность для кнопки «Билет» в уведомлениях. */
+class TicketActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && !Trips.openTicket(this, intent.getIntExtra(TripReceiver.EXTRA_ID, 0))) {
+            Toast.makeText(applicationContext, "Нечем открыть билет", Toast.LENGTH_LONG).show()
+        }
+        finish()
+    }
 }
 
 /** Тики уведомления, запасной сигнал, «+10 мин» и восстановление после перезагрузки. */

@@ -212,7 +212,7 @@ object Notifier {
     fun handle(ctx: Context, m: Incoming, network: Boolean) {
         val roomId = m.roomId
         if (m.trips != null) {
-            Trips.apply(ctx, m.trips)
+            Trips.apply(ctx, m.trips, full = false)
             Trips.flush(ctx)
         }
         // push поездки без текста только обновляет отсчёт
@@ -284,6 +284,8 @@ object Notifier {
         } else {
             builder.setAutoCancel(true)
         }
+        // напоминание о поездке («пора выезжать» и другие) — билет в одно касание
+        if (section == "trip") Trips.addTicketAction(ctx, builder, Trips.tripFor(ctx, text))
         try {
             val tag = if (water) MARI_WATER_TAG else if (meal) MARI_MEAL_TAG else "mari"
             val id = if (water) MARI_WATER_ID else if (meal) MARI_MEAL_ID else 0

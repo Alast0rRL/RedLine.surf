@@ -4,7 +4,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import type { MatrixClient } from 'matrix-js-sdk';
-import { nativeApi, setNativeTrips } from '../lib/native';
+import { nativeApi, saveNativeTicket, setNativeTrips } from '../lib/native';
 import { fetchTicket, getDashboard, type Trip } from './api';
 
 const KEY = 'rh.trips';
@@ -57,23 +57,41 @@ export async function refreshTrips(client: MatrixClient): Promise<void> {
 /** Токен отправляем только на свой адрес билета. */
 const ticketUrl = (t: Trip): string | null => (t.ticket_url?.startsWith('/mari/ticket/') ? t.ticket_url : null);
 
+/** Билеты, уже отданные нативной части за это посещение: «id:адрес». */
+const handed = new Set<string>();
+
+const toDataUrl = (blob: Blob): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('Не удалось прочитать билет'));
+    reader.readAsDataURL(blob);
+  });
+
 async function prefetchTickets(client: MatrixClient, trips: Trip[]): Promise<void> {
+  // поездка пропала — нативная копия удалена вместе с ней
+  for (const key of handed) if (!trips.some((t) => key === `${t.id}:${t.ticket_url}`)) handed.delete(key);
   try {
-    if (typeof caches === 'undefined') return;
-    const cache = await caches.open(TICKETS);
+    const cache = typeof caches === 'undefined' ? null : await caches.open(TICKETS);
     const wanted = new Set<string>();
     for (const t of trips) {
       const url = ticketUrl(t);
       if (!url) continue;
       wanted.add(new URL(url, location.origin).href);
-      if (await cache.match(url)) continue;
+      const key = `${t.id}:${url}`;
       try {
-        await cache.put(url, await fetchTicket(client, url));
+        let res = await cache?.match(url);
+        if (!res) {
+          if (!cache && handed.has(key)) continue;
+          res = await fetchTicket(client, url);
+          await cache?.put(url, res.clone());
+        }
+        if (!handed.has(key) && saveNativeTicket(t.id, await toDataUrl(await res.blob()))) handed.add(key);
       } catch {
         /* скачаем в следующий раз */
       }
     }
-    for (const req of await cache.keys()) if (!wanted.has(req.url)) await cache.delete(req);
+    if (cache) for (const req of await cache.keys()) if (!wanted.has(req.url)) await cache.delete(req);
   } catch {
     /* кеш необязателен */
   }
@@ -89,22 +107,18 @@ async function ticketBlob(client: MatrixClient, url: string): Promise<Blob> {
   return (await fetchTicket(client, url)).blob();
 }
 
-/** Открыть билет: на Android — системным просмотрщиком PDF, в браузере — по blob-адресу. */
+/** Открыть билет: в приложении — сохранённую копию системным просмотрщиком PDF, в браузере — по blob-адресу. */
 export async function openTicket(client: MatrixClient, trip: Trip): Promise<void> {
+  if (nativeApi?.openTicket?.(trip.id)) return;
   const url = ticketUrl(trip);
   if (!url) return;
   const blob = await ticketBlob(client, url);
-  const name = `ticket-${trip.id}.pdf`;
   if (nativeApi) {
-    const data = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result));
-      reader.onerror = () => reject(new Error('Не удалось прочитать билет'));
-      reader.readAsDataURL(blob);
-    });
-    if (nativeApi.openFile) {
-      if (!nativeApi.openFile(data, name, 'application/pdf')) throw new Error('Нечем открыть PDF');
-    } else if (!nativeApi.saveFile(data, name, 'application/pdf')) {
+    const data = await toDataUrl(blob);
+    if (nativeApi.openTicket) {
+      // копии ещё не было — сохраняем и открываем
+      if (!nativeApi.saveTicket?.(trip.id, data) || !nativeApi.openTicket(trip.id)) throw new Error('Нечем открыть PDF');
+    } else if (!nativeApi.saveFile(data, `ticket-${trip.id}.pdf`, 'application/pdf')) {
       throw new Error('Не удалось сохранить билет');
     }
     return;

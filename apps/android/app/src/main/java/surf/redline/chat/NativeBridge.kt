@@ -2,7 +2,6 @@ package surf.redline.chat
 
 import android.webkit.JavascriptInterface
 import org.json.JSONObject
-import java.io.File
 
 /**
  * window.RedlineNative в веб-части. Доступен только странице с нашего домена
@@ -68,7 +67,6 @@ class NativeBridge(private val activity: MainActivity) {
         Session.clear(ctx)
         Notifier.clearAll(ctx)
         Trips.clear(ctx)
-        File(ctx.cacheDir, "tickets").deleteRecursively()
         activity.runOnUiThread { if (Web.foreground) Trips.syncAlarms(activity) }
     }
 
@@ -103,10 +101,14 @@ class NativeBridge(private val activity: MainActivity) {
         activity.runOnUiThread { if (Web.foreground) Trips.syncAlarms(activity) }
     }
 
-    /** Открыть файл (билет) системным просмотрщиком; data — base64. */
+    /** Сохранить PDF билета поездки, чтобы он открывался без сети; data — base64 или data URL. */
     @JavascriptInterface
-    fun openFile(base64: String, name: String, mime: String): Boolean =
-        runCatching { Files.open(activity, base64, name, mime) }.getOrDefault(false)
+    fun saveTicket(tripId: Int, base64: String): Boolean =
+        runCatching { Trips.saveTicket(ctx, tripId, base64) }.getOrDefault(false)
+
+    /** Открыть сохранённый билет; false — копии нет или нечем открыть PDF. */
+    @JavascriptInterface
+    fun openTicket(tripId: Int): Boolean = Trips.openTicket(activity, tripId)
 
     /** Цвет шапки страницы → цвет статус-бара; dark = тёмный фон (светлые значки). */
     @JavascriptInterface

@@ -45,8 +45,10 @@ export interface RedlineNativeApi {
   checkUpdate?(): void;
   /** Поездки (JSON-массив Trip) для уведомления и будильника (сборка 18+). */
   setTrips?(json: string): void;
-  /** Открыть файл системным просмотрщиком; false — нечем (сборка 18+). */
-  openFile?(base64: string, name: string, mime: string): boolean;
+  /** Сохранить PDF билета в приложении, чтобы он открывался без сети (сборка 18+). */
+  saveTicket?(tripId: number, base64: string): boolean;
+  /** Открыть сохранённый билет; false — копии нет или нечем открыть PDF (сборка 18+). */
+  openTicket?(tripId: number): boolean;
   /** Состояние обновления: idle | checking | downloading | installing | confirm | need_permission | latest | done | error (сборка 15+). */
   updateStatus?(): string;
 }
@@ -168,6 +170,19 @@ export function setNativeTrips(json: string): void {
     nativeApi?.setTrips?.(json);
   } catch {
     /* старый WebView/браузер */
+  }
+}
+
+/** Отдать PDF билета нативной части; true — передан (в iframe без моста — родителю). */
+export function saveNativeTicket(tripId: number, data: string): boolean {
+  if (!nativeApi) {
+    postToParent({ type: 'rl:native', action: 'save-ticket', id: tripId, data });
+    return true;
+  }
+  try {
+    return nativeApi.saveTicket?.(tripId, data) ?? false;
+  } catch {
+    return false;
   }
 }
 
