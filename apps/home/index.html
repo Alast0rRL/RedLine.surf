@@ -24,8 +24,8 @@
     import { showSplash } from '/ui/splash.js?v=20261226';
     const splash = showSplash();
     document.getElementById('splashBoot')?.remove();
-    const go = () => splash.ready();
-    if (document.readyState === 'complete') go(); else window.addEventListener('load', go, { once: true });
+    // ждём шрифты (логотип), но не дольше 1,5 с: камера и прогноз грузятся дольше и заставку держать не должны
+    Promise.race([document.fonts ? document.fonts.ready : Promise.resolve(), new Promise((r) => setTimeout(r, 1500))]).then(() => splash.ready());
   </script>
   <rl-red-lines></rl-red-lines>
   <!-- волны внизу экрана — общие для всех сайтов Redline (redline-ui/waves.js) -->
