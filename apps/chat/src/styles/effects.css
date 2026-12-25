@@ -1,17 +1,6 @@
 /* Эффекты сайта в чате: волны, пятна, свечение курсора, каскады, сообщения. */
 
-/* --- Волны внизу экрана --- */
-.waves {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  width: 100%;
-  /* одна высота везде (вход, заставка, чат) — волны должны быть одинаковые во всех окнах */
-  height: 110px;
-  z-index: 1;
-  pointer-events: none;
-}
-.waves--subtle { height: 48px; }
+/* --- Волны внизу экрана: сами волны — общие, @redline/ui/waves.css (подключает components/Waves.tsx) --- */
 /* экраны входа прокручиваются сами (.screen — overflow-y:auto): фон к окну, иначе волна и линии
    уезжают вместе с формой и волна висит посреди экрана серой полосой */
 .screen > .waves,
@@ -20,18 +9,6 @@
    (линия — 250% высоты через середину, в экран попадает не больше 22–78% её длины) */
 :root rl-red-lines .rl-line::before {
   background: linear-gradient(transparent, var(--rl-lines-color) 18%, var(--rl-lines-color) 82%, transparent);
-}
-.waves { overflow: hidden; }
-/* слой шире экрана на период волны: viewBox 352 из 150 видимых, начало на x=48-160 */
-.waves > .wave-layer {
-  position: absolute;
-  left: -74.667%;
-  width: 234.667%;
-  max-width: none;
-  height: 100%;
-  overflow: visible;
-  will-change: transform;
-  animation: move-forever 25s var(--rl-ease-wave) infinite;
 }
 .pane--list > .topbar,
 .pane--list > .chat-switch,
@@ -62,10 +39,6 @@
 .send-fly { position: fixed; z-index: 7; margin: 0; pointer-events: none; animation: none; }
 .pane--placeholder { position: relative; overflow: hidden; }
 .pane--placeholder p { position: relative; z-index: 2; }
-/* волна — светлые полупрозрачные слои поверх фона, без своей заливки и серой подложки */
-.waves { color: rgb(255 255 255); }
-:root:not([data-theme="dark"]) .waves { color: rgb(var(--rl-ink-950-rgb)); }
-.waves path { fill: currentColor; }
 /* волны оболочки чата — как в hero сайта: на всё окно, над подложками панелей, под их содержимым */
 .app > .app__waves {
   position: fixed;
@@ -74,14 +47,6 @@
 /* в открытом чате волны нет: на телефоне — совсем, на широком экране — только под списком */
 @media (max-width: 899px) { .app[data-view="detail"] > .app__waves { display: none; } }
 @media (min-width: 900px) { .app[data-view="detail"] > .app__waves { width: 24rem; } }
-.waves > .wave-layer--1 { fill-opacity: 0.02; animation-delay: -2s; animation-duration: 7s; }
-.waves > .wave-layer--2 { fill-opacity: 0.03; animation-delay: -3s; animation-duration: 10s; }
-.waves > .wave-layer--3 { fill-opacity: 0.04; animation-delay: -4s; animation-duration: 13s; }
-.waves > .wave-layer--4 { fill-opacity: 0.055; animation-delay: -5s; animation-duration: 20s; }
-@keyframes move-forever {
-  0% { transform: translate3d(-25.568%, 0, 0); }
-  100% { transform: translate3d(24.148%, 0, 0); }
-}
 
 /* --- Каскадное появление --- */
 @keyframes rl-reveal-in {
@@ -143,7 +108,6 @@
 .timeline__inner { padding-left: max(var(--rl-space-3), env(safe-area-inset-left, 0px)); padding-right: max(var(--rl-space-3), env(safe-area-inset-right, 0px)); }
 
 @media (prefers-reduced-motion: reduce) {
-  .waves > .wave-layer,
   .chat-list--reveal > li,
   .settings > .rl-card,
   .settings > .settings-group,

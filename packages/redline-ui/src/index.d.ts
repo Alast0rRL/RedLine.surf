@@ -35,10 +35,15 @@ export interface ServiceMenuItem {
   href?: string;
   onSelect?: () => void;
   current?: boolean;
+  /** Логотип сервиса как на его сайте: части текста, accent — красная. */
+  logo?: { text: string; accent?: boolean }[];
+  /** Пункт отдельно от остальных (линия сверху), например «Выйти». */
+  separated?: boolean;
 }
 export declare function attachServiceMenu(
   anchorElement: HTMLElement,
-  options: { items: ServiceMenuItem[] },
+  /** header — шапка, из нижней линии которой выезжает меню (как на Redline Home). */
+  options: { items: ServiceMenuItem[]; header?: HTMLElement },
 ): () => void;
 
 declare global {
