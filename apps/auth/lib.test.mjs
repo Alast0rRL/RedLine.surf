@@ -101,9 +101,35 @@ test('reset2fa clears user and sessions', () => {
   store.createSession('admin', { ip: '1', ua: 'a' });
   store.createSession('admin', { ip: '2', ua: 'b' });
   store.setTotp('admin', { secret: 'ABC', enabledAt: 1 });
+  store.addPasskey('admin', { id: 'k1', publicKey: 'p1', alg: -7, signCount: 0, created: 1 });
   store.reset2fa('admin');
   const u = store.getUser('admin');
   assert.equal(u.totp, null);
   assert.deepEqual(u.backup, []);
+  assert.deepEqual(store.listPasskeys('admin'), []);
   assert.equal(store.listSessions('admin').length, 0);
+});
+
+test('passkeys: добавление, лимит 5, счётчик и старый state.json', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'redline-auth-'));
+  const file = path.join(dir, 'state.json');
+  // старый формат без passkeys
+  fs.writeFileSync(file, JSON.stringify({ users: { admin: { totp: null, lastStep: 0, backup: [] } }, sessions: {} }));
+  const store = createStore(file, { sessionDays: 7 });
+  assert.deepEqual(store.listPasskeys('admin'), []);
+  for (let i = 1; i <= 6; i++) {
+    store.addPasskey('admin', { id: `k${i}`, publicKey: `p${i}`, alg: -7, signCount: 0, created: i });
+  }
+  const list = store.listPasskeys('admin');
+  assert.equal(list.length, 5);
+  assert.deepEqual(list.map((p) => p.id), ['k2', 'k3', 'k4', 'k5', 'k6']);
+  assert.equal(store.setPasskeyCounter('admin', 'k6', 7), true);
+  assert.equal(store.setPasskeyCounter('admin', 'miss', 1), false);
+  const store2 = createStore(file, { sessionDays: 7 });
+  assert.equal(store2.listPasskeys('admin').find((p) => p.id === 'k6').signCount, 7);
+  // повторное добавление того же id заменяет запись, не увеличивая список
+  store2.addPasskey('admin', { id: 'k6', publicKey: 'new', alg: -257, signCount: 0, created: 9 });
+  const list2 = store2.listPasskeys('admin');
+  assert.equal(list2.length, 5);
+  assert.equal(list2.find((p) => p.id === 'k6').publicKey, 'new');
 });

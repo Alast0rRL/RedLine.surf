@@ -128,6 +128,11 @@ function loadState(file) {
   }
 }
 
+function getPasskeys(userRec) {
+  if (!Array.isArray(userRec.passkeys)) userRec.passkeys = [];
+  return userRec.passkeys;
+}
+
 function atomicSave(file, data) {
   const dir = path.dirname(file);
   fs.mkdirSync(dir, { recursive: true });
@@ -156,6 +161,7 @@ export function createStore(file, opts = {}) {
     if (!Array.isArray(rec.backup)) rec.backup = [];
     if (typeof rec.lastStep !== 'number') rec.lastStep = 0;
     if (rec.totp === undefined) rec.totp = null;
+    getPasskeys(rec);
     return rec;
   }
 
@@ -254,9 +260,34 @@ export function createStore(file, opts = {}) {
     save();
   }
 
+  function listPasskeys(user) {
+    const rec = getUser(user);
+    return getPasskeys(rec).map((p) => ({ ...p }));
+  }
+
+  function addPasskey(user, passkey) {
+    const rec = getUser(user);
+    const keys = getPasskeys(rec);
+    const idx = keys.findIndex((p) => p.id === passkey.id);
+    if (idx !== -1) keys.splice(idx, 1);
+    keys.push({ ...passkey });
+    while (keys.length > 5) keys.shift();
+    save();
+    return keys.length;
+  }
+
+  function setPasskeyCounter(user, id, n) {
+    const rec = getUser(user);
+    const key = getPasskeys(rec).find((p) => p.id === id);
+    if (!key) return false;
+    key.signCount = n;
+    save();
+    return true;
+  }
+
   function reset2fa(user) {
     if (state.users[user]) {
-      state.users[user] = { totp: null, lastStep: 0, backup: [] };
+      state.users[user] = { totp: null, lastStep: 0, backup: [], passkeys: [] };
     }
     let removed = 0;
     for (const [hash, rec] of Object.entries(state.sessions)) {
@@ -281,6 +312,9 @@ export function createStore(file, opts = {}) {
     setTotp,
     setLastStep,
     setBackupHashes,
+    listPasskeys,
+    addPasskey,
+    setPasskeyCounter,
     reset2fa,
     getState,
   };

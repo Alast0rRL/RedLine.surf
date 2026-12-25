@@ -12,6 +12,7 @@
  * - REDHEAD_URL (по умолчанию http://127.0.0.1:8765) — пуш-подтверждение входа
  * - HOOK_TOKEN_FILE (опционально) — bearer для /auth/api/idp/decide и пуша
  * - DISABLE_2FA="1" — аварийно выключить 2FA (выдавать сессию сразу после PIN)
+ * - WEBAUTHN_RP_ID (по умолчанию home.redline.surf), WEBAUTHN_ORIGIN (по умолчанию https://home.redline.surf)
  */
 
 import http from 'node:http';
@@ -20,6 +21,7 @@ import fsSync from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { base32Encode, verifyTotp, newBackupCodes, hashCode, createStore } from './lib.mjs';
+import { verifyRegistration, verifyAssertion } from './passkey.mjs';
 
 const PORT = Number(process.env.PORT || 9092);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -39,9 +41,12 @@ const LOGIN_URL = process.env.LOGIN_URL || 'https://home.redline.surf/auth/';
 const REDHEAD_URL = (process.env.REDHEAD_URL || 'http://127.0.0.1:8765').replace(/\/+$/, '');
 const HOOK_TOKEN_FILE = process.env.HOOK_TOKEN_FILE || '';
 const DISABLE_2FA = process.env.DISABLE_2FA === '1';
+const WEBAUTHN_RP_ID = process.env.WEBAUTHN_RP_ID || 'home.redline.surf';
+const WEBAUTHN_ORIGIN = process.env.WEBAUTHN_ORIGIN || 'https://home.redline.surf';
 
 const PENDING_COOKIE = 'rl_pending';
 const PENDING_TTL_MS = 5 * 60 * 1000;
+const STEPUP_TTL_MS = 2 * 60 * 1000;
 
 // --- Хранилище сессий/2FA ---
 const store = createStore(path.join(DATA_DIR, 'state.json'), { sessionDays: SESSION_DAYS });
@@ -177,6 +182,8 @@ function isLoopback(req) {
 
 // --- Pending logins (память) ---
 const pending = new Map(); // id -> record
+const strongAt = new Map(); // hash сессии -> время подтверждения обычным способом
+const passkeyChallenges = new Map(); // hash сессии -> {challenge, expires}
 
 function purgePending() {
   const now = Date.now();
@@ -200,14 +207,14 @@ function makeChoices(number) {
   return arr;
 }
 
-function createPending({ user, ip, ua, mode, enrollSecret }) {
+function createPending({ user, ip, ua, mode, enrollSecret, sessionHash = null, ttlMs = PENDING_TTL_MS, challenge = null }) {
   purgePending();
   const id = crypto.randomBytes(16).toString('base64url');
   const number = randInt(10, 99);
   const rec = {
-    user, ip, ua: String(ua || '').slice(0, 160), mode,
+    user, ip, ua: String(ua || '').slice(0, 160), mode, sessionHash, challenge,
     number, choices: makeChoices(number),
-    status: 'waiting', expires: Date.now() + PENDING_TTL_MS,
+    status: 'waiting', expires: Date.now() + ttlMs,
     fails: 0, enrollSecret: enrollSecret || null,
   };
   pending.set(id, rec);
@@ -223,6 +230,30 @@ function getPending(req) {
   if (!rec) return null;
   if (rec.expires <= Date.now()) { pending.delete(id); return null; }
   return { id, rec };
+}
+
+function getLoginPending(req) {
+  const p = getPending(req);
+  if (p && p.rec.mode === 'stepup') return null;
+  return p;
+}
+
+function requireSession(req, res) {
+  const sess = currentSession(req);
+  if (!sess || !ALLOWED_USERS.has(sess.data.user)) {
+    sendJson(res, 401, { error: 'Unauthorized' });
+    return null;
+  }
+  return sess;
+}
+
+function checkCsrf(req, res) {
+  const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  if (req.headers['x-home'] !== '1' || ct !== 'application/json') {
+    sendJson(res, 403, { error: 'Forbidden' });
+    return false;
+  }
+  return true;
 }
 
 // --- Нормализация логина ---
@@ -548,7 +579,7 @@ function failMfa(pendingEntry, ip, res, msg = 'Неверный код') {
 }
 
 async function handleMfaTotp(req, res) {
-  const p = getPending(req);
+  const p = getLoginPending(req);
   if (!p) {
     sendJson(res, 410, { error: 'Сессия входа истекла, войдите снова' }, { 'Set-Cookie': clearPendingCookieHeader() });
     return;
@@ -603,12 +634,17 @@ async function handleMfaTotp(req, res) {
     return;
   }
 
+  // stepup не трогаем: чужая запись, сессию не выдаём
+  if (p.rec.mode === 'stepup') {
+    sendJson(res, 410, { error: 'Сессия входа истекла, войдите снова' });
+    return;
+  }
   pending.delete(p.id);
   sendJson(res, 410, { error: 'Сессия входа истекла, войдите снова' }, { 'Set-Cookie': clearPendingCookieHeader() });
 }
 
 async function handleMfaBackup(req, res) {
-  const p = getPending(req);
+  const p = getLoginPending(req);
   if (!p) {
     sendJson(res, 410, { error: 'Сессия входа истекла, войдите снова' }, { 'Set-Cookie': clearPendingCookieHeader() });
     return;
@@ -633,7 +669,7 @@ async function handleMfaBackup(req, res) {
 }
 
 function handleMfaStatus(req, res) {
-  const p = getPending(req);
+  const p = getLoginPending(req);
   if (!p) {
     sendJson(res, 410, { status: 'expired' }, { 'Set-Cookie': clearPendingCookieHeader() });
     return;
@@ -691,7 +727,7 @@ async function handleIdpDecide(req, res) {
   }
   purgePending();
   const rec = pending.get(id);
-  if (!rec || rec.mode !== 'mfa' || rec.status !== 'waiting' || rec.expires <= Date.now()) {
+  if (!rec || (rec.mode !== 'mfa' && rec.mode !== 'stepup') || rec.status !== 'waiting' || rec.expires <= Date.now()) {
     sendJson(res, 404, { error: 'Not found' });
     return;
   }
@@ -706,6 +742,10 @@ async function handleIdpDecide(req, res) {
   const num = typeof answer === 'number' ? answer : Number(answer);
   if (Number.isInteger(num) && num === rec.number) {
     rec.status = 'approved';
+    if (rec.mode === 'stepup') {
+      rec.method = 'push';
+      strongAt.set(rec.sessionHash, Date.now());
+    }
     console.log(`idp_decide approved user=${rec.user} id=${id}`);
     sendJson(res, 200, { ok: true, status: 'approved' });
     return;
@@ -904,6 +944,251 @@ async function handleTotpConfirm(req, res) {
   sendJson(res, 200, { ok: true, backupCodes: codes });
 }
 
+// --- Step-up: свежее подтверждение одного действия ---
+function checkLoopback(req, res) {
+  if (req.headers['x-forwarded-for'] || !isLoopback(req)) {
+    sendJson(res, 403, { error: 'Forbidden' });
+    return false;
+  }
+  return true;
+}
+
+function getActiveStepup(res, id, sess) {
+  if (typeof id !== 'string' || !id) {
+    sendJson(res, 404, { error: 'Not found' });
+    return null;
+  }
+  purgePending();
+  const rec = pending.get(id);
+  if (!rec || rec.mode !== 'stepup' || rec.sessionHash !== sess.data.hash ||
+      rec.status !== 'waiting' || rec.expires <= Date.now()) {
+    sendJson(res, 404, { error: 'Not found' });
+    return null;
+  }
+  return { id, rec };
+}
+
+function failStepup(id, rec, ip, res, msg = 'Неверный код') {
+  recordFail(ip);
+  rec.fails += 1;
+  if (rec.fails >= 5) pending.delete(id);
+  sendJson(res, 401, { error: msg });
+}
+
+async function handleStepupStart(req, res) {
+  const sess = requireSession(req, res);
+  if (!sess) return;
+  if (!checkCsrf(req, res)) return;
+  const parsed = await readJson(req, 1024);
+  if (parsed.error) { sendJson(res, 400, { error: 'Некорректный запрос' }); return; }
+
+  const user = sess.data.user;
+  purgePending();
+  for (const [id, rec] of pending) {
+    if (rec.mode === 'stepup' && rec.sessionHash === sess.data.hash) pending.delete(id);
+  }
+  const challenge = crypto.randomBytes(32).toString('base64url');
+  const { id, rec } = createPending({
+    user, ip: clientIp(req), ua: 'Звонок домой', mode: 'stepup',
+    sessionHash: sess.data.hash, ttlMs: STEPUP_TTL_MS, challenge,
+  });
+  pushConfirm(rec, id);
+
+  const userRec = store.getUser(user);
+  const keys = store.listPasskeys(user);
+  const passkey = keys.length ? {
+    challenge,
+    rpId: WEBAUTHN_RP_ID,
+    allowCredentials: keys.map((k) => k.id),
+  } : null;
+  sendJson(res, 200, {
+    id, number: rec.number, push: Boolean(HOOK_TOKEN),
+    totp: Boolean(userRec.totp && userRec.totp.secret),
+    passkey,
+  });
+}
+
+function handleStepupStatus(req, res) {
+  const sess = requireSession(req, res);
+  if (!sess) return;
+  const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+  const id = url.searchParams.get('id');
+  if (!id) { sendJson(res, 404, { error: 'Not found' }); return; }
+  purgePending();
+  const rec = pending.get(id);
+  if (!rec || rec.mode !== 'stepup' || rec.sessionHash !== sess.data.hash) {
+    sendJson(res, 404, { error: 'Not found' });
+    return;
+  }
+  if (rec.expires <= Date.now()) {
+    pending.delete(id);
+    sendJson(res, 200, { status: 'expired' });
+    return;
+  }
+  sendJson(res, 200, { status: rec.status || 'waiting' });
+}
+
+async function handleStepupTotp(req, res) {
+  const sess = requireSession(req, res);
+  if (!sess) return;
+  if (!checkCsrf(req, res)) return;
+  const ip = clientIp(req);
+  if (isBlocked(ip)) {
+    sendJson(res, 429, { error: 'Слишком много попыток, попробуйте через 15 минут' });
+    return;
+  }
+  const parsed = await readJson(req, 1024);
+  if (parsed.error) { sendJson(res, 400, { error: 'Некорректный запрос' }); return; }
+  const { id, code } = parsed.body || {};
+  const p = getActiveStepup(res, id, sess);
+  if (!p) return;
+
+  const userRec = store.getUser(sess.data.user);
+  const secret = userRec.totp && userRec.totp.secret;
+  const step = secret ? verifyTotp(secret, code, Date.now(), userRec.lastStep || 0) : null;
+  if (step === null) { failStepup(p.id, p.rec, ip, res); return; }
+  store.setLastStep(sess.data.user, step);
+  p.rec.status = 'approved';
+  p.rec.method = 'totp';
+  strongAt.set(sess.data.hash, Date.now());
+  clearFails(ip);
+  sendJson(res, 200, { ok: true, status: 'approved' });
+}
+
+async function handleStepupPasskey(req, res) {
+  const sess = requireSession(req, res);
+  if (!sess) return;
+  if (!checkCsrf(req, res)) return;
+  const ip = clientIp(req);
+  if (isBlocked(ip)) {
+    sendJson(res, 429, { error: 'Слишком много попыток, попробуйте через 15 минут' });
+    return;
+  }
+  const parsed = await readJson(req, 8192);
+  if (parsed.error) { sendJson(res, 400, { error: 'Некорректный запрос' }); return; }
+  const { id, credential } = parsed.body || {};
+  const p = getActiveStepup(res, id, sess);
+  if (!p) return;
+
+  const cred = credential || {};
+  const key = store.listPasskeys(sess.data.user).find((k) => k.id === cred.id);
+  if (!key) { failStepup(p.id, p.rec, ip, res, 'Ключ не найден'); return; }
+  let verified;
+  try {
+    verified = verifyAssertion({
+      clientDataJSON: cred.clientDataJSON,
+      authenticatorData: cred.authenticatorData,
+      signature: cred.signature,
+      publicKey: key.publicKey,
+      alg: key.alg,
+      challenge: p.rec.challenge,
+      origin: WEBAUTHN_ORIGIN,
+      rpId: WEBAUTHN_RP_ID,
+      prevSignCount: key.signCount || 0,
+    });
+  } catch {
+    failStepup(p.id, p.rec, ip, res, 'Не удалось проверить ключ');
+    return;
+  }
+  store.setPasskeyCounter(sess.data.user, key.id, verified.signCount);
+  p.rec.status = 'approved';
+  p.rec.method = 'passkey';
+  clearFails(ip);
+  sendJson(res, 200, { ok: true, status: 'approved' });
+}
+
+async function handleStepupConsume(req, res) {
+  const sess = requireSession(req, res);
+  if (!sess) return;
+  if (!checkLoopback(req, res)) return;
+  const parsed = await readJson(req, 1024);
+  if (parsed.error) { sendJson(res, 403, { error: 'Forbidden' }); return; }
+  const { id } = parsed.body || {};
+  if (typeof id !== 'string' || !id) { sendJson(res, 403, { error: 'Forbidden' }); return; }
+  purgePending();
+  const rec = pending.get(id);
+  if (!rec || rec.mode !== 'stepup' || rec.sessionHash !== sess.data.hash ||
+      rec.status !== 'approved' || rec.expires <= Date.now()) {
+    sendJson(res, 403, { error: 'Forbidden' });
+    return;
+  }
+  pending.delete(id);
+  sendJson(res, 200, { ok: true, user: rec.user, method: rec.method || 'push' });
+}
+
+// --- passkeys (WebAuthn) ---
+function hasStrongAt(sess, res) {
+  const at = strongAt.get(sess.data.hash);
+  if (!at || Date.now() - at >= 5 * 60 * 1000) {
+    sendJson(res, 403, { error: 'Сначала подтвердите обычным способом' });
+    return false;
+  }
+  return true;
+}
+
+function handlePasskeyOptions(req, res) {
+  const sess = requireSession(req, res);
+  if (!sess) return;
+  if (!checkCsrf(req, res)) return;
+  if (!hasStrongAt(sess, res)) return;
+  const challenge = crypto.randomBytes(32).toString('base64url');
+  passkeyChallenges.set(sess.data.hash, { challenge, expires: Date.now() + 5 * 60 * 1000 });
+  sendJson(res, 200, {
+    challenge,
+    rpId: WEBAUTHN_RP_ID,
+    user: { id: Buffer.from(sess.data.user, 'utf8').toString('base64url'), name: sess.data.user },
+    excludeCredentials: store.listPasskeys(sess.data.user).map((k) => k.id),
+  });
+}
+
+async function handlePasskeyRegister(req, res) {
+  const sess = requireSession(req, res);
+  if (!sess) return;
+  if (!checkCsrf(req, res)) return;
+  if (!hasStrongAt(sess, res)) return;
+  const pendingChallenge = passkeyChallenges.get(sess.data.hash);
+  if (!pendingChallenge || pendingChallenge.expires <= Date.now()) {
+    passkeyChallenges.delete(sess.data.hash);
+    sendJson(res, 410, { error: 'Запрос истёк, начните заново' });
+    return;
+  }
+  const parsed = await readJson(req, 8192);
+  if (parsed.error) { sendJson(res, 400, { error: 'Некорректный запрос' }); return; }
+  const cred = (parsed.body || {}).credential || {};
+  let verified;
+  try {
+    verified = verifyRegistration({
+      clientDataJSON: cred.clientDataJSON,
+      authenticatorData: cred.authenticatorData,
+      publicKey: cred.publicKey,
+      alg: cred.alg,
+      challenge: pendingChallenge.challenge,
+      origin: WEBAUTHN_ORIGIN,
+      rpId: WEBAUTHN_RP_ID,
+      credentialId: cred.id,
+    });
+  } catch (e) {
+    sendJson(res, 400, { error: e.message || 'Не удалось проверить ключ' });
+    return;
+  }
+  passkeyChallenges.delete(sess.data.hash);
+  const count = store.addPasskey(sess.data.user, {
+    id: verified.credentialId,
+    publicKey: verified.publicKey,
+    alg: verified.alg,
+    signCount: verified.signCount,
+    created: Date.now(),
+  });
+  logAttempt({ ip: clientIp(req), result: 'passkey_add', user: sess.data.user });
+  sendJson(res, 200, { ok: true, count });
+}
+
+function handlePasskeyList(req, res) {
+  const sess = requireSession(req, res);
+  if (!sess) return;
+  sendJson(res, 200, { count: store.listPasskeys(sess.data.user).length });
+}
+
 // --- CLI: reset-2fa ---
 async function runCli(argv) {
   if (argv[2] === 'reset-2fa') {
@@ -930,6 +1215,8 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && p === '/auth/api/verify') return handleVerify(req, res);
     if (req.method === 'GET' && p === '/auth/api/mfa/status') return handleMfaStatus(req, res);
     if (req.method === 'GET' && p === '/auth/api/me') return handleMe(req, res);
+    if (req.method === 'GET' && p === '/auth/api/stepup/status') return handleStepupStatus(req, res);
+    if (req.method === 'GET' && p === '/auth/api/passkey/list') return handlePasskeyList(req, res);
 
     if (req.method === 'POST' && p === '/auth/api/login') return await handleLogin(req, res);
     if (req.method === 'POST' && p === '/auth/api/mfa/totp') return await handleMfaTotp(req, res);
@@ -940,6 +1227,12 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && p === '/auth/api/backup/regenerate') return await handleBackupRegenerate(req, res);
     if (req.method === 'POST' && p === '/auth/api/totp/setup') return await handleTotpSetup(req, res);
     if (req.method === 'POST' && p === '/auth/api/totp/confirm') return await handleTotpConfirm(req, res);
+    if (req.method === 'POST' && p === '/auth/api/stepup/start') return await handleStepupStart(req, res);
+    if (req.method === 'POST' && p === '/auth/api/stepup/totp') return await handleStepupTotp(req, res);
+    if (req.method === 'POST' && p === '/auth/api/stepup/passkey') return await handleStepupPasskey(req, res);
+    if (req.method === 'POST' && p === '/auth/api/stepup/consume') return await handleStepupConsume(req, res);
+    if (req.method === 'POST' && p === '/auth/api/passkey/register/options') return handlePasskeyOptions(req, res);
+    if (req.method === 'POST' && p === '/auth/api/passkey/register') return await handlePasskeyRegister(req, res);
 
     if (req.method === 'GET') {
       const served = await serveStatic(req, res, p);
