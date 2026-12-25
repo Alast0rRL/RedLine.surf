@@ -153,11 +153,14 @@ function phraseText(d: RedHeadDashboard, now: number): string {
   return d.phrase;
 }
 
+/** Фраза, уже напечатанная целиком: при возврате на главный экран не печатаем её заново. */
+let typedText = '';
+
 /** Фраза «печатается», как будто RedHead её сейчас говорит; при «меньше движения» — сразу целиком. */
 function Typed({ text }: { text: string }) {
-  const [n, setN] = useState(text.length);
+  const [n, setN] = useState(() => (text === typedText ? text.length : 0));
   useEffect(() => {
-    if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (text === typedText || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
       setN(text.length);
       return;
     }
@@ -165,6 +168,7 @@ function Typed({ text }: { text: string }) {
     const id = window.setInterval(() => {
       setN((v) => {
         if (v >= text.length) {
+          typedText = text;
           window.clearInterval(id);
           return v;
         }
