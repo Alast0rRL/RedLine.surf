@@ -11,7 +11,7 @@ async function foodMark(client: MatrixClient): Promise<string> {
 /** Номер текущей серии попыток: та же еда повторно — тот же номер (и после закрытия окна). */
 let series: { key: string; id: string } | null = null;
 
-const newId = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+export const newId = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 /** Отметка самой еды: другой текст или другое фото — новая серия. */
 export const payloadKey = (p: string | File): string => (typeof p === 'string' ? `t:${p}` : `f:${p.name}:${p.size}:${p.lastModified}`);

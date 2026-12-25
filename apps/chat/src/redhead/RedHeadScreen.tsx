@@ -16,6 +16,7 @@ import {
   waitFeed,
   type RedHeadItem,
 } from './api';
+import { newId } from './v3/useFoodSubmit';
 import type { MatrixClient } from 'matrix-js-sdk';
 import { clearNativeMealReminder, clearNativeWaterReminder } from '../lib/native';
 import { useRedHeadPush } from './usePush';
@@ -91,12 +92,17 @@ function mergeItems(prev: RedHeadItem[], next: RedHeadItem[]): RedHeadItem[] {
   return out;
 }
 
+/** request_id неотправленного сообщения: повтор того же текста уходит с тем же номером, сервер не запишет дважды. */
+let unsent: { text: string; id: string } | null = null;
+
 export function RedHeadScreen() {
   const client = useRedHeadClient();
   useRedHeadPush(client);
   const [items, setItems] = useState<RedHeadItem[]>([]);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
+  // своё сообщение видно сразу, не дожидаясь ответа RedHead; after — номер последней записи на момент отправки
+  const [pending, setPending] = useState<{ text: string; after: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [authError, setAuthError] = useState(false);
   // лента не загрузилась — сообщение с кнопкой «Повторить»
@@ -104,6 +110,7 @@ export function RedHeadScreen() {
   const [reload, setReload] = useState(0);
   const lastId = useRef(0);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
   const noteInput = useRef<HTMLInputElement>(null);
   const ticketInput = useRef<HTMLInputElement>(null);
@@ -189,19 +196,32 @@ export function RedHeadScreen() {
     };
   }, [client, authError, takeItems]);
 
+  useEffect(() => {
+    if (sending) requestAnimationFrame(() => scrollToBottom(true));
+  }, [sending, pending, scrollToBottom]);
+
   const sendText = async (value: string, fromInput: boolean) => {
     if (!value || sending) return;
     setSending(true);
     setError(null);
+    if (unsent?.text !== value) unsent = { text: value, id: newId() };
+    const request = unsent;
+    setPending({ text: value, after: lastId.current });
+    if (fromInput) {
+      setText('');
+      inputRef.current?.focus(); // клавиатура на телефоне остаётся открытой
+    }
     try {
-      const res = await sendMessage(client, value);
+      const res = await sendMessage(client, value, request.id);
+      unsent = null;
       clearNativeMealReminder(); // текст в ленте тоже записывает еду
-      if (fromInput) setText('');
       takeItems(res.items ?? []);
     } catch (e) {
+      if (fromInput) setText((cur) => cur || value); // не отправилось — возвращаем в поле
       if (e instanceof RedHeadAuthError) setAuthError(true);
       else setError(apiError(e instanceof Error ? e.message : '') || 'Не удалось отправить сообщение');
     } finally {
+      setPending(null);
       setSending(false);
     }
   };
@@ -216,6 +236,9 @@ export function RedHeadScreen() {
   });
   const zincId =
     zincAt >= 0 && !visible.slice(zincAt + 1).some((it) => /цинк (принят|уже отмечен)/i.test(it.text)) ? visible[zincAt].id : null;
+
+  // длинный опрос может принести наше сообщение раньше ответа на отправку — тогда копию не показываем
+  const showPending = pending && !visible.some((it) => it.direction === 'in' && it.id > pending.after && it.text === pending.text);
 
   const onPhoto = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -302,8 +325,9 @@ export function RedHeadScreen() {
     setSending(true);
     setError(null);
     try {
-      const res = await sendNote(client, text.trim(), files);
-      setText('');
+      const note = text.trim();
+      const res = await sendNote(client, note, files);
+      setText((cur) => (cur.trim() === note ? '' : cur));
       takeItems(res.items ?? []); // «📎 файлы» и «Сохранила в заметки»
     } catch (err) {
       if (err instanceof RedHeadAuthError) setAuthError(true);
@@ -379,6 +403,13 @@ export function RedHeadScreen() {
                   </div>
                 );
               })}
+            {showPending && (
+              <div className="rh-msg rh-msg--own">
+                <div className="rh-msg__bubble">
+                  <span className="rh-msg__text">{pending.text}</span>
+                </div>
+              </div>
+            )}
             {sending && (
               <div className="rh-msg rh-msg--bot rh-msg--thinking">
                 <div className="rh-msg__bubble">
@@ -415,15 +446,15 @@ export function RedHeadScreen() {
               <ExtraIcon name="paperclip" size={20} />
             </Button>
             <textarea
+              ref={inputRef}
               className="rh-compose__input"
               rows={1}
               placeholder="Сообщение…"
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={onKeyDown}
-              disabled={sending}
             />
-            <Button variant="primary" icon aria-label="Отправить" disabled={sending || !text.trim()} onClick={() => void onSend()}>
+            <Button variant="primary" icon aria-label="Отправить" disabled={sending || !text.trim()} onMouseDown={(e) => e.preventDefault()} onClick={() => void onSend()}>
               <Icon name="send" />
             </Button>
           </div>
