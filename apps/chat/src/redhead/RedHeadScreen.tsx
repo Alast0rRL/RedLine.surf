@@ -111,6 +111,7 @@ export function RedHeadScreen() {
   const lastId = useRef(0);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
   const noteInput = useRef<HTMLInputElement>(null);
   const ticketInput = useRef<HTMLInputElement>(null);
@@ -119,14 +120,21 @@ export function RedHeadScreen() {
     bottomRef.current?.scrollIntoView({ block: 'end', behavior: smooth ? 'smooth' : 'auto' });
   }, []);
 
+  /** Пользователь внизу ленты (или почти) — новое можно подматывать; читает старое — не трогаем. */
+  const nearBottom = () => {
+    const el = bodyRef.current;
+    return !el || el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+  };
+
   // Добавить записи ответа в ленту и сдвинуть «последний номер», чтобы длинный опрос их не повторил.
   const takeItems = useCallback(
-    (next: RedHeadItem[]) => {
+    (next: RedHeadItem[], follow = false) => {
       if (!next.length) return;
+      const scroll = follow || nearBottom();
       setItems((prev) => mergeItems(prev, next));
       setLoadError(null);
       lastId.current = Math.max(lastId.current, next[next.length - 1].id);
-      requestAnimationFrame(() => scrollToBottom(true));
+      if (scroll) requestAnimationFrame(() => scrollToBottom(true));
     },
     [scrollToBottom],
   );
@@ -215,7 +223,7 @@ export function RedHeadScreen() {
       const res = await sendMessage(client, value, request.id);
       unsent = null;
       clearNativeMealReminder(); // текст в ленте тоже записывает еду
-      takeItems(res.items ?? []);
+      takeItems(res.items ?? [], true);
     } catch (e) {
       if (fromInput) setText((cur) => cur || value); // не отправилось — возвращаем в поле
       if (e instanceof RedHeadAuthError) setAuthError(true);
@@ -251,7 +259,7 @@ export function RedHeadScreen() {
     setSending(true);
     setError(null);
     try {
-      takeItems((await sendPhoto(client, file)).items ?? []);
+      takeItems((await sendPhoto(client, file)).items ?? [], true);
       clearNativeMealReminder();
     } catch (err) {
       if (err instanceof RedHeadAuthError) setAuthError(true);
@@ -272,7 +280,7 @@ export function RedHeadScreen() {
     setSending(true);
     setError(null);
     try {
-      takeItems((await sendTicket(client, file)).items ?? []);
+      takeItems((await sendTicket(client, file)).items ?? [], true);
       void refreshTrips(client);
     } catch (err) {
       if (err instanceof RedHeadAuthError) setAuthError(true);
@@ -294,7 +302,7 @@ export function RedHeadScreen() {
       // напоминание о воде отвечено кнопкой — снимаем висящее нативное уведомление
       if (isWaterAction(action)) clearNativeWaterReminder();
       clearActions(res.cleared ?? it.id);
-      takeItems(res.items ?? []);
+      takeItems(res.items ?? [], true);
     } catch (e) {
       if (e instanceof RedHeadAuthError) setAuthError(true);
       else {
@@ -328,7 +336,7 @@ export function RedHeadScreen() {
       const note = text.trim();
       const res = await sendNote(client, note, files);
       setText((cur) => (cur.trim() === note ? '' : cur));
-      takeItems(res.items ?? []); // «📎 файлы» и «Сохранила в заметки»
+      takeItems(res.items ?? [], true); // «📎 файлы» и «Сохранила в заметки»
     } catch (err) {
       if (err instanceof RedHeadAuthError) setAuthError(true);
       else setError(err instanceof Error ? err.message : 'Не удалось сохранить заметку');
@@ -358,7 +366,7 @@ export function RedHeadScreen() {
 
       {!authError && <TripCards client={client} />}
 
-      <div className="rh-body">
+      <div className="rh-body" ref={bodyRef}>
         {authError ? (
           <NoAccess className="rh-state" />
         ) : (
