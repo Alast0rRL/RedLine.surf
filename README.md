@@ -12,6 +12,7 @@
 apps/site/            Redline Minecraft — сайт сервера minecraft.redline.surf (FastAPI + Jinja + Tailwind)
 apps/chat/            Redline Chat — семейный мессенджер, PWA-клиент Matrix (React + matrix-js-sdk)
 apps/chat/src/redhead/ RedHead — личная помощница владельца, раздел чата (виден только ему)
+apps/chat/redhead.html RedHead-сайт redhead.redline.surf (вторая точка входа чата): `pnpm --filter @redline/chat build:redhead` → `apps/chat/dist-redhead`
 apps/android/         Android-оболочка чата (Kotlin)
 apps/push-gateway/    push-шлюз Matrix → Web Push
 packages/redline-ui/  дизайн-система: токены, красные линии, компоненты
