@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Redline Связь</title>
+  <link rel="stylesheet" href="/screen.css">
+</head>
+<body>
+  <video id="video" autoplay playsinline></video>
+  <audio id="audio" autoplay></audio>
+  <div id="placeholder" class="placeholder hidden">
+    <div class="placeholder-title">Максим на связи</div>
+    <div class="placeholder-sub">камера выключена</div>
+  </div>
+  <div id="indicator" class="indicator hidden">идёт связь</div>
+  <script src="/livekit-client.umd.js"></script>
+  <script type="module" src="/screen.js"></script>
+</body>
+</html>

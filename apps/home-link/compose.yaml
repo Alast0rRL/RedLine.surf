@@ -1,0 +1,18 @@
+services:
+  home-link:
+    build:
+      context: ../..
+      dockerfile: apps/home-link/Dockerfile
+    network_mode: host
+    user: "1000:1000"
+    restart: unless-stopped
+    environment:
+      KEY_FILE: /run/home-link/key
+      LIVEKIT_URL: ${LIVEKIT_URL}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET}
+      AUTH_URL: http://127.0.0.1:9093
+      OWNER: admin
+      UI_DIR: /app/ui
+    volumes:
+      - ./key:/run/home-link/key:ro
