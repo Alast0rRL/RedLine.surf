@@ -9,6 +9,22 @@ const CLOCK_TIME = document.getElementById('clockTime');
 const CLOCK_DATE = document.getElementById('clockDate');
 const STATUS_CARD = document.querySelector('[data-switch-tab="monitor"]');
 
+// Телефон и узкое окно: переключатель вкладок — панель внизу экрана. В шапке он не может быть
+// position: fixed (у шапки backdrop-filter, fixed прилипает к ней), поэтому переносим узел в body.
+function initTabsDock() {
+  const nav = document.querySelector('.home-tabs');
+  if (!nav) return;
+  const home = nav.parentElement, next = nav.nextSibling;
+  const mq = matchMedia('(max-width: 1099px)');
+  const place = () => {
+    if (mq.matches) { if (nav.parentElement !== document.body) document.body.append(nav); nav.classList.add('home-tabs--dock'); }
+    else { if (nav.parentElement !== home) home.insertBefore(nav, next); nav.classList.remove('home-tabs--dock'); }
+    window.dispatchEvent(new Event('resize'));
+  };
+  place();
+  mq.addEventListener('change', place);
+}
+
 function initTabs() {
   const saved = localStorage.getItem('home-tab') || 'main';
   activateTab(saved);
@@ -201,85 +217,177 @@ function renderList(ul, rows) {
   ul.replaceChildren(...rows);
 }
 
-// Формат скорости: байты/с -> «N КБ/с» или «N МБ/с»
+// Формат скорости: байты/с -> «N Б/с», «N КБ/с» или «N МБ/с»
 function fmtRate(b) {
-  const v = Number(b) || 0;
-  return v >= 1048576 ? (v / 1048576).toFixed(1) + ' МБ/с' : (v / 1024).toFixed(1) + ' КБ/с';
+  const v = Math.max(0, Number(b) || 0);
+  if (v >= 1048576) return (v / 1048576).toFixed(1) + ' МБ/с';
+  if (v >= 1024) return (v / 1024).toFixed(1) + ' КБ/с';
+  return Math.round(v) + ' Б/с';
 }
 
-// Заполняет метрики ЦП/Память/Диск/Трафик в карточке сервера (карточка — ближайший article к бейджу)
-function renderStats(k, stats) {
-  const badge = document.querySelector('[data-badge="' + k + '"]');
-  const card = badge && badge.closest('article');
+function fmtUptime(sec) {
+  const s = Math.max(0, Number(sec) || 0);
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (d > 0) return 'работает ' + d + ' дн' + (h > 0 ? ' ' + h + ' ч' : '');
+  if (h > 0) return 'работает ' + h + ' ч' + (m > 0 ? ' ' + m + ' мин' : '');
+  return 'работает ' + m + ' мин';
+}
+
+function monBarColor(pct) {
+  const n = Math.max(0, Math.min(100, Number(pct) || 0));
+  if (n >= 90) return '#ef4444';
+  if (n >= 70) return '#f5b942';
+  return 'var(--home-ok, #22c55e)';
+}
+
+function monSetServer(k, summary) {
+  const x = (summary && summary[k]) || {};
+  const ok = !!x.ok;
+  const b = document.querySelector('[data-badge="' + k + '"]');
+  if (b) {
+    b.textContent = ok ? 'в сети' : 'нет связи';
+    b.classList.toggle('is-ok', ok);
+    b.classList.toggle('is-bad', !ok);
+  }
+  const p = document.querySelector('[data-ping="' + k + '"]');
+  if (p) p.textContent = 'Пинг ' + (x.ms != null ? x.ms + ' мс' : '—');
+
+  const card = document.getElementById('monServer-' + k);
   if (!card) return;
-  const rows = card.querySelectorAll('.home-monitor__metrics li');
-  const note = card.querySelector('p.home-monitor__detail:not([data-ping])');
+  const note = card.querySelector('[data-note="' + k + '"]');
+  const traffic = card.querySelector('[data-traffic="' + k + '"]');
+  const extra = card.querySelector('[data-extra="' + k + '"]');
+  const metrics = card.querySelectorAll('.home-mon-metric');
+  const stats = x.stats;
   const fresh = stats && typeof stats.age === 'number' && stats.age < 300;
   const clamp = (n) => Math.max(0, Math.min(100, Number(n) || 0));
-  const set = (i, text, pct) => {
-    const r = rows[i];
-    if (!r) return;
-    r.querySelector('.home-monitor__value').textContent = text;
-    r.querySelector('.home-monitor__bar').style.setProperty('--p', pct + '%');
+
+  const setMetric = (name, pct) => {
+    const row = card.querySelector('[data-metric="' + name + '"]');
+    if (!row) return;
+    const val = row.querySelector('.home-mon-metric__value');
+    const fill = row.querySelector('.home-mon-bar__fill');
+    const v = clamp(pct);
+    if (val) val.textContent = Math.round(v) + ' %';
+    if (fill) { fill.style.width = v + '%'; fill.style.background = monBarColor(v); }
   };
+
   if (fresh) {
-    set(0, Math.round(clamp(stats.cpu)) + ' %', clamp(stats.cpu));
-    set(1, Math.round(clamp(stats.mem)) + ' %', clamp(stats.mem));
-    set(2, Math.round(clamp(stats.disk)) + ' %', clamp(stats.disk));
-    const rx = Number(stats.rx) || 0, tx = Number(stats.tx) || 0;
-    set(3, '↓ ' + fmtRate(rx) + ' ↑ ' + fmtRate(tx), Math.min(100, (rx + tx) / 12.5e6 * 100));
-    if (note) note.hidden = true;
+    metrics.forEach((r) => { r.hidden = false; });
+    setMetric('cpu', stats.cpu);
+    setMetric('mem', stats.mem);
+    setMetric('disk', stats.disk);
+    if (traffic) traffic.textContent = '↓ ' + fmtRate(stats.rx) + ' ↑ ' + fmtRate(stats.tx);
+    const parts = [];
+    if (stats.uptime != null) parts.push(fmtUptime(stats.uptime));
+    if (stats.load != null && stats.load !== '') parts.push('нагрузка ' + stats.load);
+    if (extra) extra.textContent = parts.join(' · ');
+    if (note) { note.hidden = true; note.textContent = ''; }
   } else {
-    for (let i = 0; i < 4; i++) set(i, '—', 0);
+    metrics.forEach((r) => {
+      r.hidden = true;
+      const val = r.querySelector('.home-mon-metric__value');
+      const fill = r.querySelector('.home-mon-bar__fill');
+      if (val) val.textContent = '—';
+      if (fill) { fill.style.width = '0%'; fill.style.background = monBarColor(0); }
+    });
+    if (traffic) traffic.textContent = '';
+    if (extra) extra.textContent = '';
     if (note) { note.hidden = false; note.textContent = 'нет данных о нагрузке'; }
   }
 }
 
 function renderMonitor(d) {
   const s = d.summary || {};
-  const srv = (k) => {
+  const checks = d.checks || [];
+
+  // Главная вкладка: сводка (не менять формат)
+  const srvSummary = (k) => {
     const x = s[k] || {};
     const ok = !!x.ok;
     setSummary(k, ok, (ok ? 'онлайн' : 'недоступен') + (x.ms != null ? ' · ' + x.ms + ' мс' : ''));
-    const b = document.querySelector('[data-badge="' + k + '"]');
-    if (b) { b.textContent = ok ? 'онлайн' : 'недоступен'; b.style.background = ok ? OK_COLOR : BAD_COLOR; }
-    const p = document.querySelector('[data-ping="' + k + '"]');
-    if (p) p.textContent = 'Пинг ' + (x.ms != null ? x.ms : '—') + ' мс';
   };
-  srv('fornex');
-  srv('relay');
-  renderStats('fornex', (s.fornex || {}).stats);
-  renderStats('relay', (s.relay || {}).stats);
+  srvSummary('fornex');
+  srvSummary('relay');
   const v = s.vpn || {};
   setSummary('vpn', v.up === v.total, v.up + ' из ' + v.total);
   const st = s.sites || {};
   setSummary('sites', st.up === st.total, st.up + ' из ' + st.total);
 
-  const checks = d.checks || [];
-  renderList(document.getElementById('vpnList'), checks.filter(c => c.group === 'vpn').map(c => {
-    const li = mkEl('li');
-    li.append(mkEl('span', c.title), mkDot(c.ok), mkEl('span', c.detail || 'работает'));
+  // Сводка мониторинга
+  const failed = checks.filter((c) => !c.ok);
+  const overallDot = document.getElementById('monOverallDot');
+  const overallText = document.getElementById('monOverallText');
+  const problems = document.getElementById('monProblems');
+  if (overallDot) overallDot.className = 'home-mon-dot ' + (failed.length ? 'is-bad' : 'is-ok');
+  if (overallText) overallText.textContent = failed.length ? 'Проблем: ' + failed.length : 'Всё работает';
+  if (problems) {
+    problems.replaceChildren();
+    failed.forEach((c) => {
+      const line = mkEl('div', null, 'home-mon-problem');
+      line.append(mkEl('span', c.title + (c.detail ? ':' : ''), 'home-mon-problem__title'));
+      if (c.detail) line.append(mkEl('span', ' ' + c.detail, 'home-mon-problem__detail'));
+      problems.append(line);
+    });
+  }
+  const counts = document.getElementById('monCounts');
+  if (counts) counts.textContent = 'Сайты ' + (st.up ?? '—') + '/' + (st.total ?? '—') + ' · VPN ' + (v.up ?? '—') + '/' + (v.total ?? '—');
+
+  // Серверы
+  monSetServer('fornex', s);
+  monSetServer('relay', s);
+
+  // VPN
+  const vpnBadge = document.getElementById('monVpnBadge');
+  if (vpnBadge) {
+    const vpnOk = v.total > 0 && v.up === v.total;
+    vpnBadge.textContent = (v.up ?? '—') + '/' + (v.total ?? '—');
+    vpnBadge.classList.toggle('is-ok', vpnOk);
+    vpnBadge.classList.toggle('is-bad', !vpnOk && v.total > 0);
+  }
+  renderList(document.getElementById('vpnList'), checks.filter(c => c.group === 'vpn').map((c) => {
+    const li = mkEl('li', null, 'home-mon-row' + (c.ok ? '' : ' is-bad'));
+    const top = mkEl('div', null, 'home-mon-row__top');
+    top.append(mkEl('span', null, 'home-mon-dot ' + (c.ok ? 'is-ok' : 'is-bad')), mkEl('span', c.title, 'home-mon-row__title'));
+    top.append(mkEl('span', c.ms != null ? c.ms + ' мс' : (c.ok ? '' : '—'), 'home-mon-row__meta'));
+    li.append(top);
+    if (!c.ok && c.detail) li.append(mkEl('div', c.detail, 'home-mon-row__detail'));
     return li;
   }));
-  renderList(document.getElementById('sitesList'), checks.filter(c => c.group === 'sites').map(c => {
-    const li = mkEl('li');
-    li.append(mkDot(c.ok), mkEl('span', c.title),
-      mkEl('span', c.detail || (c.ms != null ? c.ms + ' мс' : ''), 'home-services__detail'));
+
+  // Сайты и сервисы (сначала проблемные)
+  const siteChecks = checks.filter(c => c.group === 'sites').slice().sort((a, b) => Number(a.ok) - Number(b.ok));
+  renderList(document.getElementById('sitesList'), siteChecks.map((c) => {
+    const li = mkEl('li', null, 'home-mon-site' + (c.ok ? '' : ' is-bad'));
+    const dot = mkEl('span', null, 'home-mon-dot ' + (c.ok ? 'is-ok' : 'is-bad'));
+    const body = mkEl('div', null, 'home-mon-site__body');
+    body.append(mkEl('div', c.title, 'home-mon-site__title'));
+    if (!c.ok && c.detail) body.append(mkEl('div', c.detail, 'home-mon-site__detail'));
+    const right = c.ms != null ? c.ms + ' мс' : (!c.ok && c.detail ? '' : (c.detail || ''));
+    const meta = mkEl('div', right, 'home-mon-site__meta');
+    li.append(dot, body, meta);
     return li;
   }));
+
+  // События
   const ev = d.events || [];
-  renderList(document.getElementById('eventsList'), ev.length ? ev.map(e => {
-    const li = mkEl('li');
-    li.append(mkEl('time', e.time),
-      mkEl('span', e.title + ' ' + (e.ok ? 'восстановлено' : 'упало') + (e.detail ? ' · ' + e.detail : '')));
+  renderList(document.getElementById('eventsList'), ev.length ? ev.map((e) => {
+    const li = mkEl('li', null, 'home-mon-event');
+    li.append(mkEl('span', null, 'home-mon-dot ' + (e.ok ? 'is-ok' : 'is-bad')));
+    li.append(mkEl('time', e.time || '', 'home-mon-event__time'));
+    const text = e.title + (e.ok ? ' восстановлено' : ' упало') + (e.detail ? ' · ' + e.detail : '');
+    li.append(mkEl('span', text, 'home-mon-event__text'));
     return li;
-  }) : [mkEl('li', 'Событий пока нет — всё работало')]);
+  }) : [mkEl('li', 'Событий нет', 'home-mon-empty')]);
 
   if (d.updated) {
     const t = new Date(d.updated);
     if (!isNaN(t)) {
-      document.getElementById('monUpdated').textContent = 'обновлено ' +
-        t.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', hour12: false });
+      const stamp = 'обновлено ' + t.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', hour12: false });
+      const el = document.getElementById('monUpdated');
+      if (el) el.textContent = stamp;
     }
   }
 }
@@ -290,10 +398,10 @@ async function updateMonitor() {
     const res = await fetch('/api/monitor', { cache: 'no-store' });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     renderMonitor(await res.json());
-    err.hidden = true;
+    if (err) err.hidden = true;
   } catch (e) {
     // Оставляем последние данные, показываем пометку
-    err.hidden = false;
+    if (err) err.hidden = false;
   }
 }
 
@@ -307,23 +415,32 @@ let smartTimer = null;
 let smartLoading = false;
 
 function smartStateText(dev) {
-  if (dev.on) return 'включено';
-  if (dev.state === 'off') return 'выключено';
-  return dev.state || '—';
+  if (dev && dev.state === 'unavailable') return 'Нет связи';
+  if (dev && dev.on) return 'Включено';
+  return 'Выключено';
 }
 
-function smartDeviceIcon(domain) {
-  switch (domain) {
-    case 'light': return '💡';
-    case 'switch': return '🔌';
-    case 'fan': return '🌀';
-    case 'humidifier': return '💧';
-    case 'climate': return '🌡';
-    case 'media_player': return '📺';
-    case 'vacuum': return '🧹';
-    case 'cover': return '🪟';
-    default: return '🏠';
-  }
+function smartRoomKey(id) {
+  const raw = String(id || '').split('.')[1] || '';
+  return raw.split('_')[0] || 'other';
+}
+
+function smartRoomName(key) {
+  const map = { komnata: 'Комната', kukhnia: 'Кухня', spalnia: 'Спальня', gostinaia: 'Гостиная', vannaya: 'Ванная', koridor: 'Коридор' };
+  if (map[key]) return map[key];
+  const s = String(key || 'Другое').replace(/[_-]+/g, ' ').trim();
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : 'Другое';
+}
+
+function smartDeviceIcon(dev) {
+  const domain = dev && dev.domain;
+  const name = String((dev && dev.name) || '').toLowerCase();
+  const ico = (d) => '<svg class="home-smart-tile__svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+  if (domain === 'light') return ico('<path d="M9 21h6"/><path d="M10 17h4v4h-4z"/><path d="M12 3a7 7 0 0 0-4 12.7V17h8v-1.3A7 7 0 0 0 12 3z"/>');
+  if (domain === 'humidifier') return ico('<path d="M12 3s-6 6.4-6 10a6 6 0 0 0 12 0c0-3.6-6-10-6-10z"/><path d="M9 14c.4 1.6 1.6 2.6 3 3"/>');
+  if (name.includes('сервер')) return ico('<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01M12 7h5M12 17h5"/>');
+  if (name.includes('кофевар') || name.includes('кофе')) return ico('<path d="M18 8h1a3 3 0 0 1 0 6h-1"/><path d="M3 8h15v5a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5V8z"/><path d="M7 3v2M11 3v2M15 3v2"/>');
+  return ico('<path d="M12 2v6"/><path d="M8 7l4 4 4-4"/><rect x="7" y="11" width="10" height="10" rx="2"/><path d="M10 15h4"/>');
 }
 
 function setSmartMessage(text, opts) {
@@ -350,57 +467,160 @@ function clearSmartMessage() {
   box.replaceChildren();
 }
 
+function smartHumWord(h) {
+  const n = Number(h);
+  if (!Number.isFinite(n)) return '';
+  if (n < 30) return 'сухо';
+  if (n > 60) return 'влажно';
+  return 'норма';
+}
+
+function renderSmartClimate(climate) {
+  const tempEl = document.getElementById('smartTemp');
+  const humEl = document.getElementById('smartHum');
+  const noteEl = document.getElementById('smartHumNote');
+  if (!tempEl || !humEl) return;
+  const hasTemp = climate && Number.isFinite(Number(climate.temp));
+  const hasHum = climate && Number.isFinite(Number(climate.hum));
+  tempEl.textContent = hasTemp ? (Math.round(Number(climate.temp)) + '°') : 'нет данных';
+  humEl.textContent = hasHum ? (Math.round(Number(climate.hum)) + '%') : 'нет данных';
+  tempEl.classList.toggle('is-muted', !hasTemp);
+  humEl.classList.toggle('is-muted', !hasHum);
+  if (noteEl) {
+    noteEl.textContent = hasHum ? smartHumWord(climate.hum) : (hasTemp ? '' : 'нет данных');
+    noteEl.classList.toggle('is-muted', !hasHum);
+  }
+}
+
+function groupSmartDevices(devices) {
+  const byName = new Map();
+  devices.forEach((d) => byName.set(d.name || d.id, d));
+  const childIds = new Set();
+  const childrenByParent = new Map();
+  devices.forEach((d) => {
+    const name = d.name || '';
+    let best = null;
+    devices.forEach((p) => {
+      if (p === d) return;
+      const pn = p.name || '';
+      if (pn && name.startsWith(pn + ' ') && (!best || pn.length > (best.name || '').length)) best = p;
+    });
+    if (best) {
+      childIds.add(d.id);
+      const list = childrenByParent.get(best.id) || [];
+      list.push(d);
+      childrenByParent.set(best.id, list);
+    }
+  });
+  const rooms = new Map();
+  devices.forEach((d) => {
+    if (childIds.has(d.id)) return;
+    const key = smartRoomKey(d.id);
+    if (!rooms.has(key)) rooms.set(key, { key, name: smartRoomName(key), items: [] });
+    rooms.get(key).items.push({ dev: d, children: childrenByParent.get(d.id) || [] });
+  });
+  return Array.from(rooms.values());
+}
+
+async function toggleSmartDevice(dev, control, onDone) {
+  if (!dev || dev.state === 'unavailable') return;
+  if (control.getAttribute('aria-busy') === 'true') return;
+  const prevOn = !!dev.on;
+  const prevState = dev.state;
+  control.setAttribute('aria-busy', 'true');
+  control.classList.add('is-busy');
+  dev.on = !prevOn;
+  dev.state = dev.on ? 'on' : 'off';
+  if (onDone) onDone();
+  try {
+    const res = await fetch('/api/smart/toggle', {
+      method: 'POST',
+      headers: { 'X-Home': '1', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: dev.id }),
+    });
+    if (!res.ok) {
+      let msg = 'Не удалось переключить устройство';
+      try { const data = await res.json(); if (data && data.error) msg = data.error; } catch {}
+      throw new Error(msg);
+    }
+    await loadSmart(true);
+  } catch (e) {
+    dev.on = prevOn;
+    dev.state = prevState;
+    if (onDone) onDone();
+    setSmartMessage(e && e.message ? e.message : 'Home Assistant не отвечает', { error: true });
+  } finally {
+    control.removeAttribute('aria-busy');
+    control.classList.remove('is-busy');
+  }
+}
+
 function renderSmartDevices(devices) {
-  const grid = document.getElementById('smartGrid');
-  if (!grid) return;
-  grid.replaceChildren();
+  const root = document.getElementById('smartRooms');
+  if (!root) return;
+  root.replaceChildren();
   if (!devices || devices.length === 0) {
     setSmartMessage('Устройства не найдены.');
     return;
   }
   clearSmartMessage();
-  devices.forEach((dev) => {
-    const card = mkEl('article', null, 'rl-card home-card home-device' + (dev.on ? ' is-on' : ''));
-    card.append(mkEl('span', smartDeviceIcon(dev.domain), 'home-device__icon'));
-    card.append(mkEl('h3', dev.name || dev.id, 'home-device__name'));
-    const state = mkEl('div', smartStateText(dev), 'home-device__state');
-    state.dataset.state = dev.on ? 'on' : 'off';
-    card.append(state);
+  const groups = groupSmartDevices(devices);
+  groups.forEach((group) => {
+    const section = mkEl('section', null, 'home-smart-room');
+    section.append(mkEl('h3', group.name, 'home-smart-room__title'));
+    const grid = mkEl('div', null, 'home-smart-room__grid');
+    group.items.forEach(({ dev, children }) => {
+      const tile = mkEl('article', null, 'home-smart-tile rl-card' + (dev.on ? ' is-on' : '') + (dev.state === 'unavailable' ? ' is-unavailable' : ''));
+      const main = mkEl('button', null, 'home-smart-tile__main');
+      main.type = 'button';
+      main.setAttribute('aria-pressed', dev.on ? 'true' : 'false');
+      main.setAttribute('aria-label', (dev.name || dev.id) + ': ' + smartStateText(dev).toLowerCase());
+      if (dev.state === 'unavailable') { main.disabled = true; main.tabIndex = -1; }
 
-    const btn = mkEl('button', null, 'home-device__switch');
-    btn.type = 'button';
-    btn.setAttribute('role', 'switch');
-    btn.setAttribute('aria-checked', dev.on ? 'true' : 'false');
-    btn.setAttribute('aria-label', dev.name || dev.id);
-    btn.addEventListener('click', () => toggleSmartDevice(dev.id, btn));
-    card.append(btn);
+      const icon = mkEl('div', null, 'home-smart-tile__icon');
+      icon.innerHTML = smartDeviceIcon(dev);
+      const name = mkEl('div', dev.name || dev.id, 'home-smart-tile__name');
+      const state = mkEl('div', smartStateText(dev), 'home-smart-tile__state');
 
-    grid.append(card);
-  });
-}
+      const syncTile = () => {
+        tile.classList.toggle('is-on', !!dev.on);
+        tile.classList.toggle('is-unavailable', dev.state === 'unavailable');
+        main.setAttribute('aria-pressed', dev.on ? 'true' : 'false');
+        main.setAttribute('aria-label', (dev.name || dev.id) + ': ' + smartStateText(dev).toLowerCase());
+        state.textContent = smartStateText(dev);
+        state.dataset.state = dev.state === 'unavailable' ? 'unavailable' : (dev.on ? 'on' : 'off');
+      };
+      syncTile();
 
-async function toggleSmartDevice(id, btn) {
-  if (btn) btn.disabled = true;
-  try {
-    const res = await fetch('/api/smart/toggle', {
-      method: 'POST',
-      headers: { 'X-Home': '1', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id }),
+      main.addEventListener('click', () => toggleSmartDevice(dev, main, syncTile));
+      main.append(icon, name, state);
+      tile.append(main);
+
+      if (children.length) {
+        const chips = mkEl('div', null, 'home-smart-tile__chips');
+        children.forEach((child) => {
+          const label = (child.name || '').startsWith((dev.name || '') + ' ') ? (child.name || '').slice((dev.name || '').length + 1) : (child.name || child.id);
+          const chip = mkEl('button', label, 'home-smart-chip' + (child.on ? ' is-on' : '') + (child.state === 'unavailable' ? ' is-unavailable' : ''));
+          chip.type = 'button';
+          chip.title = child.name || child.id;
+          chip.setAttribute('aria-pressed', child.on ? 'true' : 'false');
+          if (child.state === 'unavailable') { chip.disabled = true; }
+          const syncChip = () => {
+            chip.classList.toggle('is-on', !!child.on);
+            chip.classList.toggle('is-unavailable', child.state === 'unavailable');
+            chip.setAttribute('aria-pressed', child.on ? 'true' : 'false');
+          };
+          chip.addEventListener('click', (e) => { e.stopPropagation(); toggleSmartDevice(child, chip, syncChip); });
+          chips.append(chip);
+        });
+        tile.append(chips);
+      }
+
+      grid.append(tile);
     });
-    if (!res.ok) {
-      let msg = 'Не удалось переключить устройство';
-      try {
-        const data = await res.json();
-        if (data && data.error) msg = data.error;
-      } catch {}
-      throw new Error(msg);
-    }
-    await loadSmart(true);
-  } catch (e) {
-    setSmartMessage(e && e.message ? e.message : 'Home Assistant не отвечает', { error: true });
-  } finally {
-    if (btn) btn.disabled = false;
-  }
+    section.append(grid);
+    root.append(section);
+  });
 }
 
 async function loadSmart(force) {
@@ -410,20 +630,25 @@ async function loadSmart(force) {
     const res = await fetch('/api/smart', { cache: 'no-store' });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
+    const climateCard = document.getElementById('smartClimate');
     if (!data.configured) {
-      const grid = document.getElementById('smartGrid');
-      if (grid) grid.replaceChildren();
+      const root = document.getElementById('smartRooms');
+      if (root) root.replaceChildren();
+      if (climateCard) climateCard.hidden = true;
       setSmartMessage('Home Assistant ещё не подключён — зайди на ha.home.redline.surf, создай пользователя и добавь интеграцию Яндекса', {
         linkHref: 'https://ha.home.redline.surf',
         linkText: 'Открыть Home Assistant',
       });
       return;
     }
+    if (climateCard) climateCard.hidden = false;
+    renderSmartClimate(data.climate || null);
     renderSmartDevices(data.devices || []);
   } catch (e) {
     if (!force) {
-      const grid = document.getElementById('smartGrid');
-      if (grid && grid.children.length === 0) {
+      const root = document.getElementById('smartRooms');
+      if (root && root.children.length === 0) {
+        renderSmartClimate(null);
         setSmartMessage('Home Assistant не отвечает', { error: true });
       }
     } else {
@@ -1352,6 +1577,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initCamera();
   initMonitor();
   initWeather();
+  initTabsDock();
   initTabs();
   initClock();
   initStatusCard();

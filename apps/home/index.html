@@ -174,51 +174,98 @@
 
       <section class="home-panel" role="tabpanel" data-panel="smart" hidden>
         <div id="smartStatus" class="home-smart__status" hidden></div>
-        <div id="smartGrid" class="home-smart__grid"></div>
+        <article class="rl-card home-smart-climate" id="smartClimate" aria-label="Климат в комнате">
+          <div class="home-smart-climate__head">
+            <h2 class="home-smart-climate__title">В комнате</h2>
+          </div>
+          <div class="home-smart-climate__body">
+            <div class="home-smart-climate__metric">
+              <div class="home-smart-climate__value" id="smartTemp">—</div>
+              <div class="home-smart-climate__label">температура</div>
+            </div>
+            <div class="home-smart-climate__metric">
+              <div class="home-smart-climate__value" id="smartHum">—</div>
+              <div class="home-smart-climate__label">влажность</div>
+              <div class="home-smart-climate__note" id="smartHumNote">нет данных</div>
+            </div>
+          </div>
+        </article>
+        <div id="smartRooms" class="home-smart-rooms"></div>
       </section>
 
       <section class="home-panel" role="tabpanel" data-panel="monitor" hidden>
-        <article class="rl-card home-card" style="grid-column: 1 / 5;">
-          <header class="home-card__head">
-            <h2 class="home-card__title">Fornex · VPN</h2>
-            <span class="rl-badge" data-badge="fornex">—</span>
-          </header>
-          <ul class="home-monitor__metrics"><li><span>ЦП</span><span class="home-monitor__value">—</span><div class="home-monitor__bar" style="width: 0%"></div></li><li><span>Память</span><span class="home-monitor__value">—</span><div class="home-monitor__bar" style="width: 0%"></div></li><li><span>Диск</span><span class="home-monitor__value">—</span><div class="home-monitor__bar" style="width: 0%"></div></li><li><span>Трафик</span><span class="home-monitor__value">—</span><div class="home-monitor__bar" style="width: 0%"></div></li></ul>
-          <p class="home-monitor__detail" style="color: var(--rl-color-text-muted);">нагрузка появится после установки агента</p>
-          <p class="home-monitor__detail" data-ping="fornex">Пинг — мс</p>
+        <article class="rl-card home-card home-mon home-mon--summary">
+          <div class="home-mon-summary">
+            <div class="home-mon-summary__main">
+              <div class="home-mon-summary__status" id="monOverall">
+                <span class="home-mon-dot" id="monOverallDot"></span>
+                <span class="home-mon-summary__headline" id="monOverallText">Проверяю…</span>
+              </div>
+              <div class="home-mon-summary__problems" id="monProblems"></div>
+            </div>
+            <div class="home-mon-summary__meta">
+              <div class="home-mon-summary__updated" id="monUpdated">обновлено —</div>
+              <div class="home-mon-summary__counts" id="monCounts"></div>
+            </div>
+          </div>
         </article>
 
-        <article class="rl-card home-card" style="grid-column: 5 / 9;">
-          <header class="home-card__head">
-            <h2 class="home-card__title">RU relay · AESA</h2>
-            <span class="rl-badge" data-badge="relay">—</span>
+        <article class="rl-card home-card home-mon home-mon--server" id="monServer-fornex">
+          <header class="home-card__head home-mon__head">
+            <h2 class="home-mon__title">Fornex · VPN</h2>
+            <span class="home-mon-badge" data-badge="fornex">—</span>
           </header>
-          <ul class="home-monitor__metrics"><li><span>ЦП</span><span class="home-monitor__value">—</span><div class="home-monitor__bar" style="width: 0%"></div></li><li><span>Память</span><span class="home-monitor__value">—</span><div class="home-monitor__bar" style="width: 0%"></div></li><li><span>Диск</span><span class="home-monitor__value">—</span><div class="home-monitor__bar" style="width: 0%"></div></li><li><span>Трафик</span><span class="home-monitor__value">—</span><div class="home-monitor__bar" style="width: 0%"></div></li></ul>
-          <p class="home-monitor__detail" style="color: var(--rl-color-text-muted);">нагрузка появится после установки агента</p>
-          <p class="home-monitor__detail" data-ping="relay">Пинг — мс</p>
+          <p class="home-mon-server__ping" data-ping="fornex">Пинг —</p>
+          <ul class="home-mon-metrics">
+            <li class="home-mon-metric" data-metric="cpu"><span class="home-mon-metric__label">ЦП</span><div class="home-mon-bar"><div class="home-mon-bar__fill" style="width:0%"></div></div><span class="home-mon-metric__value">—</span></li>
+            <li class="home-mon-metric" data-metric="mem"><span class="home-mon-metric__label">Память</span><div class="home-mon-bar"><div class="home-mon-bar__fill" style="width:0%"></div></div><span class="home-mon-metric__value">—</span></li>
+            <li class="home-mon-metric" data-metric="disk"><span class="home-mon-metric__label">Диск</span><div class="home-mon-bar"><div class="home-mon-bar__fill" style="width:0%"></div></div><span class="home-mon-metric__value">—</span></li>
+          </ul>
+          <div class="home-mon-server__meta">
+            <div class="home-mon-server__traffic" data-traffic="fornex">↓ — ↑ —</div>
+            <div class="home-mon-server__extra" data-extra="fornex"></div>
+          </div>
+          <p class="home-mon-server__note" data-note="fornex" hidden></p>
         </article>
 
-        <article class="rl-card home-card" style="grid-column: 9 / 13;">
-          <header class="home-card__head">
-            <h2 class="home-card__title">VPN</h2>
+        <article class="rl-card home-card home-mon home-mon--server" id="monServer-relay">
+          <header class="home-card__head home-mon__head">
+            <h2 class="home-mon__title">RU relay · AESA</h2>
+            <span class="home-mon-badge" data-badge="relay">—</span>
           </header>
-          <ul class="home-vpn" id="vpnList"></ul>
-          <p class="home-vpn__connections" style="color: var(--rl-color-text-muted);">соединения по клиентам — позже</p>
+          <p class="home-mon-server__ping" data-ping="relay">Пинг —</p>
+          <ul class="home-mon-metrics">
+            <li class="home-mon-metric" data-metric="cpu"><span class="home-mon-metric__label">ЦП</span><div class="home-mon-bar"><div class="home-mon-bar__fill" style="width:0%"></div></div><span class="home-mon-metric__value">—</span></li>
+            <li class="home-mon-metric" data-metric="mem"><span class="home-mon-metric__label">Память</span><div class="home-mon-bar"><div class="home-mon-bar__fill" style="width:0%"></div></div><span class="home-mon-metric__value">—</span></li>
+            <li class="home-mon-metric" data-metric="disk"><span class="home-mon-metric__label">Диск</span><div class="home-mon-bar"><div class="home-mon-bar__fill" style="width:0%"></div></div><span class="home-mon-metric__value">—</span></li>
+          </ul>
+          <div class="home-mon-server__meta">
+            <div class="home-mon-server__traffic" data-traffic="relay">↓ — ↑ —</div>
+            <div class="home-mon-server__extra" data-extra="relay"></div>
+          </div>
+          <p class="home-mon-server__note" data-note="relay" hidden></p>
         </article>
 
-        <article class="rl-card home-card" style="grid-column: 1 / 9; grid-row: 2;">
-          <header class="home-card__head">
-            <h2 class="home-card__title">Сайты и сервисы</h2>
-            <span id="monUpdated" class="home-services__detail"></span>
+        <article class="rl-card home-card home-mon home-mon--vpn">
+          <header class="home-card__head home-mon__head">
+            <h2 class="home-mon__title">VPN</h2>
+            <span class="home-mon-badge home-mon-badge--muted" id="monVpnBadge">—</span>
           </header>
-          <ul class="home-services" id="sitesList"></ul>
+          <ul class="home-mon-list" id="vpnList"></ul>
         </article>
 
-        <article class="rl-card home-card" style="grid-column: 9 / 13; grid-row: 2;">
-          <header class="home-card__head">
-            <h2 class="home-card__title">События</h2>
+        <article class="rl-card home-card home-mon home-mon--sites">
+          <header class="home-card__head home-mon__head">
+            <h2 class="home-mon__title">Сайты и сервисы</h2>
           </header>
-          <ul class="home-events" id="eventsList"></ul>
+          <ul class="home-mon-sites" id="sitesList"></ul>
+        </article>
+
+        <article class="rl-card home-card home-mon home-mon--events">
+          <header class="home-card__head home-mon__head">
+            <h2 class="home-mon__title">События</h2>
+          </header>
+          <ul class="home-mon-events" id="eventsList"></ul>
         </article>
       </section>
     </main>
