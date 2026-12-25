@@ -57,6 +57,9 @@ PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp"}
 # лёгкий SELECT к SQLite; задержка доставки из-за неё — не больше секунды.
 MAX_WAIT_SECONDS = 25
 WAIT_POLL_SECONDS = 1.0
+# Повтор записи еды с тем же request_id (клиент не дождался ответа) столько секунд получает прежний результат
+REQUEST_TTL = 15 * 60
+MAX_REQUEST_ID = 64
 
 
 async def _read_limited(part, limit: int) -> bytes | None:
@@ -475,6 +478,35 @@ def create_app(
             log.exception("API Redline: диагностика не удалась")
             return web.json_response({"error": "Диагностика не удалась"}, status=500)
 
+    # request_id → (задача, когда забыть; None — ещё выполняется). Только в памяти.
+    requests_seen: dict[str, tuple[asyncio.Task, float | None]] = {}
+
+    async def _once(request_id: object, action: Callable[[], Awaitable[dict]]) -> web.Response:
+        """Выполнить action один раз на request_id: повтор ждёт первый запрос или получает его ответ.
+        Без id (старый клиент) — просто выполнить. Ошибку не запоминаем: повтор пробует заново."""
+        if not isinstance(request_id, str) or not 1 <= len(request_id) <= MAX_REQUEST_ID:
+            return web.json_response(await action())
+        now = time.monotonic()
+        for key, (_, expires) in list(requests_seen.items()):
+            if expires is not None and expires <= now:
+                del requests_seen[key]
+        entry = requests_seen.get(request_id)
+        if entry is None:
+            task = asyncio.ensure_future(action())
+            requests_seen[request_id] = (task, None)
+
+            def done(t: asyncio.Task) -> None:
+                if t.cancelled() or t.exception() is not None:
+                    requests_seen.pop(request_id, None)
+                else:
+                    requests_seen[request_id] = (t, time.monotonic() + REQUEST_TTL)
+
+            task.add_done_callback(done)
+        else:
+            task = entry[0]
+        # shield: обрыв соединения клиентом не должен отменять запись на полпути
+        return web.json_response(await asyncio.shield(task))
+
     async def redline_message(request: web.Request) -> web.Response:
         """Сообщение владельца из Redline → записать в ленту, ответить, вернуть обе записи."""
         data = await _json(request)
@@ -482,11 +514,15 @@ def create_app(
         if not isinstance(text, str) or not (1 <= len(text.strip()) <= 2000):
             return web.json_response({"error": "text: нужна строка от 1 до 2000 символов"}, status=400)
         text = text.strip()
-        in_item = await redline.feed.add("in", "text", text)  # type: ignore[union-attr]
-        reply = await redline.dialog.reply(text)  # type: ignore[union-attr]
-        out_item = await redline.feed.add("out", "reply", reply.text,  # type: ignore[union-attr]
-                                         actions=reply.actions, image=reply.image)
-        return web.json_response({"items": [in_item, out_item]})
+
+        async def add() -> dict:
+            in_item = await redline.feed.add("in", "text", text)  # type: ignore[union-attr]
+            reply = await redline.dialog.reply(text)  # type: ignore[union-attr]
+            out_item = await redline.feed.add("out", "reply", reply.text,  # type: ignore[union-attr]
+                                             actions=reply.actions, image=reply.image)
+            return {"items": [in_item, out_item]}
+
+        return await _once(data.get("request_id"), add)
 
     async def redline_device_save(request: web.Request) -> web.Response:
         """Зарегистрировать устройство для push (как setPusher у Matrix-клиента)."""
@@ -737,6 +773,7 @@ def create_app(
             return web.json_response({"error": "Не удалось прочитать форму"}, status=400)
         image: bytes | None = None
         content_type = ""
+        request_id = ""
         while True:
             part = await reader.next()
             if part is None:
@@ -746,6 +783,8 @@ def create_app(
                 image = await _read_limited(part, MAX_PHOTO_BYTES)
                 if image is None:
                     return web.json_response({"error": "Фото больше 10 МБ"}, status=400)
+            elif part.name == "request_id":
+                request_id = (await _read_limited(part, MAX_REQUEST_ID) or b"").decode("ascii", errors="ignore")
             else:
                 await part.read()  # caption и прочее: дочитываем, но не используем
         if not image:
@@ -753,18 +792,21 @@ def create_app(
         if content_type not in PHOTO_TYPES:
             return web.json_response({"error": "Фото должно быть JPEG, PNG или WebP"}, status=400)
 
+        return await _once(request_id, lambda: _add_photo(image))
+
+    async def _add_photo(image: bytes) -> dict:
         food = redline.dialog.food  # type: ignore[union-attr]
         # Запись «фото пришло» — как «in» у текстового сообщения (kind=photo)
         in_item = await redline.feed.add("in", "photo", "📷 Фото еды")  # type: ignore[union-attr]
 
-        async def out(text: str) -> web.Response:
+        async def out(text: str) -> dict:
             item = await redline.feed.add("out", "reply", text)  # type: ignore[union-attr]
-            return web.json_response({"items": [in_item, item]})
+            return {"items": [in_item, item]}
 
-        async def out_reply(reply) -> web.Response:
+        async def out_reply(reply) -> dict:
             item = await redline.feed.add("out", "reply", reply.text,  # type: ignore[union-attr]
                                           actions=reply.actions, image=reply.image)
-            return web.json_response({"items": [in_item, item]})
+            return {"items": [in_item, item]}
 
         try:
             items = await food.estimator.items_from_photo(image)

@@ -30,19 +30,22 @@ export function VahtaPromptModal({
   onHide: () => void;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
+  // ошибка — внутри окна: всплывашка оказалась бы под <dialog>
+  const [error, setError] = useState<string | null>(null);
   const title = due.kind === 'zinc' ? '💊 Цинк' : '💧 Вода';
 
   const onAction = (action: string) => {
     if (busy) return;
     void (async () => {
       setBusy(action);
+      setError(null);
       try {
         const r = await doAction(client, 0, action);
         if (due.kind === 'water') clearNativeWaterReminder();
         toast(firstLine(r.items));
         onDone();
       } catch (e) {
-        toast(errText(e) || 'Не получилось, попробуйте ещё раз', { variant: 'error' });
+        setError(errText(e) || 'Не получилось, попробуйте ещё раз');
       } finally {
         setBusy(null);
       }
@@ -65,6 +68,11 @@ export function VahtaPromptModal({
           </Button>
         ))}
       </div>
+      {error && (
+        <p className="rl-hint rl-hint--error" role="alert" ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>
+          {error}
+        </p>
+      )}
     </Modal>
   );
 }

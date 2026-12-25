@@ -3,7 +3,7 @@ import type { MatrixClient } from 'matrix-js-sdk';
 import { Button, Icon, Modal, toast } from '../../components/ui';
 import { addWater, apiError, getHistory, sendMessage, sendPhoto, type RedHeadHistory, type RedHeadHistoryKind, type RedHeadItem, type RedHeadWater } from '../api';
 import { clearNativeMealReminder, clearNativeWaterReminder } from '../../lib/native';
-import { useFoodSubmit } from './useFoodSubmit';
+import { payloadKey, useFoodSubmit } from './useFoodSubmit';
 
 /*
  * История еды или воды: нажатие на модуль «Еда» / «Вода» на главном экране RedHead
@@ -103,7 +103,7 @@ export function HistoryModal({
     setFoodBusy(true);
     setAddError(null);
     try {
-      const items = await submit(() => sendMessage(client, value));
+      const items = await submit(payloadKey(value), (id) => sendMessage(client, value, id));
       clearNativeMealReminder();
       toast(items ? firstLine(items) : 'Записано');
       setFoodText('');
@@ -122,7 +122,7 @@ export function HistoryModal({
     setFoodBusy(true);
     setAddError(null);
     try {
-      const items = await submit(() => sendPhoto(client, file));
+      const items = await submit(payloadKey(file), (id) => sendPhoto(client, file, id));
       clearNativeMealReminder();
       toast(items ? firstLine(items) : 'Записано');
       setReload((n) => n + 1);
@@ -139,6 +139,15 @@ export function HistoryModal({
   const max = data ? Math.max(goal ?? 0, ...data.days.map((d) => d.value), 1) : 1;
   const isToday = !!data && data.day === data.today;
 
+  const loadFailed = (
+    <div className="rh3-hist__empty" role="alert">
+      <p>{error}</p>
+      <Button variant="secondary" size="sm" onClick={() => setReload((n) => n + 1)}>
+        Повторить
+      </Button>
+    </div>
+  );
+
   return (
     <Modal
       open
@@ -154,7 +163,7 @@ export function HistoryModal({
       }
     >
       {!data && !error && <p className="rh3-hist__empty">Загружаю…</p>}
-      {error && !data && <p className="rh3-hist__empty">{error}</p>}
+      {error && !data && loadFailed}
       {data && (
         <>
           <div className={`rh3-hist__week rh3-hist__week--${kind}`} role="list">
@@ -204,7 +213,7 @@ export function HistoryModal({
               ›
             </Button>
           </div>
-          {error && <p className="rh3-hist__empty">{error}</p>}
+          {error && loadFailed}
 
           {data.kind === 'food' ? (
             <>

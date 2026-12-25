@@ -115,10 +115,11 @@ export function waitFeed(client: MatrixClient, since: number, timeout = 25): Pro
   return request<{ last_id: number }>(client, `/mari/wait?${q.toString()}`, undefined, timeout * 1000 + 15_000);
 }
 
-export function sendMessage(client: MatrixClient, text: string): Promise<{ items: RedHeadItem[] }> {
+/** requestId — для повторов записи еды: сервер с тем же номером не запишет второй раз. */
+export function sendMessage(client: MatrixClient, text: string, requestId?: string): Promise<{ items: RedHeadItem[] }> {
   return request<{ items: RedHeadItem[] }>(client, '/mari/message', {
     method: 'POST',
-    body: JSON.stringify({ text }),
+    body: JSON.stringify({ text, request_id: requestId }),
   });
 }
 
@@ -256,10 +257,11 @@ export function putLayout(client: MatrixClient, layout: RedHeadLayout): Promise<
 }
 
 /** Фото еды: multipart, поле image. Content-Type не ставим — его с границей задаёт сам браузер. */
-export async function sendPhoto(client: MatrixClient, file: Blob): Promise<{ items: RedHeadItem[] }> {
+export async function sendPhoto(client: MatrixClient, file: Blob, requestId?: string): Promise<{ items: RedHeadItem[] }> {
   const token = client.getAccessToken();
   const form = new FormData();
   form.append('image', file, 'photo.jpg');
+  if (requestId) form.append('request_id', requestId);
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 120_000 /* фото с телефона — дольше */);
   let res: Response;

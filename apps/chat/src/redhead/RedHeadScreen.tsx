@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent, type Keyboa
 import { useRedHeadClient } from './clientContext';
 import { navigate } from '../hooks/useHashRoute';
 import { Button, Icon } from '../components/ui';
+import { ExtraIcon } from '../components/extraIcons';
 import {
   RedHeadAuthError,
   apiError,
@@ -17,6 +18,7 @@ import {
 import type { MatrixClient } from 'matrix-js-sdk';
 import { clearNativeMealReminder, clearNativeWaterReminder } from '../lib/native';
 import { useRedHeadPush } from './usePush';
+import { NoAccess } from './NoAccess';
 import '../styles/redhead.css';
 
 /*
@@ -294,7 +296,7 @@ export function RedHeadScreen() {
 
       <div className="rh-body">
         {authError ? (
-          <div className="rh-state">Нет доступа</div>
+          <NoAccess className="rh-state" />
         ) : (
           <div className="rh-feed" aria-live="polite">
             {loadError && (
@@ -307,7 +309,8 @@ export function RedHeadScreen() {
             )}
             {visible.map((it) => {
                 const own = it.direction === 'in';
-                const icon = KIND_ICON[it.kind];
+                // у текста уже есть свой эмодзи — второй значок перед ним не нужен
+                const icon = /^\p{Extended_Pictographic}/u.test(it.text) ? null : KIND_ICON[it.kind];
                 return (
                   <div key={it.id} className={`rh-msg ${own ? 'rh-msg--own' : 'rh-msg--bot'}`}>
                     <div className="rh-msg__bubble">
@@ -364,7 +367,7 @@ export function RedHeadScreen() {
             {/* заметка в Obsidian: текст из поля + файлы */}
             <input ref={noteInput} type="file" multiple hidden onChange={(e) => void onNoteFiles(e)} />
             <Button variant="ghost" icon aria-label="В заметки (файлы)" title="В заметки Obsidian" disabled={sending} onClick={() => noteInput.current?.click()}>
-              <span aria-hidden="true">📎</span>
+              <ExtraIcon name="paperclip" size={20} />
             </Button>
             <textarea
               className="rh-compose__input"
