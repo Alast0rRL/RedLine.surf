@@ -313,6 +313,8 @@ const REDHEAD_USER_HEADER = process.env.REDHEAD_USER_HEADER || 'Remote-User';
 
 const UFANET_CAM_URL = (process.env.UFANET_CAM_URL || 'http://127.0.0.1:8790').replace(/\/+$/, '');
 
+const TVCAST_URL = (process.env.TVCAST_URL || 'http://127.0.0.1:8794').replace(/\/+$/, '');
+
 function sendJson(res, status, obj) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(obj));
@@ -377,6 +379,35 @@ async function proxyRedhead(req, res, pathname) {
     res.end(text);
   } catch {
     sendJson(res, 502, { error: 'RedHead недоступна' });
+  }
+}
+
+async function handleTvScreen(req, res, pathname) {
+  // Экран ноутбука на телевизоре (redline-tvcast): только владелец
+  const isSession = pathname === '/api/tvscreen/session';
+  const method = isSession ? 'GET' : 'POST';
+  if (req.method !== method) { res.writeHead(405, { Allow: method }); res.end(); return; }
+  if (String(req.headers['remote-user'] || '').trim() !== 'admin') { sendJson(res, 403, { error: 'только для владельца' }); return; }
+  let target = '/session?id=' + encodeURIComponent(new URL(req.url, 'http://x').searchParams.get('id') || '');
+  let body;
+  if (!isSession) {
+    const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (req.headers['x-home'] !== '1' || ct !== 'application/json') { sendJson(res, 403, { error: 'запрещено' }); return; }
+    try { body = await readBody(req, 64 * 1024); } catch { sendJson(res, 413, { error: 'слишком большой запрос' }); return; }
+    target = pathname.endsWith('/start') ? '/start' : '/stop';
+  }
+  try {
+    const r = await fetch(TVCAST_URL + target, {
+      method,
+      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+      body,
+      signal: AbortSignal.timeout(45000),
+    });
+    const text = await r.text();
+    res.writeHead(r.status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(text);
+  } catch {
+    sendJson(res, 502, { error: 'Сервис трансляции не отвечает' });
   }
 }
 
@@ -993,6 +1024,10 @@ const server = http.createServer((req, res) => {
   }
   if (pathname === '/api/camera' || pathname.startsWith('/api/camera/')) {
     handleCamera(req, res, pathname);
+    return;
+  }
+  if (pathname === '/api/tvscreen/start' || pathname === '/api/tvscreen/session' || pathname === '/api/tvscreen/stop') {
+    handleTvScreen(req, res, pathname);
     return;
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); res.end(); return; }

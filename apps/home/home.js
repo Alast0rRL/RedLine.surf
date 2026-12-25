@@ -673,6 +673,157 @@ function smartControlRows(dev, children) {
   return rows;
 }
 
+// ===== Экран ноутбука на телевизоре (/api/tvscreen, redline-tvcast) =====
+// Плитки пересоздаются при каждом опросе, поэтому состояние трансляции живёт здесь.
+let tvCast = null; // { tv, stream, pc, id, timer }
+const tvCastStatus = { kitchen: '', bedroom: '' };
+
+function tvCastRow(dev) {
+  if (dev.domain !== 'media_player' || !navigator.mediaDevices?.getDisplayMedia) return null;
+  const name = String(dev.name || '').toLowerCase();
+  const tv = name.includes('кухн') ? 'kitchen' : name.includes('спальн') ? 'bedroom' : '';
+  if (!tv) return null;
+  const row = mkEl('div', null, 'home-smart-cast');
+  row.dataset.tvcast = tv;
+  const btn = mkEl('button', null, 'rl-btn home-smart-cast__btn');
+  btn.type = 'button';
+  btn.addEventListener('click', () => tvCastClick(tv));
+  row.append(btn, mkEl('div', null, 'home-smart-cast__status'));
+  tvCastPaint(row);
+  return row;
+}
+
+function tvCastPaint(row) {
+  const tv = row.dataset.tvcast;
+  row.querySelector('button').textContent = tvCast && tvCast.tv === tv ? 'Остановить' : 'Транслировать';
+  row.querySelector('.home-smart-cast__status').textContent = tvCastStatus[tv];
+}
+
+function tvCastSay(tv, text) {
+  tvCastStatus[tv] = text;
+  document.querySelectorAll('[data-tvcast]').forEach(tvCastPaint);
+}
+
+function tvCastPost(path, body, keepalive) {
+  return fetch('/api/tvscreen/' + path, {
+    method: 'POST',
+    headers: { 'X-Home': '1', 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    keepalive: !!keepalive,
+  });
+}
+
+function tvCastStop(text = '', keepalive = false) {
+  const s = tvCast;
+  if (!s) return Promise.resolve();
+  tvCast = null;
+  clearTimeout(s.timer);
+  s.stream.getTracks().forEach((t) => t.stop());
+  if (s.pc) s.pc.close();
+  tvCastSay(s.tv, text);
+  return s.id ? tvCastPost('stop', { id: s.id }, keepalive).catch(() => {}) : Promise.resolve();
+}
+
+async function tvCastClick(tv) {
+  if (tvCast && tvCast.tv === tv) { tvCastStop(); return; }
+  let stream;
+  try {
+    // первым делом: окно выбора экрана открывается только по нажатию
+    stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { displaySurface: 'monitor', frameRate: { ideal: 60, max: 60 }, width: { max: 1920 }, height: { max: 1080 } },
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      systemAudio: 'include',
+    });
+  } catch (e) {
+    if (e && e.name !== 'NotAllowedError' && e.name !== 'AbortError') tvCastSay(tv, 'Не удалось захватить экран');
+    return;
+  }
+  const stopping = tvCastStop();
+  const s = { tv, stream, pc: null, id: '', timer: 0 };
+  tvCast = s;
+  tvCastSay(tv, 'Подключаюсь к телевизору…');
+  try {
+    await stopping;
+    if (tvCast !== s) return;
+    await tvCastConnect(s);
+  } catch (e) {
+    if (tvCast === s) tvCastStop(e && e.tvText ? e.tvText : 'Не удалось начать трансляцию');
+  }
+}
+
+function tvCastTune(sender) {
+  const p = sender.getParameters();
+  if (!p.encodings || !p.encodings.length) return;
+  p.encodings[0].maxBitrate = 16e6;
+  p.encodings[0].maxFramerate = 60;
+  p.degradationPreference = 'maintain-framerate';
+  sender.setParameters(p).catch(() => {});
+}
+
+async function tvCastConnect(s) {
+  const [video] = s.stream.getVideoTracks();
+  const [audio] = s.stream.getAudioTracks();
+  video.contentHint = 'motion';
+  video.addEventListener('ended', () => { if (tvCast === s) tvCastStop(); });
+  const pc = new RTCPeerConnection({ iceServers: [] });
+  s.pc = pc;
+  pc.addEventListener('connectionstatechange', () => {
+    if (tvCast === s && pc.connectionState === 'failed') tvCastStop('Связь с телевизором потеряна');
+  });
+  const transceiver = pc.addTransceiver(video, { direction: 'sendonly', streams: [s.stream] });
+  try {
+    const codecs = RTCRtpReceiver.getCapabilities('video').codecs;
+    const first = (c) => c.mimeType.toLowerCase() === 'video/h264' && /packetization-mode=1/.test(c.sdpFmtpLine || '');
+    transceiver.setCodecPreferences([...codecs.filter(first), ...codecs.filter((c) => !first(c))]);
+  } catch {}
+  if (audio) pc.addTransceiver(audio, { direction: 'sendonly', streams: [s.stream] });
+  tvCastTune(transceiver.sender);
+
+  await pc.setLocalDescription(await pc.createOffer());
+  await new Promise((resolve) => {
+    if (pc.iceGatheringState === 'complete') { resolve(); return; }
+    pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') resolve(); });
+    setTimeout(resolve, 3000);
+  });
+  if (tvCast !== s) return;
+
+  const res = await tvCastPost('start', { tv: s.tv, offer: { type: 'offer', sdp: pc.localDescription.sdp } });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.id) throw Object.assign(new Error('start'), { tvText: data.error });
+  if (tvCast !== s) { tvCastPost('stop', { id: data.id }).catch(() => {}); return; }
+  s.id = data.id;
+
+  const deadline = Date.now() + 30000;
+  let answered = false;
+  const poll = async () => {
+    let answer = null;
+    try {
+      const r = await fetch('/api/tvscreen/session?id=' + encodeURIComponent(s.id), { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+      if (tvCast !== s) return;
+      if (r.status === 404) { tvCastStop('Трансляция закончена'); return; }
+      if (r.ok) answer = (await r.json()).answer;
+    } catch {}
+    if (tvCast !== s) return;
+    if (!answered && answer) {
+      try {
+        await pc.setRemoteDescription(answer);
+      } catch {
+        if (tvCast === s) tvCastStop('Не удалось начать трансляцию');
+        return;
+      }
+      if (tvCast !== s) return;
+      answered = true;
+      tvCastTune(transceiver.sender);
+      tvCastSay(s.tv, audio ? 'Идёт трансляция' : 'Без звука: в окне выбора включи „Поделиться звуком системы“');
+    }
+    if (!answered && Date.now() > deadline) { tvCastStop('Телевизор не ответил'); return; }
+    s.timer = setTimeout(poll, answered ? 5000 : 1000);
+  };
+  s.timer = setTimeout(poll, 1000);
+}
+
+window.addEventListener('pagehide', () => { tvCastStop('', true); });
+
 function renderSmartDevices(devices) {
   const root = document.getElementById('smartRooms');
   if (!root) return;
@@ -730,6 +881,8 @@ function renderSmartDevices(devices) {
       tile.append(main);
 
       const rows = dev.state === 'unavailable' ? [] : smartControlRows(dev, children);
+      const cast = tvCastRow(dev);
+      if (cast) rows.push(cast);
       if (rows.length) {
         const ctls = mkEl('div', null, 'home-smart-tile__controls');
         ctls.append(...rows);

@@ -1,0 +1,16 @@
+# Redline tvcast: экран ноутбука на телевизоре. 8793 — только локальная сеть (для телевизора), 8794 — только для Home.
+services:
+  redline-tvcast:
+    build:
+      context: ./
+    image: redline-tvcast:local
+    container_name: redline-tvcast
+    restart: unless-stopped
+    environment:
+      LAN_PORT: "8793"
+      CONTROL_PORT: "8794"
+      LAN_BASE: "http://192.168.31.197:8793"
+      TVS: "kitchen=192.168.31.216,bedroom=192.168.31.200"
+    ports:
+      - "192.168.31.197:8793:8793"
+      - "127.0.0.1:8794:8794"
