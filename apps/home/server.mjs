@@ -790,6 +790,9 @@ async function whiteOnlyLights(token) {
   return whiteOnlyCache.names;
 }
 
+// Приборы, которые стоят не дома: своя «комната» на странице (в Яндексе ничего не меняем)
+const SMART_PLACE = { 'light.spalnia_osvetitelnyi_pribor': 'Север' };
+
 function buildSmart(states, whiteOnly = new Set()) {
   const list = Array.isArray(states) ? states : [];
   const devices = [];
@@ -825,6 +828,8 @@ function buildSmart(states, whiteOnly = new Set()) {
       domain,
       on: SMART_ON.has(e.state),
       state: String(e.state ?? ''),
+      place: SMART_PLACE[e.entity_id],
+      tv: attrs.device_class === 'tv',
       controls: withoutColor(smartControls(domain, attrs, SMART_ON.has(e.state)), whiteOnly.has(attrs.friendly_name)),
       options: domain === 'select' && Array.isArray(attrs.options) ? attrs.options : undefined,
       // пульт телевизора: сущность remote того же устройства (имя совпадает)
