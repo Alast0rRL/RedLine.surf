@@ -133,6 +133,10 @@ export function attachServiceMenu(anchor, { items = [], header = null } = {}) {
     const cs = getComputedStyle(header);
     const vw = document.documentElement.clientWidth;
     const w = menu.offsetWidth;
+    // Логотипы в меню — того же размера, что логотип шапки (на телефоне он меньше).
+    const logo = getComputedStyle(anchor);
+    menu.style.setProperty('--rl-svcmenu-logo-size', logo.fontSize);
+    menu.style.setProperty('--rl-svcmenu-logo-lh', logo.lineHeight);
     // Текст логотипов в меню стоит ровно под логотипом шапки.
     menu.style.left = '0px';
     const text = menu.querySelector('.rl-svcmenu__logo, .rl-svcmenu__label');

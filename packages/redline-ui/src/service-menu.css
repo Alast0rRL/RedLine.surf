@@ -127,6 +127,12 @@
   animation: none;
   transition: height 200ms var(--rl-ease-out-quart), padding 200ms var(--rl-ease-out-quart), box-shadow 200ms, visibility 0s;
 }
+/* Логотипы в меню из шапки — того же размера и высоты строки, что логотип шапки, по центру строки. */
+.rl-svcmenu--header .rl-svcmenu__item { justify-content: center; padding-left: var(--rl-space-2); padding-right: var(--rl-space-2); }
+.rl-svcmenu--header .rl-svcmenu__logo {
+  font-size: var(--rl-svcmenu-logo-size, 24px);
+  line-height: var(--rl-svcmenu-logo-lh, 32px);
+}
 @media (prefers-reduced-motion: reduce) {
   .rl-svcmenu--header,
   .rl-svcmenu--header[data-state="open"] { transition: none; }
