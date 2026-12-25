@@ -105,6 +105,7 @@ export function TripCards({ client }: { client: MatrixClient }) {
       {removing && (
         <Modal
           open
+          backCloses
           onClose={() => setRemoving(null)}
           title="Удалить поездку?"
           actions={

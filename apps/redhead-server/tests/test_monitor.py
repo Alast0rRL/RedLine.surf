@@ -37,6 +37,16 @@ def test_offline_gap_reported():
     assert len(msgs) == 1 and "Я не работала" in msgs[0] and "1 ч 0 мин" in msgs[0]
 
 
+def test_times_in_owner_timezone():
+    since = 1_766_695_080.0  # 25.12.2025 20:38 UTC
+    st: dict = {}
+    monitor.evaluate(st, CHAT_DOWN, since, "Etc/GMT-5")
+    msgs = monitor.evaluate(st, CHAT_DOWN, since + 60, "Etc/GMT-5")
+    assert "не работает с 26.12 01:38" in msgs[0]
+    gap = monitor.evaluate({"last_run": since}, OK, since + 3600, "Etc/GMT-5")
+    assert "Я не работала 26.12 01:38 — 26.12 02:38" in gap[0]
+
+
 class FakeOutbox:
     """Заглушка Outbox: запоминает push и тихие записи; fail — Redline недоступен."""
 

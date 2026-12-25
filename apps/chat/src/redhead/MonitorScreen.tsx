@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRedHeadClient } from './clientContext';
 import { navigate } from '../hooks/useHashRoute';
 import { Button, Icon, toast } from '../components/ui';
@@ -74,6 +74,20 @@ export function MonitorScreen() {
   const [reload, setReload] = useState(0);
   const [authError, setAuthError] = useState(false);
 
+  const toggling = useRef(false);
+  const loadedOnce = useRef(false);
+
+  // пока экран виден — обновляем раз в минуту и при возврате в приложение
+  useEffect(() => {
+    const tick = () => document.visibilityState === 'visible' && setReload((n) => n + 1);
+    const timer = window.setInterval(tick, 60_000);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, []);
+
   const fail = useCallback((e: unknown) => {
     if (e instanceof RedHeadAuthError) setAuthError(true);
     else setError(e instanceof Error ? e.message : 'Не удалось загрузить мониторинг');
@@ -83,13 +97,29 @@ export function MonitorScreen() {
     let alive = true;
     getMonitor(client, 0, PAGE).then((m) => {
       if (!alive) return;
+      setAuthError(false);
       setError(null);
-      setData(m);
-      setItems(m.items);
-      setAtEnd(m.items.length < PAGE);
+      // идёт переключение «уведомлять» — его значение не затираем
+      setData((d) => (d && toggling.current ? { ...m, notify: d.notify } : m));
+      // при обновлении подгруженное кнопкой «Показать раньше» остаётся
+      const oldest = m.items.at(-1)?.id ?? 0;
+      setItems((prev) => [...m.items, ...prev.filter((it) => it.id < oldest)]);
+      if (!loadedOnce.current) setAtEnd(m.items.length < PAGE);
+      loadedOnce.current = true;
     }, (e) => alive && fail(e));
     return () => { alive = false; };
   }, [client, fail, reload]);
+
+  useEffect(() => {
+    const retry = () => setReload((n) => n + 1);
+    const onFocus = () => authError && retry();
+    window.addEventListener('online', retry);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.removeEventListener('online', retry);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [authError]);
 
   const more = async () => {
     const last = items.at(-1);
@@ -109,14 +139,17 @@ export function MonitorScreen() {
   const toggle = async (notify: boolean) => {
     if (!data) return;
     setBusy(true);
+    toggling.current = true;
     setData({ ...data, notify });
     try {
       const r = await setMonitorNotify(client, notify);
       setData((d) => (d ? { ...d, notify: r.notify } : d));
     } catch (e) {
       setData((d) => (d ? { ...d, notify: !notify } : d));
-      toast(e instanceof Error ? e.message : 'Не удалось переключить', { variant: 'error' });
+      if (e instanceof RedHeadAuthError) setAuthError(true);
+      else toast(e instanceof Error ? e.message : 'Не удалось переключить', { variant: 'error' });
     } finally {
+      toggling.current = false;
       setBusy(false);
     }
   };
@@ -165,6 +198,13 @@ export function MonitorScreen() {
           </div>
         )}
 
+        {!authError && !data && !error && (
+          <div className="rh-monitor-loading" role="status" aria-label="Загружаю">
+            <span className="rl-skeleton" />
+            <span className="rl-skeleton" />
+            <span className="rl-skeleton" />
+          </div>
+        )}
         {!authError && data && !items.length && <div className="rh-state">История пока пустая</div>}
         <div className="rh-monitor-list" hidden={authError}>
           {items.map((it, i) => {

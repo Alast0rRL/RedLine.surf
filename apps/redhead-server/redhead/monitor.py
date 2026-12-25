@@ -26,6 +26,7 @@ import ssl
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 RELAY = "193.233.248.142"  # RU relay: через него идут все сайты redline.surf
@@ -171,11 +172,14 @@ def _fmt_dur(sec: float) -> str:
     return f"{m // 60} ч {m % 60} мин" if m >= 60 else f"{max(m, 1)} мин"
 
 
-def _when(ts: float) -> str:
-    return time.strftime("%d.%m %H:%M", time.localtime(ts))
+def _when(ts: float, tz: str | None = None) -> str:
+    """Время в поясе владельца; без пояса — часы сервера."""
+    moment = datetime.fromtimestamp(ts, ZoneInfo(tz)) if tz else datetime.fromtimestamp(ts)
+    return moment.strftime("%d.%m %H:%M")
 
 
-def evaluate(state: dict, results: dict[str, str | None], now: float) -> list[str]:
+def evaluate(state: dict, results: dict[str, str | None], now: float,
+             tz: str | None = None) -> list[str]:
     """Обновляет state и возвращает строки для сообщения владельцу.
 
     state["checks"][ключ] = {"fails": неудач подряд, "down": тревога отправлена, "since": когда начались неудачи}.
@@ -183,7 +187,7 @@ def evaluate(state: dict, results: dict[str, str | None], now: float) -> list[st
     msgs: list[str] = []
     last = state.get("last_run")
     if last is not None and now - last > OFFLINE_GAP_SEC:
-        msgs.append(f"⚠️ Я не работала {_when(last)} — {_when(now)} ({_fmt_dur(now - last)}): "
+        msgs.append(f"⚠️ Я не работала {_when(last, tz)} — {_when(now, tz)} ({_fmt_dur(now - last)}): "
                     "сервер был выключен или без сети, чат всё это время мог лежать.")
     state["last_run"] = now
     checks = state.setdefault("checks", {})
@@ -195,7 +199,7 @@ def evaluate(state: dict, results: dict[str, str | None], now: float) -> list[st
             c.setdefault("since", now)
             if not c["down"] and c["fails"] >= FAIL_AFTER:
                 c["down"] = True
-                msgs.append(f"🔴 {title}: не работает с {_when(c['since'])} — {err}")
+                msgs.append(f"🔴 {title}: не работает с {_when(c['since'], tz)} — {err}")
         else:
             if c["down"]:
                 msgs.append(f"🟢 {title}: снова работает (лежало {_fmt_dur(now - c.get('since', now))})")

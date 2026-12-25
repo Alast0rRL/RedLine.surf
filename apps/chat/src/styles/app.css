@@ -194,7 +194,11 @@ a { color: inherit; }
   .app.app--rhsite[data-view] > .app__waves { width: 100%; }
 }
 .pane--placeholder { display: grid !important; place-items: center; color: var(--rl-color-text-subtle); }
-@media (max-width: 899px) { .pane--placeholder { display: none !important; } }
+@media (max-width: 899px) {
+  .pane--placeholder { display: none !important; }
+  /* сайт RedHead: волны и на телефоне — кроме переписки, там их прячет и чат */
+  .app.app--rhsite[data-view] > .app__waves--phone { display: block; }
+}
 
 /* ниже всех панелей: сами панели без заливки, чтобы линии шли через весь экран */
 .app__lines { z-index: -1; opacity: var(--chat-lines-opacity); position: fixed; inset: 0 0 auto 0; height: var(--rl-lines-h, 100lvh); }

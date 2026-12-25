@@ -226,6 +226,10 @@
 .rh3-slot__hide::before { content: ''; position: absolute; inset: -10px -6px -10px -14px; }
 @keyframes rh3-wiggle { from { transform: rotate(-0.8deg); } to { transform: rotate(0.8deg); } }
 
+/* всплывашки — над панелью с микрофоном и плашкой «Отменить», а не поверх них */
+/* TODO(redline-ui): отступ всплывашек снизу — переменной в общем toast */
+body:has(.rh3-dock) > .rl-toaster { bottom: calc(172px + var(--chat-safe-bottom, 0px)); }
+
 /* ---------- низ: микрофон по центру, чат сбоку ---------- */
 .rh3 > .rh3-dock {
   position: relative;
@@ -368,6 +372,7 @@
 .rh3-hist__items { list-style: none; margin: 4px 0 0; padding: 0 0 0 52px; font-size: 13px; color: var(--rl-color-text-subtle); }
 .rh3-hist__items li { display: flex; justify-content: space-between; gap: 10px; padding: 1px 0; }
 .rh3-hist__items li span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.rh3-hist__note { text-align: center; color: var(--rl-color-text-muted); font-size: 14px; margin: var(--rl-space-3) 0 0; }
 .rh3-hist__empty { text-align: center; color: var(--rl-color-text-muted); font-size: 14px; margin: var(--rl-space-3) 0; }
 
 /* подтверждение входа в Redline ID */

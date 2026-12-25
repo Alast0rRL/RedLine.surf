@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MatrixClient } from 'matrix-js-sdk';
-import { Button, Icon, Modal, toast } from '../../components/ui';
-import { addWater, apiError, getHistory, sendMessage, sendPhoto, type RedHeadHistory, type RedHeadHistoryKind, type RedHeadItem, type RedHeadWater } from '../api';
+import { Button, Icon, Modal } from '../../components/ui';
+import { RedHeadAuthError, addWater, apiError, getHistory, sendMessage, sendPhoto, type RedHeadHistory, type RedHeadHistoryKind, type RedHeadItem, type RedHeadWater } from '../api';
 import { clearNativeMealReminder, clearNativeWaterReminder } from '../../lib/native';
 import { payloadKey, useFoodSubmit } from './useFoodSubmit';
 
@@ -44,12 +44,15 @@ export function HistoryModal({
   client,
   kind,
   onClose,
+  onAuth,
   onWater,
   onChanged,
 }: {
   client: MatrixClient;
   kind: RedHeadHistoryKind;
   onClose: () => void;
+  /** сервер ответил 401 — экран показывает «Войти» */
+  onAuth: () => void;
   /** вода записана из окна — главный экран обновляет кольцо */
   onWater?: (w: RedHeadWater) => void;
   /** отправляли еду — главный экран перечитывает dashboard (кольцо, окно приёма) */
@@ -62,6 +65,8 @@ export function HistoryModal({
   const [reload, setReload] = useState(0);
   // ошибка записи — внутри окна: всплывашка оказалась бы под <dialog>
   const [addError, setAddError] = useState<string | null>(null);
+  // и «записано» — тоже внутри
+  const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [foodText, setFoodText] = useState('');
   const [foodBusy, setFoodBusy] = useState(false);
@@ -73,25 +78,33 @@ export function HistoryModal({
     setError(null);
     getHistory(client, kind, day ?? undefined)
       .then((h) => alive && setData(h))
-      .catch((e: unknown) => alive && setError(apiError(e instanceof Error ? e.message : '', 0) || 'Не загрузилось'));
+      .catch((e: unknown) => {
+        if (!alive) return;
+        if (e instanceof RedHeadAuthError) onAuth();
+        else setError(apiError(e instanceof Error ? e.message : '', 0) || 'Не загрузилось');
+      });
     return () => {
       alive = false;
     };
+    // onAuth новый на каждый рендер — перезагружать из-за него незачем
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, kind, day, reload]);
 
   const onAdd = async () => {
     if (busy) return;
     setBusy(true);
     setAddError(null);
+    setNote(null);
     try {
       const r = await addWater(client, 250);
       onWater?.(r.water);
       clearNativeWaterReminder();
       setDay(null); // запись всегда в сегодня — показываем сегодня
       setReload((n) => n + 1);
-      toast('+250 мл');
+      setNote('+250 мл');
     } catch (e) {
-      setAddError(apiError(e instanceof Error ? e.message : '', 0) || 'Не записалось');
+      if (e instanceof RedHeadAuthError) onAuth();
+      else setAddError(apiError(e instanceof Error ? e.message : '', 0) || 'Не записалось');
     } finally {
       setBusy(false);
     }
@@ -102,14 +115,16 @@ export function HistoryModal({
     if (!value || foodBusy) return;
     setFoodBusy(true);
     setAddError(null);
+    setNote(null);
     try {
       const items = await submit(payloadKey(value), (id) => sendMessage(client, value, id));
       clearNativeMealReminder();
-      toast(items ? firstLine(items) : 'Записано');
+      setNote(items ? firstLine(items) : 'Записано');
       setFoodText('');
       setReload((n) => n + 1);
     } catch (e) {
-      setAddError(apiError(e instanceof Error ? e.message : '', 0) || 'Не получилось, попробуйте ещё раз');
+      if (e instanceof RedHeadAuthError) onAuth();
+      else setAddError(apiError(e instanceof Error ? e.message : '', 0) || 'Не получилось, попробуйте ещё раз');
       setReload((n) => n + 1);
     } finally {
       onChanged?.();
@@ -121,13 +136,15 @@ export function HistoryModal({
     if (!file || foodBusy) return;
     setFoodBusy(true);
     setAddError(null);
+    setNote(null);
     try {
       const items = await submit(payloadKey(file), (id) => sendPhoto(client, file, id));
       clearNativeMealReminder();
-      toast(items ? firstLine(items) : 'Записано');
+      setNote(items ? firstLine(items) : 'Записано');
       setReload((n) => n + 1);
     } catch (e) {
-      setAddError(apiError(e instanceof Error ? e.message : '', 0) || 'Не получилось, попробуйте ещё раз');
+      if (e instanceof RedHeadAuthError) onAuth();
+      else setAddError(apiError(e instanceof Error ? e.message : '', 0) || 'Не получилось, попробуйте ещё раз');
       setReload((n) => n + 1);
     } finally {
       onChanged?.();
@@ -137,7 +154,15 @@ export function HistoryModal({
 
   const goal = data ? (data.kind === 'food' ? data.goal_kcal : data.goal_ml) : null;
   const max = data ? Math.max(goal ?? 0, ...data.days.map((d) => d.value), 1) : 1;
-  const isToday = !!data && data.day === data.today;
+  // выбранный день: стрелки считают от него, а не от уже загруженного — иначе быстрые нажатия теряются
+  const selected = data ? (day ?? data.today) : '';
+  const isToday = !!data && selected === data.today;
+  const stale = !!data && selected !== data.day;
+  const pick = (next: string) => setDay(data && next === data.today ? null : next);
+  const step = (n: number) => setDay((cur) => {
+    const next = shiftDay(cur ?? data!.today, n);
+    return next >= data!.today ? null : next;
+  });
 
   const loadFailed = (
     <div className="rh3-hist__empty" role="alert">
@@ -154,6 +179,7 @@ export function HistoryModal({
       onClose={onClose}
       title={kind === 'food' ? 'Еда — история' : 'Вода — история'}
       className="rh3-hist"
+      backCloses
       actions={
         kind === 'water' ? (
           <Button variant="primary" size="sm" disabled={busy} onClick={() => void onAdd()}>
@@ -174,8 +200,8 @@ export function HistoryModal({
                   key={d.day}
                   type="button"
                   role="listitem"
-                  className={`rh3-hist__bar${d.day === data.day ? ' is-current' : ''}${goal && d.value >= goal ? ' is-done' : ''}`}
-                  onClick={() => setDay(d.day === data.today ? null : d.day)}
+                  className={`rh3-hist__bar${d.day === selected ? ' is-current' : ''}${goal && d.value >= goal ? ' is-done' : ''}`}
+                  onClick={() => pick(d.day)}
                   aria-label={`${dayTitle(d.day, data.today)}: ${kind === 'food' ? `${d.value} ккал` : `${d.value} мл`}`}
                 >
                   <span className="rh3-hist__col">
@@ -189,15 +215,17 @@ export function HistoryModal({
           </div>
 
           <div className="rh3-hist__nav">
-            <Button variant="ghost" size="sm" aria-label="Предыдущий день" onClick={() => setDay(shiftDay(data.day, -1))}>
+            <Button variant="ghost" size="sm" aria-label="Предыдущий день" onClick={() => step(-1)}>
               ‹
             </Button>
             <div className="rh3-hist__day">
-              <strong>{dayTitle(data.day, data.today)}</strong>
+              <strong>{dayTitle(selected, data.today)}</strong>
               <span>
-                {data.kind === 'food'
-                  ? `${data.total.kcal}${data.goal_kcal ? ` из ${data.goal_kcal}` : ''} ккал`
-                  : `${liters(data.days[data.days.length - 1].value)} из ${liters(data.goal_ml)}`}
+                {stale
+                  ? error ? '—' : <span className="rl-spinner" role="status" aria-label="Загружаю день" />
+                  : data.kind === 'food'
+                    ? `${data.total.kcal}${data.goal_kcal ? ` из ${data.goal_kcal}` : ''} ккал`
+                    : `${liters(data.days[data.days.length - 1].value)} из ${liters(data.goal_ml)}`}
               </span>
             </div>
             <Button
@@ -205,17 +233,14 @@ export function HistoryModal({
               size="sm"
               aria-label="Следующий день"
               disabled={isToday}
-              onClick={() => {
-                const next = shiftDay(data.day, 1);
-                setDay(next === data.today ? null : next);
-              }}
+              onClick={() => step(1)}
             >
               ›
             </Button>
           </div>
           {error && loadFailed}
 
-          {data.kind === 'food' ? (
+          {stale ? null : data.kind === 'food' ? (
             <>
               <div className="rh3-hist__macros">
                 <span>Б {fmt1(data.total.protein)} г</span>
@@ -310,6 +335,11 @@ export function HistoryModal({
             </ul>
           )}
         </>
+      )}
+      {note && (
+        <p className="rh3-hist__note" role="status" ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>
+          {note}
+        </p>
       )}
       {addError && (
         <p className="rl-hint rl-hint--error" role="alert" ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>

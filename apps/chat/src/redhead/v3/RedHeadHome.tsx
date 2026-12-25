@@ -68,11 +68,11 @@ const DEFAULT_LAYOUT: Record<ModuleId, Slot | null> = {
   tasks: 'w1',
 };
 
-/** Режимы дня — пункты выпадающего списка вверху (владелец: «выпадающий список, а не желейный переключатель»). */
+/** Режимы дня — пункты выпадающего списка вверху (владелец: «выпадающий список, а не желейный переключатель»).
+ *  «Сессии» тут нет: сервер вручную её не включает, она приходит из календаря. */
 const MODE_OPTIONS: { id: RedHeadMode; label: string }[] = [
   { id: 'night', label: 'Ночная вахта' },
   { id: 'vahta', label: 'Вахта' },
-  { id: 'session', label: 'Сессия' },
   { id: 'home', label: 'Дом' },
 ];
 
@@ -153,11 +153,14 @@ function phraseText(d: RedHeadDashboard, now: number): string {
   return d.phrase;
 }
 
+/** Фраза, уже напечатанная целиком: при возврате на главный экран не печатаем её заново. */
+let typedText = '';
+
 /** Фраза «печатается», как будто RedHead её сейчас говорит; при «меньше движения» — сразу целиком. */
 function Typed({ text }: { text: string }) {
-  const [n, setN] = useState(text.length);
+  const [n, setN] = useState(() => (text === typedText ? text.length : 0));
   useEffect(() => {
-    if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (text === typedText || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
       setN(text.length);
       return;
     }
@@ -165,6 +168,7 @@ function Typed({ text }: { text: string }) {
     const id = window.setInterval(() => {
       setN((v) => {
         if (v >= text.length) {
+          typedText = text;
           window.clearInterval(id);
           return v;
         }
@@ -211,6 +215,29 @@ function taskDue(t: RedHeadTask): string {
   return t.due ? 'сегодня' : 'без срока';
 }
 
+/** Длинный список задач свёрнут до пяти; раскрыл — помним. */
+const TASKS_SHOWN = 5;
+const TASKS_KEY = 'rh.tasksOpen';
+function readTasksOpen(): boolean {
+  try {
+    return localStorage.getItem(TASKS_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** Закрытое крестиком окно вахты не всплывает снова по той же проверке 15 минут. */
+const VAHTA_KEY = 'rh.vahtaDismissed';
+const VAHTA_QUIET_MS = 15 * 60_000;
+type Dismissed = { id: number; at: number } | null;
+function readDismissed(): Dismissed {
+  try {
+    return JSON.parse(sessionStorage.getItem(VAHTA_KEY) ?? 'null') as Dismissed;
+  } catch {
+    return null;
+  }
+}
+
 /** Последний dashboard в localStorage: экран сразу рисует прошлые цифры, свежие приходят следом
  *  (иначе при медленной сети секунды видны пустые блоки «…»). Окна еды и вахты из кэша не открываем. */
 const CACHE_KEY = 'rh.dashboard';
@@ -220,6 +247,23 @@ function readCache(): RedHeadDashboard | null {
     return raw ? { ...(JSON.parse(raw) as RedHeadDashboard), meal_due: null, vahta_due: null } : null;
   } catch {
     return null;
+  }
+}
+
+/** Раскладка тоже из кэша — иначе блоки на глазах переезжают с мест по умолчанию на свои. */
+const LAYOUT_KEY = 'rh.layout';
+function readLayoutCache(): Placement {
+  try {
+    return fromServer(JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? 'null') as RedHeadLayout | null);
+  } catch {
+    return { ...DEFAULT_LAYOUT };
+  }
+}
+function writeLayoutCache(layout: RedHeadLayout | null): void {
+  try {
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
+  } catch {
+    /* нет места — не страшно */
   }
 }
 
@@ -253,8 +297,17 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
   const [authError, setAuthError] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [mode, setModeState] = useState<RedHeadMode | null>(() => readCache()?.mode ?? null);
-  const [place, setPlace] = useState<Placement>({ ...DEFAULT_LAYOUT });
+  const [place, setPlace] = useState<Placement>(readLayoutCache);
   const [editing, setEditing] = useState(false);
+  const [tasksOpen, setTasksOpen] = useState(readTasksOpen);
+  const toggleTasks = () => {
+    try {
+      localStorage.setItem(TASKS_KEY, tasksOpen ? '' : '1');
+    } catch {
+      /* нет места — не страшно */
+    }
+    setTasksOpen(!tasksOpen);
+  };
   const [picked, setPicked] = useState<ModuleId | null>(null);
   const [undo, setUndo] = useState<{ id: number; text: string } | null>(null);
   const [waterBusy, setWaterBusy] = useState(false);
@@ -262,49 +315,98 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
   const undoTimer = useRef(0);
   // окно «пора внести еду»: после ответа прячем его сразу, не дожидаясь нового dashboard
   const [mealHidden, setMealHidden] = useState<string | null>(null);
-  // окно цинка/воды на вахте: прячем по ключу «проверка:текст», новый наг (другой текст) откроет снова
-  const [vahtaHidden, setVahtaHidden] = useState<string | null>(null);
+  // окно цинка/воды на вахте: после закрытия та же проверка молчит 15 минут
+  const [vahtaOff, setVahtaOff] = useState<Dismissed>(readDismissed);
+  const dismissVahta = (id: number) => {
+    const next = { id, at: Date.now() };
+    try {
+      sessionStorage.setItem(VAHTA_KEY, JSON.stringify(next));
+    } catch {
+      /* нет места — запомним до перезагрузки */
+    }
+    setVahtaOff(next);
+  };
   // история еды или воды — по нажатию на модуль
   const [history, setHistory] = useState<'food' | 'water' | null>(null);
   // Нажали на уведомление (#/redhead/water, #/redhead/food): открыть нужный раздел. Зависим от объекта
   // маршрута — повторное нажатие на такое же уведомление даёт новый объект и снова открывает окно.
   // Адрес сразу возвращаем на #/redhead, чтобы перезагрузка не открывала окно ещё раз.
   // «Пора внести еду»: если ждёт окно приёма — оно и откроется само, историю поверх не кладём.
+  // Открыли историю (приём ещё не загружен) — окно приёма в это посещение само не всплывает.
   useEffect(() => {
     const open = route?.open;
     if (!open) return;
     navigate.replace('#/redhead');
-    mealAutoOff = open === 'water';
+    mealAutoOff = !(open === 'food' && data?.meal_due);
     if (open === 'food') setMealHidden(null);
     setHistory(open === 'food' && data?.meal_due ? null : open);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route]);
 
   // ---------- загрузка данных экрана ----------
+  // Ответы приходят не по порядку: берём только самый свежий запрос и только если после его отправки
+  // мы ничего не меняли сами. Пока изменение в пути, dashboard не применяем — после него перечитаем.
+  const loadSeq = useRef(0);
+  const mutating = useRef(0);
+  const beginMutation = () => {
+    mutating.current += 1;
+    loadSeq.current += 1;
+    return () => {
+      mutating.current -= 1;
+      loadSeq.current += 1;
+    };
+  };
+
+  // раскладка: один раз за открытие экрана; не загрузилась — повторим вместе с dashboard
+  const layoutAsked = useRef(false);
+  const loadLayout = useCallback(() => {
+    if (layoutAsked.current) return;
+    layoutAsked.current = true;
+    getLayout(client).then(
+      (r) => {
+        writeLayoutCache(r.layout);
+        setPlace(fromServer(r.layout));
+      },
+      () => {
+        layoutAsked.current = false;
+      },
+    );
+  }, [client]);
+
+  // кэш повторяет экран: вода из истории и мут не должны «откатываться» при следующем открытии
+  useEffect(() => {
+    if (!data) return;
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify(data));
+    } catch {
+      /* нет места — не страшно */
+    }
+  }, [data]);
+
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current;
+    const stale = () => seq !== loadSeq.current || mutating.current > 0;
     try {
       const d = await getDashboard(client);
+      if (stale()) return;
       setData(d);
       if (Array.isArray(d.trips)) saveTrips(client, d.trips);
-      try {
-        localStorage.setItem(CACHE_KEY, JSON.stringify(d));
-      } catch {
-        /* нет места — не страшно */
-      }
       if (!d.meal_due) setMealHidden(null);
       setModeState(d.mode);
       setAuthError(false);
       setLoadError(null);
+      loadLayout();
     } catch (e) {
+      if (stale()) return;
       if (e instanceof RedHeadAuthError) setAuthError(true);
       else setLoadError(apiError(e instanceof Error ? e.message : ''));
     }
     setNow(Date.now());
-  }, [client]);
+  }, [client, loadLayout]);
 
   useEffect(() => {
     void load();
-    getLayout(client).then((r) => setPlace(fromServer(r.layout)), () => {});
+    loadLayout();
     const timer = window.setInterval(() => void load(), DASHBOARD_REFRESH_MS);
     const onVis = () => document.visibilityState === 'visible' && void load();
     document.addEventListener('visibilitychange', onVis);
@@ -312,38 +414,72 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVis);
     };
-  }, [client, load]);
+  }, [load, loadLayout]);
+
+  // сеть вернулась — перечитываем; вернулись в окно после входа — проверяем доступ заново
+  const authRef = useRef(authError);
+  authRef.current = authError;
+  useEffect(() => {
+    const onOnline = () => void load();
+    const onFocus = () => authRef.current && void load();
+    window.addEventListener('online', onOnline);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [load]);
 
   useEffect(() => () => window.clearTimeout(undoTimer.current), []);
+
+  /** 401 на любом действии: показываем «Нет доступа» с кнопкой «Войти», окна убираем. */
+  const onAuth = () => {
+    setAuthError(true);
+    setHistory(null);
+  };
+  const failed = (e: unknown, text: string) => {
+    if (e instanceof RedHeadAuthError) onAuth();
+    else toast(text, { variant: 'error' });
+  };
 
   // ---------- действия ----------
   const onMode = async (next: RedHeadMode) => {
     const prev = mode;
     setModeState(next); // капля едет сразу, сервер догоняет
+    const done = beginMutation();
     try {
       const r = await setMode(client, next);
       setModeState(r.mode);
-      void load();
     } catch (e) {
       setModeState(prev);
-      toast(apiError(e instanceof Error ? e.message : ''), { variant: 'error' });
+      failed(e, apiError(e instanceof Error ? e.message : ''));
+    } finally {
+      done();
+      void load();
     }
   };
 
   const onMute = async (next: 'on' | 'day' | 'forever') => {
     const prev = data?.mute;
     setData((d) => (d ? { ...d, mute: { state: next, label: next === 'day' ? 'до конца дня' : next === 'on' ? 'Включены' : 'Выключены' } } : d));
+    const done = beginMutation();
     try {
       const r = await setMute(client, next === 'on' ? 'off' : next);
       setData((d) => (d ? { ...d, mute: r.mute } : d));
       toast(r.mute.state === 'on' ? 'Напоминания снова включены' : `RedHead молчит ${r.mute.state === 'day' ? r.mute.label : 'до включения'}`);
     } catch (e) {
       setData((d) => (d ? { ...d, mute: prev } : d));
-      toast(apiError(e instanceof Error ? e.message : ''), { variant: 'error' });
+      failed(e, apiError(e instanceof Error ? e.message : ''));
+    } finally {
+      done();
+      void load();
     }
   };
 
-  const setWater = (w: RedHeadWater) => setData((d) => (d ? { ...d, water: w } : d));
+  const setWater = (w: RedHeadWater) => {
+    loadSeq.current += 1; // запрошенное раньше уже устарело
+    setData((d) => (d ? { ...d, water: w } : d));
+  };
 
   // ref, а не только state: двойное касание успевало отправить два запроса до перерисовки
   // (в базе две записи по 250 мл в одну секунду, баг из бота 14.12.2026)
@@ -352,19 +488,21 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
     if (waterBusy || waterLock.current) return;
     waterLock.current = true;
     setWaterBusy(true);
+    const done = beginMutation();
     try {
       const r = await addWater(client, 250);
       setWater(r.water);
       clearNativeWaterReminder();
-      void load(); // и всё остальное с сервера — вдруг ответ пришёл позже других обновлений
       setNow(Date.now());
       window.clearTimeout(undoTimer.current);
       setUndo({ id: r.undo_id, text: 'Записано +250 мл' });
       undoTimer.current = window.setTimeout(() => setUndo(null), UNDO_MS);
     } catch (e) {
-      toast(apiError(e instanceof Error ? e.message : '', 0) || 'Не удалось записать воду', { variant: 'error' });
-      void load(); // запрос мог дойти до сервера, а ответ — потеряться: показываем, что записано
+      failed(e, apiError(e instanceof Error ? e.message : '', 0) || 'Не удалось записать воду');
     } finally {
+      done();
+      // и всё остальное с сервера; при ошибке запрос мог дойти, а ответ — потеряться
+      void load();
       waterLock.current = false;
       setWaterBusy(false);
     }
@@ -375,12 +513,16 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
     const id = undo.id;
     setUndo(null);
     window.clearTimeout(undoTimer.current);
+    const done = beginMutation();
     try {
       const r = await undoWater(client, id);
       setWater(r.water);
       toast('Отменено');
     } catch (e) {
-      toast(apiError(e instanceof Error ? e.message : ''), { variant: 'error' });
+      failed(e, apiError(e instanceof Error ? e.message : ''));
+    } finally {
+      done();
+      void load();
     }
   };
 
@@ -438,6 +580,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
     setPicked(null);
     try {
       await putLayout(client, toServer(place));
+      writeLayoutCache(toServer(place));
     } catch (e) {
       toast(`Раскладка не сохранилась: ${apiError(e instanceof Error ? e.message : '')}`, { variant: 'error' });
     }
@@ -551,13 +694,18 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
               <div className="rh3-thought__sub">На сегодня задач нет</div>
             ) : (
               <ul className="rh3-tasks">
-                {data.tasks.items.map((t, i) => (
+                {data.tasks.items.slice(0, tasksOpen ? undefined : TASKS_SHOWN).map((t, i) => (
                   <li key={`${t.title}-${i}`} className={t.overdue ? 'is-overdue' : undefined}>
                     <span className="rh3-tasks__title">{t.title}</span>
                     <span className="rh3-tasks__due">{taskDue(t)}</span>
                   </li>
                 ))}
               </ul>
+            )}
+            {!data.tasks.error && data.tasks.items.length > TASKS_SHOWN && (
+              <Button variant="ghost" size="sm" aria-expanded={tasksOpen} onClick={toggleTasks}>
+                {tasksOpen ? 'Свернуть' : `Ещё ${data.tasks.items.length - TASKS_SHOWN}`}
+              </Button>
             )}
           </div>
         );
@@ -602,7 +750,9 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
 
   // ---------- счётчик под режимом ----------
   const days = (n: number) => `${n} ${plural(n, 'день', 'дня', 'дней')}`;
-  const counter = data
+  // на вахте без вахт в календаре «до вахты: нет данных» ни о чём не говорит — не показываем
+  const noCounter = !!data && data.counter.days === null && data.counter.label === 'до вахты' && mode !== 'home';
+  const counter = data && !noCounter
     ? data.counter.days === null
       ? `${data.counter.label}: нет данных календаря`
       : `${data.counter.label} ${days(data.counter.days)}`
@@ -678,7 +828,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
               </>
             ) : (
               <>
-                <span>{counter}</span>
+                {counter && <span>{counter}</span>}
                 {sessionText && <span className={session?.state === 'none' ? 'is-warn' : undefined}>{sessionText}</span>}
               </>
             )}
@@ -707,15 +857,23 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
         </div>
       )}
 
-      {history && <HistoryModal client={client} kind={history} onClose={() => setHistory(null)} onWater={setWater} onChanged={() => void load()} />}
+      {history && <HistoryModal client={client} kind={history} onClose={() => setHistory(null)} onAuth={onAuth} onWater={(w) => {
+        setWater(w);
+        void load();
+      }} onChanged={() => {
+        loadSeq.current += 1;
+        void load();
+      }} />}
 
       {!mealAutoOff && !history && !authError && !editing && data?.meal_due && mealHidden !== `${data.meal_due.day}:${data.meal_due.key}` && (
         <MealPromptModal
           key={`${data.meal_due.day}:${data.meal_due.key}`}
           client={client}
           due={data.meal_due}
+          onAuth={onAuth}
           onDone={() => {
             setMealHidden(`${data.meal_due!.day}:${data.meal_due!.key}`);
+            loadSeq.current += 1;
             void load();
           }}
         />
@@ -726,13 +884,17 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
         !editing &&
         !data?.meal_due &&
         data?.vahta_due &&
-        vahtaHidden !== `${data.vahta_due.check_id}:${data.vahta_due.text}` && (
+        !(vahtaOff?.id === data.vahta_due.check_id && Date.now() - vahtaOff.at < VAHTA_QUIET_MS) && (
           <VahtaPromptModal
             key={`${data.vahta_due.check_id}:${data.vahta_due.text}`}
             client={client}
             due={data.vahta_due}
-            onDone={() => void load()}
-            onHide={() => setVahtaHidden(`${data.vahta_due!.check_id}:${data.vahta_due!.text}`)}
+            onAuth={onAuth}
+            onDone={() => {
+              loadSeq.current += 1;
+              void load();
+            }}
+            onHide={() => dismissVahta(data.vahta_due!.check_id)}
           />
         )}
 
@@ -767,7 +929,8 @@ function MicButton() {
   const release = () => {
     if (!held) return;
     setHeld(false);
-    toast('Голосом — на этапе 3. Пока можно написать в чат справа');
+    // после касания: иначе всплывашка появляется под пальцем и тот же тап её закрывает
+    window.setTimeout(() => toast('Голосом — на этапе 3. Пока можно написать в чат справа'), 350);
   };
   return (
     <button
