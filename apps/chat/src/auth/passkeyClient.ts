@@ -42,7 +42,7 @@ export type RegisterOptions = {
   excludeCredentials: string[];
 };
 
-/** Создаёт ключ на этом устройстве и отправляет его серверу. Вызывать по нажатию. */
+/** Создаёт ключ (Windows Hello или USB-ключ) и отправляет его серверу. Вызывать по нажатию. */
 export async function createPasskey(o: RegisterOptions): Promise<void> {
   const cred = (await navigator.credentials.create({
     publicKey: {
@@ -50,7 +50,7 @@ export async function createPasskey(o: RegisterOptions): Promise<void> {
       rp: { id: o.rpId, name: 'Redline' },
       user: { id: fromB64url(o.user.id), name: o.user.name, displayName: o.user.name },
       pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
-      authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'required', userVerification: 'required' },
+      authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
       excludeCredentials: o.excludeCredentials.map((id) => ({ type: 'public-key' as const, id: fromB64url(id) })),
       attestation: 'none',
     },

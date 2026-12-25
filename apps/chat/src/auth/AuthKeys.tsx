@@ -114,7 +114,7 @@ export function AuthKeys() {
         <span className="rl-label">Ключи входа</span>
         <span className="rlid-muted">{count === null ? '' : `привязано: ${count}`}</span>
       </div>
-      <p className="login__note">Вход без PIN и числа: Windows Hello или отпечаток на этом устройстве</p>
+      <p className="login__note">Вход без PIN и числа: Windows Hello, отпечаток или USB-ключ с PIN</p>
 
       {options ? (
         <Button type="button" variant="primary" size="md" block disabled={busy} onClick={() => void create()}>
