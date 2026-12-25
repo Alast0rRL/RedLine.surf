@@ -841,7 +841,7 @@ async function reloadYandex(token) {
 setInterval(() => {
   const token = readHaToken();
   if (token) reloadYandex(token).catch(() => {});
-}, 6 * 60 * 60 * 1000).unref();
+}, 30 * 60 * 1000).unref();
 
 // имя прибора для сущности: само имя или самое длинное имя, с которого она начинается
 function placeOf(places, name) {
