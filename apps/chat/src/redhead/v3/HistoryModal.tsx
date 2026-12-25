@@ -3,7 +3,7 @@ import type { MatrixClient } from 'matrix-js-sdk';
 import { Button, Icon, Modal, toast } from '../../components/ui';
 import { addWater, apiError, getHistory, sendMessage, sendPhoto, type RedHeadHistory, type RedHeadHistoryKind, type RedHeadItem, type RedHeadWater } from '../api';
 import { clearNativeMealReminder, clearNativeWaterReminder } from '../../lib/native';
-import { useFoodSubmit } from './useFoodSubmit';
+import { payloadKey, useFoodSubmit } from './useFoodSubmit';
 
 /*
  * История еды или воды: нажатие на модуль «Еда» / «Вода» на главном экране RedHead
@@ -103,7 +103,7 @@ export function HistoryModal({
     setFoodBusy(true);
     setAddError(null);
     try {
-      const items = await submit(() => sendMessage(client, value));
+      const items = await submit(payloadKey(value), (id) => sendMessage(client, value, id));
       clearNativeMealReminder();
       toast(items ? firstLine(items) : 'Записано');
       setFoodText('');
@@ -122,7 +122,7 @@ export function HistoryModal({
     setFoodBusy(true);
     setAddError(null);
     try {
-      const items = await submit(() => sendPhoto(client, file));
+      const items = await submit(payloadKey(file), (id) => sendPhoto(client, file, id));
       clearNativeMealReminder();
       toast(items ? firstLine(items) : 'Записано');
       setReload((n) => n + 1);

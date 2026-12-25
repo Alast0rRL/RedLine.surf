@@ -10,7 +10,7 @@ import {
   type RedHeadItem,
   type RedHeadMealDue,
 } from '../api';
-import { useFoodSubmit } from './useFoodSubmit';
+import { payloadKey, useFoodSubmit } from './useFoodSubmit';
 import { clearNativeMealReminder } from '../../lib/native';
 
 /*
@@ -64,20 +64,20 @@ export function MealPromptModal({
     }
   };
 
-  const added = async (send: () => Promise<{ items: RedHeadItem[] }>) => {
-    const items = await submit(send);
+  const added = async (key: string, send: (requestId: string) => Promise<{ items: RedHeadItem[] }>) => {
+    const items = await submit(key, send);
     return items ? firstLine(items) : 'Записано';
   };
 
   const onSend = () => {
     const value = text.trim();
     if (!value) return;
-    void run('send', async () => added(() => sendMessage(client, value)));
+    void run('send', async () => added(payloadKey(value), (id) => sendMessage(client, value, id)));
   };
 
   const onPhoto = (file: File | undefined) => {
     if (!file) return;
-    void run('send', async () => added(() => sendPhoto(client, file)));
+    void run('send', async () => added(payloadKey(file), (id) => sendPhoto(client, file, id)));
   };
 
   const onSnooze = () => void run('snooze', async () => (await mealSnooze(client, due), 'Напомню через 15 минут'));
