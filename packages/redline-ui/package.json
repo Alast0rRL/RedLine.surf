@@ -16,7 +16,8 @@
     "./base.css": "./src/base.css",
     "./components.css": "./src/components.css",
     "./red-lines.css": "./src/red-lines.css",
-    "./red-lines.js": "./src/red-lines.js"
+    "./red-lines.js": "./src/red-lines.js",
+    "./service-menu.css": "./src/service-menu.css"
   },
   "sideEffects": [
     "*.css",

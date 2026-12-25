@@ -1,7 +1,7 @@
 {% set links = [('features', 'Технологии'), ('map', 'Карта'), ('chat', 'Чат'), ('gallery', 'Галерея'), ('start', 'Как зайти'), ('admin', 'Команда')] %}
 <nav class="fixed w-full z-[100] bg-white/70 dark:bg-dark-bg/70 backdrop-blur-md border-b border-gray-200 dark:border-white/5">
     <div class="container mx-auto px-6 py-4 flex justify-between items-center relative">
-        <a href="#top" class="text-2xl font-montserrat font-black text-redline-red tracking-tighter uppercase hover:scale-105 transition">Redline</a>
+        <a id="redline-logo" href="#top" class="text-2xl font-montserrat font-black text-redline-red tracking-tighter uppercase hover:scale-105 transition">Redline</a>
 
         <div class="hidden lg:flex items-center gap-6 lg:gap-10 text-xs font-black uppercase tracking-widest">
             {% for id, label in links %}
@@ -37,3 +37,13 @@
         <a href="https://chat.redline.surf/#/mc" target="_blank" rel="noopener" class="mt-2 inline-flex items-center px-6 py-3 rounded-full bg-redline-red text-white text-sm font-black uppercase tracking-widest hover:brightness-110 hover:-translate-y-0.5 transition-all duration-300">Redline Чат</a>
     </div>
 </dialog>
+
+<script type="module">
+    import { attachServiceMenu } from '/ui/service-menu.js';
+    attachServiceMenu(document.getElementById('redline-logo'), {
+        items: [
+            { id: 'chat', label: 'Redline Чат', hint: 'chat.redline.surf', href: 'https://chat.redline.surf/#/mc' },
+            { id: 'minecraft', label: 'Redline Minecraft', hint: 'minecraft.redline.surf', href: 'https://minecraft.redline.surf', current: true },
+        ],
+    });
+</script>
