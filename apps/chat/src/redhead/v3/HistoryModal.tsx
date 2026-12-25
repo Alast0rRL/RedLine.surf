@@ -255,7 +255,7 @@ export function HistoryModal({
                     type="text"
                     value={foodText}
                     onChange={(e) => setFoodText(e.target.value)}
-                    placeholder="Что съел? Гречка 200 г, котлета…"
+                    placeholder="Что ел?"
                     aria-label="Что ел"
                     disabled={foodBusy}
                     enterKeyHint="send"

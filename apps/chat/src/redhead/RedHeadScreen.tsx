@@ -369,7 +369,7 @@ export function RedHeadScreen() {
             <textarea
               className="rh-compose__input"
               rows={1}
-              placeholder="Напишите RedHead… («помощь» — список команд)"
+              placeholder="Сообщение…"
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={onKeyDown}

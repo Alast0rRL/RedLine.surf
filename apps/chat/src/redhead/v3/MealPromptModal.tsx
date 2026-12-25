@@ -115,7 +115,7 @@ export function MealPromptModal({
           type="text"
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Гречка 200 г, котлета…"
+          placeholder="Что ел?"
           aria-label="Что ел"
           disabled={busy === 'send'}
           enterKeyHint="send"
