@@ -226,6 +226,18 @@ function readTasksOpen(): boolean {
   }
 }
 
+/** Закрытое крестиком окно вахты не всплывает снова по той же проверке 15 минут. */
+const VAHTA_KEY = 'rh.vahtaDismissed';
+const VAHTA_QUIET_MS = 15 * 60_000;
+type Dismissed = { id: number; at: number } | null;
+function readDismissed(): Dismissed {
+  try {
+    return JSON.parse(sessionStorage.getItem(VAHTA_KEY) ?? 'null') as Dismissed;
+  } catch {
+    return null;
+  }
+}
+
 /** Последний dashboard в localStorage: экран сразу рисует прошлые цифры, свежие приходят следом
  *  (иначе при медленной сети секунды видны пустые блоки «…»). Окна еды и вахты из кэша не открываем. */
 const CACHE_KEY = 'rh.dashboard';
@@ -303,8 +315,17 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
   const undoTimer = useRef(0);
   // окно «пора внести еду»: после ответа прячем его сразу, не дожидаясь нового dashboard
   const [mealHidden, setMealHidden] = useState<string | null>(null);
-  // окно цинка/воды на вахте: прячем по ключу «проверка:текст», новый наг (другой текст) откроет снова
-  const [vahtaHidden, setVahtaHidden] = useState<string | null>(null);
+  // окно цинка/воды на вахте: после закрытия та же проверка молчит 15 минут
+  const [vahtaOff, setVahtaOff] = useState<Dismissed>(readDismissed);
+  const dismissVahta = (id: number) => {
+    const next = { id, at: Date.now() };
+    try {
+      sessionStorage.setItem(VAHTA_KEY, JSON.stringify(next));
+    } catch {
+      /* нет места — запомним до перезагрузки */
+    }
+    setVahtaOff(next);
+  };
   // история еды или воды — по нажатию на модуль
   const [history, setHistory] = useState<'food' | 'water' | null>(null);
   // Нажали на уведомление (#/redhead/water, #/redhead/food): открыть нужный раздел. Зависим от объекта
@@ -863,7 +884,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
         !editing &&
         !data?.meal_due &&
         data?.vahta_due &&
-        vahtaHidden !== `${data.vahta_due.check_id}:${data.vahta_due.text}` && (
+        !(vahtaOff?.id === data.vahta_due.check_id && Date.now() - vahtaOff.at < VAHTA_QUIET_MS) && (
           <VahtaPromptModal
             key={`${data.vahta_due.check_id}:${data.vahta_due.text}`}
             client={client}
@@ -873,7 +894,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
               loadSeq.current += 1;
               void load();
             }}
-            onHide={() => setVahtaHidden(`${data.vahta_due!.check_id}:${data.vahta_due!.text}`)}
+            onHide={() => dismissVahta(data.vahta_due!.check_id)}
           />
         )}
 

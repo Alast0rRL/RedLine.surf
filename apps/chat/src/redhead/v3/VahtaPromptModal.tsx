@@ -8,7 +8,7 @@ import { RedHeadAuthError, apiError, doAction, type RedHeadItem, type RedHeadVah
  * Окно подтверждения цинка/воды на вахте поверх экрана RedHead. Сервер отдаёт открытую проверку
  * (vahta_due в /mari/dashboard) после того, как наг уже ушёл в ленту; действия те же, что и у кнопок
  * в ленте (vn:took / vn:drink / vn:skip). item_id = 0 — нажатие вне ленты, сервер сам найдёт запись.
- * Крестик/Esc просто прячет окно до следующего напоминания (новый текст — снова покажем).
+ * Крестик/Esc прячет окно: та же проверка не всплывает 15 минут (ответить можно в чате).
  */
 
 const errText = (e: unknown) => apiError(e instanceof Error ? e.message : '', 0);
