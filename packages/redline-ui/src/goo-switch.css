@@ -11,19 +11,14 @@
   isolation: isolate;
   touch-action: pan-y;
 }
-.rl-goo__defs { position: absolute; width: 0; height: 0; }
-/* слой капель: фильтр «слипает» их в одну жидкость; текст вкладок над ним и не размывается */
+/* слой капли; текст вкладок над ним */
 .rl-goo__goo { position: absolute; inset: 3px 0; z-index: 0; pointer-events: none; }
 .rl-goo__blob {
   position: absolute; top: 0; left: 0; height: 100%;
   border-radius: 999px; background: var(--rl-red-500); transform-origin: center;
 }
-/* капля = два круга-конца + середина 100px, растянутая scaleX */
-.rl-goo__blob--l, .rl-goo__blob--r { aspect-ratio: 1; width: auto; }
-.rl-goo__blob--m { width: 100px; border-radius: 0; transform-origin: 0 50%; }
-.rl-goo__blob--l, .rl-goo__blob--m, .rl-goo__blob--r { will-change: transform; }
-.rl-goo__blob--drop { top: 50%; width: 16px; height: 16px; margin-top: -8px; opacity: 0; }
-.rl-goo__blob--drop + .rl-goo__blob--drop { width: 11px; height: 11px; margin-top: -5.5px; }
+/* капля — одна таблетка: ширину и сдвиг задаёт goo-switch.js */
+.rl-goo__pill { width: 34px; will-change: transform, width; }
 /* мягкое свечение под каплей: ярче, пока она в движении */
 .rl-goo__glow {
   position: absolute; top: 50%; left: 0; width: 80px; height: 44px; margin-top: -18px; z-index: -1;

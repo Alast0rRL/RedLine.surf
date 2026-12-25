@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Redline Home</title>
   <link rel="stylesheet" href="/ui/index.css">
+  <link rel="stylesheet" href="/ui/goo-switch.css?v=20261226">
   <link rel="stylesheet" href="/ui/service-menu.css?v=20261225b">
   <link rel="stylesheet" href="/ui/fonts/logo.css">
   <link rel="stylesheet" href="./home.css?v=20261222u">
@@ -273,7 +274,7 @@
   </div>
 
   <script type="module" src="/ui/index.js"></script>
-  <script type="module">import { gooSwitch } from '/ui/goo-switch.js'; gooSwitch(document.querySelector('.home-tabs'));</script>
+  <script type="module">import { gooSwitch } from '/ui/goo-switch.js?v=20261226'; gooSwitch(document.querySelector('.home-tabs'));</script>
   <script type="module">
     import { attachServiceMenu } from '/ui/service-menu.js?v=20261225b';
     attachServiceMenu(document.getElementById('redline-logo'), {
