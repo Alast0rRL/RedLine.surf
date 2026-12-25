@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<title>Трансляция</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  video { position: fixed; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+  p { position: fixed; top: 48%; width: 100%; margin: 0; text-align: center; color: #888; font: 24px sans-serif; }
+</style>
+</head>
+<body>
+<video autoplay playsinline></video>
+<p hidden>Трансляция закончена</p>
+<script>
+const s = encodeURIComponent(new URLSearchParams(location.search).get('s') || '');
+const video = document.querySelector('video');
+const pc = new RTCPeerConnection({ iceServers: [] });
+let over = false;
+
+function end() {
+  if (over) return;
+  over = true;
+  video.srcObject = null;
+  pc.close();
+  document.querySelector('p').hidden = false;
+}
+
+const fallback = new MediaStream();
+pc.ontrack = (e) => {
+  const stream = e.streams[0] || (fallback.addTrack(e.track), fallback);
+  if (video.srcObject !== stream) video.srcObject = stream;
+  video.play().catch(() => { video.muted = true; video.play().catch(() => {}); });
+};
+pc.onconnectionstatechange = () => {
+  if (pc.connectionState === 'failed' || pc.connectionState === 'closed') end();
+};
+
+function gathered() {
+  return new Promise((resolve) => {
+    if (pc.iceGatheringState === 'complete') return resolve();
+    pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') resolve(); });
+    setTimeout(resolve, 3000);
+  });
+}
+
+async function start() {
+  const res = await fetch('/offer?s=' + s, { cache: 'no-store' });
+  if (!res.ok) throw new Error('offer');
+  await pc.setRemoteDescription(await res.json());
+  await pc.setLocalDescription(await pc.createAnswer());
+  await gathered();
+  pc.getReceivers().forEach((r) => { if ('jitterBufferTarget' in r) r.jitterBufferTarget = 200; });
+  const sent = await fetch('/answer?s=' + s, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'answer', sdp: pc.localDescription.sdp }),
+  });
+  if (!sent.ok) throw new Error('answer');
+}
+
+async function alive() {
+  if (over) return;
+  try {
+    const res = await fetch('/alive?s=' + s, { cache: 'no-store' });
+    if (res.status === 404) return end();
+  } catch (e) {}
+  setTimeout(alive, 3000);
+}
+
+start().catch(end);
+alive();
+</script>
+</body>
+</html>

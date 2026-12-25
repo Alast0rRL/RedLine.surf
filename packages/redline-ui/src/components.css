@@ -145,7 +145,7 @@ textarea.rl-input { resize: vertical; min-height: 6rem; }
 /* ============ Card ============ */
 .rl-card {
   padding: var(--rl-space-6);
-  border: 1px solid var(--rl-color-border);
+  border: 1px solid var(--rl-color-border-card);
   border-radius: var(--rl-radius-xl);
   background: var(--rl-color-surface-glass);
   backdrop-filter: blur(var(--rl-blur-md));
@@ -403,3 +403,140 @@ textarea.rl-input { resize: vertical; min-height: 6rem; }
   .rl-skeleton { animation: none; }
   .rl-btn--primary:hover { translate: none; }
 }
+
+/* ============ Tabs (переключатель вкладок) ============ */
+.rl-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--rl-color-border);
+  border-radius: var(--rl-radius-full);
+  background: var(--rl-color-surface-glass);
+}
+.rl-tab {
+  height: 36px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: var(--rl-radius-full);
+  background: transparent;
+  color: var(--rl-color-text-muted);
+  font-family: var(--rl-font-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.3s, color 0.3s;
+}
+.rl-tab:hover {
+  color: var(--rl-color-text);
+}
+.rl-tab[aria-selected="true"] {
+  background: var(--rl-red-500);
+  color: #fff;
+  box-shadow: 0 8px 24px rgb(var(--rl-red-500-rgb) / 0.35);
+}
+
+/* ============ Nav (шапка сайта, как на minecraft.redline.surf) ============ */
+.rl-nav {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  width: 100%;
+  background: rgb(var(--rl-color-bg-rgb) / 0.7);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--rl-color-border);
+}
+.rl-nav--fixed { position: fixed; left: 0; right: 0; }
+.rl-nav__inner {
+  max-width: 1920px;
+  margin: 0 auto;
+  padding: 16px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+.rl-nav__logo {
+  margin: 0;
+  font-family: var(--rl-font-display);
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 900;
+  letter-spacing: -0.05em;
+  text-transform: uppercase;
+  color: var(--rl-red-500);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: transform 0.2s var(--rl-ease-standard);
+}
+.rl-nav__logo:hover { transform: scale(1.05); }
+.rl-nav__logo > span { color: var(--rl-color-text); }
+.rl-nav__links {
+  display: flex;
+  align-items: center;
+  gap: 40px;
+}
+.rl-nav__link {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font-family: var(--rl-font-body);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-decoration: none;
+  color: var(--rl-color-text);
+  white-space: nowrap;
+  transition: color 0.2s var(--rl-ease-standard);
+}
+.rl-nav__link:hover,
+.rl-nav__link.is-active,
+.rl-nav__link[aria-current="page"],
+.rl-nav__link[aria-selected="true"] { color: var(--rl-red-500); }
+.rl-nav__link:focus-visible { outline: 2px solid var(--rl-red-500); outline-offset: 4px; border-radius: 4px; }
+.rl-nav__cta {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 20px;
+  border-radius: 9999px;
+  background: var(--rl-red-500);
+  color: #fff;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: filter 0.2s var(--rl-ease-standard), transform 0.2s var(--rl-ease-standard);
+}
+.rl-nav__cta:hover { filter: brightness(1.1); transform: translateY(-2px); }
+.rl-nav__icon-btn {
+  appearance: none;
+  border: 0;
+  cursor: pointer;
+  padding: 8px;
+  width: 36px;
+  height: 36px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--rl-gray-100);
+  color: var(--rl-color-text);
+  transition: transform 0.2s var(--rl-ease-standard);
+}
+.dark .rl-nav__icon-btn,
+[data-theme="dark"] .rl-nav__icon-btn { background: rgb(255 255 255 / 0.05); color: #eab308; }
+.rl-nav__icon-btn:hover { transform: rotate(12deg); }
+.rl-nav__icon-btn:focus-visible { outline: 2px solid var(--rl-red-500); outline-offset: 2px; }
+.rl-nav__icon-btn .rl-nav__icon-sun { display: none; }
+.dark .rl-nav__icon-btn .rl-nav__icon-sun,
+[data-theme="dark"] .rl-nav__icon-btn .rl-nav__icon-sun { display: block; }
+.dark .rl-nav__icon-btn .rl-nav__icon-moon,
+[data-theme="dark"] .rl-nav__icon-btn .rl-nav__icon-moon { display: none; }

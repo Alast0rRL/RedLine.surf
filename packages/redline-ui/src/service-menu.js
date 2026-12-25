@@ -1,7 +1,9 @@
 /**
  * Меню сервисов Redline с логотипа.
  * Наведение мыши (~350 мс), удержание кнопки/долгое нажатие (~450 мс), клавиатура.
- * Подключение: const detach = attachServiceMenu(anchor, { items: [...] });
+ * Подключение: const detach = attachServiceMenu(anchor, { items: [...], header });
+ * header — шапка сайта: меню выезжает из её нижней границы и берёт её фон.
+ * item.logo — логотип сервиса как на его сайте: [{ text, accent }] (accent — красная часть).
  */
 const HOVER_OPEN = 350;
 const HOLD_OPEN = 450;
@@ -10,7 +12,7 @@ const MOVE_CANCEL = 10;
 
 let active = null;
 
-export function attachServiceMenu(anchor, { items = [] } = {}) {
+export function attachServiceMenu(anchor, { items = [], header = null } = {}) {
   let detached = false;
   let opened = false;
   let overAnchor = false;
@@ -45,11 +47,13 @@ export function attachServiceMenu(anchor, { items = [] } = {}) {
   menu.setAttribute('role', 'menu');
   menu.setAttribute('aria-label', 'Сервисы Redline');
   menu.dataset.state = 'closed';
+  if (header) menu.classList.add('rl-svcmenu--header');
 
   const menuItems = items.map((item) => {
     const isLink = typeof item.href === 'string' && item.href.length > 0;
     const el = document.createElement(isLink ? 'a' : 'button');
     el.className = 'rl-svcmenu__item';
+    if (item.separated) el.classList.add('rl-svcmenu__item--separated');
     el.setAttribute('role', 'menuitem');
     el.tabIndex = -1;
     if (isLink) {
@@ -63,8 +67,19 @@ export function attachServiceMenu(anchor, { items = [] } = {}) {
     }
 
     const label = document.createElement('span');
-    label.className = 'rl-svcmenu__label';
-    label.textContent = item.label;
+    if (Array.isArray(item.logo) && item.logo.length) {
+      label.className = 'rl-svcmenu__logo';
+      label.setAttribute('aria-label', item.label || item.logo.map((p) => p.text).join(''));
+      for (const part of item.logo) {
+        const span = document.createElement('span');
+        if (part.accent) span.className = 'rl-svcmenu__accent';
+        span.textContent = part.text;
+        label.append(span);
+      }
+    } else {
+      label.className = 'rl-svcmenu__label';
+      label.textContent = item.label;
+    }
     el.append(label);
     if (item.hint) {
       const hint = document.createElement('span');
@@ -105,7 +120,66 @@ export function attachServiceMenu(anchor, { items = [] } = {}) {
     cancelGesture();
   }
 
+  // Цвет шапки без прозрачности: меню не просвечивает.
+  function opaque(color) {
+    const m = /rgba?\(([^)]+)\)/.exec(color || '');
+    if (!m) return '';
+    const p = m[1].split(/[\s,/]+/).filter(Boolean).slice(0, 3);
+    return `rgb(${p.join(', ')})`;
+  }
+
+  function positionUnderHeader() {
+    const r = anchor.getBoundingClientRect();
+    const h = header.getBoundingClientRect();
+    const cs = getComputedStyle(header);
+    const vw = document.documentElement.clientWidth;
+    const w = menu.offsetWidth;
+    // Логотипы в меню — того же размера, что логотип шапки (на телефоне он меньше).
+    const logo = getComputedStyle(anchor);
+    menu.style.setProperty('--rl-svcmenu-logo-size', logo.fontSize);
+    menu.style.setProperty('--rl-svcmenu-logo-lh', logo.lineHeight);
+    // Текст логотипов в меню стоит ровно под логотипом шапки.
+    menu.style.left = '0px';
+    const text = menu.querySelector('.rl-svcmenu__logo, .rl-svcmenu__label');
+    const offset = text ? text.getBoundingClientRect().left - menu.getBoundingClientRect().left : 0;
+    const left = Math.max(0, Math.min(r.left - offset, vw - w));
+    menu.style.left = `${left}px`;
+    // Нижняя граница меню в закрытом виде лежит ровно на линии шапки и при открытии уезжает вниз.
+    const line = parseFloat(cs.borderBottomWidth) || 0;
+    menu.style.top = `${Math.round(h.bottom - line)}px`;
+    menu.style.setProperty('--rl-svcmenu-bg', opaque(cs.backgroundColor));
+    // Высота открытого меню: меряем без анимации, затем возвращаем прежнее состояние.
+    const state = menu.dataset.state;
+    menu.style.transition = 'none';
+    menu.dataset.state = 'open';
+    menu.style.height = 'auto';
+    // Шаг между логотипами: от логотипа шапки до первого пункта столько же, сколько между пунктами.
+    // Если шапка высокая (на телефоне под логотипом ещё ряд кнопок), шаг не раздуваем.
+    menu.style.gap = '';
+    const logos = menu.querySelectorAll('.rl-svcmenu__logo');
+    if (logos.length > 1) {
+      const a = anchor.getBoundingClientRect();
+      const r0 = logos[0].getBoundingClientRect();
+      const r1 = logos[1].getBoundingClientRect();
+      const toFirst = r0.top - a.bottom;
+      const between = r1.top - r0.bottom;
+      const gap = (parseFloat(getComputedStyle(menu).rowGap) || 0) + toFirst - between;
+      if (gap >= 0 && gap <= 40) menu.style.gap = `${gap}px`;
+    }
+    const full = menu.offsetHeight;
+    menu.style.height = '';
+    menu.dataset.state = state;
+    void menu.offsetHeight;
+    menu.style.transition = '';
+    menu.style.setProperty('--rl-svcmenu-h', `${full}px`);
+    menu.style.setProperty('--rl-svcmenu-border', cs.borderBottomColor);
+  }
+
   function position() {
+    if (header) {
+      positionUnderHeader();
+      return;
+    }
     const r = anchor.getBoundingClientRect();
     const vw = document.documentElement.clientWidth;
     const vh = document.documentElement.clientHeight;
@@ -129,9 +203,10 @@ export function attachServiceMenu(anchor, { items = [] } = {}) {
     if (active && active !== api) active.close();
     active = api;
     opened = true;
+    if (header) position();
     menu.dataset.state = 'open';
     anchor.setAttribute('aria-expanded', 'true');
-    position();
+    if (!header) position();
   }
 
   function close(restoreFocus = false) {

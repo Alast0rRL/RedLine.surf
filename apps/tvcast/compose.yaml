@@ -1,0 +1,16 @@
+# Redline tvcast: экран ноутбука на телевизоре. 8795 — только локальная сеть (для телевизора), 8796 — только для Home.
+services:
+  redline-tvcast:
+    build:
+      context: ./
+    image: redline-tvcast:local
+    container_name: redline-tvcast
+    restart: unless-stopped
+    environment:
+      LAN_PORT: "8795"
+      CONTROL_PORT: "8796"
+      LAN_BASE: "http://192.168.31.197:8795"
+      TVS: "kitchen=192.168.31.216,bedroom=192.168.31.200"
+    ports:
+      - "192.168.31.197:8795:8795"
+      - "127.0.0.1:8796:8796"

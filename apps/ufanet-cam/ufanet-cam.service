@@ -1,0 +1,20 @@
+[Unit]
+Description=Ufanet camera proxy
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ufanet-cam
+WorkingDirectory=/opt/ufanet-cam
+Environment=UFANET_CAM_STATE=/var/lib/ufanet-cam/tokens.json
+ExecStart=/usr/bin/python3 -m ufanet_cam run --host 127.0.0.1 --port 8790
+Restart=on-failure
+StateDirectory=ufanet-cam
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

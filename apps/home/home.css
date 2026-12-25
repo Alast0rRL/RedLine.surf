@@ -1,0 +1,1500 @@
+/* ============ Redline Home Dashboard ============ */
+
+:root {
+  --home-gap: 20px;
+  --home-padding: 24px 28px;
+  --home-nav-h: 69px;
+  --home-max-w: 1920px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  height: 100%;
+  margin: 0;
+  font-family: var(--rl-font-body);
+  background: var(--rl-color-bg);
+  color: var(--rl-color-text);
+  overflow: hidden;
+}
+
+@media (max-width: 1099px) {
+  html, body { overflow: auto; }
+}
+
+rl-red-lines {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.home {
+  position: relative;
+  z-index: 1;
+  height: calc(100vh - var(--home-nav-h));
+  display: grid;
+  grid-template-rows: 1fr;
+  gap: var(--home-gap);
+  padding: var(--home-padding);
+  max-width: var(--home-max-w);
+  margin: 0 auto;
+  box-sizing: border-box;
+  min-height: 0;
+}
+
+@media (max-width: 1099px) {
+  .home {
+    height: auto;
+    min-height: 100vh;
+    grid-template-rows: auto;
+    padding: var(--rl-space-4) var(--rl-space-5);
+  }
+}
+
+/* ============ Шапка: nav из redline-ui, локальные добавки ============ */
+.home-nav__right { display: flex; align-items: center; gap: 20px; }
+.home-clock { display: flex; flex-direction: column; align-items: flex-end; line-height: 1; }
+.home-clock__time {
+  font-family: var(--rl-font-display);
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--rl-color-text);
+}
+.home-clock__date {
+  margin-top: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--rl-color-text-muted);
+}
+
+/* ============ Panels ============ */
+.home-panels {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (max-width: 1099px) {
+  .home-panels { overflow: visible; }
+}
+
+.home-panel {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  grid-auto-rows: 1fr;
+  gap: var(--home-gap);
+  min-height: 0;
+  overflow: auto;
+}
+
+.home-panel[hidden] { display: none !important; }
+
+@media (min-width: 1100px) {
+  .home-panel {
+    height: 100%;
+    min-height: 0;
+  }
+  /* Строки по содержимому: высоту ряда задают погода и «Состояние», камера и RedHead подстраиваются (без пустых хвостов) */
+  /* Главная — ровно один экран: камера слева на всю высоту, справа погода/состояние/комната и RedHead/проекты */
+  .home-panel[data-panel="main"] { grid-template-rows: max-content max-content minmax(0, 1fr) max-content; overflow: hidden; }
+  .home-panel[data-panel="main"] .home-card--span { overflow: hidden; }
+  .home-panel[data-panel="monitor"] { grid-template-rows: 1fr 1fr; }
+  .home-panel[data-panel="smart"] { grid-template-rows: auto 1fr 1fr; }
+}
+
+@media (max-width: 1099px) {
+  .home-panel {
+    grid-template-columns: 1fr;
+    grid-auto-rows: auto;
+    gap: var(--rl-space-4);
+    overflow: visible;
+    position: static;
+  }
+  .home-panel[hidden] { display: none; }
+}
+
+/* ============ Cards ============ */
+.home-card {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 20px 22px;
+}
+
+@media (max-width: 1099px) {
+  .home-card { grid-column: 1 / -1 !important; grid-row: auto !important; }
+}
+
+.home-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+  gap: var(--rl-space-2);
+}
+.home-card__title {
+  margin: 0;
+  font-family: var(--rl-font-display);
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--rl-color-text);
+  position: relative;
+  padding-left: 20px;
+}
+.home-card__title::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--rl-red-500);
+  box-shadow: 0 0 8px rgb(var(--rl-red-500-rgb) / 0.6);
+}
+
+.home-card__actions {
+  display: flex;
+  padding-top: 10px;
+  gap: var(--rl-space-2);
+  margin-top: auto;
+}
+
+/* ============ Camera Card ============ */
+.home-camera {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  background: #000;
+  border-radius: 16px;
+  overflow: hidden;
+  background-image: radial-gradient(ellipse at center, rgb(var(--rl-red-500-rgb) / 0.08) 0%, transparent 70%);
+}
+.home-camera__placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--rl-color-text-muted);
+  font-size: 14px;
+  pointer-events: none;
+}
+.home-camera__img, .home-camera__video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; background: #000; }
+.home-camera__video { opacity: 0; transition: opacity .3s; }
+.home-camera.is-video .home-camera__video { opacity: 1; }
+/* Камера в пропорциях самой камеры (Уфанет — 4:3), во всю ширину карточки: без узкой полосы и без обрезки */
+/* высота через ширину карточки (cqw): aspect-ratio в авто-строках сетки не растягивает карточку */
+.home-card:has(> .home-camera) { container-type: inline-size; min-height: max-content; }
+.home-camera { flex: none; width: 100%; height: min(calc(100cqw * var(--cam-hw, .75)), max(240px, calc(100dvh - 380px))); min-height: 0; }
+.home-camera:fullscreen { width: 100vw; height: 100vh; border-radius: 0; }
+.home-camera__ctl { position: absolute; right: 10px; bottom: 10px; z-index: 2; display: flex; gap: 8px; }
+.home-camera:not(.is-video) .home-camera__ctl { display: none; }
+.home-camera__btn {
+  width: 40px; height: 40px; display: grid; place-items: center; padding: 0; cursor: pointer;
+  border-radius: 999px; border: 1px solid rgba(255,255,255,.18); color: #fff;
+  background: rgba(10,10,12,.6); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  transition: background .15s, border-color .15s;
+}
+.home-camera__btn:hover, .home-camera__btn:focus-visible { background: rgb(var(--rl-red-500-rgb) / .85); border-color: transparent; outline: none; }
+.home-camera__login {
+  position: absolute; inset: 0; z-index: 1;
+  display: flex; flex-direction: column; gap: 10px; justify-content: center;
+  width: 100%; max-width: 320px; margin: auto; padding: 16px; box-sizing: border-box;
+  overflow: auto; pointer-events: auto;
+}
+.home-camera__login[hidden] { display: none; }
+.home-camera__login .rl-input { width: 100%; box-sizing: border-box; }
+.home-camera__login-title { margin: 0; font-weight: 600; color: #fff; }
+.home-camera__login-note, .home-camera__login-msg { margin: 0; font-size: 12px; color: var(--rl-color-text-muted); }
+
+.home-live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--rl-radius-full);
+  background: rgb(var(--rl-red-500-rgb) / 0.15);
+  color: var(--rl-red-500);
+  font-family: var(--rl-font-display);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.home-live-badge__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--rl-red-500);
+  animation: home-pulse 1.5s ease-in-out infinite;
+}
+@keyframes home-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.5; transform: scale(0.8); }
+}
+
+/* ============ Weather Card (3 города) ============ */
+.home-weather {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.home-weather__city { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.home-weather__name {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--rl-color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.home-weather__temp {
+  font-family: var(--rl-font-display);
+  font-size: 34px;
+  font-weight: 900;
+  line-height: 1.1;
+  color: var(--rl-color-text);
+}
+.home-weather__desc {
+  font-size: 12px;
+  color: var(--rl-color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.home-weather__hourly {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 6px;
+}
+.home-weather__hour {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 2px;
+  background: var(--rl-color-fill);
+  border-radius: var(--rl-radius-md);
+  font-size: 10px;
+  min-width: 0;
+}
+.home-weather__hour-time { font-weight: 700; color: var(--rl-color-text); }
+.home-weather__hour-temp { color: var(--rl-color-text-muted); }
+.home-weather__hour-icon { font-size: 13px; line-height: 1; }
+
+/* ============ Room Card ============ */
+.home-room {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.home-room__metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.home-room__metric { text-align: center; }
+.home-room__value {
+  font-family: var(--rl-font-display);
+  font-size: 36px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--rl-color-text);
+}
+.home-room__label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--rl-color-text-muted);
+  margin-top: 4px;
+}
+.home-room__bar-wrap {
+  height: 6px;
+  background: var(--rl-color-fill);
+  border-radius: var(--rl-radius-full);
+  overflow: hidden;
+}
+.home-room__bar {
+  height: 100%;
+  width: var(--fill, 0%);
+  background: linear-gradient(90deg, var(--rl-red-500), var(--rl-red-400));
+  border-radius: var(--rl-radius-full);
+  transition: width 0.5s var(--rl-ease-out-expo);
+}
+.home-room__note {
+  margin: 0;
+  font-size: 11px;
+  color: var(--rl-color-text-muted);
+  text-align: center;
+}
+
+/* ============ RedHead Card ============ */
+.home-redhead { display: flex; flex-direction: column; gap: 14px; }
+.home-redhead__item { display: flex; flex-direction: column; gap: 6px; }
+.home-redhead__label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--rl-color-text-muted);
+}
+.home-redhead__progress-wrap {
+  height: 8px;
+  background: var(--rl-color-fill);
+  border-radius: var(--rl-radius-full);
+  overflow: hidden;
+}
+.home-redhead__progress {
+  height: 100%;
+  background: linear-gradient(90deg, var(--rl-red-500), var(--rl-red-400));
+  border-radius: var(--rl-radius-full);
+  transition: width 0.5s var(--rl-ease-out-expo);
+}
+.home-redhead__progress-text {
+  font-size: 12px;
+  color: var(--rl-color-text-muted);
+  text-align: right;
+}
+.home-redhead__circles {
+  display: flex;
+  gap: 6px;
+}
+.home-redhead__circle {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid var(--rl-color-border-strong);
+  background: var(--rl-color-surface);
+  transition: all 0.2s var(--rl-ease-standard);
+}
+.home-redhead__circle.filled {
+  background: var(--rl-red-500);
+  border-color: var(--rl-red-500);
+  box-shadow: 0 0 8px rgb(var(--rl-red-500-rgb) / 0.5);
+}
+.home-redhead__reminders {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.home-redhead__reminders li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+}
+.home-redhead__reminders time {
+  font-family: var(--rl-font-display);
+  font-weight: 900;
+  color: var(--rl-color-text);
+  white-space: nowrap;
+}
+.home-redhead__reminders span { color: var(--rl-color-text-muted); }
+.home-redhead__reminders li.is-overdue span { color: var(--rl-red-400); }
+.home-redhead [hidden] { display: none !important; }
+.home-redhead { gap: 10px; min-height: 0; }
+.home-redhead__body { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.home-redhead__phrase,
+.home-redhead__counter { margin: 0; font-size: 12px; color: var(--rl-color-text-muted); }
+.home-redhead__err { margin: 0; font-size: 12px; color: var(--rl-red-400); }
+.home-redhead__vahta {
+  margin: 0;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: var(--rl-radius-md, 8px);
+  background: rgb(var(--rl-red-500-rgb) / 0.15);
+  border: 1px solid rgb(var(--rl-red-500-rgb) / 0.4);
+  color: var(--rl-color-text);
+}
+.home-redhead__row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.home-redhead__row .home-redhead__progress-text { text-align: left; }
+.home-redhead__reminders li { min-width: 0; }
+.home-redhead__reminders li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-redhead__reminders li span.home-redhead__due { flex: none; color: var(--rl-red-400); font-size: 11px; }
+@media (max-height: 800px) {
+  .home-redhead__reminders li:nth-child(n+3) { display: none; }
+}
+
+/* ============ Apps Row ============ */
+.home-apps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr); /* 4 проекта: Облако, Фото, Obsidian, DvAI — один ровный ряд */
+  gap: 14px;
+  margin-top: 4px;
+  flex: 1;
+  min-height: 0;
+}
+
+.home-app {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 100%;
+  padding: 12px;
+  border: 1px solid var(--rl-color-border);
+  border-radius: var(--rl-radius-xl);
+  background: var(--rl-color-surface-glass);
+  text-decoration: none;
+  color: var(--rl-color-text);
+  transition:
+    border-color 0.3s var(--rl-ease-standard),
+    transform 0.3s var(--rl-ease-out-expo),
+    box-shadow 0.3s var(--rl-ease-standard);
+}
+.home-app:hover {
+  border-color: var(--rl-red-500);
+  transform: translateY(-3px);
+  box-shadow: 0 12px 32px rgb(var(--rl-red-500-rgb) / 0.25);
+}
+.home-app__icon {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--rl-color-border);
+  border-radius: 14px;
+  background: var(--rl-color-surface);
+  font-size: 20px;
+}
+.home-app__name {
+  font-family: var(--rl-font-display);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-align: center;
+  color: var(--rl-color-text-muted);
+}
+.home-app:hover .home-app__name { color: var(--rl-red-500); }
+
+/* ============ Status Card ============ */
+.home-status {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.home-status li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.home-status li > span:first-child { flex: 1; color: var(--rl-color-text); }
+.home-status__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 8px #22c55e, 0 0 16px rgb(34 197 94 / 0.5);
+  flex-shrink: 0;
+}
+.home-status__text {
+  color: var(--rl-color-text-muted);
+  white-space: nowrap;
+}
+
+/* (smart device styles replaced by 'Умный дом v2' block at end) */
+
+/* ============ Monitor (legacy selectors kept for main tab) ============ */
+.home-services__detail {
+  margin-left: auto;
+  color: var(--rl-color-text-muted);
+  font-size: 11px;
+}
+
+/* ============ Телефон (< 1100px): итоговые правки, без горизонтального скролла ============ */
+@media (max-width: 1099px) {
+  html, body { overflow-x: hidden; max-width: 100%; }
+  body { height: auto; min-height: 100%; overflow-y: visible; }
+
+  .home {
+    padding: 16px;
+    gap: 14px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  /* Шапка: строка 1 — логотип и справа часы/тема; строка 2 — ссылки в ряд */
+  .home-nav { position: static; }
+  .rl-nav__inner { flex-wrap: wrap; padding: 12px 16px; gap: 10px 12px; }
+  .rl-nav__logo { font-size: 22px; order: 1; }
+  .home-nav__right { order: 2; gap: 10px; margin-left: auto; }
+  .rl-nav__cta, .home-clock__date { display: none; }
+  .home-tabs { order: 3; width: 100%; gap: 0; justify-content: space-between; }
+  .home-tab { min-width: 0; padding: 0 6px; font-size: 11px; letter-spacing: 0.04em; }
+
+  /* Панели: одна колонка, карточки по высоте содержимого */
+  .home-panels { min-width: 0; }
+  .home-panel,
+  .home-panel[data-panel="main"],
+  .home-panel[data-panel="monitor"],
+  .home-panel[data-panel="smart"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-auto-rows: auto;
+    gap: 14px;
+    height: auto;
+    min-width: 0;
+  }
+  .home-card {
+    min-width: 0;
+    grid-column: 1 / -1 !important;
+    grid-row: auto !important;
+  }
+
+  .home-card__actions { margin-top: 14px; }
+
+  /* Погода: города в один столбец не нужны — три колонки влезают */
+  .home-weather { gap: 8px; }
+  .home-weather__temp { font-size: 26px; }
+
+  /* Комната: два значения рядом */
+  .home-room__metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-room__value { font-size: 32px; }
+
+  /* Проекты */
+  .home-apps { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .home-app { height: 84px; padding: 6px 4px; gap: 4px; min-width: 0; }
+  .home-app__icon { width: 36px; height: 36px; font-size: 18px; }
+  .home-app__name { font-size: 9px; letter-spacing: 0.04em; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Умный дом: 2 колонки плиток */
+  .home-panel[data-panel="smart"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-panel[data-panel="smart"] .home-card:not(.home-device) { grid-column: 1 / -1 !important; }
+  .home-panel[data-panel="smart"] .home-device {
+    grid-column: auto !important;
+    height: auto;
+    padding: 16px 10px;
+  }
+
+  /* Мониторинг v2: адаптив через own block */
+}
+
+/* Умный дом: статус и сетка устройств из Home Assistant */
+.home-panel[data-panel="smart"] { display: flex; flex-direction: column; gap: 20px; overflow: auto; }
+.home-panel[data-panel="smart"][hidden] { display: none !important; }
+.home-smart__status { padding: 24px; border-radius: 24px; background: var(--rl-color-surface, rgba(255,255,255,.03)); text-align: center; color: var(--rl-color-text-muted); }
+.home-smart__status[hidden] { display: none; }
+.home-smart__status.is-error { color: var(--rl-red-500); }
+.home-smart__link { color: var(--rl-red-500); font-weight: 700; }
+.home-camera__placeholder[hidden] { display: none; }
+/* С формой входа карточке нужно место (на телефоне она низкая) */
+.home-camera:has(.home-camera__login:not([hidden])) { min-height: 440px; }
+
+.home-camera__login button[aria-busy] { opacity: .75; cursor: progress; }
+.home-camera__login button[aria-busy]::before {
+  content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -2px;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+  animation: home-spin .8s linear infinite;
+}
+@keyframes home-spin { to { transform: rotate(360deg); } }
+.home-camera__login-note, .home-camera__login-msg { color: rgba(255,255,255,.78); }
+.home-camera__login-msg { font-size: 13px; min-height: 1.3em; }
+.home-camera__login-msg.is-error { color: #ff8a8a; }
+.home-camera__login-phone { display: flex; flex-direction: column; gap: 8px; }
+.home-camera__login-phone:empty { display: none; }
+.home-camera__login-call { color: #fff; font-size: 18px; text-decoration: underline; white-space: nowrap; }
+.home-camera__login { justify-content: flex-start; }
+
+/* Кнопка видеозвонка на экран дома — ссылка в виде кнопки */
+.home-call-btn { text-decoration: none; }
+
+/* ===== Вход в Уфанет: форма не в рамке 16:9, а карточка растёт по содержимому ===== */
+.home-live-badge.is-off { background: var(--rl-color-surface-glass); color: var(--rl-color-text-muted); }
+.home-live-badge.is-off .home-live-badge__dot { background: currentColor; animation: none; opacity: .6; }
+.home-camera.is-login {
+  flex: none; height: auto; min-height: 0 !important; aspect-ratio: auto !important;
+  overflow: visible; background: transparent; background-image: none;
+  border: 1px solid var(--rl-color-border); padding: 20px 16px;
+  display: flex; justify-content: center;
+}
+.home-camera.is-login .home-camera__login {
+  position: static; inset: auto; overflow: visible; margin: 0;
+  width: 100%; max-width: 340px; padding: 0; gap: 12px; justify-content: flex-start; align-items: stretch;
+}
+.home-camera__login-title { color: var(--rl-color-text); font-family: var(--rl-font-display); font-size: 15px; text-align: center; }
+.home-camera__login-note, .home-camera__login-msg { color: var(--rl-color-text-muted); }
+.home-camera__login-msg:empty { display: none; }
+.home-camera__login-msg.is-error { color: var(--rl-danger-500); }
+.home-camera__login-tabs { align-self: center; }
+.home-camera__login-panel { display: flex; flex-direction: column; gap: 10px; }
+.home-camera__login-panel[hidden] { display: none; }
+.home-camera__login .rl-input { min-height: 2.5rem; padding: 8px 14px; font-size: 14px; }
+.home-camera__login .rl-btn { width: 100%; justify-content: center; }
+.home-camera__login-call { color: var(--rl-red-500); }
+
+/* Кнопки карточки камеры переносятся на узком экране */
+.home-card__actions { flex-wrap: wrap; }
+
+/* «Позвонить домой» в шапке — видна всегда, на телефоне тоже */
+.home-call-cta { gap: 8px; text-decoration: none; }
+.rl-nav__cta.home-call-cta + .rl-nav__cta { background: transparent; color: var(--rl-color-text); border: 1px solid var(--rl-color-border-strong); }
+@media (max-width: 1099px) {
+  .rl-nav__cta.home-call-cta { display: inline-flex !important; padding: 8px 12px; letter-spacing: .04em; }
+}
+@media (max-width: 420px) {
+  .rl-nav__cta.home-call-cta span { display: none; }
+  .rl-nav__cta.home-call-cta { padding: 8px 10px; }
+}
+
+/* Карточка камеры с формой входа не сжимается сеткой Главной: растёт по содержимому, панель прокручивается */
+.home-card:has(.home-camera.is-login) { min-height: max-content; overflow: visible; }
+@media (min-width: 1100px) {
+  .home-panel[data-panel="main"]:has(.home-camera.is-login) { grid-template-rows: max-content max-content max-content; }
+}
+
+/* «Экран сервера» в шапке — как «Redline Чат» (контурная); на телефоне скрыта, как и она */
+.rl-nav__cta.home-screen-cta { background: transparent; color: var(--rl-color-text); border: 1px solid var(--rl-color-border-strong); text-decoration: none; }
+@media (max-width: 1099px) { .rl-nav__cta.home-screen-cta { display: inline-flex !important; padding: 8px 10px; letter-spacing: .04em; } }
+
+.home-call-cta[hidden], .home-call-btn[hidden], .home-screen-cta[hidden] { display: none !important; }
+
+/* Выбор камеры в шапке карточки */
+.home-camera__select {
+  width: auto; min-width: 0; max-width: 60%; min-height: 2.25rem; margin-right: auto;
+  padding: 4px 32px 4px 12px; font-size: 13px; cursor: pointer; appearance: none; -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23e53935' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center;
+}
+.home-camera__select option { color: #111; background: #fff; }
+.home-camera__play {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3;
+  padding: 12px 22px; border-radius: 999px; border: 0; cursor: pointer;
+  background: var(--rl-red-500); color: #fff; font-weight: 700; font-size: 15px;
+}
+/* Карточки не сливаются с фоном: тонкая приглушённая обводка фирменным красным (обе темы) */
+.home-card.rl-card { border-color: var(--rl-color-border-card); box-shadow: 0 1px 0 rgb(var(--rl-red-500-rgb) / .06), 0 8px 24px rgb(0 0 0 / .18); }
+.home-card.rl-card:hover { border-color: var(--rl-color-border-card-hover); }
+/* Архив камеры */
+.home-camera-archive { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.home-camera-archive[hidden] { display: none; }
+.home-camera-archive__label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--rl-color-text-muted); }
+.home-camera-archive__time { width: auto; min-height: 2.25rem; padding: 4px 10px; font-size: 13px; color-scheme: light; }
+[data-theme="dark"] .home-camera-archive__time { color-scheme: dark; }
+.home-camera-archive__quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.home-camera-archive__msg { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--rl-color-text-muted); }
+.home-camera.is-archive .home-camera__ctl { display: none; } /* в архиве — штатные кнопки плеера */
+/* Полный экран: крупная кнопка «Свернуть» */
+.home-camera__exitfs { display: none; }
+.home-camera.is-fs .home-camera__exitfs {
+  display: inline-flex; align-items: center; gap: 8px; position: absolute; top: 16px; right: 16px; z-index: 4;
+  padding: 12px 18px; border-radius: 999px; border: 1px solid rgba(255,255,255,.25); cursor: pointer;
+  background: rgba(10,10,12,.65); color: #fff; font-weight: 700; font-size: 15px;
+}
+.home-camera.is-fs .home-camera__ctl { bottom: 20px; right: 20px; }
+.home-camera.is-pc .home-camera__ctl button:first-child { display: none; } /* у камеры ПК звука нет */
+/* ПК: камера не больше разумной высоты — карточки рядом не растягиваются */
+@media (min-width: 1100px) {
+  .home-camera { height: max(300px, min(calc(100cqw * var(--cam-hw, .75)), calc(100dvh - 440px), 460px)); }
+}
+/* Разделы Главной: «Дом», «Сервер и проекты» */
+.home-section {
+  display: flex; align-items: center; gap: 10px; margin: 4px 0 -4px; padding: 0 4px;
+  font-family: var(--rl-font-display); font-size: 13px; letter-spacing: .14em; text-transform: uppercase;
+  color: var(--rl-color-text-muted);
+}
+.home-section::after { content: ""; flex: 1; height: 1px; background: rgb(var(--rl-red-500-rgb) / .22); }
+@media (max-width: 1099px) { .home-section { grid-column: 1 / -1 !important; grid-row: auto !important; margin-top: 8px; } }
+/* Единые кнопки действий: одинаковая высота, иконка + подпись */
+.home-act { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 2.5rem; padding-inline: 16px; text-decoration: none; }
+.home-act svg { flex: none; }
+.home-act:disabled { opacity: .45; cursor: not-allowed; }
+.home-act.is-on { background: var(--rl-red-500); color: #fff; border-color: transparent; }
+/* Карточка камеры: видео на всю карточку, управление поверх кадра (без «квадрата в квадрате») */
+.home-card--media { padding: 0; position: relative; }
+.home-card--media .home-camera { border-radius: 0; background-color: #000; }
+.home-card--media > .home-card__head {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 5; margin: 0; padding: 12px 14px 28px;
+  background: linear-gradient(rgb(0 0 0 / .72), rgb(0 0 0 / 0)); pointer-events: none;
+}
+.home-card--media > .home-card__head > * { pointer-events: auto; }
+.home-card--media > .home-card__head .home-card__title { color: #fff; }
+.home-card--media .home-camera__select { background-color: rgb(10 10 12 / .55); color: #fff; border-color: rgb(255 255 255 / .2); }
+.home-card--media > .home-card__actions {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; margin: 0; padding: 32px 116px 12px 14px;
+  background: linear-gradient(rgb(0 0 0 / 0), rgb(0 0 0 / .75)); pointer-events: none; flex-wrap: wrap;
+}
+.home-card--media > .home-card__actions > * { pointer-events: auto; }
+.home-card--media .home-act:not(.rl-btn--primary):not(.is-on) { background: rgb(10 10 12 / .55); color: #fff; border-color: rgb(255 255 255 / .2); }
+.home-card--media .home-camera__ctl { z-index: 6; bottom: 12px; right: 14px; }
+.home-card--media .home-camera:not(.is-video) .home-camera__ctl { display: none; }
+.home-card--media .home-camera-archive { margin: 0; padding: 12px 14px 14px; }
+/* Архив открыт — кнопки уходят под видео, чтобы не закрывать шкалу перемотки */
+.home-card--media:has(.home-camera.is-archive) > .home-card__actions { position: static; background: none; padding: 0 14px 14px; }
+/* Вход в Уфанет: всё обычным потоком */
+.home-card--media:has(.home-camera.is-login) { padding: 20px 22px; }
+.home-card--media:has(.home-camera.is-login) > .home-card__head,
+.home-card--media:has(.home-camera.is-login) > .home-card__actions { position: static; background: none; padding: 0; margin: 0 0 14px; }
+.home-card--media:has(.home-camera.is-login) > .home-card__head .home-card__title { color: var(--rl-color-text); }
+@media (max-width: 600px) {
+  .home-card--media > .home-card__actions { padding-right: 104px; gap: 6px; }
+  .home-card--media .home-act:not(.rl-btn--primary) span { display: none; }
+  .home-card--media .home-act:not(.rl-btn--primary) { padding-inline: 10px; }
+}
+/* Значок состояния */
+.home-live-badge.is-img { background: rgb(245 158 11 / .9); color: #111; }
+.home-live-badge.is-arc { background: rgb(255 255 255 / .9); color: #111; }
+.home-live-badge.is-err { background: rgb(var(--rl-red-500-rgb) / .25); color: #ffb4b4; }
+.home-live-badge.is-img .home-live-badge__dot, .home-live-badge.is-arc .home-live-badge__dot { background: currentColor; animation: none; }
+.home-card--media > .home-card__actions { flex-wrap: nowrap; gap: 6px; }
+@media (max-width: 600px) {
+  .home-card--media > .home-card__actions { padding-right: 100px; }
+  .home-card--media .home-act__more { display: none; }
+  .home-card--media .home-act { padding-inline: 12px; }
+}
+/* Вкладки разделов — капля как в Redline Чате (packages/redline-ui goo-switch) */
+.home-tabs { min-width: 330px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
+.home-tab { min-height: 32px; }
+/* Камера на всю высоту левой колонки, кадр 4:3 по центру; кнопки поверх кадра */
+@media (min-width: 1100px) {
+  .home-card--media { display: flex; flex-direction: column; min-height: 0; }
+  .home-card--media .home-camera { flex: 1 1 auto; height: auto !important; min-height: 0; }
+  .home-card--media:has(.home-camera.is-archive) .home-camera { flex-basis: 0; }
+  .home-card--apps .home-apps { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; flex: 1; align-content: center; }
+  .home-card--apps .home-app { height: 92px; padding: 8px 4px; gap: 6px; min-width: 0; }
+  .home-card--apps .home-app__name { font-size: 10px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .home-card--room .home-room { gap: 8px; }
+}
+/* «Состояние» — плотная сетка 2×2: название, точка и значение рядом, без пустоты посередине */
+.home-card--status .home-status { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px; }
+.home-card--status .home-status li > span:first-child { flex: 0 1 auto; font-weight: 600; }
+.home-card--status .home-status__text { margin-left: auto; white-space: nowrap; }
+/* Погода: два значения — день и ночь */
+.home-weather__hour { flex-direction: row; justify-content: center; gap: 6px; font-size: 11px; padding: 5px 4px; }
+/* RedHead: без пустого хвоста — кнопка сразу под содержимым */
+.home-card--span .home-redhead { justify-content: flex-start; gap: 12px; }
+.home-card--span .home-redhead > .rl-btn--block { margin-top: auto; }
+/* Комната без датчика — одна компактная строка */
+.home-card--room:has(#roomTemp:empty), .home-card--room { min-height: 0; }
+.home-card--room .home-room__note:empty { display: none; }
+@media (min-width: 1100px) { .home-card--room .home-room__metrics { margin: 0; } .home-card--room .home-room__value { font-size: 26px; } }
+.home-weather__hour { font-size: 12px; padding: 6px 4px; }
+.home-weather__hour-time { color: var(--rl-color-text-muted); font-weight: 600; }
+.home-weather__hour-temp { color: var(--rl-color-text); font-weight: 700; }
+@media (min-width: 1100px) {
+  .home-card--room .home-room__metrics { gap: 6px; }
+  .home-card--room .home-room__bar-wrap { display: none; }
+  .home-card--status .home-status { gap: 10px 16px; }
+}
+@media (min-width: 1100px) {
+  /* RedHead в широкой карточке: вода, еда, задачи в три колонки — без пустоты */
+  .home-card--span .home-redhead__body { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 18px; align-items: start; }
+  .home-card--span .home-redhead__body > p { grid-column: 1 / -1; }
+  .home-card--span .home-redhead > .rl-btn--block { margin-top: auto; align-self: flex-start; width: auto; }
+}
+/* Невысокий экран (1366×768 и т. п.): RedHead и «Проекты» рядом внизу, чтобы RedHead не обрезался */
+@media (min-width: 1100px) and (max-height: 900px) {
+  .home-panel[data-panel="main"] { grid-template-rows: max-content max-content minmax(0, 1fr) minmax(0, 1fr); }
+  .home-panel[data-panel="main"] > .home-card--span { grid-column: 8 / 11 !important; grid-row: 3 / 5 !important; }
+  .home-panel[data-panel="main"] > .home-card--apps { grid-column: 11 / 13 !important; grid-row: 3 / 5 !important; }
+  .home-card--apps .home-apps { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; align-content: start; }
+  .home-card--apps .home-app { height: 64px; padding: 4px 2px; gap: 3px; }
+  .home-card--apps .home-app__icon { width: 30px; height: 30px; font-size: 15px; }
+  .home-card--span .home-redhead__body { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .home-weather__temp { font-size: 28px; }
+}
+@media (min-width: 1100px) and (max-width: 1599px) {
+  .home-card--status .home-status { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .home-card--room .home-room__label { font-size: 9px; letter-spacing: .04em; }
+  .home-card--room .home-room__value { font-size: 22px; }
+}
+@media (min-width: 1100px) and (max-width: 1599px) {
+  .home-weather__hour { font-size: 10px; gap: 3px; padding: 5px 2px; }
+  .home-weather { gap: 10px; }
+}
+@media (min-width: 1100px) and (max-height: 900px) {
+  .home-card--span { position: relative; }
+  .home-card--span .home-redhead { gap: 8px; }
+  .home-card--span .home-redhead__phrase, .home-card--span #rhWaterNext { display: none; }
+  .home-card--span .home-redhead__body { gap: 8px; }
+  .home-card--span .home-redhead__item { gap: 4px; }
+  .home-card--span .home-redhead > .rl-btn--block { position: absolute; top: 10px; right: 10px; margin: 0; padding: 4px 10px; min-height: 0; }
+}
+@media (max-width: 1099px) {
+  .home-weather__hourly { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+  .home-weather__hour { font-size: 11px; padding: 4px 2px; justify-content: space-between; padding-inline: 8px; }
+  .home-card--status .home-status { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .home-card--room .home-room__value { font-size: 24px; }
+  .home-card--room .home-room__bar-wrap { display: none; }
+  .home-card--room .home-room { gap: 6px; }
+}
+/* Погода: «День / Ночь» — одинаковая сетка под каждым городом: подпись | значок | температура */
+.home-weather__hourly { display: grid !important; grid-template-columns: minmax(0, 1fr) !important; gap: 4px !important; margin-top: 8px; }
+.home-weather__hour {
+  display: grid !important; grid-template-columns: 1fr 18px 3.2em; align-items: center; justify-items: start;
+  gap: 8px !important; padding: 5px 10px !important; min-height: 28px; font-size: 12px !important;
+  background: var(--rl-color-fill); border-radius: var(--rl-radius-md);
+}
+.home-weather__hour-time { font-weight: 600; color: var(--rl-color-text-muted); font-size: 11px; letter-spacing: .04em; }
+.home-weather__hour-icon { display: inline-flex; width: 18px; height: 18px; color: var(--rl-color-text-muted); }
+.home-weather__hour:first-child .home-weather__hour-icon { color: var(--rl-red-500); }
+.home-weather__hour-temp { justify-self: end; font-weight: 700; color: var(--rl-color-text); font-variant-numeric: tabular-nums; }
+/* Поле «Внести еду» в карточке RedHead */
+.home-food__row { display: flex; gap: 6px; }
+.home-food__input { flex: 1; min-width: 0; height: 34px; padding: 0 10px; font-size: 13px; }
+.home-food__btn { flex: none; width: 34px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.home-food__msg { min-height: 1.2em; font-size: 11px; line-height: 1.3; color: var(--rl-color-text-muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.home-food__msg.is-ok { color: var(--rl-color-text); }
+.home-food__msg.is-err { color: var(--rl-red-500); }
+/* Значки проектов — настоящие значки сайтов (apps/home/icons), запасной — линейный в стиле Redline */
+.home-app__icon--img { background: var(--rl-color-fill); overflow: hidden; }
+.home-app__icon--img img { width: 70%; height: 70%; object-fit: contain; border-radius: 6px; }
+.home-app__icon--mono { background: #0082c9; }
+.home-app__icon--fallback { color: var(--rl-red-500); }
+/* «В комнате» ведёт на «Умный дом» */
+.home-card--room { cursor: pointer; }
+.home-card--room:focus-visible { outline: 2px solid var(--rl-red-500); outline-offset: 2px; }
+.home-weather__hour { grid-template-columns: 1fr 18px 3.4em; grid-template-areas: "t i v"; }
+.home-weather__hour-time { grid-area: t; }
+.home-weather__hour-icon { grid-area: i; }
+.home-weather__hour-temp { grid-area: v; }
+@media (min-width: 1100px) and (max-height: 900px) {
+  .home-card--span .home-redhead__body { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; }
+  .home-card--span .home-food { grid-column: 1 / -1; }
+  .home-card--span .home-redhead__label { font-size: 10px; }
+  .home-card--span .home-redhead__row { margin-top: 2px; }
+  .home-card--apps .home-apps { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .home-card--apps .home-app { height: 48px; padding: 2px; }
+  .home-card--apps .home-app__name { display: none; }
+}
+@media (max-width: 1099px) {
+  .home-weather__hour { grid-template-columns: 1fr 16px auto !important; gap: 4px !important; padding: 4px 6px !important; font-size: 11px !important; }
+  .home-weather__hour-icon, .home-weather__hour-icon svg { width: 16px; height: 16px; }
+}
+@media (min-width: 1100px) and (max-height: 900px) {
+  .home-card--span .home-redhead__row { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: nowrap; }
+  .home-card--span .home-redhead__progress-text { white-space: nowrap; font-size: 11px; }
+  .home-card--span #rhWaterBtn { padding: 2px 8px; min-height: 0; font-size: 10px; }
+  .home-card--span .home-card__head { margin-bottom: 8px; }
+  .home-card--span .home-food__msg:empty { display: none; }
+  .home-card--span .home-food__input, .home-card--span .home-food__btn { height: 30px; }
+  .home-card--span .home-food__btn { width: 30px; }
+}
+/* Значки «День/Ночь» без красного — спокойный цвет текста; пока нет данных — без пустых квадратиков */
+.home-weather__hour:first-child .home-weather__hour-icon { color: var(--rl-color-text); }
+.home-weather__hour-icon:empty { visibility: hidden; }
+.home-weather__hour-icon svg { display: block; width: 18px; height: 18px; }
+.home-weather__hour.is-empty .home-weather__hour-temp { font-weight: 400; color: var(--rl-color-text-muted); font-size: 10px; }
+/* RedHead: ничего не наезжает друг на друга — колонки не шире своей ячейки, кнопка не вылезает в соседнюю */
+.home-redhead__item { min-width: 0; }
+.home-redhead__row { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+.home-redhead__row > .home-redhead__progress-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-redhead__row > .rl-btn { flex: none; }
+.home-food__msg { word-break: break-word; }
+@media (min-width: 1100px) and (max-height: 900px) {
+  .home-card--span .home-redhead__body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: start; }
+  .home-card--span #rhWaterBtn { padding: 1px 6px; font-size: 9px; letter-spacing: .02em; }
+  .home-card--span .home-redhead__progress-text { font-size: 10px; }
+  .home-card--span .home-food__msg { -webkit-line-clamp: 1; }
+  /* счётчик «до дома» и вахта есть в самой RedHead — в тесной карточке их не показываем, чтобы не обрезались */
+  .home-card--span #rhCounter, .home-card--span #rhVahta { display: none !important; }
+}
+@media (min-width: 1100px) {
+  /* «Открыть RedHead» — в шапке карточки, а не внизу поверх вахты и счётчика */
+  .home-card--span { position: relative; }
+  .home-card--span .home-redhead > .rl-btn--block { position: absolute; top: 12px; right: 14px; margin: 0; width: auto; padding: 4px 10px; min-height: 0; }
+  .home-card--span .home-redhead__body { gap: 10px 18px; }
+  .home-card--span .home-redhead__phrase { padding-right: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .home-card--span .home-redhead__vahta { padding: 4px 10px; font-size: 11px; justify-self: start; }
+  .home-card--span .home-food__msg { -webkit-line-clamp: 2; }
+}
+/* 22.12 вечер: RedHead на ПК — компактно и без обрезки (скриншот владельца, Edge, окно ~1920×920) */
+@media (min-width: 1100px) {
+  .home-card--span .home-redhead { gap: 6px; }
+  .home-card--span .home-card__head { margin-bottom: 6px; }
+  .home-card--span .home-redhead__body { gap: 6px 18px; align-content: start; }
+  .home-card--span .home-redhead__item { gap: 4px; }
+  .home-card--span .home-redhead__row { justify-content: flex-start; gap: 10px; }
+  .home-card--span #rhWaterBtn { height: 22px; min-height: 0; padding: 0 8px; font-size: 10px; }
+  .home-card--span .home-redhead__progress-text,
+  .home-card--span #rhWaterNext,
+  .home-card--span #rhFoodText { text-align: left; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .home-card--span #rhWaterNext { display: block; }
+  .home-card--span .home-food__input, .home-card--span .home-food__btn { height: 30px; min-height: 0; }
+  .home-card--span .home-food__btn { width: 30px; padding: 0; }
+  .home-card--span .home-food__msg:empty { display: none; }
+  /* «до дома N дн.» и плашка вахты — одной строкой под колонками */
+  .home-card--span #rhCounter { grid-column: 1 / 2; align-self: center; }
+  .home-card--span #rhVahta { grid-column: 2 / -1; justify-self: start; align-self: center; margin: 0; padding: 2px 10px; font-size: 11px; }
+  .home-card--span #rhCounter[hidden] + #rhVahta { grid-column: 1 / -1; }
+}
+@media (min-width: 1100px) and (max-height: 760px) {
+  .home-card--span #rhWaterNext, .home-card--span .home-redhead__phrase { display: none; }
+}
+@media (min-width: 1100px) and (max-height: 700px) {
+  /* очень низкое окно (1366×650): только строки «вода / еда» и поле еды, без подписей и полосок */
+  .home-card--span .home-redhead__label, .home-card--span .home-redhead__progress-wrap { display: none; }
+  .home-card--span .home-card__head { margin-bottom: 4px; }
+  .home-card--span .home-food__input, .home-card--span .home-food__btn { height: 28px; }
+  .home-card--span .home-food__btn { width: 28px; }
+}
+
+/* === Умный дом v2 === */
+.home-panel[data-panel="smart"] {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  grid-template-columns: none;
+  grid-auto-rows: auto;
+  overflow: auto;
+  align-content: stretch;
+}
+.home-panel[data-panel="smart"][hidden] { display: none !important; }
+
+.home-smart-climate {
+  padding: 24px 28px;
+}
+.home-smart-climate__head { margin-bottom: 16px; }
+.home-smart-climate__title {
+  margin: 0;
+  font-family: var(--rl-font-display);
+  font-size: 18px;
+  font-weight: 900;
+  color: var(--rl-color-text);
+  position: relative;
+  padding-left: 20px;
+}
+.home-smart-climate__title::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--rl-red-500);
+  box-shadow: 0 0 8px rgb(var(--rl-red-500-rgb) / 0.6);
+}
+.home-smart-climate__body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  align-items: start;
+}
+.home-smart-climate__metric { min-width: 0; }
+.home-smart-climate__value {
+  font-family: var(--rl-font-display);
+  font-size: 56px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--rl-color-text);
+  letter-spacing: -0.02em;
+}
+.home-smart-climate__value.is-muted {
+  font-size: 28px;
+  line-height: 1.2;
+  color: var(--rl-color-text-muted);
+  font-weight: 700;
+  letter-spacing: normal;
+}
+.home-smart-climate__label {
+  margin-top: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--rl-color-text-muted);
+}
+.home-smart-climate__note {
+  margin-top: 8px;
+  font-size: 14px;
+  color: var(--rl-color-text-muted);
+  min-height: 1.2em;
+}
+.home-smart-climate__note.is-muted { opacity: 0.85; }
+
+.home-smart-rooms {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.home-smart-room__title {
+  margin: 0 0 14px;
+  font-family: var(--rl-font-display);
+  font-size: 20px;
+  font-weight: 900;
+  color: var(--rl-color-text);
+  letter-spacing: 0.01em;
+}
+.home-smart-room__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+.home-smart-tile {
+  padding: 0;
+  min-height: 170px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--rl-color-border-card);
+  background: var(--rl-color-surface, rgba(255,255,255,0.03));
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+}
+.home-smart-tile.is-on {
+  border-color: var(--rl-color-accent);
+  background: rgb(var(--rl-red-500-rgb) / 0.08);
+  box-shadow: 0 0 0 1px rgb(var(--rl-red-500-rgb) / 0.12) inset;
+}
+.home-smart-tile.is-unavailable {
+  opacity: 0.55;
+}
+.home-smart-tile__main {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  width: 100%;
+  min-height: 140px;
+  padding: 20px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 10px;
+  cursor: pointer;
+}
+.home-smart-tile__main:focus-visible,
+.home-smart-chip:focus-visible {
+  outline: 2px solid var(--rl-color-accent);
+  outline-offset: 2px;
+}
+.home-smart-tile.is-unavailable .home-smart-tile__main { cursor: default; }
+.home-smart-tile__main.is-busy { opacity: 0.65; }
+
+.home-smart-tile__icon {
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  color: var(--rl-color-text-muted);
+  background: var(--rl-color-fill, rgba(255,255,255,0.04));
+}
+.home-smart-tile.is-on .home-smart-tile__icon {
+  color: var(--rl-color-accent);
+  background: rgb(var(--rl-red-500-rgb) / 0.12);
+}
+.home-smart-tile__svg { display: block; width: 24px; height: 24px; }
+
+.home-smart-tile__name {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--rl-color-text);
+  margin-top: 4px;
+}
+.home-smart-tile__state {
+  font-size: 14px;
+  line-height: 1.2;
+  color: var(--rl-color-text-muted);
+  margin-top: auto;
+}
+.home-smart-tile__state[data-state="on"] { color: var(--rl-color-accent); font-weight: 600; }
+.home-smart-tile__state[data-state="unavailable"] { color: var(--rl-color-text-muted); }
+
+.home-smart-cast { display: flex; flex-direction: column; gap: 6px; }
+.home-smart-cast__btn { width: 100%; justify-content: center; }
+.home-smart-cast__status { font-size: 13px; line-height: 1.3; color: var(--rl-color-text-muted); text-align: center; }
+.home-smart-cast__status:empty { display: none; }
+
+.home-smart-tile__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 16px 16px;
+  margin-top: -2px;
+}
+.home-smart-chip {
+  appearance: none;
+  border: 1px solid var(--rl-color-border);
+  background: transparent;
+  color: var(--rl-color-text-muted);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.2;
+  padding: 8px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+  max-width: 100%;
+}
+.home-smart-chip:hover:not(:disabled) {
+  border-color: var(--rl-color-border-strong, var(--rl-color-border));
+  color: var(--rl-color-text);
+}
+.home-smart-chip.is-on {
+  background: rgb(var(--rl-red-500-rgb) / 0.14);
+  border-color: var(--rl-color-accent);
+  color: var(--rl-color-text);
+}
+.home-smart-chip.is-unavailable,
+.home-smart-chip:disabled { opacity: 0.55; cursor: default; }
+.home-smart-chip.is-busy { opacity: 0.65; }
+
+/* ПК: комнаты рядом, а не столбиком с пустотой справа */
+@media (min-width: 1100px) {
+  .home-smart-rooms { display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); align-items: start; gap: 24px; }
+  .home-smart-room { padding: 20px; border: 1px solid var(--rl-color-border-card); border-radius: var(--rl-radius-md, 16px); }
+}
+
+@media (max-width: 700px) {
+  .home-smart-climate { padding: 20px; }
+  .home-smart-climate__body { gap: 16px; }
+  .home-smart-climate__value { font-size: 44px; }
+  .home-smart-climate__value.is-muted { font-size: 24px; }
+  .home-smart-room__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .home-smart-tile { min-height: 160px; }
+  .home-smart-tile__main { padding: 16px 14px; min-height: 128px; }
+  .home-smart-tile__chips { padding: 0 12px 12px; gap: 6px; }
+  .home-smart-chip { font-size: 14px; padding: 7px 9px; }
+}
+@media (max-width: 420px) {
+  .home-smart-climate__value { font-size: 38px; }
+  .home-smart-room__title { font-size: 18px; }
+}
+
+/* === Мониторинг v2 === */
+.home-panel[data-panel="monitor"] {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-content: stretch;
+}
+.home-panel[data-panel="monitor"][hidden] { display: none !important; }
+
+.home-mon { min-width: 0; min-height: 0; padding: 18px 20px; }
+.home-mon--summary { grid-column: 1 / -1; grid-row: 1; }
+#monServer-fornex { grid-column: 1 / 5; grid-row: 2; }
+#monServer-relay { grid-column: 5 / 9; grid-row: 2; }
+.home-mon--vpn { grid-column: 9 / 13; grid-row: 2; }
+.home-mon--sites { grid-column: 1 / 9; grid-row: 3; }
+.home-mon--events { grid-column: 9 / 13; grid-row: 3; }
+
+.home-mon__head { margin-bottom: 12px; }
+.home-mon__title {
+  margin: 0;
+  font-family: var(--rl-font-display);
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--rl-color-text);
+  position: relative;
+  padding-left: 20px;
+}
+.home-mon__title::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--rl-red-500);
+  box-shadow: 0 0 8px rgb(var(--rl-red-500-rgb) / 0.6);
+}
+
+.home-mon-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: #64748b;
+}
+.home-mon-dot.is-ok { background: #22c55e; box-shadow: 0 0 8px rgb(34 197 94 / 0.45); }
+.home-mon-dot.is-bad { background: #ef4444; box-shadow: 0 0 8px rgb(239 68 68 / 0.45); }
+
+.home-mon-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  background: #64748b;
+  white-space: nowrap;
+}
+.home-mon-badge.is-ok { background: #22c55e; }
+.home-mon-badge.is-bad { background: #ef4444; }
+.home-mon-badge--muted { background: var(--rl-color-fill, rgba(255,255,255,.08)); color: var(--rl-color-text); }
+
+/* Summary */
+.home-mon-summary {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  min-width: 0;
+}
+.home-mon-summary__main { min-width: 0; flex: 1; }
+.home-mon-summary__status { display: flex; align-items: center; gap: 12px; }
+.home-mon-summary__headline {
+  font-family: var(--rl-font-display);
+  font-size: 28px;
+  font-weight: 900;
+  line-height: 1.1;
+  color: var(--rl-color-text);
+}
+.home-mon-summary__problems { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.home-mon-problem { font-size: 14px; line-height: 1.35; color: var(--rl-color-text-muted); }
+.home-mon-problem__title { color: var(--rl-color-text); font-weight: 600; }
+.home-mon-problem__detail { color: #f0a0a0; }
+.home-mon-summary__meta { text-align: right; flex: 0 0 auto; }
+.home-mon-summary__updated { font-size: 14px; color: var(--rl-color-text-muted); }
+.home-mon-summary__counts { margin-top: 8px; font-size: 14px; color: var(--rl-color-text); font-weight: 600; }
+
+/* Server cards */
+.home-mon-server__ping {
+  margin: -4px 0 12px;
+  font-size: 14px;
+  color: var(--rl-color-text-muted);
+}
+.home-mon-metrics {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.home-mon-metric {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 52px;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.home-mon-metric__label { font-size: 14px; color: var(--rl-color-text-muted); }
+.home-mon-metric__value { font-size: 14px; font-weight: 700; color: var(--rl-color-text); text-align: right; font-variant-numeric: tabular-nums; }
+.home-mon-bar {
+  height: 8px;
+  background: var(--rl-color-fill, rgba(255,255,255,.08));
+  border-radius: 999px;
+  overflow: hidden;
+  min-width: 0;
+}
+.home-mon-bar__fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: var(--home-ok, #22c55e);
+  transition: width .25s ease;
+}
+.home-mon-server__meta {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--rl-color-text-muted);
+}
+.home-mon-server__traffic { color: var(--rl-color-text); font-variant-numeric: tabular-nums; }
+.home-mon-server__extra { min-height: 1.2em; }
+.home-mon-server__extra:empty { display: none; }
+.home-mon-server__note {
+  margin: 10px 0 0;
+  font-size: 14px;
+  color: var(--rl-color-text-muted);
+}
+.home-mon-server__note[hidden] { display: none !important; }
+
+/* VPN / lists */
+.home-mon-list, .home-mon-sites, .home-mon-events {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: none;
+}
+.home-mon-list::-webkit-scrollbar,
+.home-mon-sites::-webkit-scrollbar,
+.home-mon-events::-webkit-scrollbar { display: none; }
+
+.home-mon-row__top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.home-mon-row__title { flex: 1; min-width: 0; font-size: 14px; color: var(--rl-color-text); }
+.home-mon-row__meta { font-size: 14px; color: var(--rl-color-text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.home-mon-row__detail { margin: 4px 0 0 20px; font-size: 14px; color: var(--rl-color-text-muted); line-height: 1.35; }
+
+/* Sites */
+.home-mon-sites { gap: 8px; }
+.home-mon-site {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  min-width: 0;
+}
+.home-mon-site .home-mon-dot { margin-top: 5px; }
+.home-mon-site__body { min-width: 0; }
+.home-mon-site__title { font-size: 14px; color: var(--rl-color-text); line-height: 1.35; }
+.home-mon-site__meta { font-size: 14px; color: var(--rl-color-text-muted); white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; padding-top: 1px; }
+.home-mon-site__detail { margin-top: 3px; font-size: 14px; color: #f0a0a0; line-height: 1.35; word-break: break-word; }
+.home-mon-site.is-bad .home-mon-site__title { color: var(--rl-color-text); }
+
+/* Events */
+.home-mon-event {
+  display: grid;
+  grid-template-columns: 10px auto minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  min-width: 0;
+}
+.home-mon-event .home-mon-dot { margin-top: 5px; }
+.home-mon-event__time { font-size: 14px; color: var(--rl-color-text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.home-mon-event__text { font-size: 14px; color: var(--rl-color-text); line-height: 1.35; min-width: 0; }
+.home-mon-empty { font-size: 14px; color: var(--rl-color-text-muted); }
+
+@media (max-width: 1099px) {
+  .home-panel[data-panel="monitor"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-auto-rows: auto;
+    gap: 14px;
+    height: auto;
+  }
+  .home-mon--summary,
+  #monServer-fornex,
+  #monServer-relay,
+  .home-mon--vpn,
+  .home-mon--sites,
+  .home-mon--events { grid-column: 1 / -1; grid-row: auto; }
+  .home-mon-summary { flex-direction: column; align-items: flex-start; }
+  .home-mon-summary__meta { text-align: left; }
+  .home-mon-summary__headline { font-size: 24px; }
+  .home-mon-list, .home-mon-sites, .home-mon-events { overflow: visible; }
+}
+
+@media (max-height: 820px) and (min-width: 1100px) {
+  .home-mon { padding: 14px 16px; }
+  .home-mon-summary__headline { font-size: 24px; }
+  .home-mon__head { margin-bottom: 8px; }
+  .home-mon-metrics { gap: 8px; }
+  .home-mon-server__meta { margin-top: 10px; gap: 4px; }
+  .home-mon-sites, .home-mon-events, .home-mon-list { gap: 8px; }
+}
+
+/* === Переключатель вкладок v2 ===
+   Одинаковый шрифт у кнопок и у белых букв поверх капли (раньше кнопки были строчными,
+   а буквы на капле — ЗАГЛАВНЫМИ и не совпадали), крупнее, равные доли.
+   Телефон: панель внизу экрана под большой палец. */
+.home-tabs { min-width: 420px; font-size: 15px; letter-spacing: 0; text-transform: none; }
+.home-tabs .rl-goo__tab,
+.home-tabs .rl-goo__lit > span {
+  font-family: inherit; font-size: 15px; font-weight: 600; letter-spacing: 0; text-transform: none;
+  padding: 0 18px;
+}
+.home-tabs .rl-goo__tab { min-height: 40px; }
+
+@media (max-width: 1099px) {
+  .home-tabs.home-tabs--dock {
+    position: fixed; z-index: 50; left: 12px; right: 12px; width: auto; min-width: 0;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    background: color-mix(in srgb, var(--rl-color-bg, #fff) 82%, transparent);
+    -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+    box-shadow: inset 0 0 0 1px var(--rl-color-border), 0 8px 28px rgb(0 0 0 / .18);
+  }
+  .home-tabs--dock .rl-goo__tab, .home-tabs--dock .rl-goo__lit > span { padding: 0 6px; font-size: 14px; }
+  .home-tabs--dock .rl-goo__tab { min-height: 46px; }
+  .home-panels { padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+}
+.home-smart-chip { background: var(--rl-color-fill, rgb(0 0 0 / .04)); }
+
+/* === Логотип как на сайтах Redline: Montserrat 900 (на Home подключён как 'Redline Logo') === */
+.home-nav .rl-nav__logo { font-family: 'Redline Logo', 'Montserrat', var(--rl-font-display); cursor: default; }
+/* Логотип шапки не увеличивается при наведении: логотипы меню стоят ровно под ним, R под R */
+.home-nav .rl-nav__logo:hover { transform: none; }
+
+/* Регулировки в «Умном доме» */
+.home-smart-tile__controls { display: flex; flex-direction: column; gap: 14px; padding: 0 16px 16px; }
+.home-smart-ctl { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 14px; color: var(--rl-color-text-muted); }
+.home-smart-ctl__head { display: flex; justify-content: space-between; gap: 8px; }
+.home-smart-ctl__value { color: var(--rl-color-text); font-weight: 600; }
+.home-smart-ctl__chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.home-smart-range { width: 100%; height: 32px; margin: 0; accent-color: var(--rl-color-accent); }
+.home-smart-ctl--hue .home-smart-range, .home-smart-ctl--kelvin .home-smart-range { -webkit-appearance: none; appearance: none; height: 12px; margin: 10px 0; border-radius: 999px; }
+.home-smart-ctl--hue .home-smart-range { background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.home-smart-ctl--kelvin .home-smart-range { background: linear-gradient(90deg, #ff8a1f, #ffd8a8, #fff, #cfe0ff); }
+.home-smart-ctl--hue .home-smart-range::-webkit-slider-thumb, .home-smart-ctl--kelvin .home-smart-range::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; border-radius: 50%; background: #fff; border: 3px solid var(--rl-color-accent); }
+
+/* Плитки с регулировками компактнее: значок, название и состояние в одну строку */
+.home-smart-tile { min-height: 0; }
+.home-smart-tile__main { min-height: 0; flex-direction: row; align-items: center; padding: 12px 14px; }
+.home-smart-tile__name { margin: 0; flex: 1; min-width: 0; }
+.home-smart-tile__state { margin: 0; }
+.home-smart-tile__controls { gap: 8px; }
+.home-smart-ctl { gap: 2px; }
+.home-smart-range { height: 24px; }
+@media (min-width: 1100px) {
+  .home-smart-climate { padding: 14px 20px; }
+  .home-smart-climate__head { margin-bottom: 4px; }
+  .home-smart-climate__value { font-size: 36px; }
+  .home-smart-climate__value.is-muted { font-size: 20px; }
+  .home-smart-room { padding: 14px; }
+}
+
+/* ПК: все приборы в один ряд, комната занимает ширину по числу плиток */
+.home-smart-tile__main { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; row-gap: 2px; }
+.home-smart-tile__icon { grid-row: span 2; }
+.home-smart-tile__name { overflow-wrap: anywhere; }
+.home-smart-ctl__chips .home-smart-chip { padding: 5px 9px; }
+@media (min-width: 1100px) {
+  .home-smart-rooms { display: flex; flex-direction: row; flex-wrap: wrap; align-items: stretch; gap: 12px; }
+  .home-smart-room { flex: var(--tiles, 1) 1 calc(var(--tiles, 1) * 212px); min-width: 0; }
+  .home-smart-room__grid { grid-template-columns: repeat(auto-fit, minmax(188px, 1fr)); gap: 10px; align-items: start; }
+}
+
+/* Значок прибора — кнопка питания: горит красным, когда включён */
+.home-smart-tile__main, .home-smart-tile.is-unavailable .home-smart-tile__main { cursor: default; }
+.home-smart-tile button.home-smart-tile__icon { position: relative; width: 52px; height: 52px; padding: 0; border-radius: 50%; border: 2px solid var(--rl-color-border-strong, rgba(127,127,127,.5)); cursor: pointer; transition: background-color .15s ease, border-color .15s ease, transform .1s ease; }
+.home-smart-tile button.home-smart-tile__icon::after { content: ""; position: absolute; right: -4px; bottom: -4px; width: 20px; height: 20px; border-radius: 50%; background: #3a3a3a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M12 3v9M7 6.5a8 8 0 1 0 10 0'/%3E%3C/svg%3E") center / 12px no-repeat; }
+.home-smart-tile.is-on button.home-smart-tile__icon { background: var(--rl-red-500); border-color: var(--rl-red-500); color: #fff; box-shadow: 0 0 14px rgb(var(--rl-red-500-rgb) / .55); }
+.home-smart-tile.is-on button.home-smart-tile__icon::after { background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4001d' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M12 3v9M7 6.5a8 8 0 1 0 10 0'/%3E%3C/svg%3E") center / 12px no-repeat; }
+.home-smart-tile button.home-smart-tile__icon:hover:not(:disabled) { border-color: var(--rl-color-accent); }
+.home-smart-tile button.home-smart-tile__icon:active:not(:disabled) { transform: scale(.93); }
+.home-smart-tile button.home-smart-tile__icon:focus-visible { outline: 2px solid var(--rl-color-accent); outline-offset: 3px; }
+.home-smart-tile button.home-smart-tile__icon:disabled { cursor: default; }
+.home-smart-tile button.home-smart-tile__icon:disabled::after { content: none; }
+.home-smart-tile button.home-smart-tile__icon.is-busy { opacity: .6; }
+
+.home-smart-climate__head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }

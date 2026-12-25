@@ -86,6 +86,67 @@
   background: var(--rl-color-accent);
 }
 
+/* Логотип сервиса — как на его сайте: Montserrat 900, плотная разрядка, красная часть. */
+.rl-svcmenu__logo {
+  font-family: 'Redline Logo', 'Montserrat', var(--rl-font-display);
+  font-size: 20px;
+  line-height: 1.2;
+  font-weight: 900;
+  letter-spacing: -0.05em;
+  text-transform: uppercase;
+  color: var(--rl-color-text);
+  white-space: nowrap;
+}
+.rl-svcmenu__accent { color: var(--rl-red-500); }
+.rl-svcmenu__item--current .rl-svcmenu__logo { color: var(--rl-color-text); }
+
+/* Меню из шапки: нижняя линия шапки выдвигается вниз и обводит меню; фон непрозрачный, в цвет шапки. */
+.rl-svcmenu--header {
+  box-sizing: border-box;
+  width: auto;
+  min-width: 16rem;
+  max-width: calc(100vw - 16px);
+  height: 0;
+  overflow: hidden;
+  padding: 0 var(--rl-space-1-5);
+  border: 1px solid var(--rl-svcmenu-border, var(--rl-color-border));
+  border-top: 0;
+  border-radius: 0 0 var(--rl-radius-lg) var(--rl-radius-lg);
+  background: var(--rl-svcmenu-bg, var(--rl-color-bg));
+  box-shadow: none;
+  transform: none;
+  opacity: 1;
+  visibility: hidden;
+  transition: height 200ms var(--rl-ease-out-quart), padding 200ms var(--rl-ease-out-quart), box-shadow 200ms, visibility 0s linear 200ms;
+}
+.rl-svcmenu--header[data-state="open"] {
+  height: var(--rl-svcmenu-h, auto);
+  padding: 0 var(--rl-space-1-5) var(--rl-space-2);
+  visibility: visible;
+  box-shadow: 0 18px 32px -18px rgb(0 0 0 / 0.6);
+  animation: none;
+  transition: height 200ms var(--rl-ease-out-quart), padding 200ms var(--rl-ease-out-quart), box-shadow 200ms, visibility 0s;
+}
+/* Пункт отдельно от остальных (например «Выйти» в самом низу): линия сверху и отступ */
+.rl-svcmenu__item--separated { margin-top: var(--rl-space-1-5); }
+.rl-svcmenu__item--separated::before {
+  content: ''; position: absolute; left: var(--rl-space-2); right: var(--rl-space-2); top: calc(-1 * var(--rl-space-1) - 1px);
+  border-top: 1px solid var(--rl-svcmenu-border, var(--rl-color-border-strong));
+}
+.rl-svcmenu__item--separated .rl-svcmenu__label { color: var(--rl-color-text-muted); }
+
+/* Логотипы в меню из шапки — того же размера и высоты строки, что логотип шапки, по центру строки. */
+/* Плотный шаг: вертикальный отступ пункта 2px, расстояние между логотипами задаёт gap (считается в service-menu.js) */
+.rl-svcmenu--header .rl-svcmenu__item { justify-content: center; padding: 2px var(--rl-space-2); }
+.rl-svcmenu--header .rl-svcmenu__logo {
+  font-size: var(--rl-svcmenu-logo-size, 24px);
+  line-height: var(--rl-svcmenu-logo-lh, 32px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rl-svcmenu--header,
+  .rl-svcmenu--header[data-state="open"] { transition: none; }
+}
+
 @keyframes rl-svcmenu-in {
   from { opacity: 0; transform: translateY(-4px); }
   to { opacity: 1; transform: translateY(0); }
