@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { MatrixClient } from 'matrix-js-sdk';
 import { Button, Icon, Modal, toast } from '../../components/ui';
 import {
@@ -32,6 +32,25 @@ const firstLine = (items: RedHeadItem[]) => {
   return out?.text.split('\n')[0]?.trim() || 'Записала';
 };
 
+/** Неотправленный текст приёма: переживает закрытие окна и перезагрузку, подставляется при следующем открытии. */
+const DRAFT_KEY = 'rh.mealDraft';
+function readDraft(due: string): string {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null') as { due?: string; text?: string } | null;
+    return d?.due === due ? (d.text ?? '') : '';
+  } catch {
+    return '';
+  }
+}
+function writeDraft(due: string, text: string): void {
+  try {
+    if (text) localStorage.setItem(DRAFT_KEY, JSON.stringify({ due, text }));
+    else localStorage.removeItem(DRAFT_KEY);
+  } catch {
+    /* нет места — не страшно */
+  }
+}
+
 export function MealPromptModal({
   client,
   due,
@@ -41,7 +60,15 @@ export function MealPromptModal({
   due: RedHeadMealDue;
   onDone: () => void;
 }) {
-  const [text, setText] = useState('');
+  const dueKey = `${due.day}:${due.key}`;
+  const [text, setText] = useState(() => readDraft(dueKey));
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
   const [busy, setBusy] = useState<Busy>(null);
   // ошибка — внутри окна: всплывашка оказалась бы под <dialog>
   const [error, setError] = useState<string | null>(null);
@@ -55,10 +82,14 @@ export function MealPromptModal({
     try {
       const msg = await action();
       clearNativeMealReminder(); // ответил на окно — снять висящее уведомление
+      writeDraft(dueKey, '');
       if (msg) toast(msg);
       onDone();
     } catch (e) {
-      setError(errText(e) || 'Не получилось, попробуйте ещё раз');
+      const why = errText(e) || 'Не получилось, попробуйте ещё раз';
+      // окно уже закрыли, пока считалось, — ошибка не должна пропасть молча
+      if (!shown.current) toast(`Еда не записалась: ${why}`, { variant: 'error' });
+      setError(why);
     } finally {
       setBusy(null);
     }
@@ -72,6 +103,7 @@ export function MealPromptModal({
   const onSend = () => {
     const value = text.trim();
     if (!value) return;
+    writeDraft(dueKey, value);
     void run('send', async () => added(payloadKey(value), (id) => sendMessage(client, value, id)));
   };
 
