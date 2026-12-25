@@ -106,6 +106,42 @@ function readFeed(): RedHeadItem[] {
   }
 }
 
+/** Вид напоминания по его кнопкам: у вахты — набор действий без номера проверки (вода, еда, цинк),
+ *  у напоминаний rv: — вместе с номером события. null — не напоминание, кнопки не трогаем. */
+function nagKind(actions: RedHeadItem['actions']): string | null {
+  if (actions?.some((a) => a.action.startsWith('rv:'))) return actions.map((a) => a.action).join('|');
+  const vahta = actions?.filter((a) => a.action.startsWith('vn:')).map((a) => a.action.split(':', 2).join(':'));
+  return vahta?.length ? vahta.join('|') : null;
+}
+
+/** Номер самого свежего напоминания каждого вида. Помним между открытиями: после ответа сервер снимает
+ *  кнопки только с него, и без отметки они вернулись бы у предыдущего. */
+const NAGS_KEY = 'rh.nags';
+function latestNags(items: RedHeadItem[]): Record<string, number> {
+  let marks: Record<string, number> = {};
+  try {
+    marks = (JSON.parse(localStorage.getItem(NAGS_KEY) ?? '{}') as Record<string, number> | null) ?? {};
+  } catch {
+    /* битая запись — считаем заново */
+  }
+  let changed = false;
+  for (const it of items) {
+    const kind = nagKind(it.actions);
+    if (kind && it.id > (marks[kind] ?? 0)) {
+      marks[kind] = it.id;
+      changed = true;
+    }
+  }
+  if (changed) {
+    try {
+      localStorage.setItem(NAGS_KEY, JSON.stringify(marks));
+    } catch {
+      /* нет места — не страшно */
+    }
+  }
+  return marks;
+}
+
 export function RedHeadScreen() {
   const client = useRedHeadClient();
   useRedHeadPush(client);
@@ -292,6 +328,12 @@ export function RedHeadScreen() {
   // Под последним «выпей цинк» — кнопка «Принял», как inline-кнопка в Telegram (владелец, 09.12.2026).
   // Пропадает, как только сервер ответил «Цинк принят» / «уже отмечен».
   const visible = items.filter((it) => it.kind !== 'monitor');
+  // кнопки — только у самого свежего напоминания каждого вида, старые уже не нажать
+  const nags = latestNags(visible);
+  const superseded = (it: RedHeadItem) => {
+    const kind = nagKind(it.actions);
+    return !!kind && it.id < nags[kind];
+  };
   let zincAt = -1;
   visible.forEach((it, i) => {
     if (it.direction !== 'in' && /выпей цинк/i.test(it.text)) zincAt = i;
@@ -452,7 +494,7 @@ export function RedHeadScreen() {
                       {it.image && <FeedImage client={client} url={it.image} />}
                       <span className="rh-msg__time">{fmtTime(it.at)}</span>
                     </div>
-                    {!own && it.actions && it.actions.length > 0 && (
+                    {!own && it.actions && it.actions.length > 0 && !superseded(it) && (
                       <div className="rh-msg__actions">
                         {it.actions.map((a) => (
                           <Button key={a.action} variant="secondary" size="sm" disabled={sending} onClick={() => void onAction(it, a.action)}>
