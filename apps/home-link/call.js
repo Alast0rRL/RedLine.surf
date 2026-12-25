@@ -542,12 +542,18 @@ function startStatePolling() {
 
 function startBeating() {
   if (state.beatTimer) clearInterval(state.beatTimer);
+  let misses = 0;
   state.beatTimer = setInterval(async () => {
     if (!state.session || state.ending) return;
     try {
       await postJson('api/beat', { session: state.session, key: state.beat });
-    } catch {
-      if (!state.redirecting && !state.ending) finishCall('Сервер не отвечает');
+      misses = 0;
+    } catch (err) {
+      if (state.redirecting || state.ending) return;
+      // сервер сам закрыл связь — ждать нечего
+      if (err && err.status === 404) finishCall('Соединение с домом оборвалось');
+      // одиночный сбой сети или прокси связь не рвёт; 4 подряд = 12 с (сервер ждёт 15 с)
+      else if (++misses >= 4) finishCall('Сервер не отвечает');
     }
   }, 3000);
 }

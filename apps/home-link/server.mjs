@@ -611,6 +611,11 @@ export function createApp(config = {}) {
     });
   });
 
+  // Caddy держит простаивающее соединение до 2 минут; Node по умолчанию закрывает через 5 с,
+  // и запрос в закрытое соединение получал 502 (связь обрывалась 26.12)
+  publicServer.keepAliveTimeout = 150_000;
+  publicServer.headersTimeout = 160_000;
+
   startTimers();
 
   function listen(server, port, host) {
