@@ -14,8 +14,8 @@ log = logging.getLogger(__name__)
 
 
 # Какой раздел экрана RedHead открыть по нажатию на уведомление (решение владельца 09.12.2026).
-# Напоминание о воде отдаёт section="water" явно; остальное без раздела — главный экран.
-SECTION_BY_KIND = {"monitor": "monitor", "food": "food", "vahta": "food"}
+# Напоминание о воде и проверки вахты (вода/цинк/еда) передают section сами; остальное без раздела — главный экран.
+SECTION_BY_KIND = {"monitor": "monitor", "food": "food"}
 
 
 class Outbox:

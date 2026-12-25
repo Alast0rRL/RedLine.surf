@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 
 from redhead.bot.reminder_loop import reminder_tick
-from redhead.bot.vahta_loop import nag_text
+from redhead.bot.vahta_loop import nag_text, vahta_tick
 from redhead.food.base import FoodBase, seed_foods
 from redhead.food.estimate import FoodEstimator
 from redhead.food.service import FoodService
@@ -434,3 +434,27 @@ async def test_start_not_in_stats(env):
     await run(svc)                                            # начало погасло, завтрак — проверка
     st = await svc.stats(date(2026, 11, 2), date(2026, 11, 2))
     assert st == Stats()                                      # открытые и «начало» не считаются
+
+async def test_push_section_by_check_kind(env):
+    """Нажатие на push открывает свой раздел: вода — воду, еда — еду, цинк — главный экран."""
+    svc, clock, _ = env
+    sent = []
+
+    class Outbox:
+        async def redline(self, kind, text, section=None, actions=None, image=None):
+            sent.append((text[0], section))
+            return True
+
+    await svc.enable()
+    clock.t = at(8, 30)
+    await vahta_tick(svc, Outbox())                          # завтрак не внесён
+    clock.t = at(11, 0)
+    await vahta_tick(svc, Outbox())                          # вода
+    await add_food(svc.db, "13:00")
+    await svc.db.execute("UPDATE food_meals SET meal_name = 'Обед'")
+    await svc.db.commit()
+    clock.t = at(13, 30)
+    await vahta_tick(svc, Outbox())                          # обед внесён — пора цинк
+    assert {("🍽", "food"), ("💧", "water"), ("💊", None)} <= set(sent)
+    assert all(section == {"🍽": "food", "😠": "food", "😡": "food", "💊": None}.get(mark, "water")
+               for mark, section in sent)
