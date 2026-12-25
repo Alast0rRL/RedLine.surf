@@ -1,4 +1,5 @@
 """Приём сообщений, очередь redhead, очистка чата. Без сети."""
+import asyncio
 import sqlite3
 from datetime import datetime, timezone
 
@@ -118,3 +119,11 @@ async def test_cleanup_keeps_message_when_file_not_saved(db, svc, bot):
     await redhead_queue.ack(db, [i["id"] for i in await redhead_queue.list_pending(db, 10)])
     await cleanup_once(db, svc.notifier, set())
     assert bot.deleted == []
+
+
+async def test_forwarded_batch(db, svc):
+    # владелец выделил много старых сообщений и переслал разом — обработчики идут параллельно
+    await asyncio.gather(*(svc.accept(photo(i) if i % 2 else msg(i, text="одно и то же")) for i in range(10, 110)))
+    items = await redhead_queue.list_pending(db, 200)
+    assert len(items) == 100
+    assert len({i["note_name"] for i in items}) == 100
