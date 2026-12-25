@@ -93,6 +93,7 @@ export function MealPromptModal({
       }}
       title={`${due.name} — что ел?`}
       className="rh3-meal"
+      backCloses
       actions={
         <>
           <Button variant="secondary" size="sm" disabled={!!busy} onClick={onSnooze}>

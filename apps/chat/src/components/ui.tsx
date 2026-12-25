@@ -14,6 +14,7 @@ import {
 } from 'react';
 import { avatarColor, closeModal, initials, openModal } from '@redline/ui';
 import { focusForInput } from '../lib/modality';
+import { holdBack } from '../lib/modalHistory';
 import type { MatrixClient } from 'matrix-js-sdk';
 import { useMediaUrl } from '../hooks/useMediaUrl';
 
@@ -151,6 +152,7 @@ export function Modal({
   children,
   actions,
   className,
+  backCloses,
 }: {
   open: boolean;
   onClose: () => void;
@@ -158,6 +160,8 @@ export function Modal({
   children: ReactNode;
   actions?: ReactNode;
   className?: string;
+  /** системная «Назад» закрывает окно (пока только окна RedHead) */
+  backCloses?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -171,6 +175,13 @@ export function Modal({
     }
     if (!open && d.open) void closeModal(d);
   }, [open]);
+
+  useEffect(() => {
+    if (!open || !backCloses) return;
+    return holdBack(() => {
+      if (ref.current) void closeModal(ref.current);
+    });
+  }, [open, backCloses]);
 
   useEffect(() => {
     const d = ref.current;

@@ -154,6 +154,7 @@ export function HistoryModal({
       onClose={onClose}
       title={kind === 'food' ? 'Еда — история' : 'Вода — история'}
       className="rh3-hist"
+      backCloses
       actions={
         kind === 'water' ? (
           <Button variant="primary" size="sm" disabled={busy} onClick={() => void onAdd()}>

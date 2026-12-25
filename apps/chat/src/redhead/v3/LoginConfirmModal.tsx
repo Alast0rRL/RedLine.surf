@@ -168,7 +168,7 @@ export function LoginConfirmModal({ client }: { client: MatrixClient }) {
   const actions = item.actions ?? [];
 
   return (
-    <Modal open onClose={close} title="Вход в Redline ID" className="rh3-meal rh3-login">
+    <Modal open backCloses onClose={close} title="Вход в Redline ID" className="rh3-meal rh3-login">
       <p className="rh3-login__text">{item.text}</p>
       {reply ? (
         <p className="rh3-login__reply" role="status">{reply}</p>

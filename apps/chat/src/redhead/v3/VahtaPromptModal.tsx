@@ -53,7 +53,7 @@ export function VahtaPromptModal({
   };
 
   return (
-    <Modal open onClose={onHide} title={title} className="rh3-meal rh3-vahta">
+    <Modal open backCloses onClose={onHide} title={title} className="rh3-meal rh3-vahta">
       <p className="rh3-vahta__text">{due.text}</p>
       <div className="rh3-vahta__actions">
         {due.actions.map((a, i) => (
