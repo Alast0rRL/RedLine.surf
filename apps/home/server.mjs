@@ -836,12 +836,28 @@ async function reloadYandex(token) {
   if (!entry) return false;
   const r = await haFetch(token, `/api/config/config_entries/entry/${entry.entry_id}/reload`, { method: 'POST' });
   yandexCache = { ...yandexCache, at: 0 };
+  scenarioCache = { ...scenarioCache, at: 0 };
   return r.status === 200;
 }
 setInterval(() => {
   const token = readHaToken();
   if (token) reloadYandex(token).catch(() => {});
 }, 30 * 60 * 1000).unref();
+
+// Сценарии из Яндекса (компонент ha/redline_scenarios); названия и список только оттуда
+let scenarioCache = { at: 0, list: [] };
+async function yandexScenarios(token) {
+  if (Date.now() - scenarioCache.at < 10 * 60 * 1000) return scenarioCache.list;
+  try {
+    const r = await haFetch(token, '/api/redline_scenarios');
+    if (r.status === 200) {
+      scenarioCache = { at: Date.now(), list: JSON.parse(r.text).filter((x) => x.active !== false).map((x) => ({ id: String(x.id), name: String(x.name) })) };
+    }
+  } catch {
+    // нет компонента или Яндекс не ответил — оставляем прошлый список
+  }
+  return scenarioCache.list;
+}
 
 // имя прибора для сущности: само имя или самое длинное имя, с которого она начинается
 function placeOf(places, name) {
@@ -949,6 +965,25 @@ async function handleSmart(req, res, pathname) {
     return;
   }
 
+  if (pathname === '/api/smart/scenario') {
+    if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end(); return; }
+    const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (req.headers['x-home'] !== '1' || ct !== 'application/json') { sendJson(res, 403, { error: 'запрещено' }); return; }
+    let body;
+    try { body = JSON.parse(await readBody(req, 4096)); } catch { sendJson(res, 400, { error: 'неверный запрос' }); return; }
+    const id = typeof body?.id === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(body.id) ? body.id : '';
+    if (!id) { sendJson(res, 400, { error: 'неверный id сценария' }); return; }
+    if (!token) { sendJson(res, 503, { error: 'Home Assistant не подключён' }); return; }
+    try {
+      const r = await haFetch(token, `/api/redline_scenarios/${id}/run`, { method: 'POST' });
+      if (r.status === 200) sendJson(res, 200, { ok: true });
+      else sendJson(res, 502, { error: 'Яндекс не запустил сценарий' });
+    } catch {
+      sendJson(res, 502, { error: 'Home Assistant не отвечает' });
+    }
+    return;
+  }
+
   if (pathname === '/api/smart/set') {
     if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end(); return; }
     const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
@@ -988,7 +1023,7 @@ async function handleSmart(req, res, pathname) {
     if (r.status < 200 || r.status >= 300) { sendJson(res, 502, { error: 'Home Assistant не отвечает' }); return; }
     let states;
     try { states = JSON.parse(r.text); } catch { sendJson(res, 502, { error: 'Home Assistant не отвечает' }); return; }
-    sendJson(res, 200, buildSmart(states, await yandexInfo(token)));
+    sendJson(res, 200, { ...buildSmart(states, await yandexInfo(token)), scenarios: await yandexScenarios(token) });
   } catch {
     sendJson(res, 502, { error: 'Home Assistant не отвечает' });
   }
@@ -1056,7 +1091,7 @@ const server = http.createServer((req, res) => {
     handleScreen(req, res);
     return;
   }
-  if (pathname === '/api/smart' || pathname === '/api/smart/toggle' || pathname === '/api/smart/set' || pathname === '/api/smart/refresh') {
+  if (pathname === '/api/smart' || pathname === '/api/smart/toggle' || pathname === '/api/smart/set' || pathname === '/api/smart/refresh' || pathname === '/api/smart/scenario') {
     handleSmart(req, res, pathname);
     return;
   }
