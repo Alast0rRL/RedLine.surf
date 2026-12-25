@@ -72,3 +72,7 @@
 .rh-monitor-item__time { font-size: 12px; opacity: 0.55; font-variant-numeric: tabular-nums; flex: none; }
 .rh-monitor-item__text { white-space: pre-wrap; word-break: break-word; font-size: 14px; }
 .rh-monitor-more { display: flex; justify-content: center; padding-bottom: 20px; }
+
+/* зоны нажатия не меньше 44px — только в RedHead, общие компоненты не меняем */
+.rh-pane .rl-btn--sm { --_h: 2.75rem; }
+.rh-pane .rl-switch::before { content: ''; position: absolute; inset: -10px -2px; }

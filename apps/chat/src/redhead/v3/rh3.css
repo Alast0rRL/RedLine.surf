@@ -30,7 +30,7 @@
   align-items: center;
   gap: 8px;
   padding: 0 12px 0 16px;
-  min-height: 38px;
+  min-height: 44px;
   border-radius: 999px;
 }
 .rh3-pills { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; align-self: center; }
@@ -45,6 +45,7 @@
   font: inherit;
   font-size: var(--rl-text-sm);
   font-weight: var(--rl-weight-semibold);
+  min-height: 44px;
   padding: 7px 26px 7px 0;
   margin-right: -26px;
   cursor: pointer;
@@ -220,6 +221,8 @@
   z-index: 2;
 }
 .rh3-slot__hide svg { width: 14px; height: 14px; }
+/* кружок маленький, а зона нажатия 44px (справа меньше — чтобы не появилась прокрутка вбок) */
+.rh3-slot__hide::before { content: ''; position: absolute; inset: -10px -6px -10px -14px; }
 @keyframes rh3-wiggle { from { transform: rotate(-0.8deg); } to { transform: rotate(0.8deg); } }
 
 /* ---------- низ: микрофон по центру, чат сбоку ---------- */
