@@ -443,9 +443,9 @@ function HomeScreenGroup() {
     <SettingsGroup title="Домашний экран">
       <div className="settings-row" style={{ display: 'grid', gap: 8, alignItems: 'start' }}>
         <div className="settings-row__label">
-          <span>Автоответ на видеозвонки</span>
+          <span>Доверенные ID</span>
           <span className="settings-row__note">
-            Только для экрана дома: звонки от этих Matrix ID принимаются сами, с камерой. Остальные — как обычно.
+            Только для экрана дома: приглашения в личку от этих Matrix ID принимаются сами. Звонки сами не принимаются — связь с домом идёт через Home.
           </span>
         </div>
         <input
@@ -453,7 +453,7 @@ function HomeScreenGroup() {
           type="text"
           value={draft}
           placeholder="@user:redline.surf"
-          aria-label="Matrix ID для автоответа"
+          aria-label="Доверенные Matrix ID"
           onChange={(e) => setDraft(e.target.value)}
           onBlur={commit}
           onKeyDown={(e) => {
