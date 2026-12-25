@@ -468,7 +468,7 @@ function bindRoomEvents(room) {
   });
   room.on(LivekitClient.RoomEvent.ParticipantConnected, () => stopWaitingForHome());
   room.on(LivekitClient.RoomEvent.Disconnected, () => {
-    if (!state.ending) finishCall('Связь завершена');
+    if (!state.ending) finishCall('Соединение с домом оборвалось');
   });
 }
 
@@ -547,7 +547,7 @@ function startBeating() {
     try {
       await postJson('api/beat', { session: state.session, key: state.beat });
     } catch {
-      if (!state.redirecting && !state.ending) finishCall('Связь прервана');
+      if (!state.redirecting && !state.ending) finishCall('Сервер не отвечает');
     }
   }, 3000);
 }
@@ -650,6 +650,21 @@ function finishCall(reason) {
   el.bindStatus.hidden = true;
   el.soundBtn.hidden = true;
   showPanel('ended');
+}
+
+// хозяин сбросил сам: экран «Связь завершена» не нужен, сразу на Home
+function hangUp() {
+  if (state.ending) return;
+  state.ending = true;
+  stopPolling();
+  if (state.session && !state.endSent) {
+    const body = new Blob([JSON.stringify({ session: state.session, key: state.beat })], { type: 'text/plain' });
+    if (navigator.sendBeacon && navigator.sendBeacon('api/end', body)) state.endSent = true;
+    else sendEnd();
+  }
+  disconnectRoom();
+  stopMedia();
+  location.replace('/');
 }
 
 function resetAll() {
@@ -765,7 +780,11 @@ el.restartBtn.addEventListener('click', () => {
 el.micBtn.addEventListener('click', toggleMic);
 el.camBtn.addEventListener('click', toggleCam);
 el.flipBtn.addEventListener('click', flipCamera);
-el.endBtn.addEventListener('click', () => finishCall(''));
+el.endBtn.addEventListener('click', hangUp);
+// «назад» из Home не должен показывать замершую страницу связи
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted && state.ending) location.reload();
+});
 el.soundBtn.addEventListener('click', startPlayback);
 el.bindPasskeyBtn.addEventListener('click', bindPasskey);
 
