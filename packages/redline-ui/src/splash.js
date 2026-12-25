@@ -297,8 +297,10 @@ function curtain(overlay, center, makeContent) {
 /**
  * Показывает заставку поверх страницы. Возвращает { ready(), fail(message), setText(text), done }.
  * text — подпись под кольцом (можно не задавать).
+ * fast — страница не ждёт заставку: если готова раньше, чем кольцо собралось, заставка просто
+ *        быстро гаснет, без выхода линией и занавесом (нет минимального времени показа).
  */
-export function showSplash({ text = '', parent = document.body } = {}) {
+export function showSplash({ text = '', parent = document.body, fast = false } = {}) {
   const reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   let phase = reduceMotion ? 'loading' : 'intro';
   let isReady = false;
@@ -370,11 +372,14 @@ export function showSplash({ text = '', parent = document.body } = {}) {
   }
 
   function startExit() {
-    if (!isReady || error || exitStarted || phase === 'intro' || finished) return;
+    if (!isReady || error || exitStarted || finished) return;
+    const quick = fast && phase === 'intro';
+    if (phase === 'intro' && !quick) return; // сначала точки должны собраться в кольцо
     exitStarted = true;
     overlay.classList.add('splash-overlay--exiting');
     overlay.setAttribute('aria-busy', 'false');
-    if (reduceMotion) {
+    if (reduceMotion || quick) {
+      if (morph) { morph.destroy(); morph = null; }
       // в «меньше движения» — просто плавное исчезновение (CSS)
       overlay.classList.add('splash-overlay--reduce', 'splash-overlay--shutter');
       fallback = setTimeout(finish, 260);
@@ -419,6 +424,9 @@ export function showSplash({ text = '', parent = document.body } = {}) {
       if (morph) { morph.destroy(); morph = null; }
       fullPanel.replaceChildren(makeContent());
       overlay.setAttribute('aria-busy', 'false');
+    },
+    destroy() {
+      finish();
     },
     setText(next) {
       text = String(next || '');

@@ -21,11 +21,12 @@
   <div class="splash-overlay" id="splashBoot" aria-hidden="true"><div class="splash-panel splash-panel--full"></div></div>
   <script type="module">
     // Заставка загрузки — общая для всех сайтов Redline (redline-ui/splash.js), как в чате
-    import { showSplash } from '/ui/splash.js?v=20261226';
-    const splash = showSplash();
+    import { showSplash } from '/ui/splash.js?v=20261226b';
+    // fast: без минимального времени показа — страница готова, заставка сразу гаснет
+    const splash = showSplash({ fast: true });
     document.getElementById('splashBoot')?.remove();
-    // ждём шрифты (логотип), но не дольше 1,5 с: камера и прогноз грузятся дольше и заставку держать не должны
-    Promise.race([document.fonts ? document.fonts.ready : Promise.resolve(), new Promise((r) => setTimeout(r, 1500))]).then(() => splash.ready());
+    // ждём только шрифт логотипа (не дольше 0,5 с); камеру, прогноз и Home Assistant заставка не ждёт
+    Promise.race([document.fonts ? document.fonts.ready : Promise.resolve(), new Promise((r) => setTimeout(r, 500))]).then(() => splash.ready());
   </script>
   <rl-red-lines></rl-red-lines>
   <!-- волны внизу экрана — общие для всех сайтов Redline (redline-ui/waves.js) -->
