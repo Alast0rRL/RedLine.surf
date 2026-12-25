@@ -19,6 +19,8 @@ export type MeRes = {
   totp: boolean;
   backupLeft: number;
   sessions: SessionInfo[];
+  /** Вход в один клик с домашнего компьютера; null — не настроен. */
+  device: { enabled: boolean } | null;
 };
 
 export type ApiErr = { error?: string; status?: string };

@@ -44,6 +44,14 @@ export function AuthLogin() {
 
   const goTarget = useCallback(() => { location.replace(target()); }, []);
 
+  // На самом домашнем компьютере вместо ключа — одна кнопка (сервер сам решает, он ли это)
+  const [homePc, setHomePc] = useState(false);
+  useEffect(() => {
+    getJson<{ available: boolean }>('/auth/api/device')
+      .then(({ data }) => setHomePc(Boolean(data?.available)))
+      .catch(() => { /* обычный вход */ });
+  }, []);
+
   // При загрузке: если уже вошли — аккаунт или сразу редирект (когда есть rd).
   useEffect(() => {
     let dead = false;
@@ -117,6 +125,21 @@ export function AuthLogin() {
     }
   };
 
+  const submitHomePc = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const { res, data } = await postJson<ApiErr>('/auth/api/device/login', {});
+      if (!res.ok) throw new Error(errMsg(data, 'Не удалось войти'));
+      goTarget();
+    } catch (err) {
+      setError(err instanceof TypeError ? 'Нет связи с сервером' : (err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const backToLogin = useCallback((msg: string) => {
     setError(msg);
     setPin('');
@@ -138,6 +161,11 @@ export function AuthLogin() {
       {step.name === 'login' && (
         <form className="stack" onSubmit={(e) => void submit(e)} noValidate>
           {needReauth() && <p className="login__note">Для этого раздела подтвердите вход ещё раз</p>}
+          {homePc && (
+            <Button type="button" variant="primary" size="lg" block disabled={busy} onClick={() => void submitHomePc()}>
+              Войти на этом компьютере
+            </Button>
+          )}
           <Field
             label="Телефон или логин"
             name="username"
@@ -164,7 +192,7 @@ export function AuthLogin() {
           <Button type="submit" variant="primary" size="lg" block busy={busy} disabled={busy || !login.trim() || !pinOk(pin)}>
             Войти
           </Button>
-          {passkeySupported() && (
+          {!homePc && passkeySupported() && (
             <Button type="button" variant="secondary" size="lg" block disabled={busy} onClick={() => void submitKey()}>
               Войти ключом
             </Button>

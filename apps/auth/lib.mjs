@@ -177,6 +177,7 @@ export function createStore(file, opts = {}) {
       ip: meta.ip || '',
       ua: String(meta.ua || '').slice(0, 160),
       lastSeen: created,
+      ...(meta.device ? { device: true } : {}),
     };
     save();
     return raw;
@@ -290,6 +291,16 @@ export function createStore(file, opts = {}) {
     save();
   }
 
+  function setDeviceOff(user, off) {
+    getUser(user).deviceOff = Boolean(off);
+    if (off) {
+      for (const [hash, rec] of Object.entries(state.sessions)) {
+        if (rec.user === user && rec.device) delete state.sessions[hash];
+      }
+    }
+    save();
+  }
+
   function reset2fa(user) {
     if (state.users[user]) {
       state.users[user] = { totp: null, lastStep: 0, backup: [], passkeys: [] };
@@ -321,6 +332,7 @@ export function createStore(file, opts = {}) {
     addPasskey,
     setPasskeyCounter,
     clearPasskeys,
+    setDeviceOff,
     reset2fa,
     getState,
   };

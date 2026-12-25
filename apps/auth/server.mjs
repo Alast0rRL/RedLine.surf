@@ -11,6 +11,7 @@
  * - LOGIN_URL (по умолчанию https://home.redline.surf/auth/)
  * - REDHEAD_URL (по умолчанию http://127.0.0.1:8765) — пуш-подтверждение входа
  * - HOOK_TOKEN_FILE (опционально) — bearer для /auth/api/idp/decide и пуша
+ * - DEVICE_LOGIN_PORT, DEVICE_LOGIN_USER — вход в один клик с домашнего компьютера (пусто — выключен)
  * - DISABLE_2FA="1" — аварийно выключить 2FA (выдавать сессию сразу после PIN)
  * - WEBAUTHN_RP_ID (по умолчанию home.redline.surf), WEBAUTHN_ORIGIN (по умолчанию https://home.redline.surf)
  */
@@ -41,6 +42,10 @@ const LOGIN_URL = process.env.LOGIN_URL || 'https://home.redline.surf/auth/';
 const REDHEAD_URL = (process.env.REDHEAD_URL || 'http://127.0.0.1:8765').replace(/\/+$/, '');
 const HOOK_TOKEN_FILE = process.env.HOOK_TOKEN_FILE || '';
 const DISABLE_2FA = process.env.DISABLE_2FA === '1';
+// Вход с самого домашнего компьютера: Caddy кладёт в X-Redline-Local порт, на который пришло соединение
+// (header_up перезаписывает присланное клиентом). Этот порт слушает только 127.0.0.1, и nft пускает на него одну учётку.
+const DEVICE_LOGIN_PORT = process.env.DEVICE_LOGIN_PORT || '';
+const DEVICE_LOGIN_USER = process.env.DEVICE_LOGIN_USER || '';
 const WEBAUTHN_RP_ID = process.env.WEBAUTHN_RP_ID || 'home.redline.surf';
 const WEBAUTHN_ORIGIN = process.env.WEBAUTHN_ORIGIN || 'https://home.redline.surf';
 
@@ -365,11 +370,24 @@ async function serveStatic(req, res, urlPath) {
   return true;
 }
 
+function isDeviceRequest(req) {
+  return Boolean(DEVICE_LOGIN_PORT) && req.headers['x-redline-local'] === DEVICE_LOGIN_PORT;
+}
+
+/** Вход с домашнего компьютера не даёт менять способы входа: иначе из него получится доступ с другого устройства. */
+function refuseDevice(sess, res) {
+  if (!sess.data.device) return false;
+  sendJson(res, 403, { error: 'Для этого войдите с PIN и числом' });
+  return true;
+}
+
 function currentSession(req) {
   const cookies = parseCookies(req);
   const token = cookies[COOKIE_NAME];
   const data = store.getSession(token);
   if (!data) return null;
+  // сессия домашнего компьютера вне его не действует, даже если куку скопировали
+  if (data.device && !(isDeviceRequest(req) && !store.getUser(data.user).deviceOff)) return null;
   return { token, data };
 }
 
@@ -836,6 +854,7 @@ function handleMe(req, res) {
   }));
   sendJson(res, 200, {
     user: sess.data.user,
+    device: DEVICE_LOGIN_PORT && sess.data.user === DEVICE_LOGIN_USER ? { enabled: !userRec.deviceOff } : null,
     totp: Boolean(userRec.totp && userRec.totp.secret),
     backupLeft: Array.isArray(userRec.backup) ? userRec.backup.length : 0,
     sessions,
@@ -873,6 +892,7 @@ async function handleSessionsRevoke(req, res) {
 async function handleBackupRegenerate(req, res) {
   const sess = currentSession(req);
   if (!sess) { sendJson(res, 401, { error: 'Unauthorized' }); return; }
+  if (refuseDevice(sess, res)) return;
   const mfaAt = typeof sess.data.mfaAt === 'number' ? sess.data.mfaAt : (sess.data.created * 1000);
   if (Date.now() - mfaAt >= 10 * 60 * 1000) {
     sendJson(res, 403, { error: 'Войдите заново' });
@@ -894,6 +914,7 @@ function purgeTotpSetups() {
 async function handleTotpSetup(req, res) {
   const sess = currentSession(req);
   if (!sess) { sendJson(res, 401, { error: 'Unauthorized' }); return; }
+  if (refuseDevice(sess, res)) return;
   const mfaAt = typeof sess.data.mfaAt === 'number' ? sess.data.mfaAt : (sess.data.created * 1000);
   // Требуем свежий вход (как и для резервных кодов)
   if (Date.now() - mfaAt >= 10 * 60 * 1000) {
@@ -915,6 +936,7 @@ async function handleTotpSetup(req, res) {
 async function handleTotpConfirm(req, res) {
   const sess = currentSession(req);
   if (!sess) { sendJson(res, 401, { error: 'Unauthorized' }); return; }
+  if (refuseDevice(sess, res)) return;
   purgeTotpSetups();
   const setup = totpSetups.get(sess.data.hash);
   if (!setup || setup.expires <= Date.now()) {
@@ -1132,6 +1154,7 @@ function hasStrongAt(sess, res) {
 function handlePasskeyOptions(req, res) {
   const sess = requireSession(req, res);
   if (!sess) return;
+  if (refuseDevice(sess, res)) return;
   if (!checkCsrf(req, res)) return;
   if (!hasStrongAt(sess, res)) return;
   const challenge = crypto.randomBytes(32).toString('base64url');
@@ -1147,6 +1170,7 @@ function handlePasskeyOptions(req, res) {
 async function handlePasskeyRegister(req, res) {
   const sess = requireSession(req, res);
   if (!sess) return;
+  if (refuseDevice(sess, res)) return;
   if (!checkCsrf(req, res)) return;
   if (!hasStrongAt(sess, res)) return;
   const pendingChallenge = passkeyChallenges.get(sess.data.hash);
@@ -1271,10 +1295,44 @@ async function handlePasskeyLogin(req, res) {
 function handlePasskeyRemove(req, res) {
   const sess = requireSession(req, res);
   if (!sess) return;
+  if (refuseDevice(sess, res)) return;
   if (!checkCsrf(req, res)) return;
   store.clearPasskeys(sess.data.user);
   logAttempt({ ip: clientIp(req), result: 'passkey_remove', user: sess.data.user });
   sendJson(res, 200, { ok: true, count: 0 });
+}
+
+// --- вход в один клик с домашнего компьютера ---
+function deviceAvailable(req) {
+  return isDeviceRequest(req) && ALLOWED_USERS.has(DEVICE_LOGIN_USER) && !store.getUser(DEVICE_LOGIN_USER).deviceOff;
+}
+
+function handleDeviceInfo(req, res) {
+  sendJson(res, 200, { available: deviceAvailable(req) });
+}
+
+function handleDeviceLogin(req, res) {
+  if (!checkCsrf(req, res)) return;
+  if (!deviceAvailable(req)) { sendJson(res, 403, { error: 'Вход с этого устройства недоступен' }); return; }
+  const user = DEVICE_LOGIN_USER;
+  const ip = clientIp(req);
+  const setCookie = issueSession(res, user, { ip, ua: 'Домашний компьютер', mfaAt: Date.now(), device: true });
+  logAttempt({ ip, result: 'device_ok', user });
+  sendJson(res, 200, { ok: true, user }, { 'Set-Cookie': setCookie });
+}
+
+/** Выключить (из любого входа) или снова включить (только из обычного) вход с домашнего компьютера. */
+async function handleDeviceToggle(req, res) {
+  const sess = requireSession(req, res);
+  if (!sess) return;
+  if (!checkCsrf(req, res)) return;
+  const parsed = await readJson(req, 256);
+  if (parsed.error || typeof parsed.body?.enabled !== 'boolean') { sendJson(res, 400, { error: 'Некорректный запрос' }); return; }
+  const { enabled } = parsed.body;
+  if (enabled && refuseDevice(sess, res)) return;
+  store.setDeviceOff(sess.data.user, !enabled);
+  logAttempt({ ip: clientIp(req), result: enabled ? 'device_on' : 'device_off', user: sess.data.user });
+  sendJson(res, 200, { ok: true, enabled });
 }
 
 async function runCli(argv) {
@@ -1318,6 +1376,9 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && p === '/auth/api/stepup/totp') return await handleStepupTotp(req, res);
     if (req.method === 'POST' && p === '/auth/api/stepup/passkey') return await handleStepupPasskey(req, res);
     if (req.method === 'POST' && p === '/auth/api/stepup/consume') return await handleStepupConsume(req, res);
+    if (req.method === 'GET' && p === '/auth/api/device') return handleDeviceInfo(req, res);
+    if (req.method === 'POST' && p === '/auth/api/device/login') return handleDeviceLogin(req, res);
+    if (req.method === 'POST' && p === '/auth/api/device/toggle') return await handleDeviceToggle(req, res);
     if (req.method === 'POST' && p === '/auth/api/passkey/login/options') return handlePasskeyLoginOptions(req, res);
     if (req.method === 'POST' && p === '/auth/api/passkey/login') return await handlePasskeyLogin(req, res);
     if (req.method === 'POST' && p === '/auth/api/passkey/remove') return handlePasskeyRemove(req, res);

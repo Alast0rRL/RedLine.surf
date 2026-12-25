@@ -49,8 +49,14 @@
 пользователя (Windows Hello, отпечаток). Добавить ключ такой вход не позволяет без подтверждения числом или TOTP.
 Привязанный ключ подходит и для step-up («Позвонить домой»).
 
+## Вход с домашнего компьютера (один клик)
+Без PIN, числа и ключа. Работает только когда запрос пришёл в Caddy на отдельный порт (`DEVICE_LOGIN_PORT`), который
+слушает 127.0.0.1 и открыт nft одной учётке. Caddy кладёт порт в `X-Redline-Local` (`header_up`, перезаписывает клиентский).
+Кука такой сессии без этого заголовка не действует. Эта сессия не может менять ключи, TOTP и резервные коды.
+`GET device` → `{available}`, `POST device/login`, `POST device/toggle {enabled}` (выключить можно откуда угодно, включить — из обычного входа).
+
 ## Переменные
-`PORT` (9092), `HOST`, `STATIC_DIR`, `CHAT_URL`, `DATA_DIR` (/data), `ALLOWED_USERS` (admin), `COOKIE_NAME` (rl_id),
+`DEVICE_LOGIN_PORT`, `DEVICE_LOGIN_USER` (пусто — выключено), `PORT` (9092), `HOST`, `STATIC_DIR`, `CHAT_URL`, `DATA_DIR` (/data), `ALLOWED_USERS` (admin), `COOKIE_NAME` (rl_id),
 `COOKIE_DOMAIN` (redline.surf), `SESSION_DAYS` (7), `LOGIN_URL`, `REDHEAD_URL` (http://127.0.0.1:8765),
 `HOOK_TOKEN_FILE` (пусто — без подтверждения в RedHead), `DISABLE_2FA=1` — аварийно только PIN,
 `WEBAUTHN_RP_ID` (home.redline.surf), `WEBAUTHN_ORIGIN` (https://home.redline.surf).
