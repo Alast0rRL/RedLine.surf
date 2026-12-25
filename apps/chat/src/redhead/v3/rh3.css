@@ -7,7 +7,11 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--rl-space-2) var(--rl-space-3) var(--rl-space-4);
+  padding: var(--rl-space-2) var(--rl-space-3) calc(var(--rh3-fade) + var(--rl-space-2));
+  /* низ списка тает над панелью с микрофоном — видно, что там ещё есть блоки */
+  --rh3-fade: 28px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--rh3-fade)), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--rh3-fade)), transparent);
   display: flex;
   flex-direction: column;
   gap: var(--rl-space-3);
