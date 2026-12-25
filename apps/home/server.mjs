@@ -656,7 +656,77 @@ async function handleCamera(req, res, pathname) {
 // ---------- Home Assistant (умный дом) ----------
 const HA_URL = (process.env.HA_URL || 'http://127.0.0.1:8123').replace(/\/+$/, '');
 const HA_TOKEN_FILE = process.env.HA_TOKEN_FILE || '/run/secrets/ha_token';
-const SMART_DOMAINS = new Set(['light', 'switch', 'fan', 'humidifier', 'climate', 'media_player', 'vacuum', 'cover']);
+const SMART_DOMAINS = new Set(['light', 'switch', 'fan', 'humidifier', 'climate', 'media_player', 'vacuum', 'cover', 'select']);
+// «Источник сигнала» у приборов Polaris — служебные «один…четыре», на странице не показываем
+const SMART_HIDDEN_RE = /istochnik_signala$/;
+const TV_KEYS = new Set(['DPAD_UP', 'DPAD_DOWN', 'DPAD_LEFT', 'DPAD_RIGHT', 'DPAD_CENTER', 'BACK', 'HOME', 'MEDIA_PLAY_PAUSE']);
+
+// Что у устройства можно регулировать — только то, что само устройство сообщает в Home Assistant
+function smartControls(domain, a, on) {
+  const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
+  if (domain === 'light') {
+    const modes = list(a.supported_color_modes);
+    const color = modes.some((x) => ['hs', 'rgb', 'xy', 'rgbw', 'rgbww'].includes(x));
+    const brightness = num(a.brightness);
+    return {
+      brightness: modes.some((x) => x !== 'onoff') ? (brightness === null ? null : Math.max(1, Math.round(brightness / 2.55))) : undefined,
+      kelvin: modes.includes('color_temp') ? { value: num(a.color_temp_kelvin), min: num(a.min_color_temp_kelvin), max: num(a.max_color_temp_kelvin) } : undefined,
+      color: color ? (Array.isArray(a.hs_color) ? a.hs_color : null) : undefined,
+      effects: list(a.effect_list),
+      effect: on && typeof a.effect === 'string' ? a.effect : '',
+    };
+  }
+  if (domain === 'fan') {
+    return {
+      speed: num(a.percentage_step) ? { value: num(a.percentage), step: a.percentage_step } : undefined,
+      oscillating: typeof a.oscillating === 'boolean' ? a.oscillating : undefined,
+    };
+  }
+  if (domain === 'humidifier') {
+    return {
+      humidity: { value: num(a.humidity), min: num(a.min_humidity), max: num(a.max_humidity) },
+      modes: list(a.available_modes),
+      mode: typeof a.mode === 'string' ? a.mode : '',
+    };
+  }
+  if (domain === 'media_player' && a.device_class === 'tv') {
+    return { volume: num(a.volume_level) === null ? null : Math.round(a.volume_level * 100), muted: a.is_volume_muted === true };
+  }
+  return undefined;
+}
+
+// Одно действие регулировки -> вызов сервиса HA; всё проверяется по текущему состоянию устройства
+function smartAction(state, action, value) {
+  const id = state.entity_id;
+  const domain = id.split('.')[0];
+  const a = state.attributes || {};
+  const c = smartControls(domain, a, true) || {};
+  const n = typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : null;
+  const inRange = (min, max) => n !== null && n >= min && n <= max;
+  const has = (arr) => typeof value === 'string' && Array.isArray(arr) && arr.includes(value);
+  const call = (service, data) => ({ service, data: { entity_id: id, ...data } });
+  if (domain === 'light') {
+    if (action === 'brightness' && c.brightness !== undefined && inRange(1, 100)) return call('light/turn_on', { brightness_pct: n });
+    if (action === 'kelvin' && c.kelvin && inRange(c.kelvin.min, c.kelvin.max)) return call('light/turn_on', { color_temp_kelvin: n });
+    if (action === 'hue' && c.color !== undefined && inRange(0, 360)) return call('light/turn_on', { hs_color: [n, 100] });
+    if (action === 'effect' && has(c.effects)) return call('light/turn_on', { effect: value });
+  }
+  if (domain === 'fan') {
+    if (action === 'speed' && c.speed && inRange(1, 100)) return call('fan/set_percentage', { percentage: n });
+    if (action === 'oscillate' && c.oscillating !== undefined && typeof value === 'boolean') return call('fan/oscillate', { oscillating: value });
+  }
+  if (domain === 'humidifier') {
+    if (action === 'humidity' && inRange(c.humidity.min, c.humidity.max)) return call('humidifier/set_humidity', { humidity: n });
+    if (action === 'mode' && has(c.modes)) return call('humidifier/set_mode', { mode: value });
+  }
+  if (domain === 'select' && action === 'option' && !SMART_HIDDEN_RE.test(id) && has(a.options)) return call('select/select_option', { option: value });
+  if (domain === 'media_player' && a.device_class === 'tv') {
+    if (action === 'volume' && inRange(0, 100)) return call('media_player/volume_set', { volume_level: n / 100 });
+    if (action === 'mute' && typeof value === 'boolean') return call('media_player/volume_mute', { is_volume_muted: value });
+  }
+  return null;
+}
 const SMART_ON = new Set(['on', 'playing', 'heat', 'cool', 'auto', 'cleaning', 'open']);
 const SMART_ID_RE = /^(light|switch|fan|humidifier|climate|media_player|vacuum|cover)\.[a-z0-9_]+$/;
 
@@ -704,7 +774,7 @@ function buildSmart(states) {
       }
       continue;
     }
-    if (!SMART_DOMAINS.has(domain)) continue;
+    if (!SMART_DOMAINS.has(domain) || SMART_HIDDEN_RE.test(e.entity_id)) continue;
     if (e.state === 'unavailable') continue;
     devices.push({
       id: e.entity_id,
@@ -712,6 +782,12 @@ function buildSmart(states) {
       domain,
       on: SMART_ON.has(e.state),
       state: String(e.state ?? ''),
+      controls: smartControls(domain, attrs, SMART_ON.has(e.state)),
+      options: domain === 'select' && Array.isArray(attrs.options) ? attrs.options : undefined,
+      // пульт телевизора: сущность remote того же устройства (имя совпадает)
+      remote: domain === 'media_player' && attrs.device_class === 'tv'
+        ? list.find((r) => r.entity_id?.startsWith('remote.') && r.attributes?.friendly_name === attrs.friendly_name)?.entity_id
+        : undefined,
     });
   }
   devices.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
@@ -756,6 +832,36 @@ async function handleSmart(req, res, pathname) {
   }
 
   // GET /api/smart
+  if (pathname === '/api/smart/set') {
+    if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end(); return; }
+    const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (req.headers['x-home'] !== '1' || ct !== 'application/json') { sendJson(res, 403, { error: 'запрещено' }); return; }
+    let body;
+    try { body = JSON.parse(await readBody(req, 4096)); } catch { sendJson(res, 400, { error: 'неверный запрос' }); return; }
+    const id = typeof body?.id === 'string' ? body.id : '';
+    const action = String(body?.action || '');
+    const isKey = action === 'key' && /^remote\.[a-z0-9_]+$/.test(id) && TV_KEYS.has(body.value);
+    if (!isKey && !/^(light|fan|humidifier|select|media_player)\.[a-z0-9_]+$/.test(id)) { sendJson(res, 400, { error: 'неверный id устройства' }); return; }
+    if (!token) { sendJson(res, 503, { error: 'Home Assistant не подключён' }); return; }
+    try {
+      let call = isKey ? { service: 'remote/send_command', data: { entity_id: id, command: body.value } } : null;
+      if (!call) {
+        const s = await haFetch(token, '/api/states/' + id);
+        if (s.status !== 200) { sendJson(res, 404, { error: 'нет такого устройства' }); return; }
+        call = smartAction(JSON.parse(s.text), action, body.value);
+      }
+      if (!call) { sendJson(res, 400, { error: 'это устройство так не регулируется' }); return; }
+      const r = await haFetch(token, '/api/services/' + call.service, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(call.data),
+      });
+      if (r.status >= 200 && r.status < 300) sendJson(res, 200, { ok: true });
+      else sendJson(res, 502, { error: 'устройство не приняло команду' });
+    } catch {
+      sendJson(res, 502, { error: 'Home Assistant не отвечает' });
+    }
+    return;
+  }
+
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET' }); res.end(); return; }
   if (!token) { sendJson(res, 200, { configured: false }); return; }
   try {
@@ -831,7 +937,7 @@ const server = http.createServer((req, res) => {
     handleScreen(req, res);
     return;
   }
-  if (pathname === '/api/smart' || pathname === '/api/smart/toggle') {
+  if (pathname === '/api/smart' || pathname === '/api/smart/toggle' || pathname === '/api/smart/set') {
     handleSmart(req, res, pathname);
     return;
   }

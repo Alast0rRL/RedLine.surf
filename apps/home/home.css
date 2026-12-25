@@ -1447,3 +1447,49 @@ rl-red-lines {
 
 /* === Логотип как на сайтах Redline: Montserrat 900 (на Home подключён как 'Redline Logo') === */
 .home-nav .rl-nav__logo { font-family: 'Redline Logo', 'Montserrat', var(--rl-font-display); cursor: default; }
+
+/* Регулировки в «Умном доме» */
+.home-smart-tile__controls { display: flex; flex-direction: column; gap: 14px; padding: 0 16px 16px; }
+.home-smart-ctl { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 14px; color: var(--rl-color-text-muted); }
+.home-smart-ctl__head { display: flex; justify-content: space-between; gap: 8px; }
+.home-smart-ctl__value { color: var(--rl-color-text); font-weight: 600; }
+.home-smart-ctl__chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.home-smart-range { width: 100%; height: 32px; margin: 0; accent-color: var(--rl-color-accent); }
+.home-smart-ctl--hue .home-smart-range, .home-smart-ctl--kelvin .home-smart-range { -webkit-appearance: none; appearance: none; height: 12px; margin: 10px 0; border-radius: 999px; }
+.home-smart-ctl--hue .home-smart-range { background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.home-smart-ctl--kelvin .home-smart-range { background: linear-gradient(90deg, #ff8a1f, #ffd8a8, #fff, #cfe0ff); }
+.home-smart-ctl--hue .home-smart-range::-webkit-slider-thumb, .home-smart-ctl--kelvin .home-smart-range::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; border-radius: 50%; background: #fff; border: 3px solid var(--rl-color-accent); }
+.home-smart-remote { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 260px; }
+.home-smart-remote__key { justify-content: center; min-height: 44px; }
+
+/* Плитки с регулировками компактнее: значок, название и состояние в одну строку */
+.home-smart-tile { min-height: 0; }
+.home-smart-tile__main { min-height: 0; flex-direction: row; align-items: center; padding: 12px 14px; }
+.home-smart-tile__name { margin: 0; flex: 1; min-width: 0; }
+.home-smart-tile__state { margin: 0; }
+.home-smart-tile__controls { gap: 8px; }
+.home-smart-ctl { gap: 2px; }
+.home-smart-range { height: 24px; }
+.home-smart-remote { grid-template-columns: repeat(9, 1fr); max-width: none; gap: 4px; }
+.home-smart-remote__key { min-height: 36px; min-width: 0; padding: 0; }
+@media (max-width: 700px) { .home-smart-remote { grid-template-columns: repeat(3, 1fr); } .home-smart-remote__key { min-height: 44px; } }
+@media (min-width: 1100px) {
+  .home-smart-climate { padding: 14px 20px; }
+  .home-smart-climate__head { margin-bottom: 4px; }
+  .home-smart-climate__value { font-size: 36px; }
+  .home-smart-climate__value.is-muted { font-size: 20px; }
+  .home-smart-room { padding: 14px; }
+}
+
+/* ПК: все приборы в один ряд, комната занимает ширину по числу плиток */
+.home-smart-tile__main { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; row-gap: 2px; }
+.home-smart-tile__icon { grid-row: span 2; }
+.home-smart-tile__name { overflow-wrap: anywhere; }
+.home-smart-remote { grid-template-columns: repeat(3, 1fr); }
+.home-smart-remote__key { min-height: 34px; }
+.home-smart-ctl__chips .home-smart-chip { padding: 5px 9px; }
+@media (min-width: 1100px) {
+  .home-smart-rooms { display: flex; flex-direction: row; flex-wrap: wrap; align-items: stretch; gap: 12px; }
+  .home-smart-room { flex: var(--tiles, 1) 1 calc(var(--tiles, 1) * 212px); min-width: 0; }
+  .home-smart-room__grid { grid-template-columns: repeat(auto-fit, minmax(188px, 1fr)); gap: 10px; align-items: start; }
+}
