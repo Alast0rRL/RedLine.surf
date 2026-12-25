@@ -1496,3 +1496,5 @@ rl-red-lines {
 .home-smart-tile button.home-smart-tile__icon:disabled { cursor: default; }
 .home-smart-tile button.home-smart-tile__icon:disabled::after { content: none; }
 .home-smart-tile button.home-smart-tile__icon.is-busy { opacity: .6; }
+
+.home-smart-climate__head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
