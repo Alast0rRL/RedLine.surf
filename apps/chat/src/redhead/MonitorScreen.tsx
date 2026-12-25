@@ -3,6 +3,7 @@ import { useRedHeadClient } from './clientContext';
 import { navigate } from '../hooks/useHashRoute';
 import { Button, Icon, toast } from '../components/ui';
 import { RedHeadAuthError, getMonitor, setMonitorNotify, type RedHeadItem, type RedHeadMonitor } from './api';
+import { NoAccess } from './NoAccess';
 import '../styles/redhead.css';
 
 const PAGE = 50;
@@ -70,9 +71,11 @@ export function MonitorScreen() {
   const [atEnd, setAtEnd] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
+  const [authError, setAuthError] = useState(false);
 
   const fail = useCallback((e: unknown) => {
-    setError(e instanceof RedHeadAuthError ? 'Нет доступа' : e instanceof Error ? e.message : 'Не удалось загрузить мониторинг');
+    if (e instanceof RedHeadAuthError) setAuthError(true);
+    else setError(e instanceof Error ? e.message : 'Не удалось загрузить мониторинг');
   }, []);
 
   useEffect(() => {
@@ -130,7 +133,8 @@ export function MonitorScreen() {
       </header>
 
       <div className="rh-body">
-        {error && (
+        {authError && <NoAccess className="rh-state" />}
+        {!authError && error && (
           <div className="rh-state" role="status">
             <p>{error}</p>
             <Button variant="secondary" size="sm" onClick={() => setReload((n) => n + 1)}>
@@ -138,7 +142,7 @@ export function MonitorScreen() {
             </Button>
           </div>
         )}
-        {data && (
+        {!authError && data && (
           <div className="rh-monitor-card">
             <div className="rh-monitor-card__row">
               <div>
@@ -160,8 +164,8 @@ export function MonitorScreen() {
           </div>
         )}
 
-        {data && !items.length && <div className="rh-state">История пока пустая</div>}
-        <div className="rh-monitor-list">
+        {!authError && data && !items.length && <div className="rh-state">История пока пустая</div>}
+        <div className="rh-monitor-list" hidden={authError}>
           {items.map((it, i) => {
             const day = fmtDay(it.at);
             const showDay = i === 0 || fmtDay(items[i - 1].at) !== day;
@@ -178,7 +182,7 @@ export function MonitorScreen() {
             );
           })}
         </div>
-        {items.length > 0 && !atEnd && (
+        {!authError && items.length > 0 && !atEnd && (
           <div className="rh-monitor-more">
             <Button variant="ghost" size="sm" busy={loadingMore} onClick={() => void more()}>Показать раньше</Button>
           </div>

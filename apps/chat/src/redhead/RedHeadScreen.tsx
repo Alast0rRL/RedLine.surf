@@ -17,6 +17,7 @@ import {
 import type { MatrixClient } from 'matrix-js-sdk';
 import { clearNativeMealReminder, clearNativeWaterReminder } from '../lib/native';
 import { useRedHeadPush } from './usePush';
+import { NoAccess } from './NoAccess';
 import '../styles/redhead.css';
 
 /*
@@ -294,7 +295,7 @@ export function RedHeadScreen() {
 
       <div className="rh-body">
         {authError ? (
-          <div className="rh-state">Нет доступа</div>
+          <NoAccess className="rh-state" />
         ) : (
           <div className="rh-feed" aria-live="polite">
             {loadError && (
