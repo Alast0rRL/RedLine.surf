@@ -146,7 +146,8 @@ export function MonitorScreen() {
       setData((d) => (d ? { ...d, notify: r.notify } : d));
     } catch (e) {
       setData((d) => (d ? { ...d, notify: !notify } : d));
-      toast(e instanceof Error ? e.message : 'Не удалось переключить', { variant: 'error' });
+      if (e instanceof RedHeadAuthError) setAuthError(true);
+      else toast(e instanceof Error ? e.message : 'Не удалось переключить', { variant: 'error' });
     } finally {
       toggling.current = false;
       setBusy(false);
