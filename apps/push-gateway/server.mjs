@@ -40,6 +40,8 @@ function buildPayloadObject(n, realm, signal) {
   const mari = n.type === 'surf.redline.mari' ? true : undefined;
   // раздел экрана RedHead, который откроет нажатие (water, food, monitor) — только короткое слово
   const section = mari && typeof content.section === 'string' && /^[a-z]{1,20}$/.test(content.section) ? content.section : undefined;
+  // список поездок (JSON-строка) для виджета клиента — только от Мари и не длиннее 3000 символов
+  const trips = mari && typeof content.trips === 'string' && content.trips.length <= 3000 ? content.trips : undefined;
   const payload = {
     event_id: n.event_id,
     room_id: n.room_id,
@@ -67,6 +69,7 @@ function buildPayloadObject(n, realm, signal) {
   payload.realm = realm === 'mc' ? 'mc' : undefined;
   payload.mari = mari;
   payload.section = section;
+  payload.trips = trips;
   return payload;
 }
 

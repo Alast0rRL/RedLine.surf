@@ -34,6 +34,9 @@ from redhead.redline.meal_prompt import MealPrompt
 from redhead.redline.notes import MAX_FILES, MAX_NOTE_TEXT, IncomingFile, NoteService
 from redhead.redline.service import RedlineService
 from redhead.timeutil import fmt_date, parse_date_ru, to_iso
+from redhead.trips import texts as trip_texts
+from redhead.trips.parse import parse_ticket
+from redhead.trips.service import MAX_DELAY, MIN_DELAY
 
 log = logging.getLogger(__name__)
 
@@ -50,6 +53,7 @@ REDLINE_LAYOUT_KEY = "redline_layout"
 MAX_LAYOUT_BYTES = 16 * 1024            # макет экрана — небольшой JSON
 MAX_LAYOUT_SLOTS = 30                   # больше 30 ячеек на главном экране не бывает
 MAX_PHOTO_BYTES = 10 * 1024 * 1024      # фото тарелки — не больше 10 МБ
+MAX_TICKET_BYTES = 10 * 1024 * 1024     # PDF-билет — не больше 10 МБ
 PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp"}
 # Долгий опрос (/inbox/wait): сколько максимум держать запрос и как часто проверять БД.
 # 25 с — меньше, чем ждут при остановке сервера (aiohttp ждёт обработчики до 60 с), и меньше
@@ -514,12 +518,13 @@ def create_app(
         if not isinstance(text, str) or not (1 <= len(text.strip()) <= 2000):
             return web.json_response({"error": "text: нужна строка от 1 до 2000 символов"}, status=400)
         text = text.strip()
-
         async def add() -> dict:
             in_item = await redline.feed.add("in", "text", text)  # type: ignore[union-attr]
             reply = await redline.dialog.reply(text)  # type: ignore[union-attr]
             out_item = await redline.feed.add("out", "reply", reply.text,  # type: ignore[union-attr]
                                              actions=reply.actions, image=reply.image)
+            if reply.trips:
+                await redline.push_trips(out_item)  # type: ignore[union-attr]
             return {"items": [in_item, out_item]}
 
         return await _once(data.get("request_id"), add)
@@ -573,6 +578,7 @@ def create_app(
             tasks_cache=tasks_cache,
             feed=redline.feed,  # type: ignore[union-attr]
             monitor_state=monitor_state,
+            trips=redline.trips,  # type: ignore[union-attr]
         )
         try:  # окно «пора внести еду»: сбой не должен ронять экран
             due = await meal_prompt.current()  # type: ignore[union-attr]
@@ -826,6 +832,79 @@ def create_app(
             return await out("Не нашла на фото еды. Напишите текстом, что это и сколько грамм.")
         return await out_reply(await redline.dialog.meal_reply(meal))  # type: ignore[union-attr]
 
+    def _trips():
+        if redline.trips is None:  # type: ignore[union-attr]
+            raise web.HTTPNotFound()
+        return redline.trips  # type: ignore[union-attr]
+
+    async def redline_ticket(request: web.Request) -> web.Response:
+        """PDF-билет (multipart, поле file, ≤10 МБ) → поездка и две записи в ленту."""
+        trips = _trips()
+        if not (request.content_type or "").startswith("multipart/"):
+            return web.json_response({"error": "Нужен multipart/form-data с полем file"}, status=400)
+        pdf: bytes | None = None
+        try:
+            reader = await request.multipart()
+            while True:
+                part = await reader.next()
+                if part is None:
+                    break
+                if part.name == "file":
+                    pdf = await _read_limited(part, MAX_TICKET_BYTES)
+                    if pdf is None:
+                        return web.json_response({"error": "Билет больше 10 МБ"}, status=400)
+                else:
+                    await part.read()
+        except Exception:  # noqa: BLE001 — битая форма от клиента
+            return web.json_response({"error": "Не удалось прочитать форму"}, status=400)
+        if not pdf:
+            return web.json_response({"error": "Поле file с билетом обязательно"}, status=400)
+        if not pdf.startswith(b"%PDF-"):
+            return web.json_response({"error": "Билет должен быть в формате PDF"}, status=400)
+
+        data = await asyncio.to_thread(parse_ticket, pdf, trips.clock())
+        in_item = await redline.feed.add("in", "ticket", "🎫 Билет")  # type: ignore[union-attr]
+        if data is None:
+            item = await redline.feed.add("out", "reply", trip_texts.NOT_RECOGNISED)  # type: ignore[union-attr]
+        else:
+            trip = await trips.add(data, pdf)
+            item = await redline.feed.add(  # type: ignore[union-attr]
+                "out", "trip", "Нашла в билете:\n" + trip_texts.card(trip), actions=trip_texts.actions(trip["id"]))
+            await redline.push_trips(item)  # type: ignore[union-attr]
+        return web.json_response({"items": [in_item, item]})
+
+    async def redline_ticket_get(request: web.Request) -> web.StreamResponse:
+        try:
+            trip_id = int(request.match_info["id"])
+        except ValueError:
+            raise web.HTTPNotFound()
+        path = await _trips().ticket_path(trip_id)
+        if path is None:
+            raise web.HTTPNotFound()
+        return web.FileResponse(path, headers={"Content-Type": "application/pdf", "Cache-Control": "private, no-store"})
+
+    async def redline_trip(request: web.Request) -> web.Response:
+        """Задержка или удаление поездки. Ответ — актуальный список поездок."""
+        trips = _trips()
+        data = await _json(request)
+        trip_id, action, minutes = data.get("id"), data.get("action"), data.get("minutes")
+        if type(trip_id) is not int or action not in ("delay", "delete"):
+            return web.json_response({"error": "нужны id (число) и action: delay | delete"}, status=400)
+        if action == "delay":
+            if type(minutes) is not int or not MIN_DELAY <= minutes <= MAX_DELAY:
+                return web.json_response({"error": f"minutes: целое {MIN_DELAY}..{MAX_DELAY}"}, status=400)
+            trip = await trips.delay(trip_id, minutes)
+        else:
+            trip = await trips.delete(trip_id)
+        if trip is None:
+            return web.json_response({"error": "Поездка не найдена"}, status=404)
+        text = ("Учла задержку.\n" + trip_texts.card(trip) if action == "delay"
+                else "🗑 Поездку удалила: " + trip_texts.title(trip))
+        item = await redline.feed.add(  # type: ignore[union-attr]
+            "out", "trip", text, actions=trip_texts.actions(trip_id) if action == "delay" else None)
+        await redline.push_trips(item)  # type: ignore[union-attr]
+        return web.json_response({"trips": await trips.upcoming()})
+
     async def redline_action(request: web.Request) -> web.Response:
         """Нажатие кнопки в ленте: выполнить действие, убрать кнопки, положить ответ в ленту.
 
@@ -853,6 +932,8 @@ def create_app(
         # Ответ на нажатие — только в ленту, без пуша: владелец и так смотрит на экран
         item = await redline.feed.add("out", "reply", reply.text,  # type: ignore[union-attr]
                                       actions=reply.actions, image=reply.image)
+        if reply.trips:
+            await redline.push_trips(item)  # type: ignore[union-attr]
         return web.json_response({"items": [item] if item else [], "cleared": cleared})
 
     async def redline_note(request: web.Request) -> web.Response:
@@ -968,6 +1049,9 @@ def create_app(
         app.router.add_post("/api/v1/redline/action", redline_action)
         app.router.add_post("/api/v1/redline/note", redline_note)
         app.router.add_get("/api/v1/redline/media/{name}", redline_media)
+        app.router.add_post("/api/v1/redline/ticket", redline_ticket)
+        app.router.add_get("/api/v1/redline/ticket/{id}", redline_ticket_get)
+        app.router.add_post("/api/v1/redline/trip", redline_trip)
     # Подтверждение входа: только с общим токеном и работающим каналом RedHead
     if idp_hook_token and redline is not None:
         app.router.add_post("/api/v1/idp/confirm", idp_confirm)

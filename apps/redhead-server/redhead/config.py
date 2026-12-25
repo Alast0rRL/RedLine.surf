@@ -159,6 +159,11 @@ class Config(BaseSettings):
         return self.data_dir / "media"
 
     @property
+    def tickets_dir(self) -> Path:
+        """PDF-билеты поездок: рядом с media, очистка медиа их не трогает."""
+        return self.data_dir / "tickets"
+
+    @property
     def backups_path(self) -> Path:
         return self.backup_dir or self.data_dir / "backups"
 
