@@ -9,7 +9,6 @@ import {
   VideoPresets,
 } from 'livekit-client';
 import { type MatrixClient, type Room as MatrixRoom } from 'matrix-js-sdk';
-import { isAutoAnswerFrom } from '../lib/autoAnswer';
 import { ring, stopRing } from '../lib/sounds';
 import { nativeApi } from '../lib/native';
 import { PARTY, sendSignal, subscribeSignals, type CallSignal, type CallSignalEvent } from './signal';
@@ -1126,13 +1125,6 @@ function incoming(ev: CallSignalEvent): void {
   });
   startRinging('incoming');
   requestWakeLock();
-  // Домашний экран: входящий от доверенного ID принимаем сами, с камерой.
-  if (isAutoAnswerFrom(ev.sender)) {
-    const autoCallId = s.callId;
-    window.setTimeout(() => {
-      if (isCurrent(s) && state.callId === autoCallId && state.phase === 'incoming') void accept(true);
-    }, 700);
-  }
   const lifetime = ev.content.lifetime ?? 60000;
   s.inviteTimer = window.setTimeout(() => {
     if (isCurrent(s) && state.phase === 'incoming') finish('Пропущенный', { s });
