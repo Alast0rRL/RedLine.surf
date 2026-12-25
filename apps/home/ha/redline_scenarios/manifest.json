@@ -1,0 +1,10 @@
+{
+  "domain": "redline_scenarios",
+  "name": "Redline: сценарии Яндекса",
+  "version": "1.0.0",
+  "dependencies": ["http"],
+  "after_dependencies": ["yandex_station"],
+  "codeowners": [],
+  "documentation": "https://redline.surf",
+  "iot_class": "cloud_polling"
+}

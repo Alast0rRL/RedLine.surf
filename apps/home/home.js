@@ -918,6 +918,37 @@ function renderSmartDevices(devices) {
   });
 }
 
+// Кнопки сценариев Яндекса; пустой список — блока нет
+function renderSmartScenarios(list) {
+  const box = document.getElementById('smartScenarios');
+  if (!box || box.querySelector('.is-busy')) return;
+  box.hidden = !list.length;
+  box.replaceChildren(...list.map((sc) => {
+    const b = mkEl('button', sc.name, 'rl-btn rl-btn--sm');
+    b.type = 'button';
+    // выключенный в Яндексе сам не срабатывает, но вручную запустить можно
+    if (sc.off) { b.classList.add('is-off'); b.title = 'В Яндексе автозапуск выключен'; }
+    b.addEventListener('click', async () => {
+      if (b.classList.contains('is-busy')) return;
+      b.classList.add('is-busy');
+      b.disabled = true;
+      try {
+        const res = await fetch('/api/smart/scenario', {
+          method: 'POST',
+          headers: { 'X-Home': '1', 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: sc.id }),
+        });
+        b.textContent = res.ok ? 'Запущено' : 'Не получилось';
+        if (res.ok) setTimeout(() => loadSmart(true), 3000);
+      } catch {
+        b.textContent = 'Нет связи';
+      }
+      setTimeout(() => { b.textContent = sc.name; b.disabled = false; b.classList.remove('is-busy'); }, 2500);
+    });
+    return b;
+  }));
+}
+
 async function loadSmart(force) {
   if (smartLoading) return;
   smartLoading = true;
@@ -942,6 +973,7 @@ async function loadSmart(force) {
     if (data.climate && data.climate.room) {
       for (const el of document.querySelectorAll('.home-smart-climate__title, .home-card--room .home-card__title')) el.textContent = data.climate.room;
     }
+    renderSmartScenarios(data.scenarios || []);
     renderSmartDevices(data.devices || []);
   } catch (e) {
     if (!force) {
