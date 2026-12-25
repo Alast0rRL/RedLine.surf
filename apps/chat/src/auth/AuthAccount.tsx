@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { Button, Field } from '../components/ui';
 import { QrCode } from '../components/QrCode';
+import { AuthKeys } from './AuthKeys';
+import { passkeySupported } from './passkeyClient';
 import { errMsg, postJson, type ApiErr, type MeRes, type SessionInfo } from './authApi';
 
 type Props = {
@@ -219,6 +221,8 @@ export function AuthAccount({ me, onReload, onLoggedOut }: Props) {
           {totpMsg && !setup && <p className="rl-hint rl-hint--error">{totpMsg}</p>}
         </div>
       )}
+
+      {passkeySupported() && <AuthKeys />}
 
       <div className="rlid-block">
         <div className="rlid-row">

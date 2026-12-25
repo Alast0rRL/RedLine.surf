@@ -184,6 +184,9 @@ function isLoopback(req) {
 const pending = new Map(); // id -> record
 const strongAt = new Map(); // hash сессии -> время подтверждения обычным способом
 const passkeyChallenges = new Map(); // hash сессии -> {challenge, expires}
+const loginChallenges = new Map(); // id -> {challenge, expires}, вход по ключу без сессии
+const LOGIN_CHALLENGE_TTL_MS = 2 * 60 * 1000;
+const LOGIN_CHALLENGE_MAX = 200;
 
 function purgePending() {
   const now = Date.now();
@@ -989,7 +992,7 @@ async function handleStepupStart(req, res) {
   }
   const challenge = crypto.randomBytes(32).toString('base64url');
   const { id, rec } = createPending({
-    user, ip: clientIp(req), ua: 'Звонок домой', mode: 'stepup',
+    user, ip: clientIp(req), ua: parsed.body?.purpose === 'passkey' ? 'Добавление ключа входа' : 'Звонок домой', mode: 'stepup',
     sessionHash: sess.data.hash, ttlMs: STEPUP_TTL_MS, challenge,
   });
   pushConfirm(rec, id);
@@ -1190,6 +1193,90 @@ function handlePasskeyList(req, res) {
 }
 
 // --- CLI: reset-2fa ---
+// --- вход по ключу (без PIN и числа: ключ сам проверяет устройство и пользователя) ---
+function handlePasskeyLoginOptions(req, res) {
+  if (!checkCsrf(req, res)) return;
+  if (isBlocked(clientIp(req))) {
+    sendJson(res, 429, { error: 'Слишком много попыток, попробуйте через 15 минут' });
+    return;
+  }
+  const now = Date.now();
+  for (const [key, rec] of loginChallenges) {
+    if (rec.expires <= now) loginChallenges.delete(key);
+  }
+  while (loginChallenges.size >= LOGIN_CHALLENGE_MAX) {
+    loginChallenges.delete(loginChallenges.keys().next().value);
+  }
+  const id = crypto.randomBytes(16).toString('base64url');
+  const challenge = crypto.randomBytes(32).toString('base64url');
+  loginChallenges.set(id, { challenge, expires: now + LOGIN_CHALLENGE_TTL_MS });
+  sendJson(res, 200, { id, challenge, rpId: WEBAUTHN_RP_ID });
+}
+
+async function handlePasskeyLogin(req, res) {
+  if (!checkCsrf(req, res)) return;
+  const ip = clientIp(req);
+  if (isBlocked(ip)) {
+    sendJson(res, 429, { error: 'Слишком много попыток, попробуйте через 15 минут' });
+    return;
+  }
+  const parsed = await readJson(req, 8192);
+  if (parsed.error) { sendJson(res, 400, { error: 'Некорректный запрос' }); return; }
+  const { id, credential } = parsed.body || {};
+  const pendingLogin = loginChallenges.get(id);
+  loginChallenges.delete(id); // одноразовый, при любом исходе
+  if (!pendingLogin || pendingLogin.expires <= Date.now()) {
+    sendJson(res, 410, { error: 'Запрос истёк, начните заново' });
+    return;
+  }
+
+  const cred = credential || {};
+  let user = '';
+  let key = null;
+  for (const name of ALLOWED_USERS) {
+    key = store.listPasskeys(name).find((k) => k.id === cred.id) || null;
+    if (key) { user = name; break; }
+  }
+  let verified = null;
+  if (key) {
+    try {
+      verified = verifyAssertion({
+        clientDataJSON: cred.clientDataJSON,
+        authenticatorData: cred.authenticatorData,
+        signature: cred.signature,
+        publicKey: key.publicKey,
+        alg: key.alg,
+        challenge: pendingLogin.challenge,
+        origin: WEBAUTHN_ORIGIN,
+        rpId: WEBAUTHN_RP_ID,
+        prevSignCount: key.signCount || 0,
+      });
+    } catch { /* ниже общий отказ */ }
+  }
+  if (!verified) {
+    recordFail(ip);
+    logAttempt({ ip, result: 'passkey_denied', user: user || '?' });
+    sendJson(res, 401, { error: key ? 'Не удалось проверить ключ' : 'Этот ключ не привязан' });
+    return;
+  }
+
+  store.setPasskeyCounter(user, key.id, verified.signCount);
+  clearFails(ip);
+  // strongAt намеренно не ставим: вход ключом сам по себе не даёт добавлять новые ключи
+  const setCookie = issueSession(res, user, { ip, ua: req.headers['user-agent'] || '', mfaAt: Date.now() });
+  logAttempt({ ip, result: 'passkey_ok', user });
+  sendJson(res, 200, { ok: true, user }, { 'Set-Cookie': setCookie });
+}
+
+function handlePasskeyRemove(req, res) {
+  const sess = requireSession(req, res);
+  if (!sess) return;
+  if (!checkCsrf(req, res)) return;
+  store.clearPasskeys(sess.data.user);
+  logAttempt({ ip: clientIp(req), result: 'passkey_remove', user: sess.data.user });
+  sendJson(res, 200, { ok: true, count: 0 });
+}
+
 async function runCli(argv) {
   if (argv[2] === 'reset-2fa') {
     const user = argv[3];
@@ -1231,6 +1318,9 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && p === '/auth/api/stepup/totp') return await handleStepupTotp(req, res);
     if (req.method === 'POST' && p === '/auth/api/stepup/passkey') return await handleStepupPasskey(req, res);
     if (req.method === 'POST' && p === '/auth/api/stepup/consume') return await handleStepupConsume(req, res);
+    if (req.method === 'POST' && p === '/auth/api/passkey/login/options') return handlePasskeyLoginOptions(req, res);
+    if (req.method === 'POST' && p === '/auth/api/passkey/login') return await handlePasskeyLogin(req, res);
+    if (req.method === 'POST' && p === '/auth/api/passkey/remove') return handlePasskeyRemove(req, res);
     if (req.method === 'POST' && p === '/auth/api/passkey/register/options') return handlePasskeyOptions(req, res);
     if (req.method === 'POST' && p === '/auth/api/passkey/register') return await handlePasskeyRegister(req, res);
 

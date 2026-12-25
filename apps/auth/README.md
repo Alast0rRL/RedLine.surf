@@ -41,6 +41,13 @@
 | POST | `passkey/register/options` | `{}` → `{challenge,rpId,user,excludeCredentials}` |
 | POST | `passkey/register` | `{credential:{id,clientDataJSON,authenticatorData,publicKey,alg}}`, `alg`: -7 / -257 |
 | GET | `passkey/list` | `{count}` |
+| POST | `passkey/remove` | удалить все ключи пользователя (сессия) |
+| POST | `passkey/login/options` | без сессии → `{id,challenge,rpId}`, живёт 2 минуты |
+| POST | `passkey/login` | `{id,credential}` → сессия и кука; challenge одноразовый |
+
+Вход по ключу (кнопка «Войти ключом») заменяет PIN и число: ключ требует само устройство и проверку
+пользователя (Windows Hello, отпечаток). Добавить ключ такой вход не позволяет без подтверждения числом или TOTP.
+Привязанный ключ подходит и для step-up («Позвонить домой»).
 
 ## Переменные
 `PORT` (9092), `HOST`, `STATIC_DIR`, `CHAT_URL`, `DATA_DIR` (/data), `ALLOWED_USERS` (admin), `COOKIE_NAME` (rl_id),

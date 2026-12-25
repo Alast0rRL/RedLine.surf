@@ -7,6 +7,7 @@ import { errMsg, getJson, postJson, type ApiErr, type LoginRes, type MeRes } fro
 import { AuthMfa } from './AuthMfa';
 import { AuthEnroll } from './AuthEnroll';
 import { AuthAccount } from './AuthAccount';
+import { loginWithPasskey, passkeySupported } from './passkeyClient';
 
 /** Куда вернуть после входа: только https://*.redline.surf (сервер проверяет ещё раз). */
 function target(): string {
@@ -52,7 +53,7 @@ export function AuthLogin() {
         if (dead) return;
         if (res.ok && data && typeof data.user === 'string') {
           if (hasRd() && !needReauth()) { goTarget(); return; }
-          setStep({ name: 'login' });
+          setStep(needReauth() ? { name: 'login' } : { name: 'account', me: data });
           return;
         }
       } catch { /* нет сессии/сети — покажем форму входа */ }
@@ -94,6 +95,23 @@ export function AuthLogin() {
     } catch (err) {
       setError(err instanceof TypeError ? 'Нет связи с сервером' : (err as Error).message);
       setPin('');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitKey = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await loginWithPasskey();
+      goTarget();
+    } catch (err) {
+      const e = err as Error;
+      setError(e.name === 'NotAllowedError'
+        ? 'Вход ключом отменён'
+        : e instanceof TypeError ? 'Нет связи с сервером' : e.message);
     } finally {
       setBusy(false);
     }
@@ -146,6 +164,11 @@ export function AuthLogin() {
           <Button type="submit" variant="primary" size="lg" block busy={busy} disabled={busy || !login.trim() || !pinOk(pin)}>
             Войти
           </Button>
+          {passkeySupported() && (
+            <Button type="button" variant="secondary" size="lg" block disabled={busy} onClick={() => void submitKey()}>
+              Войти ключом
+            </Button>
+          )}
           <p className="login__note">Тот же логин и PIN, что в Redline Chat</p>
         </form>
       )}

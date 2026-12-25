@@ -285,6 +285,11 @@ export function createStore(file, opts = {}) {
     return true;
   }
 
+  function clearPasskeys(user) {
+    getUser(user).passkeys = [];
+    save();
+  }
+
   function reset2fa(user) {
     if (state.users[user]) {
       state.users[user] = { totp: null, lastStep: 0, backup: [], passkeys: [] };
@@ -315,6 +320,7 @@ export function createStore(file, opts = {}) {
     listPasskeys,
     addPasskey,
     setPasskeyCounter,
+    clearPasskeys,
     reset2fa,
     getState,
   };
