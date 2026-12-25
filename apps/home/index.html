@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/ui/goo-switch.css?v=20261226">
   <link rel="stylesheet" href="/ui/service-menu.css?v=20261226c">
   <link rel="stylesheet" href="/ui/fonts/logo.css">
-  <link rel="stylesheet" href="./home.css?v=20261226t">
+  <link rel="stylesheet" href="./home.css?v=20261226u">
   <script type="module">
     import { initTheme } from '/ui/theme.js';
     initTheme();
@@ -81,9 +81,9 @@
           </div>
         </article>
 
-        <article class="rl-card home-card home-card--room home-card--interactive" data-switch-tab="smart" role="link" tabindex="0" aria-label="В берлоге — открыть «Умный дом»" style="grid-column: 11 / 13; grid-row: 2;">
+        <article class="rl-card home-card home-card--room home-card--interactive" data-switch-tab="smart" role="link" tabindex="0" aria-label="В комнате — открыть «Умный дом»" style="grid-column: 11 / 13; grid-row: 2;">
           <header class="home-card__head">
-            <h2 class="home-card__title">В берлоге</h2>
+            <h2 class="home-card__title">В комнате</h2>
           </header>
           <div class="home-room">
             <div class="home-room__metrics">
@@ -172,9 +172,10 @@
 
       <section class="home-panel" role="tabpanel" data-panel="smart" hidden>
         <div id="smartStatus" class="home-smart__status" hidden></div>
-        <article class="rl-card home-smart-climate" id="smartClimate" aria-label="Климат в берлоге">
+        <article class="rl-card home-smart-climate" id="smartClimate" aria-label="Климат в комнате">
           <div class="home-smart-climate__head">
-            <h2 class="home-smart-climate__title">В берлоге</h2>
+            <h2 class="home-smart-climate__title">В комнате</h2>
+            <button class="rl-btn rl-btn--sm rl-btn--ghost" type="button" id="smartRefresh">Обновить из Яндекса</button>
           </div>
           <div class="home-smart-climate__body">
             <div class="home-smart-climate__metric">

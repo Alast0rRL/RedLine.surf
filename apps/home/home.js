@@ -434,7 +434,7 @@ function smartRoomKey(id) {
 }
 
 function smartRoomName(key) {
-  const map = { komnata: 'Берлога', kukhnia: 'Кухня', spalnia: 'Спальня', gostinaia: 'Гостиная', vannaya: 'Ванная', koridor: 'Коридор' };
+  const map = { komnata: 'Комната', kukhnia: 'Кухня', spalnia: 'Спальня', gostinaia: 'Гостиная', vannaya: 'Ванная', koridor: 'Коридор' };
   if (map[key]) return map[key];
   const s = String(key || 'Другое').replace(/[_-]+/g, ' ').trim();
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : 'Другое';
@@ -527,8 +527,9 @@ function groupSmartDevices(devices) {
     if (childIds.has(d.id)) return;
     // комната из названия («Телевизор на кухне»), иначе из id сущности
     const key = d.place ? d.place : /кухн/i.test(d.name || '') ? 'kukhnia' : /спальн/i.test(d.name || '') ? 'spalnia' : smartRoomKey(d.id);
-    if (!rooms.has(key)) rooms.set(key, { key, name: smartRoomName(key), items: [] });
-    rooms.get(key).items.push({ dev: d, children: childrenByParent.get(d.id) || [] });
+    const title = smartRoomName(key);
+    if (!rooms.has(title)) rooms.set(title, { key, name: title, items: [] });
+    rooms.get(title).items.push({ dev: d, children: childrenByParent.get(d.id) || [] });
   });
   return Array.from(rooms.values());
 }
@@ -937,6 +938,10 @@ async function loadSmart(force) {
     }
     if (climateCard) climateCard.hidden = false;
     renderSmartClimate(data.climate || null);
+    // название комнаты с датчиком — из Яндекса
+    if (data.climate && data.climate.room) {
+      for (const el of document.querySelectorAll('.home-smart-climate__title, .home-card--room .home-card__title')) el.textContent = data.climate.room;
+    }
     renderSmartDevices(data.devices || []);
   } catch (e) {
     if (!force) {
@@ -952,6 +957,26 @@ async function loadSmart(force) {
     smartLoading = false;
   }
 }
+
+// «Обновить из Яндекса»: перечитать комнаты и названия приборов
+(function initSmartRefresh() {
+  const btn = document.getElementById('smartRefresh');
+  if (!btn) return;
+  btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    btn.textContent = 'Обновляем…';
+    try {
+      const res = await fetch('/api/smart/refresh', { method: 'POST', headers: { 'X-Home': '1' } });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      await new Promise((done) => setTimeout(done, 8000));
+      await loadSmart(true);
+      btn.textContent = 'Обновлено';
+    } catch {
+      btn.textContent = 'Не получилось';
+    }
+    setTimeout(() => { btn.textContent = 'Обновить из Яндекса'; btn.disabled = false; }, 3000);
+  });
+})();
 
 function startSmartPolling() {
   loadSmart();
@@ -1016,6 +1041,9 @@ async function updateRoomClimate() {
       return;
     }
     renderRoomClimate(data.climate);
+    // название комнаты с датчиком — из Яндекса (карточка на главной)
+    const title = document.querySelector('.home-card--room .home-card__title');
+    if (title && data.climate && data.climate.room) title.textContent = data.climate.room;
   } catch (e) {
     // Если датчика/связи нет — показываем прочерки, не ломая остальное
     renderRoomClimate(null);

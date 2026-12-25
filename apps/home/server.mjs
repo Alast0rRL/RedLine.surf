@@ -793,38 +793,63 @@ async function haFetch(token, p, init = {}) {
   return { status: res.status, text };
 }
 
-// Лампы, у которых в палитре только оттенки белого: HA всё равно объявляет им «цвет» (hs),
-// поэтому тип палитры берём из диагностики интеграции Яндекса. Другие приборы — как есть в HA.
-let whiteOnlyCache = { at: 0, names: new Set() };
-async function whiteOnlyLights(token) {
-  if (Date.now() - whiteOnlyCache.at < 10 * 60 * 1000) return whiteOnlyCache.names;
+// Из диагностики интеграции Яндекса берём то, чего нет в состояниях HA: комнату и дом прибора
+// и лампы, у которых в палитре только белое (HA всё равно объявляет им «цвет»)
+let yandexCache = { at: 0, whiteOnly: new Set(), places: new Map() };
+async function yandexEntry(token) {
+  const entries = JSON.parse((await haFetch(token, '/api/config/config_entries/entry')).text);
+  return entries.find((e) => e.domain === 'yandex_station');
+}
+async function yandexInfo(token) {
+  if (Date.now() - yandexCache.at < 10 * 60 * 1000) return yandexCache;
   try {
-    const entries = JSON.parse((await haFetch(token, '/api/config/config_entries/entry')).text);
-    const entry = entries.find((e) => e.domain === 'yandex_station');
-    if (!entry) return whiteOnlyCache.names;
+    const entry = await yandexEntry(token);
+    if (!entry) return yandexCache;
     const r = await haFetch(token, '/api/diagnostics/config_entry/' + entry.entry_id);
-    if (r.status !== 200) return whiteOnlyCache.names;
-    const names = new Set();
+    if (r.status !== 200) return yandexCache;
+    const found = new Map();
+    const whiteOnly = new Set();
     const walk = (o) => {
       if (!o || typeof o !== 'object') return;
-      if (o.type === 'devices.types.light' && typeof o.name === 'string' && Array.isArray(o.capabilities)) {
-        const palette = o.capabilities.find((c) => c.type === 'devices.capabilities.color_setting')?.parameters?.palette;
-        if (Array.isArray(palette) && palette.length && palette.every((p) => p.type === 'white')) names.add(o.name);
+      if (typeof o.type === 'string' && o.type.startsWith('devices.types') && typeof o.name === 'string') {
+        if (o.house_name) found.set(o.name, { house: o.house_name, room: o.room_name || '' });
+        const palette = Array.isArray(o.capabilities) ? o.capabilities.find((c) => c.type === 'devices.capabilities.color_setting')?.parameters?.palette : null;
+        if (o.type === 'devices.types.light' && Array.isArray(palette) && palette.length && palette.every((p) => p.type === 'white')) whiteOnly.add(o.name);
       }
       Object.values(o).forEach(walk);
     };
     walk(JSON.parse(r.text).data);
-    whiteOnlyCache = { at: Date.now(), names };
+    // основной дом — где больше приборов; прибор из другого дома показываем под названием того дома
+    const count = new Map();
+    for (const v of found.values()) count.set(v.house, (count.get(v.house) || 0) + 1);
+    const home = [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+    const places = new Map([...found].map(([name, v]) => [name, v.house === home ? v.room : v.house]));
+    yandexCache = { at: Date.now(), whiteOnly, places };
   } catch {
     // нет диагностики — оставляем прошлый ответ
   }
-  return whiteOnlyCache.names;
+  return yandexCache;
+}
+// Названия комнат интеграция читает только при запуске: перезапускаем её, чтобы подтянуть переименования
+async function reloadYandex(token) {
+  const entry = await yandexEntry(token);
+  if (!entry) return false;
+  const r = await haFetch(token, `/api/config/config_entries/entry/${entry.entry_id}/reload`, { method: 'POST' });
+  yandexCache = { ...yandexCache, at: 0 };
+  return r.status === 200;
+}
+setInterval(() => {
+  const token = readHaToken();
+  if (token) reloadYandex(token).catch(() => {});
+}, 30 * 60 * 1000).unref();
+
+// имя прибора для сущности: само имя или самое длинное имя, с которого она начинается
+function placeOf(places, name) {
+  const own = [...places.keys()].filter((n) => name === n || String(name || '').startsWith(n + ' ')).sort((a, b) => b.length - a.length)[0];
+  return own ? places.get(own) : '';
 }
 
-// Приборы, которые стоят не дома: своя «комната» на странице (в Яндексе ничего не меняем)
-const SMART_PLACE = { 'light.spalnia_osvetitelnyi_pribor': 'Север' };
-
-function buildSmart(states, whiteOnly = new Set()) {
+function buildSmart(states, { whiteOnly, places } = { whiteOnly: new Set(), places: new Map() }) {
   const list = Array.isArray(states) ? states : [];
   const devices = [];
   let climate = {};
@@ -839,7 +864,7 @@ function buildSmart(states, whiteOnly = new Set()) {
       if (!tempSet && dc === 'temperature') {
         const v = Number(e.state);
         if (Number.isFinite(v)) {
-          climate = { ...climate, temp: v, tempName: attrs.friendly_name || e.entity_id };
+          climate = { ...climate, temp: v, tempName: attrs.friendly_name || e.entity_id, room: placeOf(places, attrs.friendly_name) || undefined };
           tempSet = true;
         }
       }
@@ -859,7 +884,7 @@ function buildSmart(states, whiteOnly = new Set()) {
       domain,
       on: SMART_ON.has(e.state),
       state: String(e.state ?? ''),
-      place: SMART_PLACE[e.entity_id],
+      place: placeOf(places, attrs.friendly_name) || undefined,
       tv: attrs.device_class === 'tv',
       controls: withoutColor(smartControls(domain, attrs, SMART_ON.has(e.state)), whiteOnly.has(attrs.friendly_name)),
       options: domain === 'select' && Array.isArray(attrs.options) ? attrs.options : undefined,
@@ -911,6 +936,19 @@ async function handleSmart(req, res, pathname) {
   }
 
   // GET /api/smart
+  if (pathname === '/api/smart/refresh') {
+    if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end(); return; }
+    if (req.headers['x-home'] !== '1') { sendJson(res, 403, { error: 'запрещено' }); return; }
+    if (!token) { sendJson(res, 503, { error: 'Home Assistant не подключён' }); return; }
+    try {
+      if (await reloadYandex(token)) sendJson(res, 200, { ok: true });
+      else sendJson(res, 502, { error: 'не удалось обновить' });
+    } catch {
+      sendJson(res, 502, { error: 'Home Assistant не отвечает' });
+    }
+    return;
+  }
+
   if (pathname === '/api/smart/set') {
     if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end(); return; }
     const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
@@ -928,7 +966,7 @@ async function handleSmart(req, res, pathname) {
         const s = await haFetch(token, '/api/states/' + id);
         if (s.status !== 200) { sendJson(res, 404, { error: 'нет такого устройства' }); return; }
         const current = JSON.parse(s.text);
-        const white = (await whiteOnlyLights(token)).has(current.attributes?.friendly_name);
+        const white = (await yandexInfo(token)).whiteOnly.has(current.attributes?.friendly_name);
         call = smartAction(current, action, body.value, white);
       }
       if (!call) { sendJson(res, 400, { error: 'это устройство так не регулируется' }); return; }
@@ -950,7 +988,7 @@ async function handleSmart(req, res, pathname) {
     if (r.status < 200 || r.status >= 300) { sendJson(res, 502, { error: 'Home Assistant не отвечает' }); return; }
     let states;
     try { states = JSON.parse(r.text); } catch { sendJson(res, 502, { error: 'Home Assistant не отвечает' }); return; }
-    sendJson(res, 200, buildSmart(states, await whiteOnlyLights(token)));
+    sendJson(res, 200, buildSmart(states, await yandexInfo(token)));
   } catch {
     sendJson(res, 502, { error: 'Home Assistant не отвечает' });
   }
@@ -1018,7 +1056,7 @@ const server = http.createServer((req, res) => {
     handleScreen(req, res);
     return;
   }
-  if (pathname === '/api/smart' || pathname === '/api/smart/toggle' || pathname === '/api/smart/set') {
+  if (pathname === '/api/smart' || pathname === '/api/smart/toggle' || pathname === '/api/smart/set' || pathname === '/api/smart/refresh') {
     handleSmart(req, res, pathname);
     return;
   }
