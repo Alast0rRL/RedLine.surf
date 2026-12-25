@@ -235,6 +235,9 @@ class UfanetClient:
 
     def _camera_fresh(self, cameras: list[dict[str, Any]]) -> bool:
         now = self.clock()
+        if not cameras:
+            # пустой ответ (например, сразу после загрузки сервера) не запоминаем — спросим снова
+            return False
         for cam in cameras:
             exp = cam.get("expires_at")
             if isinstance(exp, int):

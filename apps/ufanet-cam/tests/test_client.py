@@ -287,3 +287,22 @@ def test_phone_auth_flow_saves_tokens(tmp_path):
     assert calls[0][0].endswith("api/v4/phone_auth/call/init/")
     assert calls[0][1]["application_id"] == "ru.ufanet.smarthome" and calls[0][1]["country_id"] == 1
     assert calls[2][1] == {"request_id": "r1", "contract_id": 5}
+
+
+def test_empty_camera_list_is_not_cached(tmp_path):
+    client, store, opener = make_client(tmp_path, now=1000)
+    store.save({"access": make_jwt(5000), "refresh": "refresh-ok"})
+    opener.add(200, [])
+    opener.add(200, [
+        {
+            "number": 42,
+            "title": "Подъезд",
+            "address": "ул. Ленина 1",
+            "token_l": make_jwt(9000),
+            "servers": {"domain": "cam.ufanet.ru", "screenshot_domain": "shot.ufanet.ru"},
+        }
+    ])
+
+    assert client.cameras() == []
+    assert len(client.cameras()) == 1
+    assert len(opener.calls) == 2
