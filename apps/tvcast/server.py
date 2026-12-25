@@ -9,9 +9,9 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 BIND = os.environ.get('BIND', '0.0.0.0')
-LAN_PORT = int(os.environ.get('LAN_PORT', '8793'))
-CONTROL_PORT = int(os.environ.get('CONTROL_PORT', '8794'))
-LAN_BASE = os.environ.get('LAN_BASE', 'http://192.168.31.197:8793').rstrip('/')
+LAN_PORT = int(os.environ.get('LAN_PORT', '8795'))
+CONTROL_PORT = int(os.environ.get('CONTROL_PORT', '8796'))
+LAN_BASE = os.environ.get('LAN_BASE', 'http://192.168.31.197:8795').rstrip('/')
 TVS = dict(
     item.strip().split('=', 1)
     for item in os.environ.get('TVS', 'kitchen=192.168.31.216,bedroom=192.168.31.200').split(',')

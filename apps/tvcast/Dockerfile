@@ -4,5 +4,5 @@ WORKDIR /app
 COPY server.py tv.html ./
 USER app
 ENV PYTHONUNBUFFERED=1
-EXPOSE 8793 8794
+EXPOSE 8795 8796
 CMD ["python", "server.py"]

@@ -313,7 +313,7 @@ const REDHEAD_USER_HEADER = process.env.REDHEAD_USER_HEADER || 'Remote-User';
 
 const UFANET_CAM_URL = (process.env.UFANET_CAM_URL || 'http://127.0.0.1:8790').replace(/\/+$/, '');
 
-const TVCAST_URL = (process.env.TVCAST_URL || 'http://127.0.0.1:8794').replace(/\/+$/, '');
+const TVCAST_URL = (process.env.TVCAST_URL || 'http://127.0.0.1:8796').replace(/\/+$/, '');
 
 function sendJson(res, status, obj) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
