@@ -1502,3 +1502,16 @@ rl-red-lines {
 .home-smart-scenarios { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .home-smart-scenarios[hidden] { display: none; }
 .home-smart-scenarios .is-off { opacity: .65; }
+
+/* Семья: личное и серверное скрыто (на сервере тоже закрыто) */
+.home-family .home-tab[data-panel="monitor"],
+.home-family .home-panel[data-panel="monitor"],
+.home-family [data-switch-tab="monitor"],
+.home-family .home-card:has(#rhRoot),
+.home-family .home-card--apps,
+.home-family .home-call-btn,
+.home-family .home-screen-cta,
+.home-family [data-cam-door] {
+  display: none !important;
+}
+.home-family [data-tvcast] { display: none !important; }

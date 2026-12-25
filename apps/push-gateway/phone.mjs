@@ -344,7 +344,9 @@ export function createPhoneApi({ dbPath, homeserverUrl, log, mode = 'phone', pre
       rec.fails = 0;
       save();
     }
-    send(res, 200, payload);
+    // Роль «семья» нужна Redline ID: только явно выданная, гостям по ссылке не положена
+    const family = !byLogin && rec.guest !== true && roles?.hasAssignedRole(`@${payload.user}:${serverName}`, 'family');
+    send(res, 200, family ? { ...payload, roles: ['family'] } : payload);
   }
 
   async function status(req, res) {

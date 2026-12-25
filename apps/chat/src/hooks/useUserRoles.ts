@@ -153,3 +153,20 @@ export function useMyAdmin(): boolean {
 
   return admin;
 }
+
+/** Свои роли (с ролью по умолчанию, как их считает сервер). Пока не загрузились — пусто. */
+export function useMyRoleIds(): string[] {
+  const { client } = useMatrix();
+  const token = client?.getAccessToken();
+  const epoch = useSyncExternalStore(subscribeRoleCache, roleCacheSnapshot);
+  const [ids, setIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    let alive = true;
+    setIds([]);
+    if (token) void getMyRoles(token).then((me) => { if (alive) setIds(me.roles ?? []); }).catch(() => {});
+    return () => { alive = false; };
+  }, [token, epoch]);
+
+  return ids;
+}

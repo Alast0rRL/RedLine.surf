@@ -5,7 +5,8 @@
  * - STATIC_DIR (по умолчанию ./dist-auth) — страница входа (index.html + assets/)
  * - CHAT_URL (по умолчанию http://127.0.0.1:8090) — чат; API входа ${CHAT_URL}/api/phone/login
  * - DATA_DIR (по умолчанию /data) — state.json (сессии/2FA)
- * - ALLOWED_USERS (по умолчанию "admin") — Matrix localparts через запятую
+ * - ALLOWED_USERS (по умолчанию "admin") — Matrix localparts через запятую; им открыты все сайты
+ * - FAMILY_HOSTS (по умолчанию "home.redline.surf") — сайты для людей с ролью «семья» (роль назначается в чате)
  * - COOKIE_DOMAIN (по умолчанию redline.surf), COOKIE_NAME (по умолчанию rl_id)
  * - SESSION_DAYS (по умолчанию 7)
  * - LOGIN_URL (по умолчанию https://home.redline.surf/auth/)
@@ -33,6 +34,12 @@ const ALLOWED_USERS = new Set(
   (process.env.ALLOWED_USERS || 'admin')
     .split(',')
     .map((s) => s.trim())
+    .filter(Boolean),
+);
+const FAMILY_HOSTS = new Set(
+  (process.env.FAMILY_HOSTS ?? 'home.redline.surf')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
     .filter(Boolean),
 );
 const COOKIE_DOMAIN = process.env.COOKIE_DOMAIN || 'redline.surf';
@@ -246,9 +253,21 @@ function getLoginPending(req) {
   return p;
 }
 
+/** Владелец (ALLOWED_USERS) или человек с ролью «семья», запомненной при последнем входе по PIN. */
+function mayLogin(user) {
+  return ALLOWED_USERS.has(user) || store.getUser(user).family === true;
+}
+
+/** Адрес сайта, который спрашивает про куку. Caddy и DvAI пишут X-Forwarded-Host сами; без него — никуда. */
+function hostAllowed(user, req) {
+  if (ALLOWED_USERS.has(user)) return true;
+  const host = String(req.headers['x-forwarded-host'] || '').trim().toLowerCase().replace(/:\d+$/, '');
+  return FAMILY_HOSTS.has(host);
+}
+
 function requireSession(req, res) {
   const sess = currentSession(req);
-  if (!sess || !ALLOWED_USERS.has(sess.data.user)) {
+  if (!sess || !mayLogin(sess.data.user)) {
     sendJson(res, 401, { error: 'Unauthorized' });
     return null;
   }
@@ -529,7 +548,11 @@ async function handleLogin(req, res) {
   }
 
   const user = upstreamData && typeof upstreamData.user === 'string' ? upstreamData.user : '';
-  if (!user || !ALLOWED_USERS.has(user)) {
+  const owner = ALLOWED_USERS.has(user);
+  const isFamily = !owner && Array.isArray(upstreamData?.roles) && upstreamData.roles.includes('family');
+  // Роль могли выдать или забрать — запоминаем то, что сказал чат сейчас
+  if (user && !owner) store.setFamily(user, isFamily);
+  if (!user || (!owner && !isFamily)) {
     recordFail(ip);
     logAttempt({ ip, result: 'denied', user: user || id });
     sendJson(res, 403, { error: 'У этого аккаунта нет доступа' });
@@ -799,7 +822,11 @@ function handleVerify(req, res) {
   };
 
   if (!sess) { unauth(); return; }
-  if (!ALLOWED_USERS.has(sess.data.user)) { unauth(); return; }
+  if (!mayLogin(sess.data.user)) { unauth(); return; }
+  if (!hostAllowed(sess.data.user, req)) {
+    sendText(res, 403, 'Нет доступа: этот сервис открыт только владельцу.', { 'Cache-Control': 'no-store' });
+    return;
+  }
 
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
   const maxAgeParam = url.searchParams.get('max_age');
@@ -1154,6 +1181,7 @@ function hasStrongAt(sess, res) {
 function handlePasskeyOptions(req, res) {
   const sess = requireSession(req, res);
   if (!sess) return;
+  if (!ALLOWED_USERS.has(sess.data.user)) { sendJson(res, 403, { error: 'Ключи входа доступны только владельцу' }); return; }
   if (refuseDevice(sess, res)) return;
   if (!checkCsrf(req, res)) return;
   if (!hasStrongAt(sess, res)) return;
@@ -1170,6 +1198,7 @@ function handlePasskeyOptions(req, res) {
 async function handlePasskeyRegister(req, res) {
   const sess = requireSession(req, res);
   if (!sess) return;
+  if (!ALLOWED_USERS.has(sess.data.user)) { sendJson(res, 403, { error: 'Ключи входа доступны только владельцу' }); return; }
   if (refuseDevice(sess, res)) return;
   if (!checkCsrf(req, res)) return;
   if (!hasStrongAt(sess, res)) return;

@@ -249,6 +249,13 @@ export function createStore(file, opts = {}) {
     save();
   }
 
+  function setFamily(user, family) {
+    const rec = getUser(user);
+    if (Boolean(rec.family) === family) return;
+    rec.family = family;
+    save();
+  }
+
   function setLastStep(user, step) {
     const rec = getUser(user);
     rec.lastStep = step;
@@ -326,7 +333,7 @@ export function createStore(file, opts = {}) {
     listSessions,
     consumeBackup,
     setTotp,
-    setLastStep,
+    setLastStep, setFamily,
     setBackupHashes,
     listPasskeys,
     addPasskey,

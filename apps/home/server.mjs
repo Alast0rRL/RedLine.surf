@@ -309,6 +309,12 @@ function serveFile(res, root, rel) {
 
 // ---------- Прокси к RedHead ----------
 const REDHEAD_URL = (process.env.REDHEAD_URL || 'http://127.0.0.1:8765').replace(/\/+$/, '');
+// Семья видит камеру подъезда, погоду и комнату; личное и серверное — только владельцу
+const OWNER_USER = 'admin';
+const notOwner = (req) => {
+  const user = String(req.headers['remote-user'] || '').trim();
+  return Boolean(user) && user !== OWNER_USER;
+};
 const REDHEAD_USER_HEADER = process.env.REDHEAD_USER_HEADER || 'Remote-User';
 
 const UFANET_CAM_URL = (process.env.UFANET_CAM_URL || 'http://127.0.0.1:8790').replace(/\/+$/, '');
@@ -343,6 +349,7 @@ async function proxyRedhead(req, res, pathname) {
   }
   const user = String(req.headers['remote-user'] || '').trim();
   if (!user) { sendJson(res, 401, { error: 'нет входа' }); return; }
+  if (notOwner(req)) { sendJson(res, 403, { error: 'только для владельца' }); return; }
 
   let body;
   if (!isDash) {
@@ -425,6 +432,10 @@ async function handleCamera(req, res, pathname) {
     return;
   }
   const phoneStep = pathname.match(/^\/api\/camera\/phone\/(init|check|apply)$/);
+  if (phoneStep || pathname === '/api/camera/login') {
+    // Вход в аккаунт Уфанет меняет только владелец
+    if (notOwner(req)) { sendJson(res, 403, { error: 'только для владельца' }); return; }
+  }
   if (phoneStep) {
     // Вход в Уфанет по звонку: телефон/номер заявки идут только в ufanet-cam, не логируются.
     if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end(); return; }
@@ -1106,6 +1117,7 @@ const server = http.createServer((req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); res.end(); return; }
   if (pathname === '/api/weather') { serveWeather(res); return; }
   if (pathname === '/api/monitor') {
+    if (notOwner(req)) { sendJson(res, 403, { error: 'только для владельца' }); return; }
     const body = JSON.stringify(buildMonitor());
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(body);
