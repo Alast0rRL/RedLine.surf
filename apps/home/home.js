@@ -422,7 +422,8 @@ function failSmart(id, text) {
 
 function smartStateText(dev) {
   if (dev && smartErrors.has(dev.id) && smartErrors.get(dev.id).until > Date.now()) return smartErrors.get(dev.id).text;
-  if (dev && dev.state === 'unavailable') return 'Не в сети';
+  // телевизор в режиме ожидания отключает сеть: это не поломка, но разбудить его по сети нечем
+  if (dev && dev.state === 'unavailable') return dev.tv ? 'Выключен · включите пультом' : 'Не в сети';
   if (dev && dev.on) return 'Включено';
   return 'Выключено';
 }
@@ -433,7 +434,7 @@ function smartRoomKey(id) {
 }
 
 function smartRoomName(key) {
-  const map = { komnata: 'Комната', kukhnia: 'Кухня', spalnia: 'Спальня', gostinaia: 'Гостиная', vannaya: 'Ванная', koridor: 'Коридор' };
+  const map = { komnata: 'Берлога', kukhnia: 'Кухня', spalnia: 'Спальня', gostinaia: 'Гостиная', vannaya: 'Ванная', koridor: 'Коридор' };
   if (map[key]) return map[key];
   const s = String(key || 'Другое').replace(/[_-]+/g, ' ').trim();
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : 'Другое';
@@ -525,7 +526,7 @@ function groupSmartDevices(devices) {
   devices.forEach((d) => {
     if (childIds.has(d.id)) return;
     // комната из названия («Телевизор на кухне»), иначе из id сущности
-    const key = /кухн/i.test(d.name || '') ? 'kukhnia' : /спальн/i.test(d.name || '') ? 'spalnia' : smartRoomKey(d.id);
+    const key = d.place ? d.place : /кухн/i.test(d.name || '') ? 'kukhnia' : /спальн/i.test(d.name || '') ? 'spalnia' : smartRoomKey(d.id);
     if (!rooms.has(key)) rooms.set(key, { key, name: smartRoomName(key), items: [] });
     rooms.get(key).items.push({ dev: d, children: childrenByParent.get(d.id) || [] });
   });
