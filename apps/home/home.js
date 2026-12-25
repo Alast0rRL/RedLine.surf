@@ -1600,3 +1600,35 @@ document.addEventListener('DOMContentLoaded', () => {
   initRoomClimate();
   startSmartPolling();
 });
+
+// ===== Дверь подъезда: первое нажатие просит подтверждения, второе открывает =====
+(function initDoorButton() {
+  const btn = document.querySelector('[data-cam-door]');
+  const label = btn && btn.querySelector('span');
+  if (!label) return;
+  const idle = label.textContent;
+  let armedAt = 0;
+  let timer = 0;
+  const show = (text, ms) => {
+    clearTimeout(timer);
+    label.textContent = text;
+    timer = setTimeout(() => { armedAt = 0; label.textContent = idle; }, ms);
+  };
+  btn.addEventListener('click', async () => {
+    if (btn.disabled) return;
+    const now = Date.now();
+    // пауза 400 мс: двойной клик не открывает дверь случайно
+    if (!armedAt || now - armedAt > 4000) { armedAt = now; show('Точно открыть?', 4000); return; }
+    if (now - armedAt < 400) return;
+    armedAt = 0;
+    btn.disabled = true;
+    show('Открываем…', 30000);
+    try {
+      const r = await fetch('/api/camera/door', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Home': '1' }, body: '{}' });
+      show(r.ok ? 'Открыто' : r.status === 403 ? 'Только владелец' : 'Не открылось', 4000);
+    } catch {
+      show('Нет связи', 4000);
+    }
+    btn.disabled = false;
+  });
+})();

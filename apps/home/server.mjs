@@ -468,6 +468,28 @@ async function handleCamera(req, res, pathname) {
     }
     return;
   }
+  if (pathname === '/api/camera/door') {
+    // Открытие двери подъезда: только владелец, только POST со своим заголовком
+    if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end(); return; }
+    if (String(req.headers['remote-user'] || '').trim() !== 'admin') { sendJson(res, 403, { error: 'только для владельца' }); return; }
+    const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (req.headers['x-home'] !== '1' || ct !== 'application/json') { sendJson(res, 403, { error: 'запрещено' }); return; }
+    try {
+      const r = await fetch(UFANET_CAM_URL + '/door/open', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Home': '1' },
+        body: '{}',
+        signal: AbortSignal.timeout(25000),
+      });
+      console.log(`camera door: ${r.status}`);
+      if (r.ok) sendJson(res, 200, { ok: true });
+      else sendJson(res, 502, { error: 'Уфанет не открыл дверь' });
+    } catch (e) {
+      console.log(`camera door: ufanet-cam unreachable (${e && e.name})`);
+      sendJson(res, 502, { error: 'Сервис камеры не отвечает' });
+    }
+    return;
+  }
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { Allow: 'GET' }); res.end(); return;
   }
