@@ -439,18 +439,13 @@ rl-red-lines {
 /* ============ Apps Row ============ */
 .home-apps {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(4, 1fr); /* 4 проекта: Облако, Фото, Obsidian, DvAI — один ровный ряд */
   gap: 14px;
   margin-top: 4px;
   flex: 1;
   min-height: 0;
 }
-@media (max-width: 1099px) {
-  .home-apps { grid-template-columns: repeat(4, 1fr); }
-}
-@media (max-width: 639px) {
-  .home-apps { grid-template-columns: repeat(3, 1fr); }
-}
+
 .home-app {
   display: flex;
   flex-direction: column;
@@ -679,11 +674,6 @@ rl-red-lines {
 .rl-nav__cta.home-screen-cta { background: transparent; color: var(--rl-color-text); border: 1px solid var(--rl-color-border-strong); text-decoration: none; }
 @media (max-width: 1099px) { .rl-nav__cta.home-screen-cta { display: inline-flex !important; padding: 8px 10px; letter-spacing: .04em; } }
 
-.rl-nav__cta.home-logout { display: inline-flex !important; align-items: center; gap: 8px; cursor: pointer; background: transparent; color: var(--rl-color-text); border: 1px solid var(--rl-color-border-strong); }
-@media (max-width: 1099px) {
-  .rl-nav__cta.home-logout { padding: 8px 10px; }
-  .rl-nav__cta.home-logout span { display: none; }
-}
 .home-call-cta[hidden], .home-call-btn[hidden], .home-screen-cta[hidden] { display: none !important; }
 
 /* Выбор камеры в шапке карточки */
@@ -1447,6 +1437,8 @@ rl-red-lines {
 
 /* === Логотип как на сайтах Redline: Montserrat 900 (на Home подключён как 'Redline Logo') === */
 .home-nav .rl-nav__logo { font-family: 'Redline Logo', 'Montserrat', var(--rl-font-display); cursor: default; }
+/* Логотип шапки не увеличивается при наведении: логотипы меню стоят ровно под ним, R под R */
+.home-nav .rl-nav__logo:hover { transform: none; }
 
 /* Регулировки в «Умном доме» */
 .home-smart-tile__controls { display: flex; flex-direction: column; gap: 14px; padding: 0 16px 16px; }

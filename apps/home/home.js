@@ -1710,16 +1710,17 @@ async function hideSelfButtons() {
 }
 
 // Выход из Redline ID на этом устройстве. Уходим на вход только если сервер подтвердил выход
+// Кнопка «Выйти» — внизу меню сервисов (логотип в шапке), оно шлёт событие home:logout
 function initLogout() {
-  const btn = document.querySelector('.home-logout');
-  if (!btn) return;
-  btn.addEventListener('click', async () => {
-    btn.disabled = true;
+  let busy = false;
+  window.addEventListener('home:logout', async () => {
+    if (busy) return;
+    busy = true;
     try {
       const res = await fetch('/auth/api/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       if (res.ok) { location.replace('/auth/'); return; }
     } catch {}
-    btn.disabled = false;
+    busy = false;
     alert('Не удалось выйти: вы всё ещё в аккаунте');
   });
 }

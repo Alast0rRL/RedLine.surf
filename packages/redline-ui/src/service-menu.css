@@ -127,6 +127,14 @@
   animation: none;
   transition: height 200ms var(--rl-ease-out-quart), padding 200ms var(--rl-ease-out-quart), box-shadow 200ms, visibility 0s;
 }
+/* Пункт отдельно от остальных (например «Выйти» в самом низу): линия сверху и отступ */
+.rl-svcmenu__item--separated { margin-top: var(--rl-space-1-5); }
+.rl-svcmenu__item--separated::before {
+  content: ''; position: absolute; left: var(--rl-space-2); right: var(--rl-space-2); top: calc(-1 * var(--rl-space-1) - 1px);
+  border-top: 1px solid var(--rl-svcmenu-border, var(--rl-color-border-strong));
+}
+.rl-svcmenu__item--separated .rl-svcmenu__label { color: var(--rl-color-text-muted); }
+
 /* Логотипы в меню из шапки — того же размера и высоты строки, что логотип шапки, по центру строки. */
 .rl-svcmenu--header .rl-svcmenu__item { justify-content: center; padding-left: var(--rl-space-2); padding-right: var(--rl-space-2); }
 .rl-svcmenu--header .rl-svcmenu__logo {

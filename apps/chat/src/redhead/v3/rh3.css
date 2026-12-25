@@ -16,8 +16,9 @@
 
 /* ---------- шапка, режим и счётчик ---------- */
 /* логотип — как «REDLINE CHAT» на входе: Montserrat Black, заглавные, вторая половина красная */
-.rh3-logo { font-family: 'Montserrat', var(--rl-font-display); font-weight: 900; font-size: var(--rl-text-xl); letter-spacing: var(--rl-tracking-tighter); text-transform: uppercase; color: var(--rl-color-text); }
-.rh3-logo b { color: var(--rl-color-accent); font-weight: inherit; }
+/* Логотип RedHead: RED красным, HEAD цветом основного текста (чёрный в светлой теме, светлый в тёмной) */
+.rh3-logo { font-family: 'Montserrat', var(--rl-font-display); font-weight: 900; font-size: var(--rl-text-xl); letter-spacing: var(--rl-tracking-tighter); text-transform: uppercase; color: var(--rl-color-accent); }
+.rh3-logo b { color: var(--rl-color-text); font-weight: inherit; }
 /* режим — выпадающий список (системный select: на телефоне открывает родной список) */
 .rh3-mode {
   position: relative;

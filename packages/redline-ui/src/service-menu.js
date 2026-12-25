@@ -53,6 +53,7 @@ export function attachServiceMenu(anchor, { items = [], header = null } = {}) {
     const isLink = typeof item.href === 'string' && item.href.length > 0;
     const el = document.createElement(isLink ? 'a' : 'button');
     el.className = 'rl-svcmenu__item';
+    if (item.separated) el.classList.add('rl-svcmenu__item--separated');
     el.setAttribute('role', 'menuitem');
     el.tabIndex = -1;
     if (isLink) {
@@ -142,7 +143,7 @@ export function attachServiceMenu(anchor, { items = [], header = null } = {}) {
     const text = menu.querySelector('.rl-svcmenu__logo, .rl-svcmenu__label');
     const offset = text ? text.getBoundingClientRect().left - menu.getBoundingClientRect().left : 0;
     const left = Math.max(0, Math.min(r.left - offset, vw - w));
-    menu.style.left = `${Math.round(left)}px`;
+    menu.style.left = `${left}px`;
     // Нижняя граница меню в закрытом виде лежит ровно на линии шапки и при открытии уезжает вниз.
     const line = parseFloat(cs.borderBottomWidth) || 0;
     menu.style.top = `${Math.round(h.bottom - line)}px`;
