@@ -851,7 +851,7 @@ async function yandexScenarios(token) {
   try {
     const r = await haFetch(token, '/api/redline_scenarios');
     if (r.status === 200) {
-      scenarioCache = { at: Date.now(), list: JSON.parse(r.text).filter((x) => x.active !== false).map((x) => ({ id: String(x.id), name: String(x.name) })) };
+      scenarioCache = { at: Date.now(), list: JSON.parse(r.text).map((x) => ({ id: String(x.id), name: String(x.name), off: x.active === false })) };
     }
   } catch {
     // нет компонента или Яндекс не ответил — оставляем прошлый список

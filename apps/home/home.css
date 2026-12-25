@@ -1501,3 +1501,4 @@ rl-red-lines {
 
 .home-smart-scenarios { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .home-smart-scenarios[hidden] { display: none; }
+.home-smart-scenarios .is-off { opacity: .65; }

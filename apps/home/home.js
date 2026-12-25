@@ -926,6 +926,8 @@ function renderSmartScenarios(list) {
   box.replaceChildren(...list.map((sc) => {
     const b = mkEl('button', sc.name, 'rl-btn rl-btn--sm');
     b.type = 'button';
+    // выключенный в Яндексе сам не срабатывает, но вручную запустить можно
+    if (sc.off) { b.classList.add('is-off'); b.title = 'В Яндексе автозапуск выключен'; }
     b.addEventListener('click', async () => {
       if (b.classList.contains('is-busy')) return;
       b.classList.add('is-busy');
