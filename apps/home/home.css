@@ -1451,8 +1451,6 @@ rl-red-lines {
 .home-smart-ctl--hue .home-smart-range { background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
 .home-smart-ctl--kelvin .home-smart-range { background: linear-gradient(90deg, #ff8a1f, #ffd8a8, #fff, #cfe0ff); }
 .home-smart-ctl--hue .home-smart-range::-webkit-slider-thumb, .home-smart-ctl--kelvin .home-smart-range::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; border-radius: 50%; background: #fff; border: 3px solid var(--rl-color-accent); }
-.home-smart-remote { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 260px; }
-.home-smart-remote__key { justify-content: center; min-height: 44px; }
 
 /* Плитки с регулировками компактнее: значок, название и состояние в одну строку */
 .home-smart-tile { min-height: 0; }
@@ -1462,9 +1460,6 @@ rl-red-lines {
 .home-smart-tile__controls { gap: 8px; }
 .home-smart-ctl { gap: 2px; }
 .home-smart-range { height: 24px; }
-.home-smart-remote { grid-template-columns: repeat(9, 1fr); max-width: none; gap: 4px; }
-.home-smart-remote__key { min-height: 36px; min-width: 0; padding: 0; }
-@media (max-width: 700px) { .home-smart-remote { grid-template-columns: repeat(3, 1fr); } .home-smart-remote__key { min-height: 44px; } }
 @media (min-width: 1100px) {
   .home-smart-climate { padding: 14px 20px; }
   .home-smart-climate__head { margin-bottom: 4px; }
@@ -1477,11 +1472,22 @@ rl-red-lines {
 .home-smart-tile__main { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; row-gap: 2px; }
 .home-smart-tile__icon { grid-row: span 2; }
 .home-smart-tile__name { overflow-wrap: anywhere; }
-.home-smart-remote { grid-template-columns: repeat(3, 1fr); }
-.home-smart-remote__key { min-height: 34px; }
 .home-smart-ctl__chips .home-smart-chip { padding: 5px 9px; }
 @media (min-width: 1100px) {
   .home-smart-rooms { display: flex; flex-direction: row; flex-wrap: wrap; align-items: stretch; gap: 12px; }
   .home-smart-room { flex: var(--tiles, 1) 1 calc(var(--tiles, 1) * 212px); min-width: 0; }
   .home-smart-room__grid { grid-template-columns: repeat(auto-fit, minmax(188px, 1fr)); gap: 10px; align-items: start; }
 }
+
+/* Значок прибора — кнопка питания: горит красным, когда включён */
+.home-smart-tile__main, .home-smart-tile.is-unavailable .home-smart-tile__main { cursor: default; }
+.home-smart-tile button.home-smart-tile__icon { position: relative; width: 52px; height: 52px; padding: 0; border-radius: 50%; border: 2px solid var(--rl-color-border-strong, rgba(127,127,127,.5)); cursor: pointer; transition: background-color .15s ease, border-color .15s ease, transform .1s ease; }
+.home-smart-tile button.home-smart-tile__icon::after { content: ""; position: absolute; right: -4px; bottom: -4px; width: 20px; height: 20px; border-radius: 50%; background: #3a3a3a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M12 3v9M7 6.5a8 8 0 1 0 10 0'/%3E%3C/svg%3E") center / 12px no-repeat; }
+.home-smart-tile.is-on button.home-smart-tile__icon { background: var(--rl-red-500); border-color: var(--rl-red-500); color: #fff; box-shadow: 0 0 14px rgb(var(--rl-red-500-rgb) / .55); }
+.home-smart-tile.is-on button.home-smart-tile__icon::after { background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4001d' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M12 3v9M7 6.5a8 8 0 1 0 10 0'/%3E%3C/svg%3E") center / 12px no-repeat; }
+.home-smart-tile button.home-smart-tile__icon:hover:not(:disabled) { border-color: var(--rl-color-accent); }
+.home-smart-tile button.home-smart-tile__icon:active:not(:disabled) { transform: scale(.93); }
+.home-smart-tile button.home-smart-tile__icon:focus-visible { outline: 2px solid var(--rl-color-accent); outline-offset: 3px; }
+.home-smart-tile button.home-smart-tile__icon:disabled { cursor: default; }
+.home-smart-tile button.home-smart-tile__icon:disabled::after { content: none; }
+.home-smart-tile button.home-smart-tile__icon.is-busy { opacity: .6; }

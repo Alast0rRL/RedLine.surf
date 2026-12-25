@@ -413,9 +413,16 @@ function initMonitor() {
 // ===== Умный дом: устройства из Home Assistant =====
 let smartTimer = null;
 let smartLoading = false;
+// ошибка команды показывается на плитке своего прибора, остальные не трогает
+const smartErrors = new Map();
+function failSmart(id, text) {
+  smartErrors.set(id, { text: text || 'Не ответил', until: Date.now() + 30000 });
+  setTimeout(() => loadSmart(true), 1500);
+}
 
 function smartStateText(dev) {
-  if (dev && dev.state === 'unavailable') return 'Нет связи';
+  if (dev && smartErrors.has(dev.id) && smartErrors.get(dev.id).until > Date.now()) return smartErrors.get(dev.id).text;
+  if (dev && dev.state === 'unavailable') return 'Не в сети';
   if (dev && dev.on) return 'Включено';
   return 'Выключено';
 }
@@ -436,6 +443,8 @@ function smartDeviceIcon(dev) {
   const domain = dev && dev.domain;
   const name = String((dev && dev.name) || '').toLowerCase();
   const ico = (d) => '<svg class="home-smart-tile__svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+  if (domain === 'media_player') return ico('<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/>');
+  if (domain === 'fan') return ico('<circle cx="12" cy="12" r="2"/><path d="M12 10c0-4 1-7 4-7s2 5-2 7.5M14 12c4 0 7 1 7 4s-5 2-7.5-2M12 14c0 4-1 7-4 7s-2-5 2-7.5M10 12c-4 0-7-1-7-4s5-2 7.5 2"/>');
   if (domain === 'light') return ico('<path d="M9 21h6"/><path d="M10 17h4v4h-4z"/><path d="M12 3a7 7 0 0 0-4 12.7V17h8v-1.3A7 7 0 0 0 12 3z"/>');
   if (domain === 'humidifier') return ico('<path d="M12 3s-6 6.4-6 10a6 6 0 0 0 12 0c0-3.6-6-10-6-10z"/><path d="M9 14c.4 1.6 1.6 2.6 3 3"/>');
   if (name.includes('сервер')) return ico('<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01M12 7h5M12 17h5"/>');
@@ -548,8 +557,8 @@ async function toggleSmartDevice(dev, control, onDone) {
   } catch (e) {
     dev.on = prevOn;
     dev.state = prevState;
+    failSmart(dev.id);
     if (onDone) onDone();
-    setSmartMessage(e && e.message ? e.message : 'Home Assistant не отвечает', { error: true });
   } finally {
     control.removeAttribute('aria-busy');
     control.classList.remove('is-busy');
@@ -562,7 +571,7 @@ const SMART_WORDS = {
 };
 const smartWord = (v) => SMART_WORDS[v] || v;
 
-async function setSmart(id, action, value) {
+async function setSmart(id, action, value, tileId = id) {
   try {
     const res = await fetch('/api/smart/set', {
       method: 'POST',
@@ -570,15 +579,14 @@ async function setSmart(id, action, value) {
       body: JSON.stringify({ id, action, value }),
     });
     if (!res.ok) {
-      let msg = 'Не удалось изменить настройку';
-      try { const data = await res.json(); if (data && data.error) msg = data.error; } catch {}
-      throw new Error(msg);
+      throw new Error('HTTP ' + res.status);
     }
-    clearSmartMessage();
+    smartErrors.delete(tileId);
     // Яндекс подтверждает новое значение не сразу
     if (action !== 'key') setTimeout(() => loadSmart(true), 2500);
-  } catch (e) {
-    setSmartMessage(e && e.message ? e.message : 'Home Assistant не отвечает', { error: true });
+  } catch {
+    failSmart(tileId);
+    loadSmart(true);
   }
 }
 
@@ -655,27 +663,11 @@ function smartControlRows(dev, children) {
   [dev, ...children].forEach((x) => {
     const own = x === dev ? '' : String(x.name || '').slice(String(dev.name || '').length).trim();
     const label = own ? own.charAt(0).toUpperCase() + own.slice(1) : 'Значение';
-    if (x.domain === 'select' && x.options) rows.push(smartChoice(label, x.options, x.state, (v) => setSmart(x.id, 'option', v)));
-    if (x.domain === 'number' && x.controls) rows.push(smartSlider(label, { ...x.controls, value: Number(x.state), format: (v) => v + ' ' + x.controls.unit, send: (v) => setSmart(x.id, 'value', v) }));
+    if (x.domain === 'select' && x.options) rows.push(smartChoice(label, x.options, x.state, (v) => setSmart(x.id, 'option', v, dev.id)));
+    if (x.domain === 'number' && x.controls) rows.push(smartSlider(label, { ...x.controls, value: Number(x.state), format: (v) => v + ' ' + x.controls.unit, send: (v) => setSmart(x.id, 'value', v, dev.id) }));
   });
   if (dev.domain === 'media_player' && dev.controls && dev.on) {
     rows.push(smartSlider('Громкость', { min: 0, max: 100, value: c.volume, format: pct, send: set('volume') }));
-    if (dev.remote) {
-      const pad = mkEl('div', null, 'home-smart-remote');
-      [['BACK', 'Назад', '↩'], ['DPAD_UP', 'Вверх', '▲'], ['HOME', 'Домой', '⌂'],
-        ['DPAD_LEFT', 'Влево', '◀'], ['DPAD_CENTER', 'ОК', 'ОК'], ['DPAD_RIGHT', 'Вправо', '▶'],
-        ['mute', 'Без звука', '🔇'], ['DPAD_DOWN', 'Вниз', '▼'], ['MEDIA_PLAY_PAUSE', 'Пуск и пауза', '⏯']].forEach(([key, title, text]) => {
-        const b = mkEl('button', text, 'rl-btn rl-btn--sm home-smart-remote__key');
-        b.type = 'button'; b.title = title; b.setAttribute('aria-label', title);
-        b.addEventListener('click', () => {
-          if (key !== 'mute') { setSmart(dev.remote, 'key', key); return; }
-          c.muted = !c.muted;
-          setSmart(dev.id, 'mute', c.muted);
-        });
-        pad.append(b);
-      });
-      rows.push(pad);
-    }
   }
   return rows;
 }
@@ -701,29 +693,39 @@ function renderSmartDevices(devices) {
     group.items.forEach(({ dev, children: all }) => {
       let children = all;
       const tile = mkEl('article', null, 'home-smart-tile rl-card' + (dev.on ? ' is-on' : '') + (dev.state === 'unavailable' ? ' is-unavailable' : ''));
-      const main = mkEl('button', null, 'home-smart-tile__main');
-      main.type = 'button';
-      main.setAttribute('aria-pressed', dev.on ? 'true' : 'false');
-      main.setAttribute('aria-label', (dev.name || dev.id) + ': ' + smartStateText(dev).toLowerCase());
-      if (dev.state === 'unavailable') { main.disabled = true; main.tabIndex = -1; }
+      const main = mkEl('div', null, 'home-smart-tile__main');
+      // включает и выключает только значок: он выглядит кнопкой
+      const power = mkEl('button', null, 'home-smart-tile__icon');
+      power.type = 'button';
+      if (dev.state === 'unavailable') power.disabled = true;
 
-      const icon = mkEl('div', null, 'home-smart-tile__icon');
-      icon.innerHTML = smartDeviceIcon(dev);
+      power.innerHTML = smartDeviceIcon(dev);
       const name = mkEl('div', dev.name || dev.id, 'home-smart-tile__name');
       const state = mkEl('div', smartStateText(dev), 'home-smart-tile__state');
 
       const syncTile = () => {
         tile.classList.toggle('is-on', !!dev.on);
         tile.classList.toggle('is-unavailable', dev.state === 'unavailable');
-        main.setAttribute('aria-pressed', dev.on ? 'true' : 'false');
-        main.setAttribute('aria-label', (dev.name || dev.id) + ': ' + smartStateText(dev).toLowerCase());
+        power.setAttribute('aria-pressed', dev.on ? 'true' : 'false');
+        power.title = dev.state === 'unavailable' ? 'Нет связи' : (dev.on ? 'Выключить' : 'Включить');
+        power.setAttribute('aria-label', power.title + ': ' + (dev.name || dev.id));
         state.textContent = smartStateText(dev);
         state.dataset.state = dev.state === 'unavailable' ? 'unavailable' : (dev.on ? 'on' : 'off');
       };
       syncTile();
 
-      main.addEventListener('click', () => toggleSmartDevice(dev, main, syncTile));
-      main.append(icon, name, state);
+      let armedAt = 0;
+      power.addEventListener('click', () => {
+        if (dev.on && /сервер/i.test(dev.name || '') && Date.now() - armedAt > 4000) {
+          armedAt = Date.now();
+          state.textContent = 'Точно выключить? Нажмите ещё раз';
+          setTimeout(syncTile, 4000);
+          return;
+        }
+        armedAt = 0;
+        toggleSmartDevice(dev, power, syncTile);
+      });
+      main.append(power, name, state);
       tile.append(main);
 
       const rows = dev.state === 'unavailable' ? [] : smartControlRows(dev, children);
