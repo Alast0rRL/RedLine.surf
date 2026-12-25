@@ -1,0 +1,25 @@
+name: ginger
+
+services:
+  ginger:
+    build: .
+    restart: unless-stopped
+    # локальный сервер Bot API слушает 127.0.0.1 хоста
+    network_mode: host
+    env_file: /etc/ginger/ginger.env
+    volumes:
+      - redhead-data:/data
+      # файлы локального сервера Bot API: getFile отдаёт путь на диске
+      - /var/lib/mari/tg-bot-api:/var/lib/mari/tg-bot-api:ro
+    group_add:
+      - "${MARI_GID:-970}"
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  redhead-data:
+    external: true
+    name: redline-chat_redhead-data
