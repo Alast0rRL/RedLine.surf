@@ -223,6 +223,23 @@ function readCache(): RedHeadDashboard | null {
   }
 }
 
+/** Раскладка тоже из кэша — иначе блоки на глазах переезжают с мест по умолчанию на свои. */
+const LAYOUT_KEY = 'rh.layout';
+function readLayoutCache(): Placement {
+  try {
+    return fromServer(JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? 'null') as RedHeadLayout | null);
+  } catch {
+    return { ...DEFAULT_LAYOUT };
+  }
+}
+function writeLayoutCache(layout: RedHeadLayout | null): void {
+  try {
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
+  } catch {
+    /* нет места — не страшно */
+  }
+}
+
 /** Фоновая загрузка при старте приложения (владелец, 09.12.2026): экран RedHead открывается
  *  уже с цифрами. Ошибки молча: откроет экран — загрузит сам и покажет, что не так. */
 export async function prefetchRedHead(client: MatrixClient): Promise<void> {
@@ -253,7 +270,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
   const [authError, setAuthError] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [mode, setModeState] = useState<RedHeadMode | null>(() => readCache()?.mode ?? null);
-  const [place, setPlace] = useState<Placement>({ ...DEFAULT_LAYOUT });
+  const [place, setPlace] = useState<Placement>(readLayoutCache);
   const [editing, setEditing] = useState(false);
   const [picked, setPicked] = useState<ModuleId | null>(null);
   const [undo, setUndo] = useState<{ id: number; text: string } | null>(null);
@@ -294,6 +311,22 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
     };
   };
 
+  // раскладка: один раз за открытие экрана; не загрузилась — повторим вместе с dashboard
+  const layoutAsked = useRef(false);
+  const loadLayout = useCallback(() => {
+    if (layoutAsked.current) return;
+    layoutAsked.current = true;
+    getLayout(client).then(
+      (r) => {
+        writeLayoutCache(r.layout);
+        setPlace(fromServer(r.layout));
+      },
+      () => {
+        layoutAsked.current = false;
+      },
+    );
+  }, [client]);
+
   const load = useCallback(async () => {
     const seq = ++loadSeq.current;
     const stale = () => seq !== loadSeq.current || mutating.current > 0;
@@ -311,17 +344,18 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
       setModeState(d.mode);
       setAuthError(false);
       setLoadError(null);
+      loadLayout();
     } catch (e) {
       if (stale()) return;
       if (e instanceof RedHeadAuthError) setAuthError(true);
       else setLoadError(apiError(e instanceof Error ? e.message : ''));
     }
     setNow(Date.now());
-  }, [client]);
+  }, [client, loadLayout]);
 
   useEffect(() => {
     void load();
-    getLayout(client).then((r) => setPlace(fromServer(r.layout)), () => {});
+    loadLayout();
     const timer = window.setInterval(() => void load(), DASHBOARD_REFRESH_MS);
     const onVis = () => document.visibilityState === 'visible' && void load();
     document.addEventListener('visibilitychange', onVis);
@@ -329,7 +363,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVis);
     };
-  }, [client, load]);
+  }, [load, loadLayout]);
 
   useEffect(() => () => window.clearTimeout(undoTimer.current), []);
 
@@ -471,6 +505,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
     setPicked(null);
     try {
       await putLayout(client, toServer(place));
+      writeLayoutCache(toServer(place));
     } catch (e) {
       toast(`Раскладка не сохранилась: ${apiError(e instanceof Error ? e.message : '')}`, { variant: 'error' });
     }
