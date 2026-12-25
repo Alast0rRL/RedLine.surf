@@ -190,7 +190,7 @@ class Control(Handler):
                 return self.json(400, {'error': 'неверный запрос'})
             sid = start_session(tv, {'type': 'offer', 'sdp': offer['sdp']})
             if not sid:
-                return self.json(502, {'error': 'Не удалось открыть трансляцию на телевизоре'})
+                return self.json(502, {'error': 'Телевизор не отвечает. Проверь, что он включён'})
             return self.json(200, {'id': sid})
         if path == '/stop':
             sid = data.get('id')
