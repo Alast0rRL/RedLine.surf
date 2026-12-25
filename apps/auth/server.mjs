@@ -22,7 +22,7 @@ import fsSync from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { base32Encode, verifyTotp, newBackupCodes, hashCode, createStore } from './lib.mjs';
-import { verifyRegistration, verifyAssertion } from './passkey.mjs';
+import { verifyRegistration, verifyAssertion, passkeyPlace } from './passkey.mjs';
 
 const PORT = Number(process.env.PORT || 9092);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -1205,15 +1205,21 @@ async function handlePasskeyRegister(req, res) {
     alg: verified.alg,
     signCount: verified.signCount,
     created: Date.now(),
+    aaguid: verified.aaguid,
+    transports: (Array.isArray(cred.transports) ? cred.transports : [])
+      .filter((t) => ['usb', 'nfc', 'ble', 'internal', 'hybrid', 'smart-card'].includes(t)),
+    attachment: ['platform', 'cross-platform'].includes(cred.attachment) ? cred.attachment : null,
   });
   logAttempt({ ip: clientIp(req), result: 'passkey_add', user: sess.data.user });
-  sendJson(res, 200, { ok: true, count });
+  const place = passkeyPlace(store.listPasskeys(sess.data.user).find((k) => k.id === verified.credentialId));
+  sendJson(res, 200, { ok: true, count, place });
 }
 
 function handlePasskeyList(req, res) {
   const sess = requireSession(req, res);
   if (!sess) return;
-  sendJson(res, 200, { count: store.listPasskeys(sess.data.user).length });
+  const keys = store.listPasskeys(sess.data.user);
+  sendJson(res, 200, { count: keys.length, keys: keys.map((k) => ({ created: k.created, place: passkeyPlace(k) })) });
 }
 
 // --- CLI: reset-2fa ---

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { verifyRegistration, verifyAssertion } from './passkey.mjs';
+import { passkeyPlace, verifyRegistration, verifyAssertion } from './passkey.mjs';
 
 const RP_ID = 'home.redline.surf';
 const ORIGIN = 'https://home.redline.surf';
@@ -97,4 +97,12 @@ test('verifyAssertion: RS256 (PKCS1)', () => {
     challenge: CHALLENGE, origin: ORIGIN, rpId: RP_ID, prevSignCount: 0,
   });
   assert.equal(out.signCount, 1);
+});
+
+test('passkeyPlace: где сохранён ключ', () => {
+  assert.equal(passkeyPlace({ aaguid: '08987058-cadc-4b81-b6e1-30de50dcbe96' }), 'Windows Hello');
+  assert.equal(passkeyPlace({ transports: ['usb'] }), 'USB-ключ или NFC');
+  assert.equal(passkeyPlace({ transports: ['hybrid'] }), 'Телефон');
+  assert.equal(passkeyPlace({ attachment: 'platform', transports: ['internal', 'hybrid'] }), 'На самом устройстве');
+  assert.equal(passkeyPlace({}), 'Где сохранён, неизвестно');
 });

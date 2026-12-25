@@ -28,16 +28,18 @@ function parseAuthData(authDataB64) {
   const signCount = buf.readUInt32BE(33);
   let offset = 37;
   let credentialId = null;
+  let aaguid = null;
   // Attested credential data (только при регистрации, флаг AT 0x40)
   if (flags & 0x40) {
     if (buf.length < offset + 18) throw new Error('Некорректный authenticatorData');
-    offset += 16; // aaguid
+    aaguid = buf.subarray(offset, offset + 16).toString('hex').replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-');
+    offset += 16;
     const credIdLen = buf.readUInt16BE(offset);
     offset += 2;
     if (buf.length < offset + credIdLen) throw new Error('Некорректный authenticatorData');
     credentialId = buf.subarray(offset, offset + credIdLen);
   }
-  return { buf, rpIdHash, flags, signCount, credentialId };
+  return { buf, rpIdHash, flags, signCount, credentialId, aaguid };
 }
 
 function checkCommon({ clientDataJSON, authenticatorData, challenge, origin, rpId, expectedType }) {
@@ -58,6 +60,25 @@ function algOptions(alg) {
   if (alg === -7) return { hash: 'sha256', type: 'ec', padding: 0 }; // ES256: DER ECDSA
   if (alg === -257) return { hash: 'sha256', type: 'rsa', padding: crypto.constants.RSA_PKCS1_PADDING }; // RS256: PKCS1
   throw new Error('Неподдерживаемый алгоритм ключа');
+}
+
+// Где лежит ключ. AAGUID присылает сам браузер (attestation: 'none'), это подпись для человека, не проверка.
+const AAGUID_NAMES = {
+  '08987058-cadc-4b81-b6e1-30de50dcbe96': 'Windows Hello',
+  '9ddd1817-af5a-4672-a2b9-3e3dd95000a9': 'Windows Hello',
+  '6028b017-b1d4-4c02-b4b3-afcdafc96bb2': 'Windows Hello',
+  'ea9b8d66-4d01-1d21-3ce4-b6b48cb575d4': 'Менеджер паролей Google',
+  'fbfc3007-154e-4ecc-8c0b-6e020557d7bd': 'Связка ключей Apple',
+  '53414d53-554e-4700-0000-000000000000': 'Samsung Pass',
+};
+
+export function passkeyPlace({ aaguid, transports = [], attachment } = {}) {
+  if (Object.hasOwn(AAGUID_NAMES, aaguid)) return AAGUID_NAMES[aaguid];
+  if (transports.some((t) => t === 'usb' || t === 'nfc' || t === 'ble')) return 'USB-ключ или NFC';
+  if (transports.includes('hybrid') && !transports.includes('internal')) return 'Телефон';
+  if (attachment === 'cross-platform') return 'Внешний ключ или телефон';
+  if (attachment === 'platform') return 'На самом устройстве';
+  return 'Где сохранён, неизвестно';
 }
 
 export function verifyRegistration({ clientDataJSON, authenticatorData, publicKey, alg, challenge, origin, rpId, credentialId }) {
@@ -81,7 +102,7 @@ export function verifyRegistration({ clientDataJSON, authenticatorData, publicKe
       throw new Error('Неподдерживаемая кривая');
     }
   }
-  return { credentialId, publicKey, alg, signCount: auth.signCount };
+  return { credentialId, publicKey, alg, signCount: auth.signCount, aaguid: auth.aaguid };
 }
 
 export function verifyAssertion({ clientDataJSON, authenticatorData, signature, publicKey, alg, challenge, origin, rpId, prevSignCount }) {

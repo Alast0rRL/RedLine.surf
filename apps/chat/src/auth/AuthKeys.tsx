@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Button, Field } from '../components/ui';
 import { errMsg, getJson, postJson, type ApiErr } from './authApi';
-import { createPasskey, type RegisterOptions } from './passkeyClient';
+import { builtInKeyAvailable, createPasskey, type RegisterOptions } from './passkeyClient';
 
 /** Идёт подтверждение перед добавлением ключа. */
 type Confirm = { id: string; number: number; totp: boolean };
 
 export function AuthKeys() {
   const [count, setCount] = useState<number | null>(null);
+  const [keys, setKeys] = useState<{ created: number; place: string }[]>([]);
+  const [hasBuiltIn, setHasBuiltIn] = useState(false);
+  const [builtIn, setBuiltIn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
@@ -16,12 +19,13 @@ export function AuthKeys() {
 
   const loadCount = useCallback(async () => {
     try {
-      const { res, data } = await getJson<{ count: number }>('/auth/api/passkey/list');
-      if (res.ok && data) setCount(data.count);
+      const { res, data } = await getJson<{ count: number; keys?: { created: number; place: string }[] }>('/auth/api/passkey/list');
+      if (res.ok && data) { setCount(data.count); setKeys(data.keys ?? []); }
     } catch { /* счётчик не критичен */ }
   }, []);
 
   useEffect(() => { void loadCount(); }, [loadCount]);
+  useEffect(() => { void builtInKeyAvailable().then(setHasBuiltIn); }, []);
 
   /** true — подтверждение уже есть и можно создавать ключ. */
   const fetchOptions = useCallback(async (): Promise<boolean> => {
@@ -38,15 +42,16 @@ export function AuthKeys() {
       await job();
     } catch (err) {
       const e = err as Error;
-      setMsg(e.name === 'NotAllowedError' ? 'Отменено'
-        : e.name === 'InvalidStateError' ? 'Этот компьютер уже привязан'
+      setMsg(e.name === 'NotAllowedError' ? 'Ключ не добавлен: окно закрыто или не подтверждено'
+        : e.name === 'InvalidStateError' ? 'Здесь ключ уже есть'
           : e instanceof TypeError ? 'Нет связи с сервером' : e.message);
     } finally {
       setBusy(false);
     }
   };
 
-  const start = () => run(async () => {
+  const start = (onDevice: boolean) => run(async () => {
+    setBuiltIn(onDevice);
     if (await fetchOptions()) return;
     const { res, data } = await postJson<Confirm & ApiErr>('/auth/api/stepup/start', { purpose: 'passkey' });
     if (!res.ok || !data) throw new Error(errMsg(data, 'Не удалось начать'));
@@ -90,8 +95,8 @@ export function AuthKeys() {
   const create = () => run(async () => {
     if (!options) return;
     try {
-      await createPasskey(options);
-      setMsg('Ключ добавлен');
+      const place = await createPasskey(options, builtIn);
+      setMsg(place ? `Ключ добавлен. Сохранён: ${place}` : 'Ключ добавлен');
       await loadCount();
     } finally {
       setOptions(null);
@@ -115,10 +120,16 @@ export function AuthKeys() {
         <span className="rlid-muted">{count === null ? '' : `привязано: ${count}`}</span>
       </div>
       <p className="login__note">Вход без PIN и числа: Windows Hello, отпечаток или USB-ключ с PIN</p>
+      {keys.map((key) => (
+        <div className="rlid-row" key={key.created}>
+          <span className="rlid-muted">{key.place}</span>
+          <span className="rlid-muted">{new Date(key.created).toLocaleDateString('ru-RU')}</span>
+        </div>
+      ))}
 
       {options ? (
         <Button type="button" variant="primary" size="md" block disabled={busy} onClick={() => void create()}>
-          Создать ключ
+          {builtIn ? 'Приложить палец' : 'Создать ключ'}
         </Button>
       ) : confirm ? (
         <div className="stack">
@@ -141,9 +152,16 @@ export function AuthKeys() {
           )}
         </div>
       ) : (
-        <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => void start()}>
-          Добавить ключ
-        </Button>
+        <>
+          {hasBuiltIn && (
+            <Button type="button" variant="primary" size="md" block disabled={busy} onClick={() => void start(true)}>
+              Отпечаток на этом ПК
+            </Button>
+          )}
+          <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => void start(false)}>
+            {hasBuiltIn ? 'Другой ключ: USB или телефон' : 'Добавить ключ'}
+          </Button>
+        </>
       )}
 
       {!!count && !confirm && !options && (
