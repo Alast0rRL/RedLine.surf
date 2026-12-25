@@ -18,6 +18,9 @@
 .rh-channel__btn:disabled { opacity: .6; cursor: default; }
 .rh-feed { display: flex; flex-direction: column; gap: 8px; padding: 4px 0; }
 .rh-msg { display: flex; flex-wrap: wrap; }
+.rh-feed__loading { display: flex; flex-direction: column; gap: 8px; }
+.rh-feed__loading > span { height: 44px; width: 70%; border-radius: 16px; }
+.rh-feed__loading > span:nth-child(2) { width: 45%; align-self: flex-end; }
 /* кнопка-ответ под сообщением RedHead (как inline-кнопка в Telegram): своей строкой под пузырём */
 .rh-msg__actions { width: 100%; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .rh-msg__img { display: block; max-width: min(100%, 320px); margin-top: 6px; border-radius: 10px; }
@@ -58,6 +61,9 @@
 .rh-monitor-status.is-down { color: var(--rl-color-accent); }
 .rh-monitor-down { font-size: 13px; opacity: 0.8; margin-top: 4px; }
 .rh-monitor-list { padding-bottom: 16px; }
+.rh-monitor-loading { display: flex; flex-direction: column; gap: 8px; }
+.rh-monitor-loading > span { height: 44px; flex: none; border-radius: 12px; }
+.rh-monitor-loading > span:first-child { height: 96px; border-radius: 16px; }
 .rh-monitor-day { font-size: 12px; font-weight: 600; opacity: 0.55; text-transform: uppercase; letter-spacing: 0.04em; margin: 14px 4px 6px; }
 .rh-monitor-item {
   display: flex; gap: 10px; align-items: baseline;

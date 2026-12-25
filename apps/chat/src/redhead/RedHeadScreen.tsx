@@ -95,10 +95,23 @@ function mergeItems(prev: RedHeadItem[], next: RedHeadItem[]): RedHeadItem[] {
 /** request_id неотправленного сообщения: повтор того же текста уходит с тем же номером, сервер не запишет дважды. */
 let unsent: { text: string; id: string } | null = null;
 
+/** Последняя лента в localStorage: чат сразу показывает прошлые сообщения, свежие приходят следом. */
+const FEED_KEY = 'rh.feed';
+function readFeed(): RedHeadItem[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(FEED_KEY) ?? '[]') as RedHeadItem[];
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+
 export function RedHeadScreen() {
   const client = useRedHeadClient();
   useRedHeadPush(client);
-  const [items, setItems] = useState<RedHeadItem[]>([]);
+  const [items, setItems] = useState<RedHeadItem[]>(readFeed);
+  // первый ответ сервера получен (или ошибка) — до этого пустая лента показывает заглушки
+  const [loaded, setLoaded] = useState(false);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   // своё сообщение видно сразу, не дожидаясь ответа RedHead; after — номер последней записи на момент отправки
@@ -140,18 +153,33 @@ export function RedHeadScreen() {
   );
 
   useEffect(() => {
+    if (!items.length) return;
+    try {
+      localStorage.setItem(FEED_KEY, JSON.stringify(items.slice(-60)));
+    } catch {
+      /* нет места — не страшно */
+    }
+  }, [items]);
+
+  // лента из кэша — сразу у последних сообщений
+  useLayoutEffect(() => scrollToBottom(false), [scrollToBottom]);
+
+  useEffect(() => {
     let alive = true;
     (async () => {
       try {
         const feed = await getFeed(client, 0, 60);
         if (!alive) return;
+        const scroll = nearBottom();
         setItems(feed.items);
+        setLoaded(true);
         lastId.current = feed.last_id || (feed.items.length ? feed.items[feed.items.length - 1].id : 0);
         setAuthError(false);
         setLoadError(null);
-        requestAnimationFrame(() => scrollToBottom(false));
+        if (scroll) requestAnimationFrame(() => scrollToBottom(false));
       } catch (e) {
         if (!alive) return;
+        setLoaded(true);
         if (e instanceof RedHeadAuthError) setAuthError(true);
         else setLoadError(e instanceof Error ? e.message : 'Не удалось загрузить RedHead');
       }
@@ -175,7 +203,7 @@ export function RedHeadScreen() {
 
   // Длинный опрос: новые сообщения RedHead (напоминания, ответы) появляются сами.
   useEffect(() => {
-    if (authError) return;
+    if (authError || !loaded) return;
     let alive = true;
     const loop = async () => {
       while (alive) {
@@ -202,7 +230,7 @@ export function RedHeadScreen() {
     return () => {
       alive = false;
     };
-  }, [client, authError, takeItems]);
+  }, [client, authError, loaded, takeItems]);
 
   useEffect(() => {
     if (sending) requestAnimationFrame(() => scrollToBottom(true));
@@ -386,6 +414,13 @@ export function RedHeadScreen() {
                 <Button variant="secondary" size="sm" onClick={() => setReload((n) => n + 1)}>
                   Повторить
                 </Button>
+              </div>
+            )}
+            {!loaded && !items.length && (
+              <div className="rh-feed__loading" role="status" aria-label="Загружаю">
+                <span className="rl-skeleton" />
+                <span className="rl-skeleton" />
+                <span className="rl-skeleton" />
               </div>
             )}
             {visible.map((it) => {

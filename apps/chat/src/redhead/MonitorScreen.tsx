@@ -165,6 +165,13 @@ export function MonitorScreen() {
           </div>
         )}
 
+        {!authError && !data && !error && (
+          <div className="rh-monitor-loading" role="status" aria-label="Загружаю">
+            <span className="rl-skeleton" />
+            <span className="rl-skeleton" />
+            <span className="rl-skeleton" />
+          </div>
+        )}
         {!authError && data && !items.length && <div className="rh-state">История пока пустая</div>}
         <div className="rh-monitor-list" hidden={authError}>
           {items.map((it, i) => {
