@@ -9,7 +9,8 @@ body {
 }
 
 body {
-  background: radial-gradient(circle at 50% 0%, rgb(var(--rl-red-500-rgb) / 0.14), transparent 55%), var(--rl-color-bg);
+  /* фон как на Home и в чате: общий цвет темы, красные линии и волны поверх */
+  background: var(--rl-color-bg);
 }
 
 .hl-root {
@@ -41,8 +42,7 @@ rl-red-lines {
 }
 
 .hl-title {
-  margin: 0;
-  font-family: var(--rl-font-display);
+  font-family: 'Redline Logo', 'Montserrat', var(--rl-font-display); /* шрифт логотипов Redline, как на Home и в меню */
   font-size: var(--rl-text-3xl);
   font-weight: var(--rl-weight-black);
   line-height: 1.05;

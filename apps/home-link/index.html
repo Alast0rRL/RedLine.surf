@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru" data-theme="dark">
+<html lang="ru">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -9,7 +9,14 @@
   <link rel="stylesheet" href="ui/base.css">
   <link rel="stylesheet" href="ui/components.css">
   <link rel="stylesheet" href="ui/red-lines.css">
-  <link rel="stylesheet" href="call.css">
+  <link rel="stylesheet" href="ui/fonts/logo.css">
+  <link rel="stylesheet" href="ui/waves.css?v=20261226">
+  <link rel="stylesheet" href="call.css?v=20261226">
+  <script type="module">
+    // тема — общая для всех сайтов Redline (та же, что выбрана на Home)
+    import { initTheme } from './ui/theme.js';
+    initTheme();
+  </script>
 </head>
 <body>
   <rl-red-lines aria-hidden="true"></rl-red-lines>
@@ -97,6 +104,9 @@
   </main>
   <script src="livekit-client.umd.js"></script>
   <script src="call.js"></script>
+  <!-- волны — общие для всех сайтов Redline; во время связи их закрывает видео -->
+  <rl-waves fixed></rl-waves>
   <script type="module" src="ui/red-lines.js"></script>
+  <script type="module" src="ui/waves.js?v=20261226"></script>
 </body>
 </html>
