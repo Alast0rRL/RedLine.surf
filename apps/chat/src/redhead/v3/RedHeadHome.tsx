@@ -281,9 +281,25 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
   }, [route]);
 
   // ---------- загрузка данных экрана ----------
+  // Ответы приходят не по порядку: берём только самый свежий запрос и только если после его отправки
+  // мы ничего не меняли сами. Пока изменение в пути, dashboard не применяем — после него перечитаем.
+  const loadSeq = useRef(0);
+  const mutating = useRef(0);
+  const beginMutation = () => {
+    mutating.current += 1;
+    loadSeq.current += 1;
+    return () => {
+      mutating.current -= 1;
+      loadSeq.current += 1;
+    };
+  };
+
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current;
+    const stale = () => seq !== loadSeq.current || mutating.current > 0;
     try {
       const d = await getDashboard(client);
+      if (stale()) return;
       setData(d);
       if (Array.isArray(d.trips)) saveTrips(client, d.trips);
       try {
@@ -296,6 +312,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
       setAuthError(false);
       setLoadError(null);
     } catch (e) {
+      if (stale()) return;
       if (e instanceof RedHeadAuthError) setAuthError(true);
       else setLoadError(apiError(e instanceof Error ? e.message : ''));
     }
@@ -320,19 +337,23 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
   const onMode = async (next: RedHeadMode) => {
     const prev = mode;
     setModeState(next); // капля едет сразу, сервер догоняет
+    const done = beginMutation();
     try {
       const r = await setMode(client, next);
       setModeState(r.mode);
-      void load();
     } catch (e) {
       setModeState(prev);
       toast(apiError(e instanceof Error ? e.message : ''), { variant: 'error' });
+    } finally {
+      done();
+      void load();
     }
   };
 
   const onMute = async (next: 'on' | 'day' | 'forever') => {
     const prev = data?.mute;
     setData((d) => (d ? { ...d, mute: { state: next, label: next === 'day' ? 'до конца дня' : next === 'on' ? 'Включены' : 'Выключены' } } : d));
+    const done = beginMutation();
     try {
       const r = await setMute(client, next === 'on' ? 'off' : next);
       setData((d) => (d ? { ...d, mute: r.mute } : d));
@@ -340,10 +361,16 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
     } catch (e) {
       setData((d) => (d ? { ...d, mute: prev } : d));
       toast(apiError(e instanceof Error ? e.message : ''), { variant: 'error' });
+    } finally {
+      done();
+      void load();
     }
   };
 
-  const setWater = (w: RedHeadWater) => setData((d) => (d ? { ...d, water: w } : d));
+  const setWater = (w: RedHeadWater) => {
+    loadSeq.current += 1; // запрошенное раньше уже устарело
+    setData((d) => (d ? { ...d, water: w } : d));
+  };
 
   // ref, а не только state: двойное касание успевало отправить два запроса до перерисовки
   // (в базе две записи по 250 мл в одну секунду, баг из бота 14.12.2026)
@@ -352,19 +379,21 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
     if (waterBusy || waterLock.current) return;
     waterLock.current = true;
     setWaterBusy(true);
+    const done = beginMutation();
     try {
       const r = await addWater(client, 250);
       setWater(r.water);
       clearNativeWaterReminder();
-      void load(); // и всё остальное с сервера — вдруг ответ пришёл позже других обновлений
       setNow(Date.now());
       window.clearTimeout(undoTimer.current);
       setUndo({ id: r.undo_id, text: 'Записано +250 мл' });
       undoTimer.current = window.setTimeout(() => setUndo(null), UNDO_MS);
     } catch (e) {
       toast(apiError(e instanceof Error ? e.message : '', 0) || 'Не удалось записать воду', { variant: 'error' });
-      void load(); // запрос мог дойти до сервера, а ответ — потеряться: показываем, что записано
     } finally {
+      done();
+      // и всё остальное с сервера; при ошибке запрос мог дойти, а ответ — потеряться
+      void load();
       waterLock.current = false;
       setWaterBusy(false);
     }
@@ -375,12 +404,16 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
     const id = undo.id;
     setUndo(null);
     window.clearTimeout(undoTimer.current);
+    const done = beginMutation();
     try {
       const r = await undoWater(client, id);
       setWater(r.water);
       toast('Отменено');
     } catch (e) {
       toast(apiError(e instanceof Error ? e.message : ''), { variant: 'error' });
+    } finally {
+      done();
+      void load();
     }
   };
 
@@ -707,7 +740,13 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
         </div>
       )}
 
-      {history && <HistoryModal client={client} kind={history} onClose={() => setHistory(null)} onWater={setWater} onChanged={() => void load()} />}
+      {history && <HistoryModal client={client} kind={history} onClose={() => setHistory(null)} onWater={(w) => {
+        setWater(w);
+        void load();
+      }} onChanged={() => {
+        loadSeq.current += 1;
+        void load();
+      }} />}
 
       {!mealAutoOff && !history && !authError && !editing && data?.meal_due && mealHidden !== `${data.meal_due.day}:${data.meal_due.key}` && (
         <MealPromptModal
@@ -716,6 +755,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
           due={data.meal_due}
           onDone={() => {
             setMealHidden(`${data.meal_due!.day}:${data.meal_due!.key}`);
+            loadSeq.current += 1;
             void load();
           }}
         />
@@ -731,7 +771,10 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
             key={`${data.vahta_due.check_id}:${data.vahta_due.text}`}
             client={client}
             due={data.vahta_due}
-            onDone={() => void load()}
+            onDone={() => {
+              loadSeq.current += 1;
+              void load();
+            }}
             onHide={() => setVahtaHidden(`${data.vahta_due!.check_id}:${data.vahta_due!.text}`)}
           />
         )}
