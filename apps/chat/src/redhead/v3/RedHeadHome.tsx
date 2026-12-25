@@ -287,11 +287,12 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
   // маршрута — повторное нажатие на такое же уведомление даёт новый объект и снова открывает окно.
   // Адрес сразу возвращаем на #/redhead, чтобы перезагрузка не открывала окно ещё раз.
   // «Пора внести еду»: если ждёт окно приёма — оно и откроется само, историю поверх не кладём.
+  // Открыли историю (приём ещё не загружен) — окно приёма в это посещение само не всплывает.
   useEffect(() => {
     const open = route?.open;
     if (!open) return;
     navigate.replace('#/redhead');
-    mealAutoOff = open === 'water';
+    mealAutoOff = !(open === 'food' && data?.meal_due);
     if (open === 'food') setMealHidden(null);
     setHistory(open === 'food' && data?.meal_due ? null : open);
     // eslint-disable-next-line react-hooks/exhaustive-deps
