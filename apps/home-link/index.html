@@ -4,17 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0a0a0a">
-  <title>Home Link — Домашняя связь</title>
+  <title>Позвонить домой — Redline</title>
   <link rel="stylesheet" href="ui/tokens.css">
   <link rel="stylesheet" href="ui/base.css">
   <link rel="stylesheet" href="ui/components.css">
+  <link rel="stylesheet" href="ui/red-lines.css">
   <link rel="stylesheet" href="call.css">
 </head>
 <body>
+  <rl-red-lines aria-hidden="true"></rl-red-lines>
   <main class="hl-root">
-    <section id="loading" class="hl-panel hl-card">
-      <div class="hl-logo">HOME<span>LINK</span></div>
-      <h1 class="hl-title">Домашняя связь</h1>
+    <section id="loading" class="hl-panel rl-card rl-card--lg">
+      <span class="rl-eyebrow hl-eyebrow">Redline</span>
+      <h1 class="hl-title">Позвонить <span>домой</span></h1>
       <p id="loading-text" class="rl-card__text">Подключаем камеру…</p>
       <div class="hl-busy"><span class="rl-spinner"></span></div>
       <div id="prepare-error" class="hl-error-box" hidden>
@@ -23,9 +25,9 @@
       </div>
     </section>
 
-    <section id="confirm" class="hl-panel hl-card" hidden>
-      <div class="hl-logo">HOME<span>LINK</span></div>
-      <h1 class="hl-title">Подтверждение</h1>
+    <section id="confirm" class="hl-panel rl-card rl-card--lg" hidden>
+      <span class="rl-eyebrow hl-eyebrow">Redline</span>
+      <h1 class="hl-title">Позвонить <span>домой</span></h1>
       <p class="rl-card__text">Подтвердите вход, чтобы дом включил камеру</p>
 
       <div id="push-box" class="hl-push" hidden>
@@ -33,7 +35,7 @@
         <p class="hl-push__text">Нажмите это число в чате Redline</p>
       </div>
 
-      <button id="passkey-btn" type="button" class="rl-btn rl-btn--primary rl-btn--block">Подтвердить отпечатком</button>
+      <button id="passkey-btn" type="button" class="rl-btn rl-btn--primary rl-btn--block" hidden>Подтвердить отпечатком</button>
 
       <form id="totp-form" class="hl-totp" hidden>
         <div class="rl-field">
@@ -47,9 +49,9 @@
       <div class="hl-confirm-foot"><span class="rl-spinner"></span><span>Ожидаем подтверждения…</span></div>
     </section>
 
-    <section id="ended" class="hl-panel hl-card" hidden>
-      <div class="hl-logo">HOME<span>LINK</span></div>
-      <h1 class="hl-title">Связь завершена</h1>
+    <section id="ended" class="hl-panel rl-card rl-card--lg" hidden>
+      <span class="rl-eyebrow hl-eyebrow">Redline</span>
+      <h1 class="hl-title">Связь <span>завершена</span></h1>
       <p id="ended-reason" class="rl-card__text"></p>
       <div class="hl-stack">
         <button id="restart-btn" type="button" class="rl-btn rl-btn--primary rl-btn--block">Подключиться снова</button>
@@ -95,5 +97,6 @@
   </main>
   <script src="livekit-client.umd.js"></script>
   <script src="call.js"></script>
+  <script type="module" src="ui/red-lines.js"></script>
 </body>
 </html>

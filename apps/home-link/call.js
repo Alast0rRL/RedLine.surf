@@ -257,6 +257,7 @@ async function startStepup() {
   showConfirmError('');
   el.pushBox.hidden = true;
   el.totpForm.hidden = true;
+  el.passkeyBtn.hidden = true;
   setConfirmBusy(false);
   try {
     const data = await postJson('/auth/api/stepup/start', {});
@@ -270,8 +271,11 @@ async function startStepup() {
     if (data.totp) el.totpForm.hidden = false;
     showPanel('confirm');
     state.statusTimer = setInterval(pollStepupStatus, 600);
-    const passkeyOptions = extractPasskeyOptions(data.passkey);
-    if (passkeyOptions) runPasskey(passkeyOptions);
+    const passkeyOptions = window.PublicKeyCredential ? extractPasskeyOptions(data.passkey) : null;
+    if (passkeyOptions) {
+      el.passkeyBtn.hidden = false;
+      runPasskey(passkeyOptions);
+    }
   } catch (err) {
     if (state.redirecting || state.ending) return;
     showPrepareError('Не удалось начать подтверждение');

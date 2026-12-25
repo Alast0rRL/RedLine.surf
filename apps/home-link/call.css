@@ -13,6 +13,8 @@ body {
 }
 
 .hl-root {
+  position: relative;
+  z-index: 1; /* красные линии — под карточкой */
   min-height: 100dvh;
   display: flex;
   align-items: center;
@@ -20,34 +22,42 @@ body {
   padding: calc(var(--rl-space-4) + env(safe-area-inset-top)) var(--rl-space-4) calc(var(--rl-space-4) + env(safe-area-inset-bottom));
 }
 
+rl-red-lines {
+  position: fixed;
+}
+
+/* карточка — как на странице входа Redline ID (rl-card--lg) */
 .hl-panel {
   width: 100%;
-  max-width: 26rem;
+  max-width: 30rem;
   display: flex;
   flex-direction: column;
   gap: var(--rl-space-4);
-  background: var(--rl-color-surface);
-  border-color: var(--rl-color-border-strong);
   box-shadow: var(--rl-shadow-xl);
 }
 
-.hl-logo {
-  font-family: var(--rl-font-display);
-  font-size: var(--rl-text-sm);
-  font-weight: var(--rl-weight-black);
-  letter-spacing: var(--rl-tracking-widest);
-  color: var(--rl-color-text-muted);
-}
-
-.hl-logo span {
-  color: var(--rl-color-accent);
+.hl-eyebrow {
+  align-self: flex-start;
 }
 
 .hl-title {
   margin: 0;
-  font-size: var(--rl-text-2xl);
+  font-family: var(--rl-font-display);
+  font-size: var(--rl-text-3xl);
+  font-weight: var(--rl-weight-black);
+  line-height: 1.05;
   text-transform: uppercase;
   letter-spacing: var(--rl-tracking-tight);
+}
+
+.hl-title span {
+  color: var(--rl-color-accent);
+}
+
+@media (max-width: 30rem) {
+  .hl-panel {
+    padding: var(--rl-space-6);
+  }
 }
 
 .hl-busy {
