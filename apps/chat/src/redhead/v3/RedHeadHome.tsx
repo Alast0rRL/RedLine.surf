@@ -330,7 +330,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
     try {
       const r = await setMute(client, next === 'on' ? 'off' : next);
       setData((d) => (d ? { ...d, mute: r.mute } : d));
-      toast(r.mute.state === 'on' ? 'Напоминания снова включены' : `Мари молчит ${r.mute.state === 'day' ? r.mute.label : 'до включения'}`);
+      toast(r.mute.state === 'on' ? 'Напоминания снова включены' : `RedHead молчит ${r.mute.state === 'day' ? r.mute.label : 'до включения'}`);
     } catch (e) {
       setData((d) => (d ? { ...d, mute: prev } : d));
       toast(apiError(e instanceof Error ? e.message : ''), { variant: 'error' });
