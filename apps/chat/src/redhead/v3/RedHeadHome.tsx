@@ -231,9 +231,6 @@ export async function prefetchRedHead(client: MatrixClient): Promise<void> {
 }
 
 /** route — маршрут экрана: route.open из уведомления сразу открывает историю воды или еды. */
-/** Заменить адрес без записи в историю и без hashchange. */
-const history_replace = (hash: string) => window.history.replaceState(window.history.state, '', hash);
-
 export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food' | 'water' } } = {}) {
   const client = useRedHeadClient();
   const standalone = useRedHeadStandalone();
@@ -263,7 +260,8 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
   useEffect(() => {
     const open = route?.open;
     if (!open) return;
-    history_replace('#/redhead');
+    navigate.replace('#/redhead');
+    if (open === 'food') setMealHidden(null);
     setHistory(open === 'food' && data?.meal_due ? null : open);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route]);
