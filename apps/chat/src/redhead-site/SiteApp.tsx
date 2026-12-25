@@ -21,7 +21,8 @@ export function SiteApp() {
   }, []);
   return (
     <div className="app app--rhsite" data-view="detail">
-      <Waves className="app__waves" />
+      {/* на телефоне — как в чате: в открытой переписке волн нет */}
+      <Waves className={route.name === 'redhead-chat' ? 'app__waves' : 'app__waves app__waves--phone'} />
       {route.name === 'redhead-chat' ? (
         <RedHeadScreen />
       ) : route.name === 'redhead-monitor' ? (

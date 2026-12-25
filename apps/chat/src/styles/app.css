@@ -196,8 +196,8 @@ a { color: inherit; }
 .pane--placeholder { display: grid !important; place-items: center; color: var(--rl-color-text-subtle); }
 @media (max-width: 899px) {
   .pane--placeholder { display: none !important; }
-  /* сайт RedHead: волны и на телефоне (чат прячет их только внутри открытой переписки) */
-  .app.app--rhsite[data-view] > .app__waves { display: block; }
+  /* сайт RedHead: волны и на телефоне — кроме переписки, там их прячет и чат */
+  .app.app--rhsite[data-view] > .app__waves--phone { display: block; }
 }
 
 /* ниже всех панелей: сами панели без заливки, чтобы линии шли через весь экран */
