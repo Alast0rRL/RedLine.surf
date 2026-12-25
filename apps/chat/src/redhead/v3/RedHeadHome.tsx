@@ -230,6 +230,14 @@ export async function prefetchRedHead(client: MatrixClient): Promise<void> {
   }
 }
 
+/** Вошли по push о воде — окно еды само не всплывает до конца этого посещения (пока страницу не свернули). */
+let mealAutoOff = false;
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') mealAutoOff = false;
+  });
+}
+
 /** route — маршрут экрана: route.open из уведомления сразу открывает историю воды или еды. */
 export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food' | 'water' } } = {}) {
   const client = useRedHeadClient();
@@ -261,6 +269,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
     const open = route?.open;
     if (!open) return;
     navigate.replace('#/redhead');
+    mealAutoOff = open === 'water';
     if (open === 'food') setMealHidden(null);
     setHistory(open === 'food' && data?.meal_due ? null : open);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -687,7 +696,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
 
       {history && <HistoryModal client={client} kind={history} onClose={() => setHistory(null)} onWater={setWater} onChanged={() => void load()} />}
 
-      {!history && !authError && !editing && data?.meal_due && mealHidden !== `${data.meal_due.day}:${data.meal_due.key}` && (
+      {!mealAutoOff && !history && !authError && !editing && data?.meal_due && mealHidden !== `${data.meal_due.day}:${data.meal_due.key}` && (
         <MealPromptModal
           key={`${data.meal_due.day}:${data.meal_due.key}`}
           client={client}
