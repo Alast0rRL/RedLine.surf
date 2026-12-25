@@ -209,12 +209,12 @@ function taskDue(t: RedHeadTask): string {
 }
 
 /** Последний dashboard в localStorage: экран сразу рисует прошлые цифры, свежие приходят следом
- *  (иначе при медленной сети секунды видны пустые блоки «…»). Окно еды из кэша не открываем. */
+ *  (иначе при медленной сети секунды видны пустые блоки «…»). Окна еды и вахты из кэша не открываем. */
 const CACHE_KEY = 'rh.dashboard';
 function readCache(): RedHeadDashboard | null {
   try {
     const raw = localStorage.getItem(CACHE_KEY);
-    return raw ? { ...(JSON.parse(raw) as RedHeadDashboard), meal_due: null } : null;
+    return raw ? { ...(JSON.parse(raw) as RedHeadDashboard), meal_due: null, vahta_due: null } : null;
   } catch {
     return null;
   }
