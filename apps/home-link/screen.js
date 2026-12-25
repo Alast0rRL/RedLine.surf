@@ -71,33 +71,33 @@ function detachTrack(track) {
   updatePlaceholder();
 }
 
-function bindRoom(r, myGen) {
+function bindRoom(r) {
   r.on(LivekitClient.RoomEvent.TrackSubscribed, (track) => {
-    if (myGen !== gen) return;
+    if (r !== room) return;
     attachTrack(track);
   });
   r.on(LivekitClient.RoomEvent.TrackUnsubscribed, (track) => {
-    if (myGen !== gen) return;
+    if (r !== room) return;
     detachTrack(track);
   });
   r.on(LivekitClient.RoomEvent.ParticipantConnected, () => {
-    if (myGen !== gen) return;
+    if (r !== room) return;
     lastRemoteAt = Date.now();
   });
   r.on(LivekitClient.RoomEvent.ParticipantDisconnected, () => {
-    if (myGen !== gen) return;
+    if (r !== room) return;
     updatePlaceholder();
   });
   r.on(LivekitClient.RoomEvent.TrackMuted, () => {
-    if (myGen !== gen) return;
+    if (r !== room) return;
     updatePlaceholder();
   });
   r.on(LivekitClient.RoomEvent.TrackUnmuted, () => {
-    if (myGen !== gen) return;
+    if (r !== room) return;
     updatePlaceholder();
   });
   r.on(LivekitClient.RoomEvent.Disconnected, () => {
-    if (myGen !== gen) return;
+    if (r !== room) return;
     if (phase === 'live' || phase === 'prepare') {
       failSafe('disconnected');
     }
@@ -149,7 +149,7 @@ async function ensureConnected(url, token, roomName, myGen) {
     if (myGen !== gen) return null;
   }
   const r = new LivekitClient.Room();
-  bindRoom(r, myGen);
+  bindRoom(r);
   await r.connect(url, token);
   if (myGen !== gen) {
     try { await r.disconnect(); } catch {}

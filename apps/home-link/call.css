@@ -312,3 +312,6 @@ body {
     animation-duration: 2s;
   }
 }
+
+/* скрытые панели не должны показываться из-за display у классов */
+[hidden] { display: none !important; }

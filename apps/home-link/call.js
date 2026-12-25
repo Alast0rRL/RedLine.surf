@@ -410,7 +410,7 @@ async function onApproved(viaPasskey) {
     setTrackEnabled(state.audioTrack, state.audioPub, state.micOn);
     setTrackEnabled(state.videoTrack, state.videoPub, state.camOn);
     showPanel('live');
-    el.liveStatus.textContent = 'Дом включает камеру…';
+    el.liveStatus.textContent = el.remoteVideo.srcObject ? 'Дом в эфире' : 'Дом включает камеру…';
     el.liveError.hidden = true;
     if (!room.remoteParticipants.size) waitForHome('Дом включает камеру…');
     await startPlayback();
