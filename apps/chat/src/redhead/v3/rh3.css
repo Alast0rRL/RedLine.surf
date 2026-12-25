@@ -82,6 +82,11 @@
 .rh3-slot.is-wide { grid-column: 1 / -1; }
 .rh3-slot > * { flex: 1; min-width: 0; }
 .rh3-slot.is-empty:not(.is-editing) { display: none; }
+/* совсем узкий телефон: одна колонка, чтобы названия и подписи не резались */
+@media (max-width: 340px) {
+  .rh3-grid { grid-template-columns: 1fr; }
+  .rh3-grid > .rh3-slot { grid-column: 1; }
+}
 
 /* ---------- блок ---------- */
 .rh3-thought {
