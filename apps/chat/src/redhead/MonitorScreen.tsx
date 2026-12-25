@@ -35,13 +35,14 @@ function fmtSince(sec: number | null): string {
   return d.toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
-/** Состояние сейчас: что лежит (или «всё работает»). Общее для карточки на экране RedHead и истории. */
+/** Состояние сейчас: сколько не работает (или «всё работает»). */
 export function monitorStatusText(m: Pick<RedHeadMonitor, 'status'> | null): string {
   if (!m) return '';
   if (m.status.last_run == null) return 'Мониторинг на сервере не запущен';
   const down = m.status.down;
   if (!down.length) return 'Всё работает';
-  return `Не работает: ${down.map((d) => d.title).join(', ')}`;
+  // несколько сразу — в заголовке только число, названия — в списке под ним
+  return down.length > 1 ? `Не работает: ${down.length}` : 'Не работает';
 }
 
 /** Переключатель «уведомлять»: выключено — записи копятся в истории молча. */
