@@ -83,11 +83,11 @@ function failText(e) {
 
 // Один короткий сбой не краснит сервис: пока неудача одна, показываем прошлый удачный результат
 const lastGood = new Map();
-const failStreak = new Map();
+const shownStreak = new Map();
 function settle(c) {
-  if (c.ok) { lastGood.set(c.key, c); failStreak.set(c.key, 0); return c; }
-  const n = (failStreak.get(c.key) || 0) + 1;
-  failStreak.set(c.key, n);
+  if (c.ok) { lastGood.set(c.key, c); shownStreak.set(c.key, 0); return c; }
+  const n = (shownStreak.get(c.key) || 0) + 1;
+  shownStreak.set(c.key, n);
   return n < 2 && lastGood.has(c.key) ? lastGood.get(c.key) : c;
 }
 
@@ -240,10 +240,11 @@ async function runChecks() {
       ...HTTP_CHECKS.map(checkHttp),
       checkVpnExit(),
       ...TCP_CHECKS.map(checkTcp),
-    ].map((p) => p.then(settle));
+    ];
     const checks = await Promise.all([...network, checkCerts(), checkBackup()]);
-    latest = { updated: new Date().toISOString(), checks };
-    processEvents(checks);
+    processEvents(checks); // журнал сам ждёт двух неудач подряд
+    const shown = checks.map((c, i) => (i < network.length ? settle(c) : c));
+    latest = { updated: new Date().toISOString(), checks: shown };
     const up = checks.filter((c) => c.ok).length;
     console.log(`${new Date().toISOString()} checks ok ${up}/${checks.length}`);
   } catch (e) {
