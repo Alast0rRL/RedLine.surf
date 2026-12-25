@@ -100,28 +100,36 @@
 .rl-svcmenu__accent { color: var(--rl-red-500); }
 .rl-svcmenu__item--current .rl-svcmenu__logo { color: var(--rl-color-text); }
 
-/* Меню из шапки: выезжает из её нижней границы, тот же фон и граница, углы скруглены только снизу. */
+/* Меню из шапки: нижняя линия шапки выдвигается вниз и обводит меню; фон непрозрачный, в цвет шапки. */
 .rl-svcmenu--header {
+  box-sizing: border-box;
   width: auto;
   min-width: 16rem;
   max-width: calc(100vw - 16px);
-  padding: var(--rl-space-1) var(--rl-space-1-5) var(--rl-space-2);
+  height: 0;
+  overflow: hidden;
+  padding: 0 var(--rl-space-1-5);
   border: 1px solid var(--rl-svcmenu-border, var(--rl-color-border));
   border-top: 0;
   border-radius: 0 0 var(--rl-radius-lg) var(--rl-radius-lg);
-  background: var(--rl-svcmenu-bg, rgb(var(--rl-color-bg-rgb) / 0.7));
-  -webkit-backdrop-filter: var(--rl-svcmenu-blur, blur(12px));
-  backdrop-filter: var(--rl-svcmenu-blur, blur(12px));
-  box-shadow: 0 18px 32px -18px rgb(0 0 0 / 0.6);
+  background: var(--rl-svcmenu-bg, var(--rl-color-bg));
+  box-shadow: none;
   transform: none;
-  clip-path: inset(0 0 100% 0);
+  opacity: 1;
+  visibility: hidden;
+  transition: height 200ms var(--rl-ease-out-quart), padding 200ms var(--rl-ease-out-quart), box-shadow 200ms, visibility 0s linear 200ms;
 }
 .rl-svcmenu--header[data-state="open"] {
-  animation: rl-svcmenu-drop var(--rl-duration-fast) var(--rl-ease-out-quart) forwards;
+  height: var(--rl-svcmenu-h, auto);
+  padding: var(--rl-space-1) var(--rl-space-1-5) var(--rl-space-2);
+  visibility: visible;
+  box-shadow: 0 18px 32px -18px rgb(0 0 0 / 0.6);
+  animation: none;
+  transition: height 200ms var(--rl-ease-out-quart), padding 200ms var(--rl-ease-out-quart), box-shadow 200ms, visibility 0s;
 }
-@keyframes rl-svcmenu-drop {
-  from { opacity: 1; clip-path: inset(0 0 100% 0); }
-  to { opacity: 1; clip-path: inset(0 -40px -40px -40px); }
+@media (prefers-reduced-motion: reduce) {
+  .rl-svcmenu--header,
+  .rl-svcmenu--header[data-state="open"] { transition: none; }
 }
 
 @keyframes rl-svcmenu-in {
@@ -134,6 +142,5 @@
     animation: none;
     opacity: 1;
     transform: none;
-    clip-path: none;
   }
 }

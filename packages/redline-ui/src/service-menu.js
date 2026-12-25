@@ -119,6 +119,14 @@ export function attachServiceMenu(anchor, { items = [], header = null } = {}) {
     cancelGesture();
   }
 
+  // Цвет шапки без прозрачности: меню не просвечивает.
+  function opaque(color) {
+    const m = /rgba?\(([^)]+)\)/.exec(color || '');
+    if (!m) return '';
+    const p = m[1].split(/[\s,/]+/).filter(Boolean).slice(0, 3);
+    return `rgb(${p.join(', ')})`;
+  }
+
   function positionUnderHeader() {
     const r = anchor.getBoundingClientRect();
     const h = header.getBoundingClientRect();
@@ -131,9 +139,21 @@ export function attachServiceMenu(anchor, { items = [], header = null } = {}) {
     const offset = text ? text.getBoundingClientRect().left - menu.getBoundingClientRect().left : 0;
     const left = Math.max(0, Math.min(r.left - offset, vw - w));
     menu.style.left = `${Math.round(left)}px`;
-    menu.style.top = `${Math.round(h.bottom)}px`;
-    menu.style.setProperty('--rl-svcmenu-bg', cs.backgroundColor);
-    menu.style.setProperty('--rl-svcmenu-blur', cs.backdropFilter && cs.backdropFilter !== 'none' ? cs.backdropFilter : 'blur(12px)');
+    // Нижняя граница меню в закрытом виде лежит ровно на линии шапки и при открытии уезжает вниз.
+    const line = parseFloat(cs.borderBottomWidth) || 0;
+    menu.style.top = `${Math.round(h.bottom - line)}px`;
+    menu.style.setProperty('--rl-svcmenu-bg', opaque(cs.backgroundColor));
+    // Высота открытого меню: меряем без анимации, затем возвращаем прежнее состояние.
+    const state = menu.dataset.state;
+    menu.style.transition = 'none';
+    menu.dataset.state = 'open';
+    menu.style.height = 'auto';
+    const full = menu.offsetHeight;
+    menu.style.height = '';
+    menu.dataset.state = state;
+    void menu.offsetHeight;
+    menu.style.transition = '';
+    menu.style.setProperty('--rl-svcmenu-h', `${full}px`);
     menu.style.setProperty('--rl-svcmenu-border', cs.borderBottomColor);
   }
 
@@ -165,9 +185,10 @@ export function attachServiceMenu(anchor, { items = [], header = null } = {}) {
     if (active && active !== api) active.close();
     active = api;
     opened = true;
+    if (header) position();
     menu.dataset.state = 'open';
     anchor.setAttribute('aria-expanded', 'true');
-    position();
+    if (!header) position();
   }
 
   function close(restoreFocus = false) {
