@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { MatrixClient } from 'matrix-js-sdk';
 import { Button, Icon, Modal, toast } from '../../components/ui';
 import {
+  RedHeadAuthError,
   apiError,
   mealSkip,
   mealSnooze,
@@ -55,10 +56,12 @@ export function MealPromptModal({
   client,
   due,
   onDone,
+  onAuth,
 }: {
   client: MatrixClient;
   due: RedHeadMealDue;
   onDone: () => void;
+  onAuth: () => void;
 }) {
   const dueKey = `${due.day}:${due.key}`;
   const [text, setText] = useState(() => readDraft(dueKey));
@@ -86,6 +89,7 @@ export function MealPromptModal({
       if (msg) toast(msg);
       onDone();
     } catch (e) {
+      if (e instanceof RedHeadAuthError) return onAuth();
       const why = errText(e) || 'Не получилось, попробуйте ещё раз';
       // окно уже закрыли, пока считалось, — ошибка не должна пропасть молча
       if (!shown.current) toast(`Еда не записалась: ${why}`, { variant: 'error' });

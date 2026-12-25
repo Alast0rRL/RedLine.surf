@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MatrixClient } from 'matrix-js-sdk';
 import { Button, Icon, Modal } from '../../components/ui';
-import { addWater, apiError, getHistory, sendMessage, sendPhoto, type RedHeadHistory, type RedHeadHistoryKind, type RedHeadItem, type RedHeadWater } from '../api';
+import { RedHeadAuthError, addWater, apiError, getHistory, sendMessage, sendPhoto, type RedHeadHistory, type RedHeadHistoryKind, type RedHeadItem, type RedHeadWater } from '../api';
 import { clearNativeMealReminder, clearNativeWaterReminder } from '../../lib/native';
 import { payloadKey, useFoodSubmit } from './useFoodSubmit';
 
@@ -44,12 +44,15 @@ export function HistoryModal({
   client,
   kind,
   onClose,
+  onAuth,
   onWater,
   onChanged,
 }: {
   client: MatrixClient;
   kind: RedHeadHistoryKind;
   onClose: () => void;
+  /** сервер ответил 401 — экран показывает «Войти» */
+  onAuth: () => void;
   /** вода записана из окна — главный экран обновляет кольцо */
   onWater?: (w: RedHeadWater) => void;
   /** отправляли еду — главный экран перечитывает dashboard (кольцо, окно приёма) */
@@ -75,10 +78,16 @@ export function HistoryModal({
     setError(null);
     getHistory(client, kind, day ?? undefined)
       .then((h) => alive && setData(h))
-      .catch((e: unknown) => alive && setError(apiError(e instanceof Error ? e.message : '', 0) || 'Не загрузилось'));
+      .catch((e: unknown) => {
+        if (!alive) return;
+        if (e instanceof RedHeadAuthError) onAuth();
+        else setError(apiError(e instanceof Error ? e.message : '', 0) || 'Не загрузилось');
+      });
     return () => {
       alive = false;
     };
+    // onAuth новый на каждый рендер — перезагружать из-за него незачем
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, kind, day, reload]);
 
   const onAdd = async () => {
@@ -94,7 +103,8 @@ export function HistoryModal({
       setReload((n) => n + 1);
       setNote('+250 мл');
     } catch (e) {
-      setAddError(apiError(e instanceof Error ? e.message : '', 0) || 'Не записалось');
+      if (e instanceof RedHeadAuthError) onAuth();
+      else setAddError(apiError(e instanceof Error ? e.message : '', 0) || 'Не записалось');
     } finally {
       setBusy(false);
     }
@@ -113,7 +123,8 @@ export function HistoryModal({
       setFoodText('');
       setReload((n) => n + 1);
     } catch (e) {
-      setAddError(apiError(e instanceof Error ? e.message : '', 0) || 'Не получилось, попробуйте ещё раз');
+      if (e instanceof RedHeadAuthError) onAuth();
+      else setAddError(apiError(e instanceof Error ? e.message : '', 0) || 'Не получилось, попробуйте ещё раз');
       setReload((n) => n + 1);
     } finally {
       onChanged?.();
@@ -132,7 +143,8 @@ export function HistoryModal({
       setNote(items ? firstLine(items) : 'Записано');
       setReload((n) => n + 1);
     } catch (e) {
-      setAddError(apiError(e instanceof Error ? e.message : '', 0) || 'Не получилось, попробуйте ещё раз');
+      if (e instanceof RedHeadAuthError) onAuth();
+      else setAddError(apiError(e instanceof Error ? e.message : '', 0) || 'Не получилось, попробуйте ещё раз');
       setReload((n) => n + 1);
     } finally {
       onChanged?.();

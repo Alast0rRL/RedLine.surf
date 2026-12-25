@@ -83,6 +83,7 @@ export function MonitorScreen() {
     let alive = true;
     getMonitor(client, 0, PAGE).then((m) => {
       if (!alive) return;
+      setAuthError(false);
       setError(null);
       setData(m);
       setItems(m.items);
@@ -90,6 +91,17 @@ export function MonitorScreen() {
     }, (e) => alive && fail(e));
     return () => { alive = false; };
   }, [client, fail, reload]);
+
+  useEffect(() => {
+    const retry = () => setReload((n) => n + 1);
+    const onFocus = () => authError && retry();
+    window.addEventListener('online', retry);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.removeEventListener('online', retry);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [authError]);
 
   const more = async () => {
     const last = items.at(-1);

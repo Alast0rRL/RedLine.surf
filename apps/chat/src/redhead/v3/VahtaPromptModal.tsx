@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { MatrixClient } from 'matrix-js-sdk';
 import { Button, Modal, toast } from '../../components/ui';
 import { clearNativeWaterReminder } from '../../lib/native';
-import { apiError, doAction, type RedHeadItem, type RedHeadVahtaDue } from '../api';
+import { RedHeadAuthError, apiError, doAction, type RedHeadItem, type RedHeadVahtaDue } from '../api';
 
 /*
  * Окно подтверждения цинка/воды на вахте поверх экрана RedHead. Сервер отдаёт открытую проверку
@@ -23,11 +23,13 @@ export function VahtaPromptModal({
   due,
   onDone,
   onHide,
+  onAuth,
 }: {
   client: MatrixClient;
   due: RedHeadVahtaDue;
   onDone: () => void;
   onHide: () => void;
+  onAuth: () => void;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   // ошибка — внутри окна: всплывашка оказалась бы под <dialog>
@@ -46,6 +48,7 @@ export function VahtaPromptModal({
         toast(firstLine(r.items)); // окна уже нет — всплывашку видно
         onDone();
       } catch (e) {
+        if (e instanceof RedHeadAuthError) return onAuth();
         setError(errText(e) || 'Не получилось, попробуйте ещё раз');
         setBusy(null);
       }

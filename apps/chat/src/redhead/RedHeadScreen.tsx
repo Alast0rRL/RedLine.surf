@@ -176,6 +176,7 @@ export function RedHeadScreen() {
         lastId.current = feed.last_id || (feed.items.length ? feed.items[feed.items.length - 1].id : 0);
         setAuthError(false);
         setLoadError(null);
+        setError(null);
         if (scroll) requestAnimationFrame(() => scrollToBottom(false));
       } catch (e) {
         if (!alive) return;
@@ -188,6 +189,22 @@ export function RedHeadScreen() {
       alive = false;
     };
   }, [client, scrollToBottom, reload]);
+
+  // Сеть вернулась или снова вошли в другой вкладке — перечитываем без перезагрузки; набранный текст остаётся.
+  useEffect(() => {
+    const retry = () => {
+      if (document.visibilityState === 'visible' && (authError || loadError)) setReload((n) => n + 1);
+    };
+    const online = () => setReload((n) => n + 1);
+    window.addEventListener('online', online);
+    window.addEventListener('focus', retry);
+    document.addEventListener('visibilitychange', retry);
+    return () => {
+      window.removeEventListener('online', online);
+      window.removeEventListener('focus', retry);
+      document.removeEventListener('visibilitychange', retry);
+    };
+  }, [authError, loadError]);
 
   // Поездки для карточки сверху: в чате dashboard больше никто не грузит.
   useEffect(() => {

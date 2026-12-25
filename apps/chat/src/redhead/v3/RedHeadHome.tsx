@@ -375,7 +375,31 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
     };
   }, [load, loadLayout]);
 
+  // сеть вернулась — перечитываем; вернулись в окно после входа — проверяем доступ заново
+  const authRef = useRef(authError);
+  authRef.current = authError;
+  useEffect(() => {
+    const onOnline = () => void load();
+    const onFocus = () => authRef.current && void load();
+    window.addEventListener('online', onOnline);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [load]);
+
   useEffect(() => () => window.clearTimeout(undoTimer.current), []);
+
+  /** 401 на любом действии: показываем «Нет доступа» с кнопкой «Войти», окна убираем. */
+  const onAuth = () => {
+    setAuthError(true);
+    setHistory(null);
+  };
+  const failed = (e: unknown, text: string) => {
+    if (e instanceof RedHeadAuthError) onAuth();
+    else toast(text, { variant: 'error' });
+  };
 
   // ---------- действия ----------
   const onMode = async (next: RedHeadMode) => {
@@ -387,7 +411,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
       setModeState(r.mode);
     } catch (e) {
       setModeState(prev);
-      toast(apiError(e instanceof Error ? e.message : ''), { variant: 'error' });
+      failed(e, apiError(e instanceof Error ? e.message : ''));
     } finally {
       done();
       void load();
@@ -404,7 +428,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
       toast(r.mute.state === 'on' ? 'Напоминания снова включены' : `RedHead молчит ${r.mute.state === 'day' ? r.mute.label : 'до включения'}`);
     } catch (e) {
       setData((d) => (d ? { ...d, mute: prev } : d));
-      toast(apiError(e instanceof Error ? e.message : ''), { variant: 'error' });
+      failed(e, apiError(e instanceof Error ? e.message : ''));
     } finally {
       done();
       void load();
@@ -433,7 +457,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
       setUndo({ id: r.undo_id, text: 'Записано +250 мл' });
       undoTimer.current = window.setTimeout(() => setUndo(null), UNDO_MS);
     } catch (e) {
-      toast(apiError(e instanceof Error ? e.message : '', 0) || 'Не удалось записать воду', { variant: 'error' });
+      failed(e, apiError(e instanceof Error ? e.message : '', 0) || 'Не удалось записать воду');
     } finally {
       done();
       // и всё остальное с сервера; при ошибке запрос мог дойти, а ответ — потеряться
@@ -454,7 +478,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
       setWater(r.water);
       toast('Отменено');
     } catch (e) {
-      toast(apiError(e instanceof Error ? e.message : ''), { variant: 'error' });
+      failed(e, apiError(e instanceof Error ? e.message : ''));
     } finally {
       done();
       void load();
@@ -785,7 +809,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
         </div>
       )}
 
-      {history && <HistoryModal client={client} kind={history} onClose={() => setHistory(null)} onWater={(w) => {
+      {history && <HistoryModal client={client} kind={history} onClose={() => setHistory(null)} onAuth={onAuth} onWater={(w) => {
         setWater(w);
         void load();
       }} onChanged={() => {
@@ -798,6 +822,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
           key={`${data.meal_due.day}:${data.meal_due.key}`}
           client={client}
           due={data.meal_due}
+          onAuth={onAuth}
           onDone={() => {
             setMealHidden(`${data.meal_due!.day}:${data.meal_due!.key}`);
             loadSeq.current += 1;
@@ -816,6 +841,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
             key={`${data.vahta_due.check_id}:${data.vahta_due.text}`}
             client={client}
             due={data.vahta_due}
+            onAuth={onAuth}
             onDone={() => {
               loadSeq.current += 1;
               void load();
