@@ -2,6 +2,7 @@ package surf.redline.chat
 
 import android.webkit.JavascriptInterface
 import org.json.JSONObject
+import java.io.File
 
 /**
  * window.RedlineNative в веб-части. Доступен только странице с нашего домена
@@ -26,6 +27,7 @@ class NativeBridge(private val activity: MainActivity) {
     fun ready() {
         Web.markReady()
         PendingReplies.flush(ctx)
+        Trips.flush(ctx)
         Push.refresh(ctx)
     }
 
@@ -65,6 +67,9 @@ class NativeBridge(private val activity: MainActivity) {
     fun clearSession() {
         Session.clear(ctx)
         Notifier.clearAll(ctx)
+        Trips.clear(ctx)
+        File(ctx.cacheDir, "tickets").deleteRecursively()
+        activity.runOnUiThread { if (Web.foreground) Trips.syncAlarms(activity) }
     }
 
     /** Уведомление, нарисованное по событию из веб-части (поля как в push). */
@@ -89,6 +94,19 @@ class NativeBridge(private val activity: MainActivity) {
     /** Еда внесена или напоминание отвечено — снять висящее уведомление «пора внести еду». */
     @JavascriptInterface
     fun clearMealReminder() = Notifier.clearMeal(ctx)
+
+    /** Поездки из веб-части: уведомление с отсчётом, а пока приложение на экране — ещё и будильник. */
+    @JavascriptInterface
+    fun setTrips(json: String) {
+        Trips.apply(ctx, json)
+        Trips.flush(ctx)
+        activity.runOnUiThread { if (Web.foreground) Trips.syncAlarms(activity) }
+    }
+
+    /** Открыть файл (билет) системным просмотрщиком; data — base64. */
+    @JavascriptInterface
+    fun openFile(base64: String, name: String, mime: String): Boolean =
+        runCatching { Files.open(activity, base64, name, mime) }.getOrDefault(false)
 
     /** Цвет шапки страницы → цвет статус-бара; dark = тёмный фон (светлые значки). */
     @JavascriptInterface

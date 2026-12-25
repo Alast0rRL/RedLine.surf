@@ -1,7 +1,7 @@
 /* RedHead 3.0 — главный экран (RedHeadHome.tsx). Грузится только вместе с разделом RedHead (ленивый кусок). */
 
 .rh3 { display: flex; flex-direction: column; min-height: 0; position: relative; overflow: hidden; }
-.rh3 > .rh3-top, .rh3 > .rh3-body, .rh3 > .rh3-dock, .rh3 > .rh3-state { position: relative; z-index: 1; }
+.rh3 > .rh3-top, .rh3 > .trips, .rh3 > .rh3-body, .rh3 > .rh3-dock, .rh3 > .rh3-state { position: relative; z-index: 1; }
 .rh3-top { flex: none; }
 .rh3-body {
   flex: 1;

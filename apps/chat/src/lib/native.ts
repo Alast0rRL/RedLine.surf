@@ -43,6 +43,10 @@ export interface RedlineNativeApi {
   clearMealReminder?(): void;
   /** Проверить обновление приложения и сразу поставить (сборка 13+). */
   checkUpdate?(): void;
+  /** Поездки (JSON-массив Trip) для уведомления и будильника (сборка 18+). */
+  setTrips?(json: string): void;
+  /** Открыть файл системным просмотрщиком; false — нечем (сборка 18+). */
+  openFile?(base64: string, name: string, mime: string): boolean;
   /** Состояние обновления: idle | checking | downloading | installing | confirm | need_permission | latest | done | error (сборка 15+). */
   updateStatus?(): string;
 }
@@ -155,6 +159,16 @@ export async function saveNativeBlob(blob: Blob, name: string): Promise<boolean>
 export async function saveNativeFromUrl(url: string, name: string): Promise<boolean> {
   const blob = await (await fetch(url)).blob();
   return saveNativeBlob(blob, name);
+}
+
+/** Передать поездки нативной части (в iframe без моста — через родителя). */
+export function setNativeTrips(json: string): void {
+  if (!nativeApi) postToParent({ type: 'rl:native', action: 'set-trips', json });
+  try {
+    nativeApi?.setTrips?.(json);
+  } catch {
+    /* старый WebView/браузер */
+  }
 }
 
 /** Снять нативное напоминание о воде (в браузере/старом APK — нет операции). */

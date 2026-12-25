@@ -197,6 +197,24 @@ export type RedHeadDashboard = {
   meal_due?: RedHeadMealDue | null;
   /** Окно цинка/воды на вахте: проверка, по которой уже пришёл наг (нет поля — старый сервер). */
   vahta_due?: RedHeadVahtaDue | null;
+  /** Поездки по билетам (нет поля — старый сервер). */
+  trips?: Trip[];
+};
+
+/** Поездка по билету; depart_at и arrive_at — ISO со смещением, задержка в них уже учтена. */
+export type Trip = {
+  id: number;
+  kind: 'train' | 'flight';
+  number: string;
+  carriage: string | null;
+  seat: string | null;
+  from: string;
+  to: string;
+  depart_at: string;
+  arrive_at: string | null;
+  delay_min: number;
+  /** «/mari/ticket/<id>» */
+  ticket_url: string | null;
 };
 
 /** Приём пищи для окна поверх экрана: key и day — для ответов «Позже» / «Не ел». */
@@ -257,16 +275,25 @@ export function putLayout(client: MatrixClient, layout: RedHeadLayout): Promise<
 }
 
 /** Фото еды: multipart, поле image. Content-Type не ставим — его с границей задаёт сам браузер. */
-export async function sendPhoto(client: MatrixClient, file: Blob, requestId?: string): Promise<{ items: RedHeadItem[] }> {
+export function sendPhoto(client: MatrixClient, file: Blob, requestId?: string): Promise<{ items: RedHeadItem[] }> {
+  return upload(client, '/mari/photo', 'image', file, 'photo.jpg', requestId);
+}
+
+/** PDF-билет на поезд или самолёт: multipart, поле file; ответ как у фото. */
+export function sendTicket(client: MatrixClient, file: File): Promise<{ items: RedHeadItem[] }> {
+  return upload(client, '/mari/ticket', 'file', file, file.name || 'ticket.pdf');
+}
+
+async function upload(client: MatrixClient, path: string, field: string, file: Blob, name: string, requestId?: string): Promise<{ items: RedHeadItem[] }> {
   const token = client.getAccessToken();
   const form = new FormData();
-  form.append('image', file, 'photo.jpg');
+  form.append(field, file, name);
   if (requestId) form.append('request_id', requestId);
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 120_000 /* фото с телефона — дольше */);
   let res: Response;
   try {
-    res = await fetch('/mari/photo', {
+    res = await fetch(path, {
       method: 'POST',
       body: form,
       signal: ctrl.signal,
@@ -367,4 +394,20 @@ export async function fetchMedia(client: MatrixClient, url: string): Promise<str
   if (res.status === 401) throw new RedHeadAuthError();
   if (!res.ok) throw await httpError(res);
   return URL.createObjectURL(await res.blob());
+}
+
+/** Задержать поездку или удалить её; в ответе — все поездки. */
+export function tripAction(client: MatrixClient, body: { id: number; action: 'delay'; minutes: number } | { id: number; action: 'delete' }): Promise<{ trips: Trip[] }> {
+  return request(client, '/mari/trip', { method: 'POST', body: JSON.stringify(body) });
+}
+
+/** PDF билета (с токеном, как картинки ленты). */
+export async function fetchTicket(client: MatrixClient, url: string): Promise<Response> {
+  const token = client.getAccessToken();
+  const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} }).catch((e: unknown) => {
+    throw netError(e);
+  });
+  if (res.status === 401) throw new RedHeadAuthError();
+  if (!res.ok) throw await httpError(res);
+  return res;
 }

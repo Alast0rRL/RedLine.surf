@@ -47,10 +47,12 @@ data class Incoming(
     val body: String?,
     val unread: Int?,
     val isDirect: Boolean?,
+    /** поездки RedHead — JSON-массив (push с section = trip) */
+    val trips: String? = null,
 ) {
     companion object {
         /** Разделы, которые умеет открыть веб-часть (#/redhead/<раздел>). */
-        val REDHEAD_SECTIONS = setOf("water", "food", "monitor", "meal")
+        val REDHEAD_SECTIONS = setOf("water", "food", "monitor", "meal", "trip")
 
         fun from(get: (String) -> String?) = Incoming(
             eventId = get("event_id"),
@@ -72,6 +74,7 @@ data class Incoming(
             body = get("body"),
             unread = get("unread")?.toIntOrNull(),
             isDirect = get("is_direct")?.let { it == "true" },
+            trips = get("trips"),
         )
 
         fun fromJson(o: JSONObject) = from { k -> if (o.has(k) && !o.isNull(k)) o.get(k).toString() else null }
@@ -208,7 +211,13 @@ object Notifier {
     /** Главная точка: решает, что показать по событию из push. [network] — можно ли идти в сеть (фоновый поток). */
     fun handle(ctx: Context, m: Incoming, network: Boolean) {
         val roomId = m.roomId
-        if (m.mari) {
+        if (m.trips != null) {
+            Trips.apply(ctx, m.trips)
+            Trips.flush(ctx)
+        }
+        // push поездки без текста только обновляет отсчёт
+        if (m.section == "trip" && m.body.isNullOrBlank()) return
+        if (m.mari || m.section == "trip") {
             // веб-часть Мари сама не звучит — показываем со своим звуком и при открытом приложении
             showMari(ctx, m)
             return
@@ -251,7 +260,8 @@ object Notifier {
         val water = section == "water"
         val meal = section == "meal"
         // веб-часть знает только food|water|monitor: «meal» открывает раздел еды
-        val route = if (meal) "/#/redhead/food" else section?.let { "/#/redhead/$it" } ?: "/#/redhead"
+        // карточка поездки — на главном экране RedHead, отдельного раздела нет
+        val route = if (meal) "/#/redhead/food" else section?.takeIf { it != "trip" }?.let { "/#/redhead/$it" } ?: "/#/redhead"
         val open = PendingIntent.getActivity(
             ctx,
             route.hashCode(),

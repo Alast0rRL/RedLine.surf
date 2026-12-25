@@ -12,6 +12,7 @@ import {
   sendMessage,
   sendNote,
   sendPhoto,
+  sendTicket,
   waitFeed,
   type RedHeadItem,
 } from './api';
@@ -19,6 +20,8 @@ import type { MatrixClient } from 'matrix-js-sdk';
 import { clearNativeMealReminder, clearNativeWaterReminder } from '../lib/native';
 import { useRedHeadPush } from './usePush';
 import { NoAccess } from './NoAccess';
+import { TripCards } from './TripCards';
+import { refreshTrips } from './trips';
 import '../styles/redhead.css';
 
 /*
@@ -37,6 +40,7 @@ const KIND_ICON: Partial<Record<RedHeadItem['kind'], string>> = {
 };
 
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024; // столько же принимает сервер RedHead (POST /mari/photo)
+const MAX_TICKET_BYTES = 10 * 1024 * 1024; // POST /mari/ticket
 const MAX_NOTE_FILES = 10; // столько же принимает POST /mari/note
 const MAX_NOTE_FILE_BYTES = 20 * 1024 * 1024;
 
@@ -102,6 +106,7 @@ export function RedHeadScreen() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
   const noteInput = useRef<HTMLInputElement>(null);
+  const ticketInput = useRef<HTMLInputElement>(null);
 
   const scrollToBottom = useCallback((smooth = true) => {
     bottomRef.current?.scrollIntoView({ block: 'end', behavior: smooth ? 'smooth' : 'auto' });
@@ -140,6 +145,18 @@ export function RedHeadScreen() {
       alive = false;
     };
   }, [client, scrollToBottom, reload]);
+
+  // Поездки для карточки сверху: в чате dashboard больше никто не грузит.
+  useEffect(() => {
+    void refreshTrips(client);
+    const timer = window.setInterval(() => void refreshTrips(client), 60_000);
+    const onVis = () => document.visibilityState === 'visible' && void refreshTrips(client);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [client]);
 
   // Длинный опрос: новые сообщения RedHead (напоминания, ответы) появляются сами.
   useEffect(() => {
@@ -221,6 +238,27 @@ export function RedHeadScreen() {
     }
   };
 
+  const onTicket = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || sending) return;
+    if (file.size > MAX_TICKET_BYTES) {
+      setError('Билет больше 10 МБ');
+      return;
+    }
+    setSending(true);
+    setError(null);
+    try {
+      takeItems((await sendTicket(client, file)).items ?? []);
+      void refreshTrips(client);
+    } catch (err) {
+      if (err instanceof RedHeadAuthError) setAuthError(true);
+      else setError(err instanceof Error ? err.message : 'Не удалось отправить билет');
+    } finally {
+      setSending(false);
+    }
+  };
+
   // Кнопка под сообщением: сразу прячем все кнопки этого сообщения, ответ RedHead добавляем в ленту.
   const clearActions = (id: number) => setItems((prev) => prev.map((p) => (p.id === id ? { ...p, actions: null } : p)));
   const isWaterAction = (action: string) => action.startsWith('vn:drink') || action.includes('water') || action.includes('drink');
@@ -294,6 +332,8 @@ export function RedHeadScreen() {
         </span>
       </header>
 
+      {!authError && <TripCards client={client} />}
+
       <div className="rh-body">
         {authError ? (
           <NoAccess className="rh-state" />
@@ -363,6 +403,11 @@ export function RedHeadScreen() {
             <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => void onPhoto(e)} />
             <Button variant="ghost" icon aria-label="Фото еды" disabled={sending} onClick={() => photoInput.current?.click()}>
               <Icon name="image" />
+            </Button>
+            {/* PDF-билет на поезд или самолёт */}
+            <input ref={ticketInput} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => void onTicket(e)} />
+            <Button variant="ghost" icon aria-label="Билет (PDF)" title="Отправить билет" disabled={sending} onClick={() => ticketInput.current?.click()}>
+              <span aria-hidden="true">🎫</span>
             </Button>
             {/* заметка в Obsidian: текст из поля + файлы */}
             <input ref={noteInput} type="file" multiple hidden onChange={(e) => void onNoteFiles(e)} />
