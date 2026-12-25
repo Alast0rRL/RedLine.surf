@@ -1,0 +1,1095 @@
+// Бэкенд дашборда «Redline Home»: статика + API мониторинга.
+// Node 20+, только встроенные модули.
+import http from 'node:http';
+import crypto from 'node:crypto';
+import net from 'node:net';
+import tls from 'node:tls';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const PORT = Number(process.env.PORT || 3010);
+const HOST = process.env.HOST || '127.0.0.1';
+const STATIC_DIR = path.resolve(process.env.STATIC_DIR || HERE);
+const UI_DIR = path.resolve(process.env.UI_DIR || path.join(HERE, '../../packages/redline-ui/src'));
+const STATE_FILE = process.env.STATE_FILE || '/data/home-state.json';
+
+const RELAY_IP = '193.233.248.142';
+const BACKUP_DIR = '/var/lib/redline-backup';
+// Каталог с метриками нагрузки (fornex.json, relay.json), которые пишут агенты на хостах
+const STATS_DIR = process.env.STATS_DIR || '/var/lib/redline-stats';
+
+const PC_CAM_PORT = Number(process.env.PC_CAM_PORT || 8791);
+const CAM_VARIANT = new Map(); // id камеры -> папка варианта HLS у Уфанета
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.json': 'application/json; charset=utf-8',
+  '.woff2': 'font/woff2',
+};
+
+// ---------- Форматирование времени ----------
+const pad = (n) => String(n).padStart(2, '0');
+function fmtYek(date) {
+  const parts = new Intl.DateTimeFormat('ru-RU', {
+    timeZone: 'Asia/Yekaterinburg', day: '2-digit', month: '2-digit',
+    hour: '2-digit', minute: '2-digit', hour12: false,
+  }).formatToParts(date);
+  const g = (t) => parts.find((p) => p.type === t)?.value ?? '';
+  const hh = g('hour') === '24' ? '00' : g('hour');
+  return `${g('day')}.${g('month')} ${hh}:${g('minute')}`;
+}
+const fmtLocal = (d) => `${pad(d.getDate())}.${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+// ---------- Проверки ----------
+const HTTP_CHECKS = [
+  { key: 'chat', title: 'Чат', url: 'https://chat.redline.surf/', group: 'sites' },
+  { key: 'matrix', title: 'Matrix', url: 'https://matrix.redline.surf/_matrix/client/versions', group: 'sites' },
+  { key: 'site', title: 'Сайт Minecraft', url: 'https://minecraft.redline.surf/', group: 'sites' },
+  { key: 'cloud', title: 'Облако', url: 'https://cloud.home.redline.surf/status.php', group: 'sites' },
+  { key: 'sync', title: 'Obsidian LiveSync', url: 'https://sync.home.redline.surf/', group: 'sites', also401: true },
+  { key: 'cdn', title: 'Через CDN', url: 'https://ndc.redline.surf/', group: 'vpn' },
+];
+
+const TCP_CHECKS = [
+  { key: 'relay443', title: 'RU relay :443', host: RELAY_IP, port: 443, group: 'relay' },
+  { key: 'relay8443', title: 'Через RU relay (вход VPN :8443)', host: RELAY_IP, port: 8443, group: 'vpn' },
+  { key: 'fornex22', title: 'Fornex', host: '130.17.12.42', port: 22, group: 'fornex' },
+];
+
+const CERT_HOSTS = [
+  { host: 'chat.redline.surf', address: RELAY_IP },
+  { host: 'matrix.redline.surf', address: RELAY_IP },
+  { host: 'minecraft.redline.surf', address: RELAY_IP },
+  { host: 'cloud.home.redline.surf', address: RELAY_IP },
+  { host: 'ndc.redline.surf', address: null },
+];
+
+async function checkHttp(c) {
+  const t0 = Date.now();
+  try {
+    const res = await fetch(c.url, { signal: AbortSignal.timeout(15000), redirect: 'manual' });
+    const ms = Date.now() - t0;
+    const ok = (res.status >= 200 && res.status < 400) || (c.also401 && res.status === 401);
+    try { await res.body?.cancel(); } catch {}
+    return { key: c.key, title: c.title, group: c.group, ok, ms, detail: `HTTP ${res.status}` };
+  } catch (e) {
+    return { key: c.key, title: c.title, group: c.group, ok: false, ms: null, detail: e?.name || 'error' };
+  }
+}
+
+function checkVpnExit() {
+  const base = { key: 'vpnexit', title: 'Выход через Fornex', group: 'vpn' };
+  const t0 = Date.now();
+  return new Promise((resolve) => {
+    execFile('curl', ['-s', '-o', '/dev/null', '-m', '15', '-w', '%{http_code}',
+      '--socks5-hostname', '127.0.0.1:10808', 'https://www.google.com/generate_204'],
+    { timeout: 20000 }, (err, stdout) => {
+      const out = String(stdout || '').trim();
+      const ok = /^[23]/.test(out);
+      resolve({ ...base, ok, ms: ok ? Date.now() - t0 : null,
+        detail: out && out !== '000' ? `HTTP ${out}` : (err?.code ? `curl: ${err.code}` : 'нет ответа') });
+    });
+  });
+}
+
+function checkTcp(c) {
+  const base = { key: c.key, title: c.title, group: c.group };
+  return new Promise((resolve) => {
+    const t0 = Date.now();
+    const sock = net.connect({ host: c.host, port: c.port });
+    let done = false;
+    const fin = (r) => { if (done) return; done = true; sock.destroy(); resolve({ ...base, ...r }); };
+    sock.setTimeout(8000);
+    sock.once('connect', () => fin({ ok: true, ms: Date.now() - t0, detail: 'connect' }));
+    sock.once('timeout', () => fin({ ok: false, ms: null, detail: 'timeout' }));
+    sock.once('error', (e) => fin({ ok: false, ms: null, detail: e.code || 'error' }));
+  });
+}
+
+// Сертификаты: раз в 6 часов
+let certCache = { at: 0, check: null };
+function certExpiry(h) {
+  return new Promise((resolve) => {
+    let done = false;
+    const sock = tls.connect({ host: h.address || h.host, port: 443, servername: h.host, timeout: 8000 }, () => {
+      const cert = sock.getPeerCertificate();
+      fin(cert && cert.valid_to ? new Date(cert.valid_to) : null);
+    });
+    const fin = (v) => { if (done) return; done = true; sock.destroy(); resolve(v); };
+    sock.once('timeout', () => fin(null));
+    sock.once('error', () => fin(null));
+  });
+}
+
+async function checkCerts() {
+  const base = { key: 'certs', title: 'Сертификаты', group: 'sites' };
+  // Удачную проверку помним 6 ч, неудачную — 5 мин: после загрузки сети может ещё не быть,
+  // и разовый сбой не должен висеть «проблемой» до вечера.
+  const ttl = certCache.check && certCache.check.ok ? 6 * 3600 * 1000 : 5 * 60 * 1000;
+  if (certCache.check && Date.now() - certCache.at < ttl) return certCache.check;
+  const t0 = Date.now();
+  const res = await Promise.all(CERT_HOSTS.map(async (h) => ({ h, exp: await certExpiry(h) })));
+  const bad = [];
+  let earliest = null;
+  for (const { h, exp } of res) {
+    if (!exp) { bad.push(h.host); continue; }
+    if ((exp.getTime() - Date.now()) / 86400000 < 14) bad.push(h.host);
+    if (!earliest || exp < earliest) earliest = exp;
+  }
+  const ok = bad.length === 0;
+  const detail = ok ? `до ${pad(earliest.getDate())}.${pad(earliest.getMonth() + 1)}`
+    : bad.join(', ');
+  const check = { ...base, ok, ms: Date.now() - t0, detail };
+  certCache = { at: Date.now(), check };
+  return check;
+}
+
+async function checkBackup() {
+  const base = { key: 'backup', title: 'Бэкапы', group: 'sites', ms: null };
+  try {
+    if (!fs.existsSync(BACKUP_DIR)) return { ...base, ok: true, detail: 'нет данных' };
+    const times = [];
+    for (const f of ['fornex.ok', 'relay.ok']) {
+      try { times.push(fs.statSync(path.join(BACKUP_DIR, f)).mtimeMs); } catch { times.push(0); }
+    }
+    const oldest = Math.min(...times);
+    const ok = times.every((t) => t > 0 && Date.now() - t < 36 * 3600 * 1000);
+    return { ...base, ok, detail: oldest > 0 ? `последний ${fmtLocal(new Date(oldest))}` : 'нет данных' };
+  } catch {
+    return { ...base, ok: true, detail: 'нет данных' };
+  }
+}
+
+// ---------- Состояние и события ----------
+let events = [];
+let lastFail = {};     // key -> { since: ms } (начало подтверждённого сбоя)
+let failStreak = {};   // key -> подряд неудачных запусков
+let latest = { updated: null, checks: [] };
+
+try {
+  const st = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
+  if (Array.isArray(st.events)) events = st.events.slice(-50);
+  if (st.lastFail && typeof st.lastFail === 'object') lastFail = st.lastFail;
+} catch {}
+
+function saveState() {
+  try {
+    fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
+    fs.writeFileSync(STATE_FILE, JSON.stringify({ events, lastFail }));
+  } catch {}
+}
+
+function processEvents(checks) {
+  let changed = false;
+  const now = Date.now();
+  for (const c of checks) {
+    if (!c.ok) {
+      failStreak[c.key] = (failStreak[c.key] || 0) + 1;
+      if (failStreak[c.key] >= 2 && !lastFail[c.key]) {
+        lastFail[c.key] = { since: now };
+        events.push({ ts: now, key: c.key, title: c.title, ok: false, detail: c.detail });
+        changed = true;
+      }
+    } else {
+      failStreak[c.key] = 0;
+      if (lastFail[c.key]) {
+        const mins = Math.max(1, Math.round((now - lastFail[c.key].since) / 60000));
+        events.push({ ts: now, key: c.key, title: c.title, ok: true, detail: `восстановлено, простой ${mins} мин` });
+        delete lastFail[c.key];
+        changed = true;
+      }
+    }
+  }
+  if (events.length > 50) events = events.slice(-50);
+  if (changed) saveState();
+}
+
+let running = false;
+async function runChecks() {
+  if (running) return;
+  running = true;
+  try {
+    const checks = await Promise.all([
+      ...HTTP_CHECKS.map(checkHttp),
+      checkVpnExit(),
+      ...TCP_CHECKS.map(checkTcp),
+      checkCerts(),
+      checkBackup(),
+    ]);
+    latest = { updated: new Date().toISOString(), checks };
+    processEvents(checks);
+    const up = checks.filter((c) => c.ok).length;
+    console.log(`${new Date().toISOString()} checks ok ${up}/${checks.length}`);
+  } catch (e) {
+    console.log(`${new Date().toISOString()} run error: ${e?.message}`);
+  } finally {
+    running = false;
+  }
+}
+
+// Читает метрики хоста из STATS_DIR/<name>.json; age — секунды с момента изменения файла
+function readStats(name) {
+  try {
+    const f = path.join(STATS_DIR, name + '.json');
+    const data = JSON.parse(fs.readFileSync(f, 'utf8'));
+    if (!data || typeof data !== 'object') return null;
+    return { ...data, age: Math.max(0, Math.round((Date.now() - fs.statSync(f).mtimeMs) / 1000)) };
+  } catch {
+    return null;
+  }
+}
+
+function buildMonitor() {
+  const checks = latest.checks;
+  const by = (k) => checks.find((c) => c.key === k);
+  const grp = (g) => checks.filter((c) => c.group === g);
+  const fornex = by('fornex22');
+  const relay = by('relay443');
+  const vpn = grp('vpn');
+  const sites = grp('sites');
+  return {
+    updated: latest.updated,
+    checks,
+    summary: {
+      fornex: { ok: !!fornex?.ok, ms: fornex?.ms ?? null, stats: readStats('fornex') },
+      relay: { ok: !!relay?.ok, ms: relay?.ms ?? null, stats: readStats('relay') },
+      vpn: { ok: vpn.length > 0 && vpn.every((c) => c.ok), total: vpn.length, up: vpn.filter((c) => c.ok).length },
+      sites: { total: sites.length, up: sites.filter((c) => c.ok).length },
+    },
+    events: events.slice(-10).reverse().map((e) => ({ ...e, time: fmtYek(new Date(e.ts)) })),
+  };
+}
+
+// ---------- HTTP ----------
+// Погода: Home сам ходит в Open-Meteo и кэширует ответ на 10 мин — браузеру не нужен доступ к api.open-meteo.com
+// (у владельца из браузера он не открывался, и в карточке оставались заглушки)
+const WEATHER_API = 'https://api.open-meteo.com/v1/forecast?latitude=60.7585,59.9386,54.4815&longitude=72.8364,30.3141,53.4710'
+  + '&current=temperature_2m,weather_code,wind_speed_10m&hourly=temperature_2m,weather_code,is_day'
+  + '&wind_speed_unit=ms&timezone=auto&forecast_days=2';
+let weatherCache = { at: 0, body: null };
+async function serveWeather(res) {
+  if (!weatherCache.body || Date.now() - weatherCache.at > 10 * 60 * 1000) {
+    try {
+      const r = await fetch(WEATHER_API, { signal: AbortSignal.timeout(10000) });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const body = await r.text();
+      JSON.parse(body);
+      weatherCache = { at: Date.now(), body };
+    } catch (e) {
+      console.error('weather:', e && e.message);
+      if (!weatherCache.body) { sendJson(res, 502, { error: 'прогноз недоступен' }); return; }
+    }
+  }
+  res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(weatherCache.body);
+}
+
+function serveFile(res, root, rel) {
+  let target;
+  try { target = path.resolve(root, '.' + path.sep + decodeURIComponent(rel)); } catch { target = null; }
+  if (!target || (target !== root && !target.startsWith(root + path.sep))) {
+    res.writeHead(404); res.end('Not found'); return;
+  }
+  fs.stat(target, (err, st) => {
+    if (err || !st.isFile()) { res.writeHead(404); res.end('Not found'); return; }
+    const type = MIME[path.extname(target).toLowerCase()];
+    if (!type) { res.writeHead(404); res.end('Not found'); return; }
+    // no-cache: браузер (особенно на телефоне) каждый раз сверяется с сервером и не держит старый home.js
+    res.writeHead(200, { 'Content-Type': type, 'Content-Length': st.size, 'Cache-Control': 'no-cache', 'Last-Modified': st.mtime.toUTCString() });
+    fs.createReadStream(target).on('error', () => res.destroy()).pipe(res);
+  });
+}
+
+// ---------- Прокси к RedHead ----------
+const REDHEAD_URL = (process.env.REDHEAD_URL || 'http://127.0.0.1:8765').replace(/\/+$/, '');
+const REDHEAD_USER_HEADER = process.env.REDHEAD_USER_HEADER || 'Remote-User';
+
+const UFANET_CAM_URL = (process.env.UFANET_CAM_URL || 'http://127.0.0.1:8790').replace(/\/+$/, '');
+
+const TVCAST_URL = (process.env.TVCAST_URL || 'http://127.0.0.1:8796').replace(/\/+$/, '');
+
+function sendJson(res, status, obj) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(obj));
+}
+
+function readBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit) { reject(new Error('too large')); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+async function proxyRedhead(req, res, pathname) {
+  const isDash = pathname === '/api/redhead/dashboard';
+  const isFood = pathname === '/api/redhead/food';
+  const method = isDash ? 'GET' : 'POST';
+  if (req.method !== method && !(isDash && req.method === 'HEAD')) {
+    res.writeHead(405, { Allow: method }); res.end(); return;
+  }
+  const user = String(req.headers['remote-user'] || '').trim();
+  if (!user) { sendJson(res, 401, { error: 'нет входа' }); return; }
+
+  let body;
+  if (!isDash) {
+    // CSRF-защита: кросс-сайтовая форма не умеет ставить эти заголовки
+    const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (req.headers['x-home'] !== '1' || ct !== 'application/json') {
+      sendJson(res, 403, { error: 'запрещено' }); return;
+    }
+    let raw;
+    try { raw = await readBody(req, 4096); } catch { sendJson(res, 413, { error: 'слишком большой запрос' }); return; }
+    let parsed;
+    try { parsed = JSON.parse(raw); } catch { sendJson(res, 400, { error: 'неверный JSON' }); return; }
+    if (isFood) {
+      // Еда с Главной — тем же путём, что сообщение в чате RedHead: она разбирает текст и считает калории
+      const t = typeof (parsed && parsed.text) === 'string' ? parsed.text.trim() : '';
+      if (t.length < 2 || t.length > 300) { sendJson(res, 400, { error: 'text: от 2 до 300 символов' }); return; }
+      body = JSON.stringify({ text: /^(съел|съела|выпил|выпила)\s/i.test(t) ? t : 'съел ' + t });
+    } else {
+      const ml = parsed && parsed.ml;
+      if (!Number.isInteger(ml) || ml < 50 || ml > 2000) { sendJson(res, 400, { error: 'ml: целое от 50 до 2000' }); return; }
+      body = JSON.stringify({ ml });
+    }
+  }
+
+  try {
+    const r = await fetch(REDHEAD_URL + (isDash ? '/api/v1/redline/dashboard' : isFood ? '/api/v1/redline/message' : '/api/v1/redline/water'), {
+      method: isDash ? 'GET' : 'POST',
+      headers: isDash ? { [REDHEAD_USER_HEADER]: user } : { [REDHEAD_USER_HEADER]: user, 'Content-Type': 'application/json' },
+      body,
+      signal: AbortSignal.timeout(isFood ? 30000 : 8000),
+    });
+    const text = await r.text();
+    res.writeHead(r.status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(text);
+  } catch {
+    sendJson(res, 502, { error: 'RedHead недоступна' });
+  }
+}
+
+async function handleTvScreen(req, res, pathname) {
+  // Экран ноутбука на телевизоре (redline-tvcast): только владелец
+  const isSession = pathname === '/api/tvscreen/session';
+  const method = isSession ? 'GET' : 'POST';
+  if (req.method !== method) { res.writeHead(405, { Allow: method }); res.end(); return; }
+  if (String(req.headers['remote-user'] || '').trim() !== 'admin') { sendJson(res, 403, { error: 'только для владельца' }); return; }
+  let target = '/session?id=' + encodeURIComponent(new URL(req.url, 'http://x').searchParams.get('id') || '');
+  let body;
+  if (!isSession) {
+    const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (req.headers['x-home'] !== '1' || ct !== 'application/json') { sendJson(res, 403, { error: 'запрещено' }); return; }
+    try { body = await readBody(req, 64 * 1024); } catch { sendJson(res, 413, { error: 'слишком большой запрос' }); return; }
+    target = pathname.endsWith('/start') ? '/start' : '/stop';
+  }
+  try {
+    const r = await fetch(TVCAST_URL + target, {
+      method,
+      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+      body,
+      signal: AbortSignal.timeout(45000),
+    });
+    const text = await r.text();
+    res.writeHead(r.status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(text);
+  } catch {
+    sendJson(res, 502, { error: 'Сервис трансляции не отвечает' });
+  }
+}
+
+async function handleCamera(req, res, pathname) {
+  // Веб-камера домашнего ПК (та, что для видеозвонков): только владелец, MJPEG через redline-pc-cam (127.0.0.1:8791)
+  if (pathname === '/api/camera/pc/stream.mjpg' || pathname === '/api/camera/pc/status') {
+    if (String(req.headers['remote-user'] || '').trim() !== 'admin') { sendJson(res, 403, { error: 'только для владельца' }); return; }
+    const up = http.get({ host: '127.0.0.1', port: PC_CAM_PORT, path: pathname.endsWith('status') ? '/status' : '/stream.mjpg' }, (r) => {
+      if (r.statusCode !== 200) { r.resume(); sendJson(res, r.statusCode === 409 ? 409 : 502, { error: r.statusCode === 409 ? 'камера занята звонком' : 'камера ПК недоступна' }); return; }
+      res.writeHead(200, { 'Content-Type': r.headers['content-type'] || 'text/plain', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+      r.pipe(res);
+    });
+    up.on('error', () => { if (!res.headersSent) sendJson(res, 502, { error: 'камера ПК недоступна' }); else res.end(); });
+    res.on('close', () => up.destroy());
+    return;
+  }
+  const phoneStep = pathname.match(/^\/api\/camera\/phone\/(init|check|apply)$/);
+  if (phoneStep) {
+    // Вход в Уфанет по звонку: телефон/номер заявки идут только в ufanet-cam, не логируются.
+    if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end(); return; }
+    const user = String(req.headers['remote-user'] || '').trim();
+    if (!user) { sendJson(res, 401, { error: 'нет входа' }); return; }
+    const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (req.headers['x-home'] !== '1' || ct !== 'application/json') { sendJson(res, 403, { error: 'запрещено' }); return; }
+    let raw;
+    try { raw = await readBody(req, 4096); } catch { sendJson(res, 413, { error: 'слишком большой запрос' }); return; }
+    let parsed;
+    try { parsed = JSON.parse(raw); } catch { sendJson(res, 400, { error: 'неверный JSON' }); return; }
+    const body = {};
+    if (phoneStep[1] === 'init') body.phone = String((parsed && parsed.phone) || '');
+    else body.request_id = String((parsed && parsed.request_id) || '');
+    if (phoneStep[1] === 'apply') body.contract_id = Number.parseInt(parsed && parsed.contract_id, 10);
+    try {
+      const r = await fetch(UFANET_CAM_URL + '/phone/' + phoneStep[1], {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Home': '1' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(25000),
+      });
+      let data = {};
+      try { data = await r.json(); } catch {}
+      console.log(`camera phone ${phoneStep[1]}: ${r.status}`);
+      if (r.ok) sendJson(res, 200, data);
+      else if (r.status === 400) sendJson(res, 400, { error: phoneStep[1] === 'init' ? 'Проверьте номер телефона' : 'Неверный запрос' });
+      else if (r.status === 401) sendJson(res, 401, { error: phoneStep[1] === 'init' ? 'Уфанет не принял этот номер' : 'Уфанет не подтвердил вход, начните заново' });
+      else sendJson(res, 502, { error: 'Уфанет не отвечает, попробуйте позже' });
+    } catch (e) {
+      console.log(`camera phone ${phoneStep[1]}: ufanet-cam unreachable (${e && e.name})`);
+      sendJson(res, 502, { error: 'Сервис камеры на сервере не отвечает' });
+    }
+    return;
+  }
+  if (pathname === '/api/camera/login') {
+    // Вход в Уфанет из карточки: договор и пароль идут только в ufanet-cam, не логируются.
+    if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end(); return; }
+    const user = String(req.headers['remote-user'] || '').trim();
+    if (!user) { sendJson(res, 401, { error: 'нет входа' }); return; }
+    const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (req.headers['x-home'] !== '1' || ct !== 'application/json') { sendJson(res, 403, { error: 'запрещено' }); return; }
+    let raw;
+    try { raw = await readBody(req, 4096); } catch { sendJson(res, 413, { error: 'слишком большой запрос' }); return; }
+    let parsed;
+    try { parsed = JSON.parse(raw); } catch { sendJson(res, 400, { error: 'неверный JSON' }); return; }
+    const contract = String((parsed && parsed.contract) || '').trim();
+    const password = String((parsed && parsed.password) || '');
+    if (!contract || !password) { sendJson(res, 400, { error: 'нужны договор и пароль' }); return; }
+    try {
+      const r = await fetch(UFANET_CAM_URL + '/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Home': '1' },
+        body: JSON.stringify({ contract, password }),
+        signal: AbortSignal.timeout(25000),
+      });
+      if (r.ok) {
+        let info = {};
+        try { info = await r.json(); } catch {}
+        const out = { ok: true };
+        if (Number.isInteger(info.cameras)) out.cameras = info.cameras;
+        if (info.cameras_error) out.cameras_error = String(info.cameras_error).slice(0, 80);
+        console.log(`camera login: ok${out.cameras_error ? ', cameras error: ' + out.cameras_error : ''}`);
+        sendJson(res, 200, out);
+      }
+      else if (r.status === 401) { console.log('camera login: rejected by Ufanet'); sendJson(res, 401, { error: 'Неверный договор или пароль' }); }
+      else if (r.status === 400) sendJson(res, 400, { error: 'Проверьте договор и пароль' });
+      else { console.log(`camera login: ufanet-cam answered ${r.status}`); sendJson(res, 502, { error: 'Уфанет не отвечает, попробуйте позже' }); }
+    } catch (e) {
+      console.log(`camera login: ufanet-cam unreachable (${e && e.name})`);
+      sendJson(res, 502, { error: 'Сервис камеры на сервере не отвечает' });
+    }
+    return;
+  }
+  if (pathname === '/api/camera/door') {
+    // Открытие двери подъезда: только владелец, только POST со своим заголовком
+    if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end(); return; }
+    if (String(req.headers['remote-user'] || '').trim() !== 'admin') { sendJson(res, 403, { error: 'только для владельца' }); return; }
+    const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (req.headers['x-home'] !== '1' || ct !== 'application/json') { sendJson(res, 403, { error: 'запрещено' }); return; }
+    try {
+      const r = await fetch(UFANET_CAM_URL + '/door/open', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Home': '1' },
+        body: '{}',
+        signal: AbortSignal.timeout(25000),
+      });
+      console.log(`camera door: ${r.status}`);
+      if (r.ok) sendJson(res, 200, { ok: true });
+      else sendJson(res, 502, { error: 'Уфанет не открыл дверь' });
+    } catch (e) {
+      console.log(`camera door: ufanet-cam unreachable (${e && e.name})`);
+      sendJson(res, 502, { error: 'Сервис камеры не отвечает' });
+    }
+    return;
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.writeHead(405, { Allow: 'GET' }); res.end(); return;
+  }
+  const user = String(req.headers['remote-user'] || '').trim();
+  if (!user) { sendJson(res, 401, { error: 'нет входа' }); return; }
+
+  if (pathname === '/api/camera') {
+    try {
+      const r = await fetch(UFANET_CAM_URL + '/cameras', { signal: AbortSignal.timeout(8000) });
+      if (r.ok) {
+        const arr = await r.json();
+        const cameras = (Array.isArray(arr) ? arr : []).map((c) => ({
+          id: String(c.id),
+          title: String(c.title || ''),
+        }));
+        sendJson(res, 200, { cameras });
+        return;
+      }
+      if (r.status === 503) { sendJson(res, 503, { cameras: [], error: 'not logged in' }); return; }
+      sendJson(res, 502, { cameras: [], error: 'ufanet error' });
+    } catch {
+      sendJson(res, 502, { cameras: [], error: 'ufanet-cam недоступен' });
+    }
+    return;
+  }
+
+  // Живое видео: HLS Уфанета через Home — токен камеры в браузер не уходит, доступ только после Redline ID
+  const live = pathname.match(/^\/api\/camera\/([A-Za-z0-9_.-]{1,64})\/(?:live\.m3u8|seg\/([A-Za-z0-9_.~-]{1,160}\.ts))$/);
+  if (live) {
+    try {
+      const s = await fetch(UFANET_CAM_URL + '/cameras/' + encodeURIComponent(live[1]) + '/stream', { signal: AbortSignal.timeout(8000) });
+      if (!s.ok) { sendJson(res, s.status === 503 || s.status === 404 ? s.status : 502, { error: 'нет потока' }); return; }
+      const info = await s.json();
+      const u = new URL(String(info.hls || ''));
+      if (u.protocol !== 'https:' || !/\.ufanet\.ru$/.test(u.hostname)) { sendJson(res, 502, { error: 'нет потока' }); return; }
+      const token = u.searchParams.get('token') || '';
+      const base = u.origin + u.pathname.replace(/\/index\.m3u8$/, '');
+      const withToken = (p) => base + '/' + p + '?token=' + encodeURIComponent(token);
+      const get = (p, ms) => fetch(withToken(p), { signal: AbortSignal.timeout(ms), headers: { 'User-Agent': 'okhttp/4.9.0' } });
+      if (live[2]) {
+        const dir = CAM_VARIANT.get(live[1]) || '0';
+        const r = await get(dir + '/' + live[2], 20000);
+        if (!r.ok) { sendJson(res, 502, { error: 'нет сегмента' }); return; }
+        const buf = Buffer.from(await r.arrayBuffer());
+        res.writeHead(200, { 'Content-Type': 'video/mp2t', 'Cache-Control': 'private, max-age=120' });
+        res.end(buf);
+        return;
+      }
+      // Мастер-плейлист -> первый вариант (у Уфанета один; запоминаем, чтобы не спрашивать каждые 6 с)
+      let vpath = CAM_VARIANT.has(live[1]) ? CAM_VARIANT.get(live[1]) + '/index.m3u8' : '';
+      if (!vpath) {
+        const mr = await get('index.m3u8', 8000);
+        if (!mr.ok) { sendJson(res, 502, { error: 'нет потока' }); return; }
+        const variant = (await mr.text()).split('\n').map((l) => l.trim()).find((l) => l && !l.startsWith('#')) || '0/index.m3u8';
+        vpath = variant.split('?')[0];
+      }
+      if (!/^[A-Za-z0-9_-]{1,16}\/index\.m3u8$/.test(vpath)) { sendJson(res, 502, { error: 'нет потока' }); return; }
+      const dir = vpath.split('/')[0];
+      CAM_VARIANT.set(live[1], dir);
+      const vr = await get(vpath, 8000);
+      if (!vr.ok) { sendJson(res, 502, { error: 'нет потока' }); return; }
+      const out = (await vr.text()).split('\n').map((l) => {
+        const t = l.trim();
+        if (!t || t.startsWith('#')) return t;
+        const name = t.split('?')[0];
+        return /^[A-Za-z0-9_.~-]{1,160}\.ts$/.test(name) ? 'seg/' + name : '';
+      }).join('\n');
+      res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl', 'Cache-Control': 'no-store' });
+      res.end(out);
+    } catch (e) {
+      console.log(`camera live: ${e && e.name}`);
+      sendJson(res, 502, { error: 'нет потока' });
+    }
+    return;
+  }
+
+  // Архив камеры (DVR Уфанета, ключ token_r — только на сервере): диапазон, VOD-плейлист на час, сегменты
+  const arc = pathname.match(/^\/api\/camera\/([A-Za-z0-9_.-]{1,64})\/(?:archive\/range|archive\.m3u8|aseg\/(\d{4}\/\d{2}\/\d{2}\/\d{2}\/[A-Za-z0-9_.~-]{1,120}\.ts))$/);
+  if (arc) {
+    try {
+      const s = await fetch(UFANET_CAM_URL + '/cameras/' + encodeURIComponent(arc[1]) + '/stream', { signal: AbortSignal.timeout(8000) });
+      if (!s.ok) { sendJson(res, s.status === 503 || s.status === 404 ? s.status : 502, { error: 'нет архива' }); return; }
+      const info = await s.json();
+      if (!info.dvr) { sendJson(res, 404, { error: 'архив недоступен' }); return; }
+      const u = new URL(String(info.dvr));
+      if (u.protocol !== 'https:' || !/\.ufanet\.ru$/.test(u.hostname)) { sendJson(res, 502, { error: 'нет архива' }); return; }
+      const token = u.searchParams.get('token') || '';
+      const base = u.origin + u.pathname.replace(/\/index\.m3u8$/, '');
+      const get = (p, ms) => fetch(base + '/' + p + '?token=' + encodeURIComponent(token), { signal: AbortSignal.timeout(ms), headers: { 'User-Agent': 'okhttp/4.9.0' } });
+      if (arc[2]) {
+        const dir = CAM_VARIANT.get(arc[1]) || '0';
+        const r = await get(dir + '/' + arc[2], 20000);
+        if (!r.ok) { sendJson(res, 502, { error: 'нет сегмента' }); return; }
+        const buf = Buffer.from(await r.arrayBuffer());
+        res.writeHead(200, { 'Content-Type': 'video/mp2t', 'Cache-Control': 'private, max-age=3600' });
+        res.end(buf);
+        return;
+      }
+      if (pathname.endsWith('/range')) {
+        const r = await get('recording_status.json', 8000);
+        const j = r.ok ? await r.json().catch(() => null) : null;
+        const rec = j && (j[arc[1]] || Object.values(j)[0]);
+        if (!rec || !Number.isFinite(rec.from) || !Number.isFinite(rec.to)) { sendJson(res, 404, { error: 'архив недоступен' }); return; }
+        sendJson(res, 200, { from: rec.from, to: rec.to });
+        return;
+      }
+      const q = new URL(req.url, 'http://x').searchParams;
+      const from = Math.floor(Number(q.get('from')));
+      const dur = Math.min(3600, Math.max(60, Math.floor(Number(q.get('dur')) || 3600)));
+      if (!Number.isFinite(from) || from < 1e9) { sendJson(res, 400, { error: 'нужно время from' }); return; }
+      const mr = await get('index-' + from + '-' + dur + '.m3u8', 10000);
+      if (!mr.ok) { sendJson(res, mr.status === 404 ? 404 : 502, { error: 'нет записи на это время' }); return; }
+      const variant = (await mr.text()).split('\n').map((l) => l.trim()).find((l) => l && !l.startsWith('#')) || '';
+      const vpath = variant.split('?')[0];
+      const vm = vpath.match(/^([A-Za-z0-9_-]{1,16})\/index-\d+-\d+\.m3u8$/);
+      if (!vm) { sendJson(res, 502, { error: 'нет записи на это время' }); return; }
+      CAM_VARIANT.set(arc[1], vm[1]);
+      const vr = await get(vpath, 15000);
+      if (!vr.ok) { sendJson(res, 502, { error: 'нет записи на это время' }); return; }
+      const out = (await vr.text()).split('\n').map((l) => {
+        const t = l.trim();
+        if (!t || t.startsWith('#')) return t;
+        const name = t.split('?')[0];
+        return /^\d{4}\/\d{2}\/\d{2}\/\d{2}\/[A-Za-z0-9_.~-]{1,120}\.ts$/.test(name) ? 'aseg/' + name : '';
+      }).join('\n');
+      res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl', 'Cache-Control': 'no-store' });
+      res.end(out);
+    } catch (e) {
+      console.log(`camera archive: ${e && e.name}`);
+      sendJson(res, 502, { error: 'нет архива' });
+    }
+    return;
+  }
+
+  const m = pathname.match(/^\/api\/camera\/([A-Za-z0-9_.-]{1,64})\/snapshot\.jpg$/);
+  if (m) {
+    try {
+      const r = await fetch(UFANET_CAM_URL + '/cameras/' + encodeURIComponent(m[1]) + '/snapshot.jpg', {
+        signal: AbortSignal.timeout(8000),
+      });
+      if (r.ok) {
+        const buf = Buffer.from(await r.arrayBuffer());
+        res.writeHead(200, {
+          'Content-Type': r.headers.get('content-type') || 'image/jpeg',
+          'Cache-Control': 'no-store',
+        });
+        res.end(buf);
+        return;
+      }
+      if (r.status === 404 || r.status === 503) {
+        sendJson(res, r.status, { error: 'нет снимка' });
+        return;
+      }
+      sendJson(res, 502, { error: 'нет снимка' });
+    } catch {
+      sendJson(res, 502, { error: 'нет снимка' });
+    }
+    return;
+  }
+
+  sendJson(res, 404, { error: 'not found' });
+}
+
+// ---------- Home Assistant (умный дом) ----------
+const HA_URL = (process.env.HA_URL || 'http://127.0.0.1:8123').replace(/\/+$/, '');
+const HA_TOKEN_FILE = process.env.HA_TOKEN_FILE || '/run/secrets/ha_token';
+const SMART_DOMAINS = new Set(['light', 'switch', 'fan', 'humidifier', 'climate', 'media_player', 'vacuum', 'cover', 'select', 'number']);
+// «Источник сигнала» у приборов Polaris — служебные «один…четыре», на странице не показываем
+const SMART_HIDDEN_RE = /istochnik_signala$/;
+const TV_KEYS = new Set(['DPAD_UP', 'DPAD_DOWN', 'DPAD_LEFT', 'DPAD_RIGHT', 'DPAD_CENTER', 'BACK', 'HOME', 'MEDIA_PLAY_PAUSE']);
+
+// Что у устройства можно регулировать — только то, что само устройство сообщает в Home Assistant
+function smartControls(domain, a, on) {
+  const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
+  if (domain === 'light') {
+    const modes = list(a.supported_color_modes);
+    const color = modes.some((x) => ['hs', 'rgb', 'xy', 'rgbw', 'rgbww'].includes(x));
+    const brightness = num(a.brightness);
+    return {
+      brightness: modes.some((x) => x !== 'onoff') ? (brightness === null ? null : Math.max(1, Math.round(brightness / 2.55))) : undefined,
+      kelvin: modes.includes('color_temp') ? { value: num(a.color_temp_kelvin), min: num(a.min_color_temp_kelvin), max: num(a.max_color_temp_kelvin) } : undefined,
+      color: color ? (Array.isArray(a.hs_color) ? a.hs_color : null) : undefined,
+      effects: list(a.effect_list),
+      effect: on && typeof a.effect === 'string' ? a.effect : '',
+    };
+  }
+  if (domain === 'fan') {
+    return {
+      speed: num(a.percentage_step) ? { value: num(a.percentage), step: a.percentage_step } : undefined,
+      oscillating: typeof a.oscillating === 'boolean' ? a.oscillating : undefined,
+    };
+  }
+  if (domain === 'humidifier') {
+    return {
+      humidity: { value: num(a.humidity), min: num(a.min_humidity), max: num(a.max_humidity) },
+      modes: list(a.available_modes),
+      mode: typeof a.mode === 'string' ? a.mode : '',
+    };
+  }
+  if (domain === 'climate') {
+    return {
+      temperature: num(a.temperature) === null ? undefined : { value: a.temperature, min: num(a.min_temp), max: num(a.max_temp), step: num(a.target_temp_step) || 1 },
+      modes: list(a.hvac_modes),
+    };
+  }
+  if (domain === 'cover') return num(a.current_position) === null ? undefined : { position: a.current_position };
+  if (domain === 'number') return { min: num(a.min), max: num(a.max), step: num(a.step) || 1, unit: typeof a.unit_of_measurement === 'string' ? a.unit_of_measurement : '' };
+  if (domain === 'media_player' && a.device_class === 'tv') {
+    return { volume: num(a.volume_level) === null ? null : Math.round(a.volume_level * 100), muted: a.is_volume_muted === true };
+  }
+  return undefined;
+}
+
+const withoutColor = (c, white) => (white && c ? { ...c, color: undefined } : c);
+
+// Одно действие регулировки -> вызов сервиса HA; всё проверяется по текущему состоянию устройства
+function smartAction(state, action, value, whiteOnly = false) {
+  const id = state.entity_id;
+  const domain = id.split('.')[0];
+  const a = state.attributes || {};
+  const c = withoutColor(smartControls(domain, a, true), whiteOnly) || {};
+  const n = typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : null;
+  const inRange = (min, max) => n !== null && n >= min && n <= max;
+  const has = (arr) => typeof value === 'string' && Array.isArray(arr) && arr.includes(value);
+  const call = (service, data) => ({ service, data: { entity_id: id, ...data } });
+  if (domain === 'light') {
+    if (action === 'brightness' && c.brightness !== undefined && inRange(1, 100)) return call('light/turn_on', { brightness_pct: n });
+    if (action === 'kelvin' && c.kelvin && inRange(c.kelvin.min, c.kelvin.max)) return call('light/turn_on', { color_temp_kelvin: n });
+    if (action === 'hue' && c.color !== undefined && inRange(0, 360)) return call('light/turn_on', { hs_color: [n, 100] });
+    if (action === 'effect' && has(c.effects)) return call('light/turn_on', { effect: value });
+  }
+  if (domain === 'fan') {
+    if (action === 'speed' && c.speed && inRange(1, 100)) return call('fan/set_percentage', { percentage: n });
+    if (action === 'oscillate' && c.oscillating !== undefined && typeof value === 'boolean') return call('fan/oscillate', { oscillating: value });
+  }
+  if (domain === 'humidifier') {
+    if (action === 'humidity' && inRange(c.humidity.min, c.humidity.max)) return call('humidifier/set_humidity', { humidity: n });
+    if (action === 'mode' && has(c.modes)) return call('humidifier/set_mode', { mode: value });
+  }
+  if (domain === 'climate') {
+    if (action === 'temperature' && c.temperature && typeof value === 'number' && value >= c.temperature.min && value <= c.temperature.max) return call('climate/set_temperature', { temperature: value });
+    if (action === 'mode' && has(c.modes)) return call('climate/set_hvac_mode', { hvac_mode: value });
+  }
+  if (domain === 'cover' && action === 'position' && c.position !== undefined && inRange(0, 100)) return call('cover/set_cover_position', { position: n });
+  if (domain === 'number' && action === 'value' && typeof value === 'number' && value >= c.min && value <= c.max) return call('number/set_value', { value });
+  if (domain === 'select' && action === 'option' && !SMART_HIDDEN_RE.test(id) && has(a.options)) return call('select/select_option', { option: value });
+  if (domain === 'media_player' && a.device_class === 'tv') {
+    if (action === 'volume' && inRange(0, 100)) return call('media_player/volume_set', { volume_level: n / 100 });
+    if (action === 'mute' && typeof value === 'boolean') return call('media_player/volume_mute', { is_volume_muted: value });
+  }
+  return null;
+}
+const SMART_ON = new Set(['on', 'playing', 'heat', 'cool', 'auto', 'cleaning', 'open']);
+const SMART_ID_RE = /^(light|switch|fan|humidifier|climate|media_player|vacuum|cover)\.[a-z0-9_]+$/;
+
+function readHaToken() {
+  try {
+    const t = fs.readFileSync(HA_TOKEN_FILE, 'utf8').trim();
+    return t || null;
+  } catch {
+    return null;
+  }
+}
+
+async function haFetch(token, p, init = {}) {
+  const headers = { Authorization: `Bearer ${token}`, ...(init.headers || {}) };
+  const res = await fetch(HA_URL + p, { ...init, headers, signal: AbortSignal.timeout(8000) });
+  const text = await res.text();
+  return { status: res.status, text };
+}
+
+// Из диагностики интеграции Яндекса берём то, чего нет в состояниях HA: комнату и дом прибора
+// и лампы, у которых в палитре только белое (HA всё равно объявляет им «цвет»)
+let yandexCache = { at: 0, whiteOnly: new Set(), places: new Map() };
+async function yandexEntry(token) {
+  const entries = JSON.parse((await haFetch(token, '/api/config/config_entries/entry')).text);
+  return entries.find((e) => e.domain === 'yandex_station');
+}
+async function yandexInfo(token) {
+  if (Date.now() - yandexCache.at < 10 * 60 * 1000) return yandexCache;
+  try {
+    const entry = await yandexEntry(token);
+    if (!entry) return yandexCache;
+    const r = await haFetch(token, '/api/diagnostics/config_entry/' + entry.entry_id);
+    if (r.status !== 200) return yandexCache;
+    const found = new Map();
+    const whiteOnly = new Set();
+    const walk = (o) => {
+      if (!o || typeof o !== 'object') return;
+      if (typeof o.type === 'string' && o.type.startsWith('devices.types') && typeof o.name === 'string') {
+        if (o.house_name) found.set(o.name, { house: o.house_name, room: o.room_name || '' });
+        const palette = Array.isArray(o.capabilities) ? o.capabilities.find((c) => c.type === 'devices.capabilities.color_setting')?.parameters?.palette : null;
+        if (o.type === 'devices.types.light' && Array.isArray(palette) && palette.length && palette.every((p) => p.type === 'white')) whiteOnly.add(o.name);
+      }
+      Object.values(o).forEach(walk);
+    };
+    walk(JSON.parse(r.text).data);
+    // основной дом — где больше приборов; прибор из другого дома показываем под названием того дома
+    const count = new Map();
+    for (const v of found.values()) count.set(v.house, (count.get(v.house) || 0) + 1);
+    const home = [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+    const places = new Map([...found].map(([name, v]) => [name, v.house === home ? v.room : v.house]));
+    yandexCache = { at: Date.now(), whiteOnly, places };
+  } catch {
+    // нет диагностики — оставляем прошлый ответ
+  }
+  return yandexCache;
+}
+// Названия комнат интеграция читает только при запуске: перезапускаем её, чтобы подтянуть переименования
+async function reloadYandex(token) {
+  const entry = await yandexEntry(token);
+  if (!entry) return false;
+  const r = await haFetch(token, `/api/config/config_entries/entry/${entry.entry_id}/reload`, { method: 'POST' });
+  yandexCache = { ...yandexCache, at: 0 };
+  return r.status === 200;
+}
+setInterval(() => {
+  const token = readHaToken();
+  if (token) reloadYandex(token).catch(() => {});
+}, 30 * 60 * 1000).unref();
+
+// имя прибора для сущности: само имя или самое длинное имя, с которого она начинается
+function placeOf(places, name) {
+  const own = [...places.keys()].filter((n) => name === n || String(name || '').startsWith(n + ' ')).sort((a, b) => b.length - a.length)[0];
+  return own ? places.get(own) : '';
+}
+
+function buildSmart(states, { whiteOnly, places } = { whiteOnly: new Set(), places: new Map() }) {
+  const list = Array.isArray(states) ? states : [];
+  const devices = [];
+  let climate = {};
+  let tempSet = false;
+  let humSet = false;
+  for (const e of list) {
+    if (!e || typeof e.entity_id !== 'string') continue;
+    const domain = e.entity_id.split('.')[0];
+    const attrs = e.attributes && typeof e.attributes === 'object' ? e.attributes : {};
+    if (domain === 'sensor') {
+      const dc = attrs.device_class;
+      if (!tempSet && dc === 'temperature') {
+        const v = Number(e.state);
+        if (Number.isFinite(v)) {
+          climate = { ...climate, temp: v, tempName: attrs.friendly_name || e.entity_id, room: placeOf(places, attrs.friendly_name) || undefined };
+          tempSet = true;
+        }
+      }
+      if (!humSet && dc === 'humidity') {
+        const v = Number(e.state);
+        if (Number.isFinite(v)) {
+          climate = { ...climate, hum: v, humName: attrs.friendly_name || e.entity_id };
+          humSet = true;
+        }
+      }
+      continue;
+    }
+    if (!SMART_DOMAINS.has(domain) || SMART_HIDDEN_RE.test(e.entity_id)) continue;
+    devices.push({
+      id: e.entity_id,
+      name: attrs.friendly_name || e.entity_id,
+      domain,
+      on: SMART_ON.has(e.state),
+      state: String(e.state ?? ''),
+      place: placeOf(places, attrs.friendly_name) || undefined,
+      tv: attrs.device_class === 'tv',
+      controls: withoutColor(smartControls(domain, attrs, SMART_ON.has(e.state)), whiteOnly.has(attrs.friendly_name)),
+      options: domain === 'select' && Array.isArray(attrs.options) ? attrs.options : undefined,
+      // пульт телевизора: сущность remote того же устройства (имя совпадает)
+      remote: domain === 'media_player' && attrs.device_class === 'tv'
+        ? list.find((r) => r.entity_id?.startsWith('remote.') && r.attributes?.friendly_name === attrs.friendly_name)?.entity_id
+        : undefined,
+    });
+  }
+  devices.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+  return { configured: true, devices, climate };
+}
+
+async function handleSmart(req, res, pathname) {
+  // Доступ только для вошедшего пользователя (как RedHead)
+  const user = String(req.headers['remote-user'] || '').trim();
+  if (!user) { sendJson(res, 401, { error: 'нет входа' }); return; }
+
+  const token = readHaToken();
+  const isToggle = pathname === '/api/smart/toggle';
+
+  if (isToggle) {
+    if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end(); return; }
+    // CSRF-защита как у /api/redhead/water
+    const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (req.headers['x-home'] !== '1' || ct !== 'application/json') {
+      sendJson(res, 403, { error: 'запрещено' }); return;
+    }
+    let raw;
+    try { raw = await readBody(req, 4096); } catch { sendJson(res, 413, { error: 'слишком большой запрос' }); return; }
+    let parsed;
+    try { parsed = JSON.parse(raw); } catch { sendJson(res, 400, { error: 'неверный JSON' }); return; }
+    const id = parsed && typeof parsed.id === 'string' ? parsed.id : '';
+    if (!SMART_ID_RE.test(id)) { sendJson(res, 400, { error: 'неверный id устройства' }); return; }
+    if (!token) { sendJson(res, 503, { error: 'Home Assistant не подключён' }); return; }
+    try {
+      const r = await haFetch(token, '/api/services/homeassistant/toggle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ entity_id: id }),
+      });
+      if (r.status >= 200 && r.status < 300) { sendJson(res, 200, { ok: true }); return; }
+      // Пробрасываем статус ошибки HA, не раскрывая токен
+      sendJson(res, r.status >= 400 && r.status < 600 ? r.status : 502, { error: 'ошибка Home Assistant' });
+    } catch {
+      sendJson(res, 502, { error: 'Home Assistant не отвечает' });
+    }
+    return;
+  }
+
+  // GET /api/smart
+  if (pathname === '/api/smart/refresh') {
+    if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end(); return; }
+    if (req.headers['x-home'] !== '1') { sendJson(res, 403, { error: 'запрещено' }); return; }
+    if (!token) { sendJson(res, 503, { error: 'Home Assistant не подключён' }); return; }
+    try {
+      if (await reloadYandex(token)) sendJson(res, 200, { ok: true });
+      else sendJson(res, 502, { error: 'не удалось обновить' });
+    } catch {
+      sendJson(res, 502, { error: 'Home Assistant не отвечает' });
+    }
+    return;
+  }
+
+  if (pathname === '/api/smart/set') {
+    if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end(); return; }
+    const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (req.headers['x-home'] !== '1' || ct !== 'application/json') { sendJson(res, 403, { error: 'запрещено' }); return; }
+    let body;
+    try { body = JSON.parse(await readBody(req, 4096)); } catch { sendJson(res, 400, { error: 'неверный запрос' }); return; }
+    const id = typeof body?.id === 'string' ? body.id : '';
+    const action = String(body?.action || '');
+    const isKey = action === 'key' && /^remote\.[a-z0-9_]+$/.test(id) && TV_KEYS.has(body.value);
+    if (!isKey && !/^(light|fan|humidifier|climate|cover|number|select|media_player)\.[a-z0-9_]+$/.test(id)) { sendJson(res, 400, { error: 'неверный id устройства' }); return; }
+    if (!token) { sendJson(res, 503, { error: 'Home Assistant не подключён' }); return; }
+    try {
+      let call = isKey ? { service: 'remote/send_command', data: { entity_id: id, command: body.value } } : null;
+      if (!call) {
+        const s = await haFetch(token, '/api/states/' + id);
+        if (s.status !== 200) { sendJson(res, 404, { error: 'нет такого устройства' }); return; }
+        const current = JSON.parse(s.text);
+        const white = (await yandexInfo(token)).whiteOnly.has(current.attributes?.friendly_name);
+        call = smartAction(current, action, body.value, white);
+      }
+      if (!call) { sendJson(res, 400, { error: 'это устройство так не регулируется' }); return; }
+      const r = await haFetch(token, '/api/services/' + call.service, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(call.data),
+      });
+      if (r.status >= 200 && r.status < 300) sendJson(res, 200, { ok: true });
+      else sendJson(res, 502, { error: 'устройство не приняло команду' });
+    } catch {
+      sendJson(res, 502, { error: 'Home Assistant не отвечает' });
+    }
+    return;
+  }
+
+  if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET' }); res.end(); return; }
+  if (!token) { sendJson(res, 200, { configured: false }); return; }
+  try {
+    const r = await haFetch(token, '/api/states');
+    if (r.status < 200 || r.status >= 300) { sendJson(res, 502, { error: 'Home Assistant не отвечает' }); return; }
+    let states;
+    try { states = JSON.parse(r.text); } catch { sendJson(res, 502, { error: 'Home Assistant не отвечает' }); return; }
+    sendJson(res, 200, buildSmart(states, await yandexInfo(token)));
+  } catch {
+    sendJson(res, 502, { error: 'Home Assistant не отвечает' });
+  }
+}
+
+// ===== «Экран сервера»: вход в Guacamole (RDP к экрану дома) по Redline ID, без отдельных паролей =====
+// Ключ JSON-входа Guacamole и учётка RDP лежат только на сервере (/run/secrets/screen.json, 0400) и в браузер не попадают:
+// Home шифрует их одноразовым блоком (живёт 12 ч — чтобы вкладка могла переподключаться) и отправляет на /screen/?data=… (тот же сайт, тоже за Redline ID).
+const SCREEN_SECRET_FILE = process.env.SCREEN_SECRET_FILE || '/run/secrets/screen.json';
+const SCREEN_ALLOWED_USER = process.env.SCREEN_ALLOWED_USER || 'admin';
+function screenData(user) {
+  const cfg = JSON.parse(fs.readFileSync(SCREEN_SECRET_FILE, 'utf8'));
+  const key = Buffer.from(cfg.jsonSecretKey, 'hex');
+  const json = Buffer.from(JSON.stringify({
+    username: user,
+    // Срок жизни входа = сколько вкладка может переподключаться. При 60 с любой обрыв (телефон уснул, сменилась сеть)
+    // заканчивался «Соединение не существует»: Guacamole отдаёт соединения из входа JSON только до его срока.
+    // Ссылка по-прежнему открывается только на /screen/* за Redline ID и только для владельца.
+    expires: Date.now() + 12 * 60 * 60 * 1000,
+    connections: {
+      // vnc: мост FreeRDP -> VNC (redline-screen-bridge); rdp: напрямую в GNOME Remote Desktop
+      'home-screen': cfg.protocol === 'vnc' ? {
+        protocol: 'vnc',
+        parameters: {
+          hostname: cfg.vncHost, port: String(cfg.vncPort || 5900), password: cfg.vncPass,
+          ...(cfg.extraParams || {}),
+        },
+      } : {
+        protocol: 'rdp',
+        parameters: {
+          hostname: cfg.rdpHost, port: String(cfg.rdpPort || 3389),
+          username: cfg.rdpUser, password: cfg.rdpPass,
+          security: 'any', 'ignore-cert': 'true', 'resize-method': 'display-update',
+          ...(cfg.extraParams || {}),
+        },
+      },
+    },
+  }), 'utf8');
+  const sig = crypto.createHmac('sha256', key).update(json).digest();
+  const cipher = crypto.createCipheriv('aes-128-cbc', key, Buffer.alloc(16, 0));
+  return Buffer.concat([cipher.update(Buffer.concat([sig, json])), cipher.final()]).toString('base64');
+}
+function handleScreen(req, res) {
+  const user = String(req.headers['remote-user'] || '').trim();
+  if (!user || user !== SCREEN_ALLOWED_USER) { res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Экран сервера доступен только владельцу'); return; }
+  let data;
+  try { data = screenData(user); } catch (e) { console.error('screen: config error', e && e.code); res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Экран сервера не настроен'); return; }
+  console.log('screen: open by', user);
+  res.writeHead(302, { Location: '/screen/?data=' + encodeURIComponent(data) + '#/client/aG9tZS1zY3JlZW4AYwBqc29u', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+  res.end();
+}
+
+const server = http.createServer((req, res) => {
+  const pathname = new URL(req.url, 'http://x').pathname;
+  if (pathname === '/api/redhead/dashboard' || pathname === '/api/redhead/water' || pathname === '/api/redhead/food') {
+    proxyRedhead(req, res, pathname);
+    return;
+  }
+  if (pathname === '/api/me') {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ user: String(req.headers['remote-user'] || '').trim() }));
+    return;
+  }
+  if (pathname === '/api/screen/open') {
+    handleScreen(req, res);
+    return;
+  }
+  if (pathname === '/api/smart' || pathname === '/api/smart/toggle' || pathname === '/api/smart/set' || pathname === '/api/smart/refresh') {
+    handleSmart(req, res, pathname);
+    return;
+  }
+  if (pathname === '/api/camera' || pathname.startsWith('/api/camera/')) {
+    handleCamera(req, res, pathname);
+    return;
+  }
+  if (pathname === '/api/tvscreen/start' || pathname === '/api/tvscreen/session' || pathname === '/api/tvscreen/stop') {
+    handleTvScreen(req, res, pathname);
+    return;
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); res.end(); return; }
+  if (pathname === '/api/weather') { serveWeather(res); return; }
+  if (pathname === '/api/monitor') {
+    const body = JSON.stringify(buildMonitor());
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(body);
+  } else if (pathname.startsWith('/ui/')) {
+    serveFile(res, UI_DIR, pathname.slice(4));
+  } else {
+    serveFile(res, STATIC_DIR, pathname === '/' ? 'index.html' : pathname.slice(1));
+  }
+});
+
+server.listen(PORT, HOST, () => console.log(`redline-home on http://${HOST}:${PORT}`));
+
+runChecks();
+const timer = setInterval(runChecks, 60000);
+
+function shutdown() {
+  clearInterval(timer);
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 2000).unref();
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
