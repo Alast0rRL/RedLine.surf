@@ -16,18 +16,41 @@
 | POST | `login` | `{login,pin}` → `{step:'mfa',number,push}` / `{step:'enroll',secret,otpauth}` |
 | GET | `mfa/status` | ждём подтверждения в RedHead |
 | POST | `mfa/totp`, `mfa/backup` | `{code}` |
-| POST | `idp/decide` | только RedHead: localhost, без `X-Forwarded-For`, Bearer `hook_token` |
+| POST | `idp/decide` | только RedHead: localhost, без `X-Forwarded-For`, Bearer `hook_token`; принимает `mfa` и `stepup` |
 | GET | `me` | пользователь, входы, остаток резервных кодов |
 | POST | `sessions/revoke`, `logout`, `backup/regenerate` | управление входами |
+
+Все новые endpoint'ы требуют действующую сессию; POST — заголовки `X-Home: 1` и `Content-Type: application/json`.
+Записи привязаны к хешу сессии (чужая сессия получает 404).
+
+### Step-up (подтверждение одного действия, 2 минуты)
+| Метод | Путь | Что |
+|---|---|---|
+| POST | `stepup/start` | `{}` → `{id,number,push,totp,passkey}`; один активный запрос на сессию |
+| GET | `stepup/status?id=` | `{status:'waiting'\|'approved'\|'denied'\|'expired'}` |
+| POST | `stepup/totp` | `{id,code}` → одобрить TOTP (запоминает сильное подтверждение) |
+| POST | `stepup/passkey` | `{id,credential}` → одобрить отпечатком (сильное подтверждение не ставит) |
+| POST | `stepup/consume` | `{id}` → только localhost без `X-Forwarded-For`, без `X-Home`: `{ok:true,user,method}`, одноразово |
+
+### Passkeys (WebAuthn)
+Регистрация доступна в течение 5 минут после подтверждения step-up через TOTP или число в RedHead.
+Максимум 5 ключей на пользователя, счётчик подписи проверяется при каждом входе.
+
+| Метод | Путь | Что |
+|---|---|---|
+| POST | `passkey/register/options` | `{}` → `{challenge,rpId,user,excludeCredentials}` |
+| POST | `passkey/register` | `{credential:{id,clientDataJSON,authenticatorData,publicKey,alg}}`, `alg`: -7 / -257 |
+| GET | `passkey/list` | `{count}` |
 
 ## Переменные
 `PORT` (9092), `HOST`, `STATIC_DIR`, `CHAT_URL`, `DATA_DIR` (/data), `ALLOWED_USERS` (admin), `COOKIE_NAME` (rl_id),
 `COOKIE_DOMAIN` (redline.surf), `SESSION_DAYS` (7), `LOGIN_URL`, `REDHEAD_URL` (http://127.0.0.1:8765),
-`HOOK_TOKEN_FILE` (пусто — без подтверждения в RedHead), `DISABLE_2FA=1` — аварийно только PIN.
+`HOOK_TOKEN_FILE` (пусто — без подтверждения в RedHead), `DISABLE_2FA=1` — аварийно только PIN,
+`WEBAUTHN_RP_ID` (home.redline.surf), `WEBAUTHN_ORIGIN` (https://home.redline.surf).
 
 RedHead: `REDLINE_ID_HOOK_TOKEN` (тот же токен) и `REDLINE_ID_URL` в `/etc/redhead/redhead.env`.
 
 ## Команды
-- Тесты: `node --test apps/auth/lib.test.mjs`
+- Тесты: `node --test apps/auth/`
 - Сброс 2FA (сервер остановлен): `node server.mjs reset-2fa <user>`
 - Сборка: `docker build -f apps/auth/Dockerfile -t redline-auth .` (из корня репозитория)
