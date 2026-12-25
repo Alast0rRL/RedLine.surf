@@ -36,7 +36,7 @@
 .rh-compose__row { display: flex; gap: 8px; align-items: flex-end; }
 /* узкий телефон: четыре кнопки не должны сжимать поле ввода */
 @media (max-width: 400px) { .rh-compose__row { gap: 4px; } .rh-compose__input { padding-inline: 10px; } }
-.rh-compose__input { flex: 1; min-width: 0; resize: none; border: 1px solid var(--rl-color-border-strong); background: var(--rl-color-surface); color: var(--rl-color-text); border-radius: 14px; padding: 10px 12px; font: inherit; font-size: 14px; line-height: 1.4; max-height: 160px; }
+.rh-compose__input { flex: 1; min-width: 0; resize: none; border: 1px solid var(--rl-color-border-strong); background: var(--rl-color-surface); color: var(--rl-color-text); border-radius: 14px; padding: 10px 12px; font: inherit; font-size: 14px; line-height: 1.4; max-height: 120px; }
 .rh-compose__input:focus { outline: none; border-color: var(--rl-color-accent); }
 
 /* ---------- раздел «Мониторинг» ---------- */

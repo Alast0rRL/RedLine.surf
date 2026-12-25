@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
 import { useRedHeadClient } from './clientContext';
 import { navigate } from '../hooks/useHashRoute';
 import { Button, Icon } from '../components/ui';
@@ -207,6 +207,15 @@ export function RedHeadScreen() {
   useEffect(() => {
     if (sending) requestAnimationFrame(() => scrollToBottom(true));
   }, [sending, pending, scrollToBottom]);
+
+  // поле растёт под текст, потолок (около 5 строк) задан в CSS
+  // TODO(redline-ui): общее авторастущее поле ввода
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    if (text) el.style.height = `${el.scrollHeight + 2}px`;
+  }, [text, authError]);
 
   const sendText = async (value: string, fromInput: boolean) => {
     if (!value || sending) return;
