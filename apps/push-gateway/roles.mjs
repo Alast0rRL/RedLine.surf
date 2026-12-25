@@ -136,6 +136,12 @@ export function createRoles({
     return playerHas(id) ? ['minecraft'] : ['family'];
   }
 
+  /** Только явно выданная роль: без роли по умолчанию («family» у незнакомых аккаунтов). */
+  function hasAssignedRole(userId, roleId) {
+    const id = normMxid(userId);
+    return !!id && st.userRoleRows.all(id).some((r) => r.role_id === roleId);
+  }
+
   function isAdmin(userId) {
     return rolesOf(userId).includes('admin');
   }
@@ -263,6 +269,6 @@ export function createRoles({
 
   return {
     rolesOf, canContact, setRoles, listRoles, createRole, updateRole, deleteRole,
-    allUsers, markSeen, roomsFor, isAdmin, isBot, roleRow, adminCount, migrate, BUILTIN, close, dbPath,
+    allUsers, markSeen, roomsFor, isAdmin, hasAssignedRole, isBot, roleRow, adminCount, migrate, BUILTIN, close, dbPath,
   };
 }

@@ -121,3 +121,19 @@ test('removing admin from last admin -> 403 (and removing from one of two admins
   const last = await call('PUT', '/api/roles/user/@admin:redline.surf', { roles: ['family'] }, 'tokAdmin');
   assert.equal(last.status, 403);
 });
+
+test('auto-accept: админ — всем, семья — только между выданными ролями', async () => {
+  const ask = async (inviter, token) =>
+    (await call('GET', `/api/roles/auto-accept?inviter=${encodeURIComponent(inviter)}`, undefined, token)).json.accept;
+  assert.equal((await call('GET', '/api/roles/auto-accept?inviter=@admin:redline.surf')).status, 401);
+  assert.equal(await ask('@admin:redline.surf', 'tokUser'), true);
+  // роли по умолчанию не считаются
+  assert.equal(await ask('@dad:redline.surf', 'tokUser'), false);
+  roles.setRoles('@dad:redline.surf', ['family']);
+  assert.equal(await ask('@dad:redline.surf', 'tokUser'), false);
+  roles.setRoles('@mama:redline.surf', ['family']);
+  assert.equal(await ask('@dad:redline.surf', 'tokUser'), true);
+  assert.equal(await ask('@mama:redline.surf', 'tokUser'), false);
+  assert.equal(await ask('@steve:redline.surf', 'tokUser'), false);
+  assert.equal(await ask('мусор', 'tokUser'), false);
+});
