@@ -12,6 +12,7 @@ import { type MatrixClient, type Room as MatrixRoom } from 'matrix-js-sdk';
 import { ring, stopRing } from '../lib/sounds';
 import { nativeApi } from '../lib/native';
 import { PARTY, sendSignal, subscribeSignals, type CallSignal, type CallSignalEvent } from './signal';
+import { publishHomeScreen, sharesHomeScreen } from './homeScreen';
 
 export type CallPhase = 'idle' | 'outgoing' | 'incoming' | 'connecting' | 'active' | 'reconnecting' | 'ended';
 export type CallQuality = 'good' | 'poor' | 'lost';
@@ -544,8 +545,13 @@ function clearTimers(s: Session): void {
 }
 
 /** Убираем только свою комнату: уже созданная новая сессия не должна пострадать. */
+// показ экрана дома (только звонок с домашнего компьютера хозяину)
+const screenStops = new WeakMap<LiveKitRoom, () => void>();
+
 function teardownRoom(r: LiveKitRoom | null = room): void {
   if (!r) return;
+  screenStops.get(r)?.();
+  screenStops.delete(r);
   if (room === r) room = null;
   if (session?.room === r) session.room = undefined;
   const off = roomListeners.get(r);
@@ -1036,6 +1042,10 @@ async function enableMedia(s: Session): Promise<void> {
     } catch {
       if (isCurrent(s)) update({ error: 'Не удалось включить камеру', video: false, camOn: false });
     }
+  }
+  if (isCurrent(s) && s.direction === 'outgoing' && !screenStops.has(r)
+    && sharesHomeScreen(matrix?.getUserId() ?? null, s.peerId)) {
+    screenStops.set(r, publishHomeScreen(r));
   }
   bumpTracks();
 }
