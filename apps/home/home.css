@@ -1515,3 +1515,15 @@ rl-red-lines {
   display: none !important;
 }
 .home-family [data-tvcast] { display: none !important; }
+
+/* === Тень карточек не обрезается краем вкладки (иначе у края виден серый прямоугольник, особенно рядом с красными линиями) ===
+   Вкладка прокручивается сама (overflow), поэтому даём ей поля под тень и сдвигаем назад: карточки стоят там же, где были. */
+@media (min-width: 1100px) {
+  :root { --home-shadow-pad: 24px; }
+  .home-panels { overflow: visible; }
+  .home-panel {
+    margin: calc(-1 * var(--home-shadow-pad));
+    padding: var(--home-shadow-pad);
+    height: calc(100% + 2 * var(--home-shadow-pad));
+  }
+}
