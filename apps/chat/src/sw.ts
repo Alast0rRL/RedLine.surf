@@ -97,6 +97,18 @@ self.addEventListener('push', (event) => {
       if (windows.some((w) => w.visibilityState === 'visible' && w.focused)) return;
 
       if (isRedHead) {
+        // подтверждение входа — отдельное уведомление, а не сообщение Мари
+        if (p.section === 'login') {
+          await self.registration.showNotification('Вход в Redline ID', {
+            body: p.body,
+            tag: 'redline-id',
+            icon: '/icons/icon-192.png',
+            badge: '/icons/badge-96.png',
+            data: { route: '/#/redhead', mari: true },
+            ...({ renotify: true, requireInteraction: true, vibrate: [300, 150, 300] } as object),
+          });
+          return;
+        }
         await self.registration.showNotification('RedHead', {
           body: p.body || 'Новое сообщение',
           tag: 'mari',
