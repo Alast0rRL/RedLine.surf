@@ -1013,7 +1013,7 @@ def create_app(
                 "Нажмите число, которое показано на странице входа. Если входите не вы — «Это не я».")
         actions = [{"label": str(n), "action": f"id:{login_id}:{n}"} for n in choices]
         actions.append({"label": "Это не я", "action": f"id:{login_id}:no"})
-        await redline.notify("login", text, actions=actions)  # type: ignore[union-attr]
+        await redline.notify("login", text, section="login", actions=actions)  # type: ignore[union-attr]
         return web.json_response({"ok": True})
 
     app = web.Application(middlewares=[auth, redline_auth], client_max_size=MAX_BODY)
