@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import os
 from collections import Counter
 from datetime import datetime
@@ -159,6 +160,8 @@ async def main():
     ap.add_argument("--last", type=int, required=True)
     ap.add_argument("--since", type=datetime.fromisoformat, required=True)
     ap.add_argument("--write", action="store_true")
+    ap.add_argument("--ids", help="писать только эти номера, через запятую")
+    ap.add_argument("--list", action="store_true", help="все сообщения чата построчно в JSON")
     args = ap.parse_args()
 
     cfg = load_config(dict(os.environ))
@@ -185,11 +188,27 @@ async def main():
         print("по типам:", dict(kinds))
         print("по дням:", dict(days))
         print("заметок (альбом = одна):", len({m.grouped_id or m.id for m in new}))
+        if args.list:
+            for m in sorted(found, key=lambda m: m.id):
+                f = m.fwd_from
+                print("ROW " + json.dumps({
+                    "id": m.id, "out": m.out, "action": bool(m.action), "date": m.date.isoformat(),
+                    "group": m.grouped_id, "media": type(m.media).__name__ if m.media else None,
+                    "known": m.id in known, "post": getattr(f, "channel_post", None) if f else None,
+                    "channel": (m.forward.chat.username if m.forward and m.forward.chat else None) if f else None,
+                    "name": m.file.name if m.file else None, "size": m.file.size if m.file else None,
+                    "text": m.message or ""}, ensure_ascii=False))
         if not args.write:
             return
+        if args.ids:
+            only = {int(x) for x in args.ids.split(",")}
+            new = [m for m in new if m.id in only]
+            print("выбрано по номерам:", len(new))
         service = InboxService(db, Settings(db, cfg.default_tz),
                                ServiceConfig(cfg.data_dir / "media", cfg.inbox_rel, cfg.max_download_bytes),
-                               MtprotoDownloader(client, {m.id: m for m in new}), Quiet())
+                               MtprotoDownloader(client, {m.id: m for m in found}), Quiet())
+        # недокачанное прошлым запуском (скрипт прервали)
+        await service.recover()
         for m in new:
             await service.accept(to_aiogram(m, owner))
         await service.albums.flush()
