@@ -206,11 +206,15 @@ function mkDot(ok) {
   return d;
 }
 
-function setSummary(key, ok, text) {
+// Строка таблицы «Мониторинг» на главной: точка и название | состояние | число (пинг или «N из M»).
+// Сбой — строка выделена и поднимается наверх (CSS order).
+function setSummary(key, ok, state, value) {
   const li = document.querySelector('[data-sum="' + key + '"]');
   if (!li) return;
   li.querySelector('.home-status__dot').style.background = ok ? OK_COLOR : BAD_COLOR;
-  li.querySelector('.home-status__text').textContent = text;
+  li.querySelector('.home-status__state').textContent = state;
+  li.querySelector('.home-status__value').textContent = value || '—';
+  li.classList.toggle('is-bad', !ok);
 }
 
 function renderList(ul, rows) {
@@ -307,14 +311,22 @@ function renderMonitor(d) {
   const srvSummary = (k) => {
     const x = s[k] || {};
     const ok = !!x.ok;
-    setSummary(k, ok, (ok ? 'онлайн' : 'недоступен') + (x.ms != null ? ' · ' + x.ms + ' мс' : ''));
+    setSummary(k, ok, ok ? 'онлайн' : 'недоступен', x.ms != null ? x.ms + ' мс' : '—');
   };
   srvSummary('fornex');
   srvSummary('relay');
   const v = s.vpn || {};
-  setSummary('vpn', v.up === v.total, v.up + ' из ' + v.total);
+  setSummary('vpn', v.up === v.total, v.up === v.total ? 'работает' : 'сбой', v.up + ' из ' + v.total);
   const st = s.sites || {};
-  setSummary('sites', st.up === st.total, st.up + ' из ' + st.total);
+  setSummary('sites', st.up === st.total, st.up === st.total ? 'работают' : 'сбой', st.up + ' из ' + st.total);
+  // сбойные строки — наверх, остальные в обычном порядке
+  const sumList = document.querySelector('.home-status--table');
+  if (sumList) {
+    const ORDER = ['fornex', 'relay', 'vpn', 'sites'];
+    const rows = [...sumList.children].sort((a, b) =>
+      (b.classList.contains('is-bad') - a.classList.contains('is-bad')) || (ORDER.indexOf(a.dataset.sum) - ORDER.indexOf(b.dataset.sum)));
+    if (rows.some((r, i) => sumList.children[i] !== r)) sumList.replaceChildren(...rows);
+  }
 
   // Сводка мониторинга
   const failed = checks.filter((c) => !c.ok);

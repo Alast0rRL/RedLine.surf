@@ -1634,3 +1634,38 @@ rl-red-lines {
   .home-smart-room__grid { grid-template-columns: 1fr; }
   .home-smart-tile__name { overflow-wrap: normal; word-break: normal; }
 }
+
+/* === «Мониторинг» на главной — таблица: одна строка на сервис, колонки ровные, сбой сверху и заметен === */
+.home-card--status .home-status.home-status--table {
+  display: flex; flex-direction: column; gap: 0;
+  grid-template-columns: none;
+}
+.home-status--table li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 4.6em;
+  align-items: center;
+  column-gap: 12px;
+  min-height: 30px;
+  padding: 4px 8px;
+  margin: 0 -8px;
+  border-radius: 8px;
+  font-size: 13px;
+  border-top: 1px solid var(--rl-color-border);
+}
+.home-status--table li:first-child { border-top-color: transparent; }
+.home-status--table .home-status__name {
+  display: flex; align-items: center; gap: 10px; min-width: 0;
+  font-weight: 700; color: var(--rl-color-text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.home-status--table .home-status__dot { width: 9px; height: 9px; }
+.home-status--table .home-status__state { color: var(--rl-color-text-muted); white-space: nowrap; }
+.home-status--table .home-status__value {
+  justify-self: end; text-align: right; white-space: nowrap;
+  font-variant-numeric: tabular-nums; font-weight: 600; color: var(--rl-color-text);
+}
+/* сбой: красный фон строки, текст красный, строка первой */
+.home-status--table li.is-bad { background: rgb(var(--rl-red-500-rgb) / .12); border-top-color: transparent; }
+.home-status--table li.is-bad + li { border-top-color: transparent; }
+.home-status--table li.is-bad .home-status__state,
+.home-status--table li.is-bad .home-status__value { color: var(--rl-color-accent); font-weight: 700; }

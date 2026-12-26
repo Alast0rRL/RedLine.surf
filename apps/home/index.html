@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="/ui/fonts/logo.css">
   <link rel="stylesheet" href="/ui/waves.css?v=20261226">
   <link rel="stylesheet" href="/ui/splash.css?v=20261226">
-  <link rel="stylesheet" href="./home.css?v=20261226smart">
+  <link rel="stylesheet" href="./home.css?v=20261226table">
   <script type="module">
     import { initTheme } from '/ui/theme.js';
     initTheme();
@@ -164,11 +164,11 @@
             <h2 class="home-card__title">Мониторинг</h2>
             <span id="statusErr" class="home-services__detail" hidden>нет связи с сервером</span>
           </header>
-          <ul class="home-status">
-            <li data-sum="fornex"><span>Fornex</span><span class="home-status__dot"></span><span class="home-status__text">—</span></li>
-            <li data-sum="relay"><span>RU relay</span><span class="home-status__dot"></span><span class="home-status__text">—</span></li>
-            <li data-sum="vpn"><span>VPN</span><span class="home-status__dot"></span><span class="home-status__text">—</span></li>
-            <li data-sum="sites"><span>Сайты</span><span class="home-status__dot"></span><span class="home-status__text">—</span></li>
+          <ul class="home-status home-status--table" aria-label="Состояние сервисов">
+            <li data-sum="fornex"><span class="home-status__name"><span class="home-status__dot"></span>Fornex</span><span class="home-status__state">—</span><span class="home-status__value">—</span></li>
+            <li data-sum="relay"><span class="home-status__name"><span class="home-status__dot"></span>RU relay</span><span class="home-status__state">—</span><span class="home-status__value">—</span></li>
+            <li data-sum="vpn"><span class="home-status__name"><span class="home-status__dot"></span>VPN</span><span class="home-status__state">—</span><span class="home-status__value">—</span></li>
+            <li data-sum="sites"><span class="home-status__name"><span class="home-status__dot"></span>Сайты</span><span class="home-status__state">—</span><span class="home-status__value">—</span></li>
           </ul>
         </article>
 
@@ -328,6 +328,6 @@
       ],
     });
   </script>
-  <script type="module" src="./home.js?v=20261226smart"></script>
+  <script type="module" src="./home.js?v=20261226table"></script>
 </body>
 </html>
