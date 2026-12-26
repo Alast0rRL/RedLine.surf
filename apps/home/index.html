@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="/ui/fonts/logo.css">
   <link rel="stylesheet" href="/ui/waves.css?v=20261226">
   <link rel="stylesheet" href="/ui/splash.css?v=20261226">
-  <link rel="stylesheet" href="./home.css?v=20261226table">
+  <link rel="stylesheet" href="./home.css?v=20261226rh">
   <script type="module">
     import { initTheme } from '/ui/theme.js';
     initTheme();
@@ -121,42 +121,40 @@
 
         <article class="rl-card home-card home-card--span" style="grid-column: 8 / 13; grid-row: 3;">
           <header class="home-card__head">
-            <h2 class="home-card__title">RedHead</h2>
+            <!-- заголовок и есть ссылка на RedHead: отдельной кнопки «Открыть» нет -->
+            <h2 class="home-card__title"><a class="home-rh-link" href="https://redhead.redline.surf/" title="Открыть RedHead">RedHead<svg class="home-rh-link__arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a></h2>
+            <span class="home-rh-counter" id="rhCounter" hidden></span>
           </header>
-          <div class="home-redhead" id="rhRoot">
-            <p class="home-redhead__phrase" id="rhPhrase" hidden></p>
+          <div class="home-redhead home-rh" id="rhRoot">
             <p class="home-redhead__err" id="rhErr" hidden></p>
-            <div class="home-redhead__body" id="rhBody" hidden>
-              <div class="home-redhead__item">
-                <div class="home-redhead__label">Вода</div>
-                <div class="home-redhead__progress-wrap">
-                  <div class="home-redhead__progress" id="rhWaterBar" style="width: 0%"></div>
-                </div>
-                <div class="home-redhead__row">
-                  <span class="home-redhead__progress-text" id="rhWaterText"></span>
-                  <button type="button" class="rl-btn rl-btn--ghost rl-btn--sm" id="rhWaterBtn">+250 мл</button>
-                </div>
-                <div class="home-redhead__progress-text" id="rhWaterNext"></div>
-              </div>
-              <div class="home-redhead__item">
-                <div class="home-redhead__label">Еда</div>
-                <div class="home-redhead__progress-wrap" id="rhFoodWrap">
-                  <div class="home-redhead__progress" id="rhFoodBar" style="width: 0%"></div>
-                </div>
-                <div class="home-redhead__progress-text" id="rhFoodText"></div>
-              </div>
-              <form class="home-redhead__item home-food" id="rhFoodForm" autocomplete="off">
-                <label class="home-redhead__label" for="rhFoodInput">Внести еду</label>
-                <div class="home-food__row">
-                  <input class="rl-input home-food__input" id="rhFoodInput" name="food" maxlength="300" placeholder="гречка 150 г и 2 яйца" enterkeyhint="send">
-                  <button class="rl-btn rl-btn--primary rl-btn--sm home-food__btn" type="submit" aria-label="Внести"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-                </div>
-                <div class="home-food__msg" id="rhFoodMsg" role="status" aria-live="polite"></div>
-              </form>
-              <p class="home-redhead__counter" id="rhCounter" hidden></p>
-              <p class="home-redhead__vahta" id="rhVahta" hidden></p>
+            <!-- активное напоминание: полосой сверху и сразу с действиями -->
+            <div class="home-rh-alert" id="rhAlert" role="status" hidden>
+              <span class="home-rh-alert__text" id="rhAlertText"></span>
+              <span class="home-rh-alert__actions" id="rhAlertActions"></span>
             </div>
-            <a href="https://chat.redline.surf/#/redhead" class="rl-btn rl-btn--ghost rl-btn--sm rl-btn--block">Открыть RedHead</a>
+            <div class="home-rh__body" id="rhBody" hidden>
+              <section class="home-rh-block" aria-label="Вода">
+                <div class="home-rh-block__label">Вода</div>
+                <div class="home-rh-block__num"><b id="rhWaterNum">—</b><span id="rhWaterGoal"></span></div>
+                <div class="home-rh-bar"><div class="home-rh-bar__fill" id="rhWaterBar" style="width: 0%"></div></div>
+                <div class="home-rh-block__act">
+                  <button type="button" class="rl-btn rl-btn--secondary rl-btn--sm home-rh-water" id="rhWaterBtn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11Z"/></svg><span>+250 мл</span></button>
+                  <span class="home-rh-block__note" id="rhWaterNext" hidden></span>
+                </div>
+              </section>
+              <section class="home-rh-block" aria-label="Еда">
+                <div class="home-rh-block__label">Еда</div>
+                <div class="home-rh-block__num"><b id="rhFoodNum">—</b><span id="rhFoodGoal"></span></div>
+                <div class="home-rh-bar" id="rhFoodWrap"><div class="home-rh-bar__fill" id="rhFoodBar" style="width: 0%"></div></div>
+                <form class="home-rh-block__act home-food" id="rhFoodForm" autocomplete="off">
+                  <div class="home-food__row">
+                    <input class="rl-input home-food__input" id="rhFoodInput" name="food" maxlength="300" placeholder="что съел?" aria-label="Внести еду" enterkeyhint="send">
+                    <button class="rl-btn rl-btn--primary rl-btn--sm home-food__btn" type="submit" aria-label="Внести еду"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+                  </div>
+                  <div class="home-food__msg" id="rhFoodMsg" role="status" aria-live="polite"></div>
+                </form>
+              </section>
+            </div>
           </div>
         </article>
         <article class="rl-card home-card home-card--interactive home-card--status" style="grid-column: 8 / 11; grid-row: 2;" data-switch-tab="monitor">
@@ -328,6 +326,6 @@
       ],
     });
   </script>
-  <script type="module" src="./home.js?v=20261226table"></script>
+  <script type="module" src="./home.js?v=20261226rh"></script>
 </body>
 </html>

@@ -363,6 +363,8 @@ function readBody(req, limit) {
 async function proxyRedhead(req, res, pathname) {
   const isDash = pathname === '/api/redhead/dashboard';
   const isFood = pathname === '/api/redhead/food';
+  // Кнопки активного напоминания («Выпил 250 мл», «Пропустить», «Тише до конца дня») — только эти действия
+  const isAction = pathname === '/api/redhead/action';
   const method = isDash ? 'GET' : 'POST';
   if (req.method !== method && !(isDash && req.method === 'HEAD')) {
     res.writeHead(405, { Allow: method }); res.end(); return;
@@ -382,7 +384,11 @@ async function proxyRedhead(req, res, pathname) {
     try { raw = await readBody(req, 4096); } catch { sendJson(res, 413, { error: 'слишком большой запрос' }); return; }
     let parsed;
     try { parsed = JSON.parse(raw); } catch { sendJson(res, 400, { error: 'неверный JSON' }); return; }
-    if (isFood) {
+    if (isAction) {
+      const a = typeof (parsed && parsed.action) === 'string' ? parsed.action : '';
+      if (!/^(vn:(drink|skip):\d{1,9}|mu:day)$/.test(a)) { sendJson(res, 400, { error: 'action: не из напоминания' }); return; }
+      body = JSON.stringify({ item_id: 0, action: a });
+    } else if (isFood) {
       // Еда с Главной — тем же путём, что сообщение в чате RedHead: она разбирает текст и считает калории
       const t = typeof (parsed && parsed.text) === 'string' ? parsed.text.trim() : '';
       if (t.length < 2 || t.length > 300) { sendJson(res, 400, { error: 'text: от 2 до 300 символов' }); return; }
@@ -395,7 +401,7 @@ async function proxyRedhead(req, res, pathname) {
   }
 
   try {
-    const r = await fetch(REDHEAD_URL + (isDash ? '/api/v1/redline/dashboard' : isFood ? '/api/v1/redline/message' : '/api/v1/redline/water'), {
+    const r = await fetch(REDHEAD_URL + (isDash ? '/api/v1/redline/dashboard' : isAction ? '/api/v1/redline/action' : isFood ? '/api/v1/redline/message' : '/api/v1/redline/water'), {
       method: isDash ? 'GET' : 'POST',
       headers: isDash ? { [REDHEAD_USER_HEADER]: user } : { [REDHEAD_USER_HEADER]: user, 'Content-Type': 'application/json' },
       body,
@@ -1109,7 +1115,7 @@ function handleScreen(req, res) {
 
 const server = http.createServer((req, res) => {
   const pathname = new URL(req.url, 'http://x').pathname;
-  if (pathname === '/api/redhead/dashboard' || pathname === '/api/redhead/water' || pathname === '/api/redhead/food') {
+  if (pathname === '/api/redhead/dashboard' || pathname === '/api/redhead/water' || pathname === '/api/redhead/food' || pathname === '/api/redhead/action') {
     proxyRedhead(req, res, pathname);
     return;
   }

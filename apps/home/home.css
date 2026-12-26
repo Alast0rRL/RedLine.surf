@@ -1669,3 +1669,107 @@ rl-red-lines {
 .home-status--table li.is-bad + li { border-top-color: transparent; }
 .home-status--table li.is-bad .home-status__state,
 .home-status--table li.is-bad .home-status__value { color: var(--rl-color-accent); font-weight: 700; }
+
+/* ============ RedHead на главной v2: заголовок-ссылка, напоминание сверху, два равных блока «Вода» и «Еда» ============ */
+.home-rh-link {
+  display: inline-flex; align-items: center; gap: 6px;
+  color: inherit; text-decoration: none; border-radius: 6px;
+  transition: color .2s ease;
+}
+.home-rh-link__arrow { opacity: .45; transition: transform .2s ease, opacity .2s ease; }
+.home-rh-link:hover, .home-rh-link:focus-visible { color: var(--rl-color-accent); outline: none; }
+.home-rh-link:hover .home-rh-link__arrow, .home-rh-link:focus-visible .home-rh-link__arrow { opacity: 1; transform: translate(2px, -2px); }
+.home-rh-link:focus-visible { box-shadow: 0 0 0 2px var(--rl-color-accent); }
+.home-card--span .home-card__head #rhCounter:not([hidden]) { display: inline-flex !important; }
+.home-rh-counter { font-size: 12px; font-weight: 600; color: var(--rl-color-text-muted); white-space: nowrap; }
+
+.home-rh { display: flex; flex-direction: column; gap: 12px; min-height: 0; flex: 1; }
+.home-rh-alert {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px;
+  padding: 8px 10px 8px 14px; border-radius: 12px;
+  background: rgb(var(--rl-red-500-rgb) / .1); border: 1px solid rgb(var(--rl-red-500-rgb) / .35);
+}
+.home-rh-alert[hidden] { display: none; }
+.home-rh-alert__text { flex: 1 1 auto; min-width: 0; font-weight: 800; font-size: 14px; color: var(--rl-color-accent); }
+.home-rh-alert__actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.home-rh-alert__actions .rl-btn { text-transform: none; letter-spacing: normal; }
+
+.home-rh__body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; min-height: 0; }
+.home-rh__body[hidden] { display: none; }
+.home-rh-block {
+  display: flex; flex-direction: column; gap: 8px; min-width: 0;
+  padding: 12px 14px; border-radius: 14px;
+  background: var(--rl-color-fill, rgb(0 0 0 / .04)); border: 1px solid var(--rl-color-border);
+}
+.home-rh-block__label { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--rl-color-text-muted); }
+.home-rh-block__num { display: flex; align-items: baseline; gap: 4px; min-width: 0; white-space: nowrap; color: var(--rl-color-text-muted); font-size: 13px; font-weight: 600; }
+.home-rh-block__num b { font-family: var(--rl-font-display); font-size: 30px; font-weight: 900; line-height: 1; color: var(--rl-color-text); font-variant-numeric: tabular-nums; }
+.home-rh-bar { height: 8px; border-radius: 999px; background: rgb(var(--rl-red-500-rgb) / .14); overflow: hidden; }
+.home-rh-bar[hidden] { display: none; }
+.home-rh-bar__fill { height: 100%; border-radius: inherit; background: var(--rl-color-accent); transition: width .4s ease; }
+.home-rh-bar.is-done .home-rh-bar__fill { background: #22c55e; }
+.home-rh-block__act { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; margin-top: auto; }
+.home-rh-block__note { font-size: 12px; color: var(--rl-color-text-muted); }
+.home-rh-water { gap: 6px; text-transform: none; letter-spacing: normal; font-weight: 700; }
+.home-rh .home-food { display: block; width: 100%; margin: 0; }
+.home-rh .home-food__row { display: flex; gap: 6px; align-items: center; }
+.home-rh .home-food__input { flex: 1; min-width: 0; height: 34px; font-size: 13px; }
+.home-rh .home-food__btn { flex: none; width: 34px; height: 34px; padding: 0; box-shadow: none; }
+.home-rh .home-food__msg:empty { display: none; }
+
+/* невысокий экран (1366×768): компактнее, чтобы блоки не обрезались */
+@media (min-width: 1100px) and (max-height: 900px) {
+  .home-rh { gap: 8px; }
+  .home-rh-alert { padding: 4px 6px 4px 10px; }
+  .home-rh-alert__text { font-size: 13px; }
+  .home-rh-block { padding: 8px 10px; gap: 6px; }
+  .home-rh-block__num b { font-size: 22px; }
+  .home-rh-bar { height: 6px; }
+}
+@media (max-width: 420px) {
+  .home-rh__body { grid-template-columns: 1fr; }
+}
+/* старые правила виджета задавали кнопке воды мелкий шрифт и прятали подпись — в новом виде они не нужны */
+.home-card--span .home-rh #rhWaterBtn { padding: 6px 12px; min-height: 32px; font-size: 12px; letter-spacing: normal; }
+.home-card--span .home-rh #rhWaterNext:not([hidden]) { display: inline; }
+.home-card--span .home-rh .home-food__input, .home-card--span .home-rh .home-food__btn { height: 34px; }
+.home-card--span .home-rh .home-food__btn { width: 34px; }
+@media (min-width: 1100px) and (max-height: 900px) {
+  .home-card--span .home-rh #rhWaterBtn { padding: 4px 10px; min-height: 28px; font-size: 11px; }
+  .home-card--span .home-rh .home-food__input, .home-card--span .home-rh .home-food__btn { height: 30px; }
+  .home-card--span .home-rh .home-food__btn { width: 30px; }
+}
+.home-rh .rl-btn--primary, .home-rh .rl-btn--primary:hover { box-shadow: none; }
+/* блоки занимают всю высоту карточки: без пустоты снизу, действие прижато к низу блока */
+.home-rh__body { flex: 1; align-content: stretch; }
+@media (min-width: 1100px) and (min-height: 901px) {
+  .home-rh-block { justify-content: flex-start; padding: 14px 16px; gap: 10px; }
+  .home-rh-block__num b { font-size: 40px; }
+  .home-rh-bar { height: 10px; }
+}
+.home-rh .home-food.home-rh-block__act { margin-top: auto; }
+/* невысокий экран: напоминание в одну строку, блоки плотнее — карточка не обрезается */
+@media (min-width: 1100px) and (max-height: 900px) {
+  .home-rh-alert { flex-wrap: nowrap; gap: 6px; }
+  .home-rh-alert__text { flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .home-rh-alert__actions { flex-wrap: nowrap; gap: 4px; }
+  .home-rh-alert__actions .rl-btn { min-height: 24px; padding: 2px 8px; font-size: 11px; }
+  .home-rh-alert__actions .rl-btn:nth-child(n+3) { display: none; }
+  .home-rh-block__label { display: none; }
+  .home-rh-block { gap: 5px; padding: 7px 10px; }
+  .home-card--span .home-card__head { margin-bottom: 6px; }
+}
+@media (min-width: 1100px) and (max-height: 900px) {
+  .home-rh-alert__actions .rl-btn:nth-child(n+2) { display: none; }
+  .home-rh-alert__text { font-size: 12px; }
+  .home-rh-block__num { font-size: 11px; gap: 3px; }
+  .home-rh-block__num b { font-size: 19px; }
+  .home-rh__body { gap: 8px; }
+  .home-card--span .home-rh #rhWaterBtn { padding: 3px 8px; min-height: 26px; }
+  .home-card--span .home-rh .home-food__input, .home-card--span .home-rh .home-food__btn { height: 26px; }
+  .home-card--span .home-rh .home-food__btn { width: 26px; }
+  .home-rh #rhWaterNext { display: none !important; }
+}
+/* RedHead не отвечает: сообщение по центру карточки, а не мелкой строкой в углу */
+.home-rh > .home-redhead__err:not([hidden]) { margin: auto; padding: 10px 14px; border-radius: 12px; text-align: center; font-size: 14px; font-weight: 700; color: var(--rl-color-accent); background: rgb(var(--rl-red-500-rgb) / .08); }
+.home-rh-bar { background: rgb(var(--rl-red-500-rgb) / .2); } :root[data-theme="dark"] .home-rh-bar { background: rgb(255 255 255 / .1); }
