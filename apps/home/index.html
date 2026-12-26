@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="/ui/fonts/logo.css">
   <link rel="stylesheet" href="/ui/waves.css?v=20261226">
   <link rel="stylesheet" href="/ui/splash.css?v=20261226">
-  <link rel="stylesheet" href="./home.css?v=20261226shadow">
+  <link rel="stylesheet" href="./home.css?v=20261226smart">
   <script type="module">
     import { initTheme } from '/ui/theme.js';
     initTheme();
@@ -180,7 +180,6 @@
             <a class="home-app" href="https://cloud.home.redline.surf" target="_blank" rel="noopener" role="listitem" title="Облако"><span class="home-app__icon home-app__icon--img"><img src="/icons/cloud.png" alt="" width="28" height="28" loading="lazy"></span><span class="home-app__name">Облако</span></a>
             <a class="home-app" href="https://cloud.home.redline.surf/apps/photos/" target="_blank" rel="noopener" role="listitem" title="Фото"><span class="home-app__icon home-app__icon--img home-app__icon--mono"><img src="/icons/photos.svg" alt="" width="28" height="28" loading="lazy"></span><span class="home-app__name">Фото</span></a>
             <a class="home-app" href="#" role="listitem" title="Obsidian"><span class="home-app__icon home-app__icon--img"><img src="/icons/obsidian.png" alt="" width="28" height="28" loading="lazy"></span><span class="home-app__name">Obsidian</span></a>
-            <a class="home-app" href="https://dvai.home.redline.surf/" role="listitem" title="DvAI"><span class="home-app__icon home-app__icon--img home-app__icon--fallback"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 7V4M9 12h.01M15 12h.01M9.5 15.5h5"/></svg></span><span class="home-app__name">DvAI</span></a>
           </div>
         </article>
 
@@ -188,24 +187,37 @@
 
       <section class="home-panel" role="tabpanel" data-panel="smart" hidden>
         <div id="smartStatus" class="home-smart__status" hidden></div>
-        <article class="rl-card home-smart-climate" id="smartClimate" aria-label="Климат в комнате">
-          <div class="home-smart-climate__head">
-            <h2 class="home-smart-climate__title">В комнате</h2>
-            <button class="rl-btn rl-btn--sm rl-btn--ghost" type="button" id="smartRefresh">Обновить из Яндекса</button>
-          </div>
-          <div class="home-smart-climate__body">
-            <div class="home-smart-climate__metric">
-              <div class="home-smart-climate__value" id="smartTemp">—</div>
-              <div class="home-smart-climate__label">температура</div>
+        <!-- верх вкладки: климат компактно слева, сценарии рядом (на телефоне — друг под другом) -->
+        <div class="home-smart-top">
+          <article class="rl-card rl-card--solid home-smart-block home-smart-climate" id="smartClimate" aria-label="Климат в комнате">
+            <header class="home-smart-block__head">
+              <h2 class="home-smart-block__title home-smart-climate__title">В комнате</h2>
+              <button class="rl-btn rl-btn--sm rl-btn--secondary home-smart-refresh" type="button" id="smartRefresh" title="Обновить из Яндекса" aria-label="Обновить из Яндекса">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+                <span>Обновить</span>
+              </button>
+            </header>
+            <div class="home-smart-climate__body">
+              <div class="home-smart-climate__metric">
+                <div class="home-smart-climate__value" id="smartTemp">—</div>
+                <div class="home-smart-climate__label">температура</div>
+                <div class="home-smart-climate__note" id="smartTempNote">нет данных</div>
+              </div>
+              <div class="home-smart-climate__metric">
+                <div class="home-smart-climate__value" id="smartHum">—</div>
+                <div class="home-smart-climate__label">влажность</div>
+                <div class="home-smart-climate__note" id="smartHumNote">нет данных</div>
+              </div>
             </div>
-            <div class="home-smart-climate__metric">
-              <div class="home-smart-climate__value" id="smartHum">—</div>
-              <div class="home-smart-climate__label">влажность</div>
-              <div class="home-smart-climate__note" id="smartHumNote">нет данных</div>
-            </div>
-          </div>
-        </article>
-        <div id="smartScenarios" class="home-smart-scenarios" aria-label="Сценарии" hidden></div>
+          </article>
+          <article class="rl-card rl-card--solid home-smart-block home-smart-scen" id="smartScenBlock" aria-label="Сценарии" hidden>
+            <header class="home-smart-block__head">
+              <h2 class="home-smart-block__title">Сценарии</h2>
+              <span class="home-smart-block__hint">нажми, чтобы запустить</span>
+            </header>
+            <div id="smartScenarios" class="home-smart-scenarios"></div>
+          </article>
+        </div>
         <div id="smartRooms" class="home-smart-rooms"></div>
       </section>
 
@@ -316,6 +328,6 @@
       ],
     });
   </script>
-  <script type="module" src="./home.js?v=20261226sc"></script>
+  <script type="module" src="./home.js?v=20261226smart"></script>
 </body>
 </html>

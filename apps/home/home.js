@@ -485,6 +485,14 @@ function smartHumWord(h) {
   return 'норма';
 }
 
+function smartTempWord(t) {
+  const n = Number(t);
+  if (!Number.isFinite(n)) return '';
+  if (n < 19) return 'прохладно';
+  if (n > 26) return 'жарко';
+  return 'норма';
+}
+
 function renderSmartClimate(climate) {
   const tempEl = document.getElementById('smartTemp');
   const humEl = document.getElementById('smartHum');
@@ -496,10 +504,14 @@ function renderSmartClimate(climate) {
   humEl.textContent = hasHum ? (Math.round(Number(climate.hum)) + '%') : 'нет данных';
   tempEl.classList.toggle('is-muted', !hasTemp);
   humEl.classList.toggle('is-muted', !hasHum);
-  if (noteEl) {
-    noteEl.textContent = hasHum ? smartHumWord(climate.hum) : (hasTemp ? '' : 'нет данных');
-    noteEl.classList.toggle('is-muted', !hasHum);
-  }
+  // у обоих показателей одинаково: число, подпись и оценка
+  const setNote = (el, has, word) => {
+    if (!el) return;
+    el.textContent = has ? word : 'нет данных';
+    el.dataset.level = has ? (word === 'норма' ? 'ok' : 'warn') : 'none';
+  };
+  setNote(noteEl, hasHum, hasHum ? smartHumWord(climate.hum) : '');
+  setNote(document.getElementById('smartTempNote'), hasTemp, hasTemp ? smartTempWord(climate.temp) : '');
 }
 
 function groupSmartDevices(devices) {
@@ -918,32 +930,49 @@ function renderSmartDevices(devices) {
   });
 }
 
-// Кнопки сценариев Яндекса; пустой список — блока нет
+// Сценарии Яндекса — отдельный блок с плитками-кнопками; пустой список — блока нет
+const SCEN_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg>';
 function renderSmartScenarios(list) {
   const box = document.getElementById('smartScenarios');
+  const block = document.getElementById('smartScenBlock');
   if (!box || box.querySelector('.is-busy')) return;
-  box.hidden = !list.length;
+  if (block) block.hidden = !list.length;
   box.replaceChildren(...list.map((sc) => {
-    const b = mkEl('button', sc.name, 'rl-btn rl-btn--sm');
+    const b = mkEl('button', null, 'home-scen');
     b.type = 'button';
+    const icon = mkEl('span', null, 'home-scen__icon');
+    icon.innerHTML = SCEN_ICON;
+    const text = mkEl('span', null, 'home-scen__text');
+    const name = mkEl('span', sc.name, 'home-scen__name');
     // выключенный в Яндексе сам не срабатывает, но вручную запустить можно
-    if (sc.off) { b.classList.add('is-off'); b.title = 'В Яндексе автозапуск выключен'; }
+    const idle = sc.off ? 'автозапуск выключен' : 'запустить';
+    const state = mkEl('span', idle, 'home-scen__state');
+    text.append(name, state);
+    b.append(icon, text);
+    if (sc.off) b.classList.add('is-off');
+    b.title = 'Запустить сценарий «' + sc.name + '»';
+    const say = (t, cls) => {
+      state.textContent = t;
+      b.classList.remove('is-done', 'is-fail');
+      if (cls) b.classList.add(cls);
+    };
     b.addEventListener('click', async () => {
       if (b.classList.contains('is-busy')) return;
       b.classList.add('is-busy');
       b.disabled = true;
+      say('запускаю…');
       try {
         const res = await fetch('/api/smart/scenario', {
           method: 'POST',
           headers: { 'X-Home': '1', 'Content-Type': 'application/json' },
           body: JSON.stringify({ id: sc.id }),
         });
-        b.textContent = res.ok ? 'Запущено' : 'Не получилось';
+        say(res.ok ? 'запущен' : 'не получилось', res.ok ? 'is-done' : 'is-fail');
         if (res.ok) setTimeout(() => loadSmart(true), 3000);
       } catch {
-        b.textContent = 'Нет связи';
+        say('нет связи', 'is-fail');
       }
-      setTimeout(() => { b.textContent = sc.name; b.disabled = false; b.classList.remove('is-busy'); }, 2500);
+      setTimeout(() => { say(idle); b.disabled = false; b.classList.remove('is-busy'); }, 2500);
     });
     return b;
   }));

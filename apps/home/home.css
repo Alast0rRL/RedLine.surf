@@ -1527,3 +1527,110 @@ rl-red-lines {
     height: calc(100% + 2 * var(--home-shadow-pad));
   }
 }
+
+/* «Проекты»: три плитки (Облако, Фото, Obsidian) — один ровный ряд на всех экранах */
+.home-apps,
+.home-card--apps .home-apps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* ============ Умный дом v3: климат и сценарии рядом, все блоки непрозрачные и с обводкой ============ */
+.home-smart-top { display: grid; grid-template-columns: 1fr; gap: 20px; }
+.home-smart-block { display: flex; flex-direction: column; gap: 16px; padding: 20px 22px; min-width: 0; }
+.home-smart-block[hidden] { display: none; }
+.home-smart-block__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; margin: 0; }
+.home-smart-block__title {
+  position: relative; margin: 0; padding-left: 20px;
+  font-family: var(--rl-font-display); font-size: 18px; font-weight: 900; color: var(--rl-color-text);
+}
+.home-smart-block__title::before {
+  content: ''; position: absolute; left: 0; top: 50%; transform: translateY(-50%);
+  width: 8px; height: 8px; border-radius: 2px; background: var(--rl-red-500);
+  box-shadow: 0 0 8px rgb(var(--rl-red-500-rgb) / 0.6);
+}
+.home-smart-block__hint { font-size: 13px; color: var(--rl-color-text-muted); }
+.home-smart-refresh { gap: 6px; text-transform: none; letter-spacing: normal; }
+.home-smart-refresh svg { flex: none; }
+
+/* климат: у обоих показателей число, подпись и оценка одинаково */
+.home-smart-climate { padding: 20px 22px; }
+.home-smart-climate__head { margin: 0; }
+.home-smart-climate__title { font-size: 18px; }
+.home-smart-climate__body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+.home-smart-climate__metric {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  padding: 14px 16px; border-radius: var(--rl-radius-lg, 16px);
+  background: var(--rl-color-fill, rgb(0 0 0 / .04)); border: 1px solid var(--rl-color-border);
+}
+.home-smart-climate__value { font-size: 40px; }
+.home-smart-climate__value.is-muted { font-size: 20px; }
+.home-smart-climate__label { margin: 0; font-size: 13px; }
+.home-smart-climate__note {
+  margin: 0; min-height: 0; padding: 3px 10px; border-radius: 999px;
+  font-size: 12px; font-weight: 700; line-height: 1.4;
+  color: var(--rl-color-text-muted); background: var(--rl-color-fill, rgb(0 0 0 / .05));
+}
+.home-smart-climate__note[data-level="ok"] { color: #15803d; background: rgb(34 197 94 / .14); }
+.home-smart-climate__note[data-level="warn"] { color: var(--rl-color-accent); background: rgb(var(--rl-red-500-rgb) / .12); }
+:root[data-theme="dark"] .home-smart-climate__note[data-level="ok"] { color: #4ade80; }
+
+/* сценарии: плитки-кнопки со значком запуска, состоянием и заметным нажатием */
+.home-smart-scenarios { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; margin: 0; }
+.home-scen {
+  display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px 14px;
+  border: 1px solid var(--rl-color-border-card); border-radius: var(--rl-radius-lg, 16px);
+  background: var(--rl-color-surface-raised, var(--rl-color-surface));
+  color: var(--rl-color-text); font: inherit; text-align: left; cursor: pointer;
+  transition: border-color .2s ease, background-color .2s ease, transform .12s ease, box-shadow .2s ease;
+}
+.home-scen:hover:not(:disabled) { border-color: rgb(var(--rl-red-500-rgb) / .55); box-shadow: 0 6px 18px rgb(var(--rl-red-500-rgb) / .14); }
+.home-scen:active:not(:disabled) { transform: scale(.97); }
+.home-scen:focus-visible { outline: 2px solid var(--rl-color-accent); outline-offset: 2px; }
+.home-scen__icon {
+  flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%;
+  background: rgb(var(--rl-red-500-rgb) / .12); color: var(--rl-color-accent);
+  transition: background-color .2s ease, color .2s ease;
+}
+.home-scen:hover:not(:disabled) .home-scen__icon { background: var(--rl-color-accent); color: #fff; }
+.home-scen__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.home-scen__name { font-size: 14px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.home-scen__state { font-size: 12px; color: var(--rl-color-text-muted); }
+/* без автозапуска — та же кнопка, ручной запуск работает; отличие только в подписи */
+.home-scen.is-busy { cursor: progress; }
+.home-scen.is-busy .home-scen__icon { animation: home-scen-pulse 1s ease-in-out infinite; }
+.home-scen.is-done { border-color: rgb(34 197 94 / .6); }
+.home-scen.is-done .home-scen__state { color: #16a34a; font-weight: 700; }
+.home-scen.is-fail { border-color: rgb(var(--rl-red-500-rgb) / .7); }
+.home-scen.is-fail .home-scen__state { color: var(--rl-color-accent); font-weight: 700; }
+@keyframes home-scen-pulse { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .home-scen.is-busy .home-scen__icon { animation: none; } .home-scen:active:not(:disabled) { transform: none; } }
+
+/* комнаты и плитки устройств — непрозрачные, линии сквозь них не видны */
+.home-panel[data-panel="smart"] .home-smart-room,
+.home-panel[data-panel="smart"] .home-smart-tile { background: var(--rl-color-surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.home-panel[data-panel="smart"] .home-smart-tile { background: var(--rl-color-surface-raised, var(--rl-color-surface)); }
+.home-panel[data-panel="smart"] .home-smart-tile.is-on { background: rgb(var(--rl-red-500-rgb) / .08); }
+
+@media (min-width: 1100px) {
+  /* климат компактно слева, сценарии занимают остальное */
+  .home-smart-top { grid-template-columns: minmax(340px, 420px) minmax(0, 1fr); align-items: stretch; }
+  .home-smart-top:has(> .home-smart-scen[hidden]) { grid-template-columns: minmax(340px, 420px); }
+}
+@media (max-width: 1099px) {
+  .home-smart-room { padding: 16px; border: 1px solid var(--rl-color-border-card); border-radius: var(--rl-radius-md, 16px); }
+}
+@media (max-width: 700px) {
+  .home-smart-block { padding: 16px; }
+  .home-smart-climate__value { font-size: 34px; }
+  .home-smart-scenarios { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .home-scen { padding: 10px; gap: 10px; }
+  .home-scen__icon { width: 30px; height: 30px; }
+  .home-smart-block__hint { display: none; }
+}
+/* климат той же высоты, что сценарии: плашки показателей тянутся, без пустоты снизу */
+.home-smart-climate__body { flex: 1; }
+.home-smart-climate__metric { justify-content: center; }
+/* телефон: устройства по одному в ряд — названия не рвутся по слогам («Венти-лятор») */
+@media (max-width: 480px) {
+  .home-smart-room { padding: 14px; }
+  .home-smart-room__grid { grid-template-columns: 1fr; }
+  .home-smart-tile__name { overflow-wrap: normal; word-break: normal; }
+}
