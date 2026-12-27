@@ -1838,3 +1838,7 @@ rl-red-lines {
   .home-rh:not(:has(> .home-rh-alert:not([hidden]))) .home-rh-block__num { font-size: 12px; }
   .home-rh:not(:has(> .home-rh-alert:not([hidden]))) .home-rh-block__label { display: block; }
 }
+/* «Проекты»: 4 плитки у владельца (с DvAI), 3 у семьи — плитка DvAI только владельцу */
+.home-apps, .home-card--apps .home-apps { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.home-family .home-app--owner { display: none; }
+.home-family .home-apps, .home-family .home-card--apps .home-apps { grid-template-columns: repeat(3, minmax(0, 1fr)); }

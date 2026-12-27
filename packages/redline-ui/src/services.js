@@ -1,11 +1,10 @@
 // Список сервисов для меню у логотипа — один на чат, Home и сайт Minecraft.
-// Это только меню: доступ проверяют сами сервисы.
+// Это только меню: доступ проверяют сами сервисы. DvAI здесь нет — он в «Проектах» на Home (решение владельца 27.12).
 const SERVICES = [
   { id: 'chat', label: 'Redline Chat', parts: ['Redline', ' Chat'], href: 'https://chat.redline.surf', roles: ['family', 'minecraft', 'guest'] },
   { id: 'home', label: 'Redline Home', parts: ['Redline', ' Home'], href: 'https://home.redline.surf', roles: ['family'] },
   { id: 'minecraft', label: 'Redline Minecraft', parts: ['Redline', ' Minecraft'], href: 'https://minecraft.redline.surf', roles: ['minecraft', 'guest'] },
   { id: 'redhead', label: 'RedHead', parts: ['Red', 'Head'], href: 'https://redhead.redline.surf', roles: [] },
-  { id: 'dvai', label: 'DvAI', parts: ['Dv', 'AI'], href: 'https://dvai.home.redline.surf', roles: [] },
 ];
 
 /**

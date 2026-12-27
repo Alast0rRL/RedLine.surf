@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="/ui/fonts/logo.css">
   <link rel="stylesheet" href="/ui/waves.css?v=20261226">
   <link rel="stylesheet" href="/ui/splash.css?v=20261226">
-  <link rel="stylesheet" href="./home.css?v=20261228rhfit">
+  <link rel="stylesheet" href="./home.css?v=20261228dvai">
   <script type="module">
     import { initTheme } from '/ui/theme.js';
     initTheme();
@@ -179,6 +179,8 @@
             <a class="home-app" href="https://cloud.home.redline.surf" target="_blank" rel="noopener" role="listitem" title="Облако"><span class="home-app__icon home-app__icon--img"><img src="/icons/cloud.png" alt="" width="28" height="28" loading="lazy"></span><span class="home-app__name">Облако</span></a>
             <a class="home-app" href="https://cloud.home.redline.surf/apps/photos/" target="_blank" rel="noopener" role="listitem" title="Фото"><span class="home-app__icon home-app__icon--img home-app__icon--mono"><img src="/icons/photos.svg" alt="" width="28" height="28" loading="lazy"></span><span class="home-app__name">Фото</span></a>
             <a class="home-app" href="#" role="listitem" title="Obsidian"><span class="home-app__icon home-app__icon--img"><img src="/icons/obsidian.png" alt="" width="28" height="28" loading="lazy"></span><span class="home-app__name">Obsidian</span></a>
+            <!-- DvAI — только владельцу (семье плитка скрыта; вход в DvAI проверяет сам DvAI через Redline ID) -->
+            <a class="home-app home-app--owner" href="https://dvai.home.redline.surf/" target="_blank" rel="noopener" role="listitem" title="DvAI"><span class="home-app__icon home-app__icon--img home-app__icon--fallback"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 7V4M9 12h.01M15 12h.01M9.5 15.5h5"/></svg></span><span class="home-app__name">DvAI</span></a>
           </div>
         </article>
 
@@ -303,7 +305,7 @@
   <script type="module">import { gooSwitch } from '/ui/goo-switch.js?v=20261226'; gooSwitch(document.querySelector('.home-tabs'));</script>
   <script type="module">
     import { attachServiceMenu } from '/ui/service-menu.js?v=20261226d';
-    import { serviceItems } from '/ui/services.js?v=20261226roles';
+    import { serviceItems } from '/ui/services.js?v=20261228nodvai';
     // Семье — только чат (Home уже открыт) и без карточек владельца; сами данные закрыты на сервере
     const me = await fetch('/api/me', { cache: 'no-store' }).then((r) => r.json()).catch(() => ({}));
     const family = Boolean(me.user) && me.user !== 'admin';
