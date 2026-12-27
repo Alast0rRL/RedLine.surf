@@ -227,8 +227,11 @@ export async function resumeTg(): Promise<TelegramClient> {
   try {
     await tg.getMe();
   } catch (e) {
+    console.error('tg resume', e);
     if (isAuthError(e)) {
-      setConnected(false);
+      // ключ, который Telegram увидел с двух подключений сразу, мёртв навсегда — стираем и его
+      if (rpcCode(e) === 'AUTH_KEY_DUPLICATED') await disconnectTg();
+      else setConnected(false);
       throw new Error('Сессия Telegram завершена — подключите заново');
     }
     throw e;
@@ -269,7 +272,7 @@ export function rpcCode(e: unknown): string | null {
 
 function isAuthError(e: unknown): boolean {
   const c = rpcCode(e);
-  return !!c && /^(AUTH_KEY_UNREGISTERED|AUTH_KEY_INVALID|SESSION_REVOKED|SESSION_EXPIRED|USER_DEACTIVATED.*)$/.test(c);
+  return !!c && /^(AUTH_KEY_UNREGISTERED|AUTH_KEY_INVALID|AUTH_KEY_DUPLICATED|SESSION_REVOKED|SESSION_EXPIRED|USER_DEACTIVATED.*)$/.test(c);
 }
 
 /** Понятный текст ошибки Telegram для человека. */
@@ -291,5 +294,7 @@ export function tgErrorText(e: unknown): string {
   }
   if (c?.startsWith('FLOOD_WAIT')) return 'Слишком много попыток. Подождите и попробуйте позже';
   if (e instanceof Error && e.message === 'Telegram не настроен') return e.message;
-  return 'Не получилось. Проверьте интернет и попробуйте ещё раз';
+  // неизвестная ошибка: показываем её саму, иначе по скриншоту причину не узнать
+  const detail = c ?? (e instanceof Error ? `${e.name}: ${e.message}` : String(e));
+  return `Не получилось. Проверьте интернет и попробуйте ещё раз (${detail.slice(0, 120)})`;
 }
