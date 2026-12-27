@@ -92,8 +92,9 @@ class RedHead:
         if self._session is not None:
             await self._session.close()
 
-    async def message(self, text: str, if_food: bool = False) -> dict:
-        async with self.session().post(self.base + "message", json={"text": text, "if_food": if_food}) as r:
+    async def message(self, text: str, if_food: bool = False, answer: str | None = None) -> dict:
+        body = {"text": text, "if_food": if_food, "answer": answer}
+        async with self.session().post(self.base + "message", json=body) as r:
             r.raise_for_status()
             return await r.json()
 
@@ -105,10 +106,8 @@ class RedHead:
             r.raise_for_status()
             return await r.json()
 
-    async def photo(self, data: bytes) -> dict:
-        form = aiohttp.FormData()
-        form.add_field("image", data, filename="food.jpg", content_type="image/jpeg")
-        async with self.session().post(self.base + "photo", data=form) as r:
+    async def photo(self, data: bytes, params: dict) -> dict:
+        async with self.session().post(self.base + "photo", data=data, params=params) as r:
             r.raise_for_status()
             return await r.json()
 
@@ -124,7 +123,10 @@ class Mari:
         self.settings = settings
         self.db = settings.db
         self.downloader = downloader
-        self.waiting: str | None = None  # "food" / "water" после кнопки; владелец один
+        # "food" / "water" после кнопки; "grams" / "label" / "label_name" — ждёт сервер. Владелец один.
+        self.waiting: str | None = None
+        self.albums: dict[str, bool] = {}  # альбом, первое фото которого — еда: значение «уже съел»
+        self.photo_lock = asyncio.Lock()   # скриншоты одного альбома — по очереди, в один список
         self.pending: dict[int, Message] = {}  # ждут ответа «еда или заметка»
 
     # ---------------------------------------------------------------- разбор
@@ -132,9 +134,19 @@ class Mari:
         """Что это для Мари. None — заметка в Obsidian."""
         if message.forward_origin:
             return None
-        if message.photo:
-            caption = message.caption or ""
-            return "photo" if self.waiting == "food" or TRIGGER_RE.match(caption) else None
+        document = message.document
+        if message.photo or (document and (document.mime_type or "").startswith("image/")
+                             and (document.file_size or 0) <= 10 * 1024 * 1024):
+            if (self.waiting in ("food", "label") or TRIGGER_RE.match(message.caption or "")
+                    or message.media_group_id in self.albums):
+                if message.media_group_id:  # отметка сразу: второе фото альбома идёт параллельно
+                    trigger = TRIGGER_RE.match(message.caption or "")
+                    self.albums.setdefault(message.media_group_id, bool(trigger) and trigger.group(1).casefold()
+                                           not in ("хочу", "буду", "съем"))
+                    while len(self.albums) > 50:
+                        self.albums.pop(next(iter(self.albums)))
+                return "photo"
+            return None
         text = (message.text or "").strip()
         if not text:
             return None
@@ -153,26 +165,37 @@ class Mari:
         return None
 
     # ---------------------------------------------------------------- ответы
-    async def send(self, bot: Bot, chat_id: int, item: dict, extra: list | None = None) -> None:
-        rows, row = [], []
-        for button in item.get("actions") or []:
-            data = "a:" + button["action"]
-            if len(data.encode()) <= 64:
-                row.append(InlineKeyboardButton(text=button["label"], callback_data=data))
-                if len(row) == 2:
-                    rows.append(row)
-                    row = []
-        if row:
-            rows.append(row)
+    @staticmethod
+    def markup(item: dict, extra: list | None = None) -> InlineKeyboardMarkup | None:
+        """Кнопки сообщения: rows — готовыми строками, actions — по две в строке."""
+        flat = item.get("actions") or []
+        source = item.get("rows") or [flat[i:i + 2] for i in range(0, len(flat), 2)]
+        rows = []
+        for line in source:
+            row = []
+            for button in line:
+                action = button["action"]
+                if action.startswith("m:x:"):
+                    continue  # множители — внутри «Изменить порцию»
+                if action.startswith("m:del:") and not item.get("rows"):
+                    edit = "a:me:edit:" + action.rsplit(":", 1)[1]
+                    row.append(InlineKeyboardButton(text="✏️ Изменить порцию", callback_data=edit))
+                data = "a:" + action
+                if len(data.encode()) <= 64:
+                    row.append(InlineKeyboardButton(text=button["label"], callback_data=data))
+            if row:
+                rows.append(row)
         rows += extra or []
-        markup = InlineKeyboardMarkup(inline_keyboard=rows) if rows else KEYBOARD
+        return InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
+
+    async def send(self, bot: Bot, chat_id: int, item: dict, extra: list | None = None) -> None:
         text = item.get("text") or "…"
         if item.get("image"):
             try:
                 await bot.send_photo(chat_id, BufferedInputFile(await self.api.media(item["image"]), "mari.png"))
             except Exception as exc:  # noqa: BLE001 — текст важнее картинки
                 log.warning("Картинку не отправить: %s", type(exc).__name__)
-        await bot.send_message(chat_id, text[:4096], reply_markup=markup)
+        await bot.send_message(chat_id, text[:4096], reply_markup=self.markup(item, extra) or KEYBOARD)
 
     async def _extra(self, text: str) -> list:
         """Кнопки, которых нет у сервера: подробности дня и куда слать напоминания."""
@@ -184,11 +207,13 @@ class Mari:
             return [[InlineKeyboardButton(text=label, callback_data="g:tg:" + ("off" if on else "on"))]]
         return []
 
-    async def say(self, bot: Bot, chat_id: int, text: str, if_food: bool = False) -> bool:
+    async def say(self, bot: Bot, chat_id: int, text: str, if_food: bool = False,
+                  answer: str | None = None) -> bool:
         """Отдать текст RedHead и показать ответ. False — еды нет, это заметка."""
-        data = await self.api.message(text, if_food)
+        data = await self.api.message(text, if_food, answer)
         if data.get("no_food"):
             return False
+        self.waiting = data.get("wait")
         await self.send(bot, chat_id, data["items"][-1], await self._extra(text))
         return True
 
@@ -211,7 +236,9 @@ class Mari:
                 await self._command(bot, chat_id, text)
             elif kind == "answer":
                 waiting, self.waiting = self.waiting, None
-                if text.casefold() in CANCEL_WORDS:
+                if waiting in ("grams", "label", "label_name"):
+                    await self.say(bot, chat_id, text, answer=waiting)
+                elif text.casefold() in CANCEL_WORDS:
                     await bot.send_message(chat_id, "Хорошо, отменил.", reply_markup=KEYBOARD)
                 elif waiting == "water" and re.fullmatch(r"\d{1,4}", text):
                     await self.say(bot, chat_id, f"вода {text}")
@@ -274,12 +301,28 @@ class Mari:
                                reply_markup=InlineKeyboardMarkup(inline_keyboard=[buttons]))
 
     async def _photo(self, message: Message, bot: Bot) -> None:
-        self.waiting = None
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "food.jpg"
-            await self.downloader.download(message.photo[-1].file_id, path)
-            data = await self.api.photo(path.read_bytes())
-        await self.send(bot, message.chat.id, data["items"][-1])
+        async with self.photo_lock:
+            waiting, self.waiting = self.waiting, None
+            trigger = TRIGGER_RE.match(message.caption or "")
+            after = bool(trigger) and trigger.group(1).casefold() not in ("хочу", "буду", "съем")
+            group = message.media_group_id
+            params = {"after": "1" if after or self.albums.get(group) else "0"}
+            if waiting == "label":
+                params["answer"] = "label"
+            if group:
+                key = "seen:" + group
+                if key in self.albums:
+                    params["append"] = "1"
+                self.albums[key] = True
+            file_id = message.photo[-1].file_id if message.photo else message.document.file_id
+            await bot.send_chat_action(message.chat.id, "typing")
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "food.jpg"
+                await self.downloader.download(file_id, path)
+                data = await self.api.photo(path.read_bytes(), params)
+            self.waiting = data.get("wait")
+            for item in data["items"]:
+                await self.send(bot, message.chat.id, item)
 
     # ---------------------------------------------------------------- кнопки
     async def callback(self, query: CallbackQuery, bot: Bot, inbox: InboxService) -> None:
@@ -290,10 +333,22 @@ class Mari:
                 if result is None:
                     await query.answer("Кнопка уже не актуальна")
                 else:
-                    self.waiting = None
-                    await query.answer()
+                    self.waiting = result.get("wait")
+                    alert = result.get("alert")
+                    await query.answer(alert[:200] if alert else None, show_alert=bool(alert))
+                    if result.get("edit") and result["items"] and query.message is not None:
+                        item = result["items"][0]
+                        try:
+                            await bot.edit_message_text(item["text"][:4096], chat_id=chat_id,
+                                                        message_id=query.message.message_id,
+                                                        reply_markup=self.markup(item))
+                        except Exception as exc:  # noqa: BLE001 — текст не изменился или сообщение старое
+                            log.info("Сообщение не изменить: %s", type(exc).__name__)
+                        return
                     for item in result["items"]:
                         await self.send(bot, chat_id, item)
+                    if result.get("keep"):
+                        return
             elif data.startswith("g:say:"):
                 await query.answer()
                 await self.say(bot, chat_id, data[6:])

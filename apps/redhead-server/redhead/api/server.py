@@ -32,6 +32,7 @@ from redhead import mute as mute_mod
 from redhead.redline import dashboard
 from redhead.redline.meal_prompt import MealPrompt
 from redhead.redline.dialog import NO_FOOD_TEXT
+from redhead.redline.tgflows import TelegramFlows
 from redhead.redline.notes import MAX_FILES, MAX_NOTE_TEXT, IncomingFile, NoteService
 from redhead.redline.service import RedlineService
 from redhead.timeutil import (OLD_RECORD_AGE, fmt_date, from_iso, parse_date_ru, parse_record_at,
@@ -411,6 +412,7 @@ def create_app(
         notes = NoteService(db, lock, redline.settings, media_root, redline.dialog.chat_id)
         redline.dialog.notes = notes  # «заметка: …» из диалога идёт в ту же очередь
         redline.dialog.media_dir = media_root
+    tg = TelegramFlows(redline.dialog) if redline is not None else None
 
     async def redline_summary(_: web.Request) -> web.Response:
         """Сводка дня для вкладки «Мари» в Redline: еда/вода/цели + короткий текст."""
@@ -1082,13 +1084,36 @@ def create_app(
         if not isinstance(text, str) or not (1 <= len(text.strip()) <= 2000):
             return web.json_response({"error": "text: нужна строка от 1 до 2000 символов"}, status=400)
         text, if_food = text.strip(), bool(data.get("if_food"))
+        step = await tg.text(text, data.get("answer"))  # type: ignore[union-attr]
+        if step is not None:
+            return web.json_response(step)
         reply = await redline.dialog.reply(text, require_food=if_food)  # type: ignore[union-attr]
         if if_food and reply.text == NO_FOOD_TEXT:
             return web.json_response({"no_food": True, "items": []})
         in_item = await redline.feed.add("in", "text", text)  # type: ignore[union-attr]
         out_item = await redline.feed.add("out", "reply", reply.text,  # type: ignore[union-attr]
                                          actions=reply.actions, image=reply.image)
+        if text.casefold() == "итоги подробно":
+            out_item = {**out_item, "rows": await tg.day_rows()}  # type: ignore[union-attr]
         return web.json_response({"items": [in_item, out_item]})
+
+    async def ginger_action(request: web.Request) -> web.StreamResponse:
+        data = await _json(request)
+        action = data.get("action")
+        if isinstance(action, str) and 1 <= len(action) <= 200:
+            step = await tg.action(action)  # type: ignore[union-attr]
+            if step is not None:
+                return web.json_response(step)
+        return await redline_action(request)
+
+    async def ginger_photo(request: web.Request) -> web.Response:
+        """Фото (тело запроса — сама картинка): этикетка, скриншот заказа, чек или тарелка."""
+        image = await request.read()
+        if not image or len(image) > MAX_PHOTO_BYTES:
+            return web.json_response({"error": "Фото пустое или больше 10 МБ"}, status=400)
+        q = request.query
+        step = await tg.photo(image, q.get("answer"), q.get("after") == "1", q.get("append") == "1")  # type: ignore[union-attr]
+        return web.json_response(step)
 
     async def redline_note(request: web.Request) -> web.Response:
         """Заметка Obsidian из Redline: multipart с полем text и файлами (до 10, по 20 МБ)."""
@@ -1179,8 +1204,8 @@ def create_app(
     app.router.add_get("/api/v1/inbox/pending", pending)
     if redline is not None:  # Telegram-бот Ginger: тот же диалог, токен — DELIVERY_TOKEN
         app.router.add_post("/api/v1/ginger/message", ginger_message)
-        app.router.add_post("/api/v1/ginger/action", redline_action)
-        app.router.add_post("/api/v1/ginger/photo", redline_photo)
+        app.router.add_post("/api/v1/ginger/action", ginger_action)
+        app.router.add_post("/api/v1/ginger/photo", ginger_photo)
         app.router.add_get("/api/v1/ginger/media/{name}", redline_media)
     app.router.add_get("/api/v1/inbox/wait", inbox_wait)
     app.router.add_get("/api/v1/inbox/attachments/{id}", attachment)

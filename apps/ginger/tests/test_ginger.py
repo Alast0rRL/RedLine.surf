@@ -145,7 +145,7 @@ class FakeApi:
     def __init__(self):
         self.said = []
 
-    async def message(self, text, if_food=False):
+    async def message(self, text, if_food=False, answer=None):
         self.said.append(text)
         if if_food and "отпуск" in text:
             return {"no_food": True, "items": []}
