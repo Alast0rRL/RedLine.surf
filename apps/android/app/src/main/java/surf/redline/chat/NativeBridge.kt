@@ -79,13 +79,17 @@ class NativeBridge(private val activity: MainActivity) {
 
     /** Данные входа для аватарок и «прочитано» из шторки. */
     @JavascriptInterface
-    fun setSession(json: String) = runCatching { Session.save(ctx, JSONObject(json)) }.let { }
+    fun setSession(json: String) = runCatching { Session.save(ctx, JSONObject(json)) }.let {
+        // после входа обновляем закреп RedHead (если это владелец — покажется)
+        RedHeadPin.refresh(ctx)
+    }
 
     @JavascriptInterface
     fun clearSession() {
         Session.clear(ctx)
         Notifier.clearAll(ctx)
         Trips.clear(ctx)
+        RedHeadPin.onLogout(ctx)
         activity.runOnUiThread { if (Web.foreground) Trips.syncAlarms(activity) }
     }
 

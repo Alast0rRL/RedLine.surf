@@ -96,6 +96,15 @@
             </intent-filter>
         </receiver>
 
+        <receiver
+            android:name=".RedHeadPinReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <activity
             android:name=".AlarmSetActivity"
             android:excludeFromRecents="true"
