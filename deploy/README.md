@@ -211,6 +211,10 @@ docker restart redhead-web
 `apps/chat/src/redhead/outbox.ts`) и отправляются сами, когда открыт RedHead или чат. Кнопки под
 сообщениями, билеты, режим и мут без связи не откладываются.
 
+Caddy отдаёт без входа `/redhead-sw.js`, `/redhead.html`, `/theme.js`, `/icons/*` (блок `@shell`), иначе
+service worker во фрейме не установится. Копия прежнего Caddyfile и данных:
+`/root/backups/before-redhead-offline-2026-12-28/`; образы — тег `before-redhead-offline`.
+
 Сервер: `request_id` хранится 30 дней (миграция `0017_idempotency.sql`), повтор не создаёт дубль;
 поле `at` — время, когда запись сделана (принимается не старше 30 дней). Выкладывать сервер вместе с сайтом.
 
