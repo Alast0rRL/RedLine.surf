@@ -31,6 +31,7 @@ from redhead.llm.client import LLMUnavailable
 from redhead import mute as mute_mod
 from redhead.redline import dashboard
 from redhead.redline.meal_prompt import MealPrompt
+from redhead.redline.dialog import NO_FOOD_TEXT
 from redhead.redline.notes import MAX_FILES, MAX_NOTE_TEXT, IncomingFile, NoteService
 from redhead.redline.service import RedlineService
 from redhead.timeutil import (OLD_RECORD_AGE, fmt_date, from_iso, parse_date_ru, parse_record_at,
@@ -1073,6 +1074,22 @@ def create_app(
             _push_trips(item)
         return web.json_response({"items": [item] if item else [], "cleared": cleared})
 
+    async def ginger_message(request: web.Request) -> web.Response:
+        """Как redline_message, но для Telegram-бота Ginger. if_food — сообщение начинается со
+        слова-сигнала: если еды в нём нет, ничего не пишем и отвечаем no_food (это заметка)."""
+        data = await _json(request)
+        text = data.get("text")
+        if not isinstance(text, str) or not (1 <= len(text.strip()) <= 2000):
+            return web.json_response({"error": "text: нужна строка от 1 до 2000 символов"}, status=400)
+        text, if_food = text.strip(), bool(data.get("if_food"))
+        reply = await redline.dialog.reply(text, require_food=if_food)  # type: ignore[union-attr]
+        if if_food and reply.text == NO_FOOD_TEXT:
+            return web.json_response({"no_food": True, "items": []})
+        in_item = await redline.feed.add("in", "text", text)  # type: ignore[union-attr]
+        out_item = await redline.feed.add("out", "reply", reply.text,  # type: ignore[union-attr]
+                                         actions=reply.actions, image=reply.image)
+        return web.json_response({"items": [in_item, out_item]})
+
     async def redline_note(request: web.Request) -> web.Response:
         """Заметка Obsidian из Redline: multipart с полем text и файлами (до 10, по 20 МБ)."""
         if not (request.content_type or "").startswith("multipart/"):
@@ -1160,6 +1177,11 @@ def create_app(
     app = web.Application(middlewares=[auth, redline_auth], client_max_size=MAX_BODY)
     app.router.add_get("/api/v1/health", health)
     app.router.add_get("/api/v1/inbox/pending", pending)
+    if redline is not None:  # Telegram-бот Ginger: тот же диалог, токен — DELIVERY_TOKEN
+        app.router.add_post("/api/v1/ginger/message", ginger_message)
+        app.router.add_post("/api/v1/ginger/action", redline_action)
+        app.router.add_post("/api/v1/ginger/photo", redline_photo)
+        app.router.add_get("/api/v1/ginger/media/{name}", redline_media)
     app.router.add_get("/api/v1/inbox/wait", inbox_wait)
     app.router.add_get("/api/v1/inbox/attachments/{id}", attachment)
     app.router.add_post("/api/v1/inbox/ack", inbox_ack)

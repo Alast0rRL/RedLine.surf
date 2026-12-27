@@ -1,6 +1,7 @@
 """Приём сообщений, очередь redhead, очистка чата. Без сети."""
 import asyncio
 import sqlite3
+from types import SimpleNamespace
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -9,7 +10,8 @@ from aiogram.types import Chat, Message, PhotoSize, Update, User
 from redhead.inbox import queue as redhead_queue
 
 from ginger.access import AccessMiddleware
-from ginger.bot import command_of, create_dispatcher, moved_reply
+from ginger.bot import create_dispatcher
+from ginger.mari import Mari
 from ginger.cleanup import cleanup_once
 from ginger.db import DatabaseMissing, connect
 from ginger.inbox.service import InboxService, ServiceConfig
@@ -139,28 +141,63 @@ async def test_cleanup_skips_messages_older_than_48h(db, svc, bot):
     assert bot.deleted == [(OWNER, [21])]
 
 
-def test_old_commands_are_not_notes():
-    assert command_of(msg(1, text="/today")) == "/today"
-    assert command_of(msg(2, text="💧 Вода")) == "💧 Вода"
-    assert command_of(msg(3, text="/Sleep 23:00 07:00")) == "/sleep"
-    assert command_of(msg(4, text="/note купить хлеб")) is None
-    assert command_of(msg(5, text="Купить молоко")) is None
-    assert command_of(photo(6, caption="/today")) is None
-    assert "итоги" in moved_reply("/today")
-    assert "Такой команды нет" in moved_reply("/zzz")
+class FakeApi:
+    def __init__(self):
+        self.said = []
+
+    async def message(self, text, if_food=False):
+        self.said.append(text)
+        if if_food and "отпуск" in text:
+            return {"no_food": True, "items": []}
+        return {"items": [{"text": "ок", "actions": None, "image": None}]}
 
 
-async def test_dispatcher_routes_command_away_from_inbox(svc, db, monkeypatch):
-    answers = []
+class SendBot(FakeBot):
+    def __init__(self):
+        super().__init__()
+        self.sent = []
 
-    async def answer(self, text, **kw):
-        answers.append(text)
+    async def send_message(self, chat_id, text, **kw):
+        self.sent.append(text)
 
-    monkeypatch.setattr(Message, "answer", answer)
-    bot = Bot("1:test")
-    dp = create_dispatcher([OWNER], svc)
-    for i, text in enumerate(["/today", "💧 Вода", "просто мысль"], 30):
-        await dp.feed_update(bot, Update(update_id=i, message=msg(i, text=text)))
-    await bot.session.close()
-    assert len(answers) == 2
-    assert ["просто мысль" in n["markdown"] for n in await redhead_queue.list_pending(db, 10)] == [True]
+
+def test_route_mari_or_note():
+    mari = Mari(FakeApi(), Settings(SimpleNamespace(), "UTC"), None)
+    cases = {
+        "/today": "command", "/note купить молоко": None, "📋 Итоги": "button", "итоги": "text",
+        "выпил 300": "text", "250 мл": "text", "норма 2200": "text", "съел банан": "trigger",
+        "гречка 150 г": "ask", "купить молоко": None, "идея про проект\nс переносом 5 шт": None,
+        "город Москва": "text", "https://example.com/a": None,
+    }
+    for i, (text, want) in enumerate(cases.items()):
+        assert mari.route(msg(i + 1, text=text)) == want, text
+    assert mari.route(photo(100)) is None
+    assert mari.route(photo(101, caption="съел это")) == "photo"
+    mari.waiting = "food"
+    assert mari.route(photo(102)) == "photo"
+    assert mari.route(msg(103, text="два яйца")) == "answer"
+
+
+def test_handle_today_and_water(db):
+    api, bot = FakeApi(), SendBot()
+    mari = Mari(api, Settings(db, "UTC"), None)
+
+    async def run():
+        for i, text in enumerate(("/today", "/water 300", "/water", "200"), 1):
+            m = msg(i, text=text)
+            await mari.handle(m, mari.route(m), bot, None)
+
+    asyncio.get_event_loop().run_until_complete(run())
+    assert api.said == ["итоги", "вода 300", "вода 200"]
+
+
+def test_trigger_without_food_becomes_note(db, svc):
+    mari = Mari(FakeApi(), Settings(db, "UTC"), None)
+
+    async def run():
+        m = msg(1, text="хочу в отпуск")
+        await mari.handle(m, mari.route(m), SendBot(), svc)
+        cur = await db.execute("SELECT COUNT(*) FROM tg_updates")
+        return (await cur.fetchone())[0]
+
+    assert asyncio.get_event_loop().run_until_complete(run()) == 1

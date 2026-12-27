@@ -14,6 +14,7 @@ from ginger.cleanup import run_cleanup_loop
 from ginger.db import DatabaseMissing, connect
 from ginger.inbox.media import TelegramDownloader
 from ginger.inbox.service import InboxService, ServiceConfig
+from ginger.mari import COMMANDS, Mari, RedHead
 from ginger.notify import TelegramNotifier
 from ginger.settings_repo import Settings
 
@@ -31,6 +32,8 @@ class Config:
     inbox_rel: str
     default_tz: str
     log_level: str
+    redhead_url: str = "http://127.0.0.1:8765"
+    delivery_token: str = field(default="", repr=False)
 
 
 def load_config(env: dict[str, str]) -> Config:
@@ -63,6 +66,8 @@ def load_config(env: dict[str, str]) -> Config:
         max_download_bytes=max_mb * 1024 * 1024, data_dir=Path(env.get("DATA_DIR") or "/data"),
         inbox_rel=rel.replace("\\", "/").strip("/"), default_tz=tz,
         log_level=env.get("LOG_LEVEL") or "INFO",
+        redhead_url=env.get("REDHEAD_URL") or "http://127.0.0.1:8765",
+        delivery_token=env.get("DELIVERY_TOKEN", "").strip(),
     )
 
 
@@ -71,6 +76,7 @@ async def run(cfg: Config) -> None:
     bot = None
     dp = None
     inbox = None
+    api = mari = None
     tasks: list[asyncio.Task] = []
     try:
         media_dir = cfg.data_dir / "media"
@@ -78,24 +84,31 @@ async def run(cfg: Config) -> None:
         bot = create_bot(cfg.bot_token, cfg.telegram_api_base, cfg.telegram_api_local)
         settings = Settings(db, cfg.default_tz)
         notifier = TelegramNotifier(bot, settings, db)
+        downloader = TelegramDownloader(bot, cfg.max_download_bytes)
         inbox = InboxService(
             db, settings, ServiceConfig(media_dir, cfg.inbox_rel, cfg.max_download_bytes),
-            TelegramDownloader(bot, cfg.max_download_bytes), notifier,
+            downloader, notifier,
         )
-        dp = create_dispatcher(cfg.allowed_user_ids, inbox)
+        if cfg.delivery_token:
+            api = RedHead(cfg.redhead_url, cfg.delivery_token)
+            mari = Mari(api, settings, downloader)
+        else:
+            log.warning("Нет DELIVERY_TOKEN: функции Мари выключены, только заметки")
+        dp = create_dispatcher(cfg.allowed_user_ids, inbox, mari)
         try:
-            # меню Telegram осталось от Мари — в нём команды, которых здесь нет
-            await bot.delete_my_commands()
+            await (bot.set_my_commands(COMMANDS) if mari else bot.delete_my_commands())
         except Exception as exc:  # noqa: BLE001 — меню не критично
-            log.warning("Не удалось убрать меню команд: %s", type(exc).__name__)
+            log.warning("Не удалось обновить меню команд: %s", type(exc).__name__)
         await inbox.recover()
         tasks = [
             asyncio.create_task(inbox.run_retry_loop()),
             asyncio.create_task(run_cleanup_loop(db, notifier)),
         ]
+        if mari:
+            tasks.append(asyncio.create_task(mari.relay_loop(bot, cfg.allowed_user_ids[0])))
         log.info("Бот запущен (long polling)")
         # Сессию закрываем сами: она нужна обработчикам, которые дорабатывают после остановки опроса
-        await dp.start_polling(bot, handle_signals=True, allowed_updates=["message"], close_bot_session=False)
+        await dp.start_polling(bot, handle_signals=True, allowed_updates=["message", "callback_query"], close_bot_session=False)
     finally:
         for task in tasks:
             task.cancel()
@@ -107,6 +120,8 @@ async def run(cfg: Config) -> None:
             await asyncio.wait(in_flight, timeout=15)
         if inbox:
             await inbox.albums.flush()
+        if api:
+            await api.close()
         if bot:
             await bot.session.close()
         await db.close()

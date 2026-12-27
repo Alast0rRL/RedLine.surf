@@ -126,17 +126,17 @@ class RedlineDialog:
         self._last_meal_id: int | None = None
 
     # ------------------------------------------------------------------ текст
-    async def reply(self, text: str) -> Reply:
+    async def reply(self, text: str, require_food: bool = False) -> Reply:
         """Разобрать текст и вернуть ответ (никогда не бросает исключение наружу)."""
         changes = self.food.db.total_changes
         try:
-            return await self._reply(text)
+            return await self._reply(text, require_food)
         except Exception:  # noqa: BLE001 — ответить владельцу понятным текстом, а не 500
             log.exception("Redline dialog: ошибка разбора сообщения")
             return Reply("Не получилось: внутренняя ошибка, попробуйте ещё раз.",
                          failed=self.food.db.total_changes == changes)
 
-    async def _reply(self, text: str) -> Reply:
+    async def _reply(self, text: str, require_food: bool = False) -> Reply:
         raw = text.strip()
         low = raw.casefold()
 
@@ -152,6 +152,9 @@ class RedlineDialog:
             summary = await self.food.summary(await self.food.today())
             return Reply(food_texts.today_text(summary, bool(await self.food.day_entries(summary.day))))
 
+        if low.startswith("/today "):
+            return await self._day(low.split(maxsplit=1)[1])
+
         if low in {"отмена", "отменить", "удали", "удалить"}:
             return await self._cancel()
 
@@ -166,7 +169,20 @@ class RedlineDialog:
         if ml is not None:
             return await self._water(ml)
 
-        return await self._meal(raw)
+        return await self._meal(raw, require_food)
+
+    async def _day(self, arg: str) -> Reply:
+        """«/today вчера», «/today 31.10.2026» — итоги другого дня."""
+        day = await self.food.today()
+        if arg == "вчера":
+            day -= timedelta(days=1)
+        else:
+            try:
+                day = parse_date_ru(arg)
+            except ValueError:
+                return Reply("Дата — в виде ДД.ММ.ГГГГ, например /today 31.10.2026, или /today вчера.")
+        summary = await self.food.summary(day)
+        return Reply(food_texts.today_text(summary, bool(await self.food.day_entries(day))))
 
     async def _cancel(self) -> Reply:
         if self._last_meal_id is None:
@@ -205,8 +221,8 @@ class RedlineDialog:
             except Exception:  # noqa: BLE001 — вода уже записана, напоминание вторично
                 log.exception("Redline dialog: ошибка закрытия напоминаний о воде")
 
-    async def _meal(self, text: str) -> Reply:
-        meal = await self.food.create_meal(self.chat_id, text, after_meal=True, require_food=False)
+    async def _meal(self, text: str, require_food: bool = False) -> Reply:
+        meal = await self.food.create_meal(self.chat_id, text, after_meal=True, require_food=require_food)
         if meal is None:
             return Reply(NO_FOOD_TEXT, failed=True)
         self._last_meal_id = meal.id

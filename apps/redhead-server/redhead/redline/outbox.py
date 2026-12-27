@@ -15,6 +15,7 @@ log = logging.getLogger(__name__)
 
 # Какой раздел экрана RedHead открыть по нажатию на уведомление (решение владельца 09.12.2026).
 # Напоминание о воде и проверки вахты (вода/цинк/еда) передают section сами; остальное без раздела — главный экран.
+TELEGRAM_KINDS = ("reminder", "vahta", "plan", "food")
 SECTION_BY_KIND = {"monitor": "monitor", "food": "food"}
 
 
@@ -58,6 +59,11 @@ class Outbox:
         """
         if self._redline is None:
             return False
+        if kind in TELEGRAM_KINDS and await self.settings.get("tg_reminders") == "on":
+            # Владелец переключил напоминания в Telegram: в ленту пишем, push не шлём,
+            # чтобы не приходило дважды. Отправит Ginger.
+            await self._redline.record(kind, text, actions=actions, image=image)
+            return True
         try:
             await self._redline.notify(kind, text, section or SECTION_BY_KIND.get(kind),
                                        actions=actions, image=image,
