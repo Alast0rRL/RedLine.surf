@@ -97,6 +97,9 @@ export function CallOverlay() {
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const audioHostRef = useRef<HTMLDivElement>(null);
+  const screenVideoRef = useRef<HTMLVideoElement>(null);
+  const screenAttachment = useRef<Attachment | null>(null);
+  const [hasScreen, setHasScreen] = useState(false);
   const audioElements = useRef(new Map<string, HTMLAudioElement>());
   const audioTracks = useRef(new Map<string, Attachable>());
   const remoteAttachment = useRef<Attachment | null>(null);
@@ -118,6 +121,7 @@ export function CallOverlay() {
     }
     detachAttachment(remoteAttachment.current);
     detachAttachment(localAttachment.current);
+    detachAttachment(screenAttachment.current);
     remoteAttachment.current = null;
     localAttachment.current = null;
   }, []);
@@ -184,6 +188,19 @@ export function CallOverlay() {
       }
     }
 
+    // экран собеседника (звонок с домашнего компьютера)
+    let screenTrack: Track | undefined;
+    let screenPublication: { isMuted: boolean } | undefined;
+    for (const participant of room.remoteParticipants.values()) {
+      const screen = participant.getTrackPublication(Track.Source.ScreenShare);
+      if (screen?.videoTrack && hasLiveVideo(screen, screen.videoTrack)) {
+        screenTrack = screen.videoTrack;
+        screenPublication = screen;
+      }
+    }
+    setHasScreen(hasLiveVideo(screenPublication, screenTrack)
+      && syncVideo(screenAttachment, screenVideoRef.current, screenTrack ?? null));
+
     for (const sid of [...audioElements.current.keys()]) {
       if (!liveAudio.has(sid)) detachAudio(audioElements.current, audioTracks.current, sid);
     }
@@ -214,10 +231,11 @@ export function CallOverlay() {
   const kiosk = getAutoAnswerList().length > 0;
 
   return (
-    <div className={`call${kiosk ? ' call--kiosk' : ''}`} role="dialog" aria-modal="true" aria-label="Звонок">
+    <div className={`call${kiosk ? ' call--kiosk' : ''}${hasScreen ? ' call--screen' : ''}`} role="dialog" aria-modal="true" aria-label="Звонок">
       <div className="call__stage">
         <video ref={remoteVideoRef} className={`call__remote${hasRemoteVideo ? '' : ' is-hidden'}`} autoPlay playsInline />
-        {!hasRemoteVideo && (
+        <video ref={screenVideoRef} className={`call__screen${hasScreen ? '' : ' is-hidden'}`} autoPlay playsInline muted />
+        {!hasRemoteVideo && !hasScreen && (
           <div className="call__avatar">
             <Avatar client={client} name={name} seed={state.peerId ?? state.roomId ?? name} size="xl" round />
           </div>

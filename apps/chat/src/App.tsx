@@ -222,6 +222,7 @@ function AppContent() {
   // Домашний экран: ссылка вида #/call/@user:server открывает ЛС и сразу начинает видеозвонок.
   const callRouteHandled = useRef<string | null>(null);
   useEffect(() => {
+    if (route.name !== 'call') callRouteHandled.current = null; // повторное нажатие кнопки снова звонит
     if (status !== 'ready' || !client || route.name !== 'call') return;
     if (callRouteHandled.current === route.userId) return;
     callRouteHandled.current = route.userId;

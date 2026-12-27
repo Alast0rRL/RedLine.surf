@@ -363,6 +363,8 @@ function readBody(req, limit) {
 async function proxyRedhead(req, res, pathname) {
   const isDash = pathname === '/api/redhead/dashboard';
   const isFood = pathname === '/api/redhead/food';
+  // Кнопки активного напоминания («Выпил 250 мл», «Пропустить», «Тише до конца дня») — только эти действия
+  const isAction = pathname === '/api/redhead/action';
   const method = isDash ? 'GET' : 'POST';
   if (req.method !== method && !(isDash && req.method === 'HEAD')) {
     res.writeHead(405, { Allow: method }); res.end(); return;
@@ -382,7 +384,11 @@ async function proxyRedhead(req, res, pathname) {
     try { raw = await readBody(req, 4096); } catch { sendJson(res, 413, { error: 'слишком большой запрос' }); return; }
     let parsed;
     try { parsed = JSON.parse(raw); } catch { sendJson(res, 400, { error: 'неверный JSON' }); return; }
-    if (isFood) {
+    if (isAction) {
+      const a = typeof (parsed && parsed.action) === 'string' ? parsed.action : '';
+      if (!/^(vn:(drink|skip):\d{1,9}|mu:day)$/.test(a)) { sendJson(res, 400, { error: 'action: не из напоминания' }); return; }
+      body = JSON.stringify({ item_id: 0, action: a });
+    } else if (isFood) {
       // Еда с Главной — тем же путём, что сообщение в чате RedHead: она разбирает текст и считает калории
       const t = typeof (parsed && parsed.text) === 'string' ? parsed.text.trim() : '';
       if (t.length < 2 || t.length > 300) { sendJson(res, 400, { error: 'text: от 2 до 300 символов' }); return; }
@@ -395,7 +401,7 @@ async function proxyRedhead(req, res, pathname) {
   }
 
   try {
-    const r = await fetch(REDHEAD_URL + (isDash ? '/api/v1/redline/dashboard' : isFood ? '/api/v1/redline/message' : '/api/v1/redline/water'), {
+    const r = await fetch(REDHEAD_URL + (isDash ? '/api/v1/redline/dashboard' : isAction ? '/api/v1/redline/action' : isFood ? '/api/v1/redline/message' : '/api/v1/redline/water'), {
       method: isDash ? 'GET' : 'POST',
       headers: isDash ? { [REDHEAD_USER_HEADER]: user } : { [REDHEAD_USER_HEADER]: user, 'Content-Type': 'application/json' },
       body,
@@ -407,6 +413,27 @@ async function proxyRedhead(req, res, pathname) {
   } catch {
     sendJson(res, 502, { error: 'RedHead недоступна' });
   }
+}
+
+// ---------- Выключение домашнего сервера (deploy/home-power) ----------
+// Только владелец и только одно действие: создать файл-запрос; выключает хост systemd-юнит redline-power.path.
+const POWER_DIR = process.env.POWER_DIR || '/var/lib/redline-power';
+async function handlePowerShutdown(req, res) {
+  if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end(); return; }
+  if (String(req.headers['remote-user'] || '').trim() !== OWNER_USER) { sendJson(res, 403, { error: 'только для владельца' }); return; }
+  const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  if (req.headers['x-home'] !== '1' || ct !== 'application/json') { sendJson(res, 403, { error: 'запрещено' }); return; }
+  let parsed;
+  try { parsed = JSON.parse(await readBody(req, 256)); } catch { sendJson(res, 400, { error: 'неверный запрос' }); return; }
+  if (!parsed || parsed.confirm !== 'выключить') { sendJson(res, 400, { error: 'нужно подтверждение' }); return; }
+  try {
+    fs.accessSync(POWER_DIR, fs.constants.W_OK);
+    fs.writeFileSync(path.join(POWER_DIR, 'shutdown'), new Date().toISOString() + '\n');
+  } catch {
+    sendJson(res, 503, { error: 'выключение не настроено на сервере' }); return;
+  }
+  console.log('[power] запрос на выключение от', OWNER_USER);
+  sendJson(res, 202, { ok: true });
 }
 
 async function handleTvScreen(req, res, pathname) {
@@ -1109,7 +1136,7 @@ function handleScreen(req, res) {
 
 const server = http.createServer((req, res) => {
   const pathname = new URL(req.url, 'http://x').pathname;
-  if (pathname === '/api/redhead/dashboard' || pathname === '/api/redhead/water' || pathname === '/api/redhead/food') {
+  if (pathname === '/api/redhead/dashboard' || pathname === '/api/redhead/water' || pathname === '/api/redhead/food' || pathname === '/api/redhead/action') {
     proxyRedhead(req, res, pathname);
     return;
   }
@@ -1128,6 +1155,10 @@ const server = http.createServer((req, res) => {
   }
   if (pathname === '/api/camera' || pathname.startsWith('/api/camera/')) {
     handleCamera(req, res, pathname);
+    return;
+  }
+  if (pathname === '/api/power/shutdown') {
+    handlePowerShutdown(req, res);
     return;
   }
   if (pathname === '/api/tvscreen/start' || pathname === '/api/tvscreen/session' || pathname === '/api/tvscreen/stop') {

@@ -206,11 +206,15 @@ function mkDot(ok) {
   return d;
 }
 
-function setSummary(key, ok, text) {
+// Строка таблицы «Мониторинг» на главной: точка и название | состояние | число (пинг или «N из M»).
+// Сбой — строка выделена и поднимается наверх (CSS order).
+function setSummary(key, ok, state, value) {
   const li = document.querySelector('[data-sum="' + key + '"]');
   if (!li) return;
   li.querySelector('.home-status__dot').style.background = ok ? OK_COLOR : BAD_COLOR;
-  li.querySelector('.home-status__text').textContent = text;
+  li.querySelector('.home-status__state').textContent = state;
+  li.querySelector('.home-status__value').textContent = value || '—';
+  li.classList.toggle('is-bad', !ok);
 }
 
 function renderList(ul, rows) {
@@ -307,14 +311,22 @@ function renderMonitor(d) {
   const srvSummary = (k) => {
     const x = s[k] || {};
     const ok = !!x.ok;
-    setSummary(k, ok, (ok ? 'онлайн' : 'недоступен') + (x.ms != null ? ' · ' + x.ms + ' мс' : ''));
+    setSummary(k, ok, ok ? 'онлайн' : 'недоступен', x.ms != null ? x.ms + ' мс' : '—');
   };
   srvSummary('fornex');
   srvSummary('relay');
   const v = s.vpn || {};
-  setSummary('vpn', v.up === v.total, v.up + ' из ' + v.total);
+  setSummary('vpn', v.up === v.total, v.up === v.total ? 'работает' : 'сбой', v.up + ' из ' + v.total);
   const st = s.sites || {};
-  setSummary('sites', st.up === st.total, st.up + ' из ' + st.total);
+  setSummary('sites', st.up === st.total, st.up === st.total ? 'работают' : 'сбой', st.up + ' из ' + st.total);
+  // сбойные строки — наверх, остальные в обычном порядке
+  const sumList = document.querySelector('.home-status--table');
+  if (sumList) {
+    const ORDER = ['fornex', 'relay', 'vpn', 'sites'];
+    const rows = [...sumList.children].sort((a, b) =>
+      (b.classList.contains('is-bad') - a.classList.contains('is-bad')) || (ORDER.indexOf(a.dataset.sum) - ORDER.indexOf(b.dataset.sum)));
+    if (rows.some((r, i) => sumList.children[i] !== r)) sumList.replaceChildren(...rows);
+  }
 
   // Сводка мониторинга
   const failed = checks.filter((c) => !c.ok);
@@ -485,6 +497,14 @@ function smartHumWord(h) {
   return 'норма';
 }
 
+function smartTempWord(t) {
+  const n = Number(t);
+  if (!Number.isFinite(n)) return '';
+  if (n < 19) return 'прохладно';
+  if (n > 26) return 'жарко';
+  return 'норма';
+}
+
 function renderSmartClimate(climate) {
   const tempEl = document.getElementById('smartTemp');
   const humEl = document.getElementById('smartHum');
@@ -496,10 +516,14 @@ function renderSmartClimate(climate) {
   humEl.textContent = hasHum ? (Math.round(Number(climate.hum)) + '%') : 'нет данных';
   tempEl.classList.toggle('is-muted', !hasTemp);
   humEl.classList.toggle('is-muted', !hasHum);
-  if (noteEl) {
-    noteEl.textContent = hasHum ? smartHumWord(climate.hum) : (hasTemp ? '' : 'нет данных');
-    noteEl.classList.toggle('is-muted', !hasHum);
-  }
+  // у обоих показателей одинаково: число, подпись и оценка
+  const setNote = (el, has, word) => {
+    if (!el) return;
+    el.textContent = has ? word : 'нет данных';
+    el.dataset.level = has ? (word === 'норма' ? 'ok' : 'warn') : 'none';
+  };
+  setNote(noteEl, hasHum, hasHum ? smartHumWord(climate.hum) : '');
+  setNote(document.getElementById('smartTempNote'), hasTemp, hasTemp ? smartTempWord(climate.temp) : '');
 }
 
 function groupSmartDevices(devices) {
@@ -918,32 +942,49 @@ function renderSmartDevices(devices) {
   });
 }
 
-// Кнопки сценариев Яндекса; пустой список — блока нет
+// Сценарии Яндекса — отдельный блок с плитками-кнопками; пустой список — блока нет
+const SCEN_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg>';
 function renderSmartScenarios(list) {
   const box = document.getElementById('smartScenarios');
+  const block = document.getElementById('smartScenBlock');
   if (!box || box.querySelector('.is-busy')) return;
-  box.hidden = !list.length;
+  if (block) block.hidden = !list.length;
   box.replaceChildren(...list.map((sc) => {
-    const b = mkEl('button', sc.name, 'rl-btn rl-btn--sm');
+    const b = mkEl('button', null, 'home-scen');
     b.type = 'button';
+    const icon = mkEl('span', null, 'home-scen__icon');
+    icon.innerHTML = SCEN_ICON;
+    const text = mkEl('span', null, 'home-scen__text');
+    const name = mkEl('span', sc.name, 'home-scen__name');
     // выключенный в Яндексе сам не срабатывает, но вручную запустить можно
-    if (sc.off) { b.classList.add('is-off'); b.title = 'В Яндексе автозапуск выключен'; }
+    const idle = sc.off ? 'автозапуск выключен' : 'запустить';
+    const state = mkEl('span', idle, 'home-scen__state');
+    text.append(name, state);
+    b.append(icon, text);
+    if (sc.off) b.classList.add('is-off');
+    b.title = 'Запустить сценарий «' + sc.name + '»';
+    const say = (t, cls) => {
+      state.textContent = t;
+      b.classList.remove('is-done', 'is-fail');
+      if (cls) b.classList.add(cls);
+    };
     b.addEventListener('click', async () => {
       if (b.classList.contains('is-busy')) return;
       b.classList.add('is-busy');
       b.disabled = true;
+      say('запускаю…');
       try {
         const res = await fetch('/api/smart/scenario', {
           method: 'POST',
           headers: { 'X-Home': '1', 'Content-Type': 'application/json' },
           body: JSON.stringify({ id: sc.id }),
         });
-        b.textContent = res.ok ? 'Запущено' : 'Не получилось';
+        say(res.ok ? 'запущен' : 'не получилось', res.ok ? 'is-done' : 'is-fail');
         if (res.ok) setTimeout(() => loadSmart(true), 3000);
       } catch {
-        b.textContent = 'Нет связи';
+        say('нет связи', 'is-fail');
       }
-      setTimeout(() => { b.textContent = sc.name; b.disabled = false; b.classList.remove('is-busy'); }, 2500);
+      setTimeout(() => { say(idle); b.disabled = false; b.classList.remove('is-busy'); }, 2500);
     });
     return b;
   }));
@@ -1100,21 +1141,21 @@ function rhShowError(text) {
   const err = document.getElementById('rhErr');
   err.textContent = text || '';
   err.hidden = !text;
-  if (text) document.getElementById('rhBody').hidden = true;
-  if (text) document.getElementById('rhPhrase').hidden = true;
+  if (text) {
+    document.getElementById('rhBody').hidden = true;
+    document.getElementById('rhAlert').hidden = true;
+  }
 }
 
-function rhRenderWater(w) {
-  if (!w) return;
-  const goal = w.goal_ml || 0;
-  const pct = goal > 0 ? Math.min(100, Math.round((w.ml / goal) * 100)) : 0;
-  document.getElementById('rhWaterBar').style.width = pct + '%';
-  document.getElementById('rhWaterText').textContent = rhLiters(w.ml) + ' из ' + rhLiters(goal) + ' л';
+let rhAlertActive = false;
+let rhLastNext = null;
+
+function rhSetNext() {
+  // время следующего напоминания — только когда сейчас ничего не горит
   const next = document.getElementById('rhWaterNext');
-  const t = w.next_at ? new Date(w.next_at) : null;
-  if (t && !isNaN(t)) {
-    next.textContent = 'следующее напоминание ' +
-      t.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', hour12: false });
+  const t = rhLastNext ? new Date(rhLastNext) : null;
+  if (!rhAlertActive && t && !isNaN(t)) {
+    next.textContent = 'напомню в ' + t.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', hour12: false });
     next.hidden = false;
   } else {
     next.textContent = '';
@@ -1122,28 +1163,76 @@ function rhRenderWater(w) {
   }
 }
 
+function rhRenderWater(w) {
+  if (!w) return;
+  const goal = w.goal_ml || 0;
+  const pct = goal > 0 ? Math.min(100, Math.round((w.ml / goal) * 100)) : 0;
+  document.getElementById('rhWaterBar').style.width = pct + '%';
+  document.getElementById('rhWaterBar').parentElement.classList.toggle('is-done', goal > 0 && w.ml >= goal);
+  document.getElementById('rhWaterNum').textContent = rhLiters(w.ml);
+  document.getElementById('rhWaterGoal').textContent = goal > 0 ? ' из ' + rhLiters(goal) + ' л' : ' л';
+  rhLastNext = w.next_at || null;
+  rhSetNext();
+}
+
 function rhRenderFood(f) {
   const wrap = document.getElementById('rhFoodWrap');
-  const text = document.getElementById('rhFoodText');
-  if (!f) { wrap.hidden = true; text.textContent = ''; return; }
+  const num = document.getElementById('rhFoodNum');
+  const goalEl = document.getElementById('rhFoodGoal');
+  if (!f) { wrap.hidden = true; num.textContent = '—'; goalEl.textContent = ''; return; }
   const kcal = Math.round(f.kcal || 0);
+  num.textContent = String(kcal);
   if (f.kcal_goal) {
     wrap.hidden = false;
     document.getElementById('rhFoodBar').style.width = Math.min(100, Math.round((kcal / f.kcal_goal) * 100)) + '%';
-    text.textContent = kcal + ' из ' + f.kcal_goal + ' ккал';
+    wrap.classList.toggle('is-done', kcal >= f.kcal_goal);
+    goalEl.textContent = ' из ' + f.kcal_goal + ' ккал';
   } else {
     wrap.hidden = true;
-    text.textContent = kcal + ' ккал';
+    goalEl.textContent = ' ккал';
   }
+}
+
+// Активное напоминание RedHead (vahta_due): текст и его же кнопки. Home пропускает только эти действия.
+const RH_ALLOWED = /^(vn:(drink|skip):\d{1,9}|mu:day)$/;
+function rhRenderAlert(due) {
+  const box = document.getElementById('rhAlert');
+  const acts = (due && Array.isArray(due.actions) ? due.actions : []).filter((x) => x && RH_ALLOWED.test(x.action || ''));
+  rhAlertActive = !!(due && due.text);
+  box.hidden = !rhAlertActive;
+  box.classList.toggle('is-water', !!due && due.kind === 'water');
+  document.getElementById('rhAlertText').textContent = rhAlertActive ? String(due.text).replace(/^\p{Extended_Pictographic}\s*/u, '') : '';
+  const holder = document.getElementById('rhAlertActions');
+  holder.replaceChildren(...acts.map((x, i) => {
+    const b = mkEl('button', String(x.label || '').replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, ''), 'rl-btn rl-btn--sm ' + (i === 0 ? 'rl-btn--primary' : 'rl-btn--ghost'));
+    b.type = 'button';
+    b.addEventListener('click', () => rhDoAction(x.action, b));
+    return b;
+  }));
+  rhSetNext();
+}
+
+async function rhDoAction(action, btn) {
+  const all = [...document.querySelectorAll('#rhAlertActions button')];
+  all.forEach((x) => { x.disabled = true; });
+  btn.classList.add('is-busy');
+  try {
+    const res = await fetch('/api/redhead/action', {
+      method: 'POST',
+      headers: { 'X-Home': '1', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action }),
+    });
+    if (res.status === 401) { rhShowError(RH_ERR_AUTH); return; }
+    // 409 — напоминание уже закрыто в чате: просто обновляем
+  } catch {
+    // сеть: обновим ниже, кнопки вернутся
+  }
+  await updateRedhead();
+  all.forEach((x) => { x.disabled = false; });
 }
 
 function rhRender(d) {
   rhShowError('');
-  const phrase = document.getElementById('rhPhrase');
-  phrase.textContent = d.phrase || '';
-  phrase.hidden = !d.phrase;
-  rhRenderWater(d.water);
-  rhRenderFood(d.food);
   const c = document.getElementById('rhCounter');
   // Даты нет (в календаре нет следующей вахты или он недоступен) — строку не показываем, без «null дн.»
   if (d.counter && d.counter.label && Number.isFinite(d.counter.days)) {
@@ -1152,9 +1241,9 @@ function rhRender(d) {
   } else {
     c.hidden = true;
   }
-  const v = document.getElementById('rhVahta');
-  v.textContent = (d.vahta_due && d.vahta_due.text) || '';
-  v.hidden = !v.textContent;
+  rhRenderAlert(d.vahta_due || null);
+  rhRenderWater(d.water);
+  rhRenderFood(d.food);
   document.getElementById('rhBody').hidden = false;
 }
 
@@ -1930,12 +2019,14 @@ function initCamera() {
   }
 }
 
-// С аккаунта самого экрана дома (home) звонить домой и смотреть его экран бессмысленно — кнопки прячем
+// С аккаунта самого экрана дома (home) звонить домой и смотреть его экран бессмысленно — кнопки прячем,
+// а вместо них показываем «Позвонить Максу»
 async function hideSelfButtons() {
   try {
     const me = await (await fetch('/api/me', { cache: 'no-store' })).json();
     if (me && me.user === 'home') {
       for (const el of document.querySelectorAll('.home-call-cta, .home-call-btn, .home-screen-cta')) el.hidden = true;
+      for (const el of document.querySelectorAll('.home-call-max')) el.hidden = false;
     }
   } catch {}
 }
@@ -2002,3 +2093,41 @@ document.addEventListener('DOMContentLoaded', () => {
     btn.disabled = false;
   });
 })();
+
+// ===== Выключение домашнего сервера (только владелец; кнопка на вкладке «Мониторинг») =====
+function initPower() {
+  const btn = document.getElementById('powerBtn');
+  const dlg = document.getElementById('powerDialog');
+  if (!btn || !dlg) return;
+  const ok = document.getElementById('powerConfirm');
+  const cancel = document.getElementById('powerCancel');
+  const msg = document.getElementById('powerMsg');
+  btn.addEventListener('click', () => {
+    msg.textContent = ''; msg.className = 'home-power__msg';
+    ok.disabled = false; ok.style.display = ''; cancel.textContent = 'Отмена';
+    dlg.showModal();
+    cancel.focus(); // по умолчанию — «Отмена», случайный Enter ничего не выключит
+  });
+  cancel.addEventListener('click', () => dlg.close());
+  ok.addEventListener('click', async () => {
+    ok.disabled = true;
+    msg.className = 'home-power__msg'; msg.textContent = 'Отправляю…';
+    try {
+      const res = await fetch('/api/power/shutdown', {
+        method: 'POST',
+        headers: { 'X-Home': '1', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: 'выключить' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'ошибка ' + res.status);
+      msg.classList.add('is-ok');
+      msg.textContent = 'Сервер выключается. Через минуту сайты перестанут открываться.';
+      ok.style.display = 'none'; cancel.textContent = 'Закрыть';
+    } catch (e) {
+      msg.classList.add('is-err');
+      msg.textContent = 'Не получилось: ' + (e.message || 'нет связи');
+      ok.disabled = false;
+    }
+  });
+}
+initPower();
