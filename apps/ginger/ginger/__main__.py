@@ -83,6 +83,11 @@ async def run(cfg: Config) -> None:
             TelegramDownloader(bot, cfg.max_download_bytes), notifier,
         )
         dp = create_dispatcher(cfg.allowed_user_ids, inbox)
+        try:
+            # меню Telegram осталось от Мари — в нём команды, которых здесь нет
+            await bot.delete_my_commands()
+        except Exception as exc:  # noqa: BLE001 — меню не критично
+            log.warning("Не удалось убрать меню команд: %s", type(exc).__name__)
         await inbox.recover()
         tasks = [
             asyncio.create_task(inbox.run_retry_loop()),

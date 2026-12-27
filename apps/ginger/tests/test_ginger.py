@@ -4,10 +4,12 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from aiogram.types import Chat, Message, PhotoSize, User
+from aiogram import Bot
+from aiogram.types import Chat, Message, PhotoSize, Update, User
 from redhead.inbox import queue as redhead_queue
 
 from ginger.access import AccessMiddleware
+from ginger.bot import command_of, create_dispatcher, moved_reply
 from ginger.cleanup import cleanup_once
 from ginger.db import DatabaseMissing, connect
 from ginger.inbox.service import InboxService, ServiceConfig
@@ -135,3 +137,30 @@ async def test_cleanup_skips_messages_older_than_48h(db, svc, bot):
     await redhead_queue.ack(db, [i["id"] for i in await redhead_queue.list_pending(db, 10)])
     await cleanup_once(db, svc.notifier, set())
     assert bot.deleted == [(OWNER, [21])]
+
+
+def test_old_commands_are_not_notes():
+    assert command_of(msg(1, text="/today")) == "/today"
+    assert command_of(msg(2, text="💧 Вода")) == "💧 Вода"
+    assert command_of(msg(3, text="/Sleep 23:00 07:00")) == "/sleep"
+    assert command_of(msg(4, text="/note купить хлеб")) is None
+    assert command_of(msg(5, text="Купить молоко")) is None
+    assert command_of(photo(6, caption="/today")) is None
+    assert "итоги" in moved_reply("/today")
+    assert "Такой команды нет" in moved_reply("/zzz")
+
+
+async def test_dispatcher_routes_command_away_from_inbox(svc, db, monkeypatch):
+    answers = []
+
+    async def answer(self, text, **kw):
+        answers.append(text)
+
+    monkeypatch.setattr(Message, "answer", answer)
+    bot = Bot("1:test")
+    dp = create_dispatcher([OWNER], svc)
+    for i, text in enumerate(["/today", "💧 Вода", "просто мысль"], 30):
+        await dp.feed_update(bot, Update(update_id=i, message=msg(i, text=text)))
+    await bot.session.close()
+    assert len(answers) == 2
+    assert ["просто мысль" in n["markdown"] for n in await redhead_queue.list_pending(db, 10)] == [True]
