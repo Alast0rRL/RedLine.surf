@@ -1718,8 +1718,14 @@ rl-red-lines {
 .home-rh .home-food__btn { flex: none; width: 34px; height: 34px; padding: 0; box-shadow: none; }
 .home-rh .home-food__msg:empty { display: none; }
 
-/* невысокий экран (1366×768): компактнее, чтобы блоки не обрезались */
-@media (min-width: 1100px) and (max-height: 900px) {
+/* Высота виджета задаётся сеткой главной, а не окном браузера: компактность выбираем по высоте самой карточки
+   (container query), а не по высоте экрана — иначе на ноутбуке с вкладками и панелями браузера блоки обрезались. */
+@media (min-width: 1100px) {
+  .home-panel[data-panel="main"] > .home-card--span { container: rh / size; }
+  /* если и в самом плотном виде не влезло — прокрутка внутри виджета, а не обрезанный низ */
+  .home-card--span .home-rh { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+}
+@container rh (max-height: 279px) {
   .home-rh { gap: 8px; }
   .home-rh-alert { padding: 4px 6px 4px 10px; }
   .home-rh-alert__text { font-size: 13px; }
@@ -1735,7 +1741,7 @@ rl-red-lines {
 .home-card--span .home-rh #rhWaterNext:not([hidden]) { display: inline; }
 .home-card--span .home-rh .home-food__input, .home-card--span .home-rh .home-food__btn { height: 34px; }
 .home-card--span .home-rh .home-food__btn { width: 34px; }
-@media (min-width: 1100px) and (max-height: 900px) {
+@container rh (max-height: 279px) {
   .home-card--span .home-rh #rhWaterBtn { padding: 4px 10px; min-height: 28px; font-size: 11px; }
   .home-card--span .home-rh .home-food__input, .home-card--span .home-rh .home-food__btn { height: 30px; }
   .home-card--span .home-rh .home-food__btn { width: 30px; }
@@ -1743,14 +1749,14 @@ rl-red-lines {
 .home-rh .rl-btn--primary, .home-rh .rl-btn--primary:hover { box-shadow: none; }
 /* блоки занимают всю высоту карточки: без пустоты снизу, действие прижато к низу блока */
 .home-rh__body { flex: 1; align-content: stretch; }
-@media (min-width: 1100px) and (min-height: 901px) {
+@container rh (min-height: 280px) {
   .home-rh-block { justify-content: flex-start; padding: 14px 16px; gap: 10px; }
   .home-rh-block__num b { font-size: 40px; }
   .home-rh-bar { height: 10px; }
 }
 .home-rh .home-food.home-rh-block__act { margin-top: auto; }
 /* невысокий экран: напоминание в одну строку, блоки плотнее — карточка не обрезается */
-@media (min-width: 1100px) and (max-height: 900px) {
+@container rh (max-height: 279px) {
   .home-rh-alert { flex-wrap: nowrap; gap: 6px; }
   .home-rh-alert__text { flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .home-rh-alert__actions { flex-wrap: nowrap; gap: 4px; }
@@ -1760,7 +1766,7 @@ rl-red-lines {
   .home-rh-block { gap: 5px; padding: 7px 10px; }
   .home-card--span .home-card__head { margin-bottom: 6px; }
 }
-@media (min-width: 1100px) and (max-height: 900px) {
+@container rh (max-height: 239px) {
   .home-rh-alert__actions .rl-btn:nth-child(n+2) { display: none; }
   .home-rh-alert__text { font-size: 12px; }
   .home-rh-block__num { font-size: 11px; gap: 3px; }
@@ -1784,3 +1790,51 @@ rl-red-lines {
 .home-power__msg { font-weight: 700; }
 .home-power__msg.is-ok { color: #16a34a; }
 .home-power__msg.is-err { color: var(--rl-color-accent); }
+
+/* «Проекты» на ПК — плитки в строку (значок слева от названия): карточка ниже, и RedHead над ней хватает высоты
+   на ноутбуке, где окно браузера ниже 1080 из-за вкладок и панелей */
+@media (min-width: 1100px) {
+  .home-card--apps .home-apps { align-content: start; }
+  .home-card--apps .home-app { height: auto; min-height: 52px; flex-direction: row; justify-content: center; gap: 10px; padding: 8px 12px; }
+  .home-card--apps .home-app__icon { width: 34px; height: 34px; flex: none; }
+  .home-card--apps .home-card__head { margin-bottom: 10px; }
+}
+/* совсем низкая карточка: блок в одну строку — число и действие, без полосы.
+   С напоминанием сверху места меньше — включается раньше. */
+@container rh (max-height: 179px) {
+  .home-rh:has(> .home-rh-alert:not([hidden])) { gap: 6px; }
+  .home-rh:has(> .home-rh-alert:not([hidden])) .home-rh-alert { padding: 2px 4px 2px 10px; min-height: 0; }
+  .home-rh:has(> .home-rh-alert:not([hidden])) .home-rh-block { flex-direction: row; align-items: center; gap: 8px; padding: 5px 8px; }
+  .home-rh:has(> .home-rh-alert:not([hidden])) .home-rh-block__num { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .home-rh:has(> .home-rh-alert:not([hidden])) .home-rh-bar { display: none !important; }
+  .home-rh:has(> .home-rh-alert:not([hidden])) .home-rh-block__act { margin-top: 0 !important; flex: 0 1 auto; flex-wrap: nowrap; }
+  .home-rh:has(> .home-rh-alert:not([hidden])) .home-food.home-rh-block__act { flex: 1 1 60%; }
+  .home-rh:has(> .home-rh-alert:not([hidden])) #rhWaterBtn span { display: none; }
+  .home-rh:has(> .home-rh-alert:not([hidden])) #rhWaterBtn { padding: 3px 7px; }
+  .home-rh:has(> .home-rh-alert:not([hidden])) .home-food__input { min-width: 56px; }
+  .home-rh:has(> .home-rh-alert:not([hidden])) .home-rh-block:has(.home-food) .home-rh-block__num { flex: 0 1 auto; }
+  .home-rh:has(> .home-rh-alert:not([hidden])) #rhFoodGoal { display: none; }
+  .home-rh:has(> .home-rh-alert:not([hidden])) .home-rh-block:has(.home-food) .home-rh-block__num::after { content: " ккал"; font-size: 11px; }
+}
+@container rh (max-height: 119px) {
+  .home-rh { gap: 6px; }
+  .home-rh-alert { padding: 2px 4px 2px 10px; min-height: 0; }
+  .home-rh-block { flex-direction: row; align-items: center; gap: 8px; padding: 5px 8px; }
+  .home-rh-block__num { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .home-rh-bar { display: none !important; }
+  .home-rh-block__act { margin-top: 0 !important; flex: 0 1 auto; flex-wrap: nowrap; }
+  .home-rh .home-food.home-rh-block__act { flex: 1 1 60%; }
+  .home-card--span .home-rh #rhWaterBtn span { display: none; }
+  .home-card--span .home-rh #rhWaterBtn { padding: 3px 7px; }
+  .home-rh .home-food__input { min-width: 56px; }
+  .home-rh-block:has(.home-food) .home-rh-block__num { flex: 0 1 auto; }
+  .home-rh #rhFoodGoal { display: none; }
+  .home-rh-block:has(.home-food) .home-rh-block__num::after { content: " ккал"; font-size: 11px; }
+}
+.home-card--span .home-rh { overflow-x: hidden; }
+/* без напоминания в невысокой карточке места хватает на крупные цифры и подписи */
+@container rh (min-height: 135px) and (max-height: 279px) {
+  .home-rh:not(:has(> .home-rh-alert:not([hidden]))) .home-rh-block__num b { font-size: 28px; }
+  .home-rh:not(:has(> .home-rh-alert:not([hidden]))) .home-rh-block__num { font-size: 12px; }
+  .home-rh:not(:has(> .home-rh-alert:not([hidden]))) .home-rh-block__label { display: block; }
+}
