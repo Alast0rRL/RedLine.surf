@@ -27,10 +27,23 @@ let telegram: { apiId: number; apiHash: string } | null = null;
 const CONFIG_CACHE = 'rl.config';
 
 /**
- * config.json с повторами: при перезапуске сервера или обрыве связи он на секунды недоступен —
- * раньше это сразу давало «Не удалось загрузить настройки» до перезагрузки страницы.
- * Есть сохранённая копия — берём её сразу после первой неудачи, иначе пробуем ещё 5 раз.
+ * config.json: есть сохранённая копия — отдаём её сразу и обновляем в фоне (применится при следующем запуске),
+ * запуск не ждёт сеть: при плохой связи соединение висело по 20 секунд на пустом экране.
+ * Первый запуск — с повторами: при перезапуске сервера или обрыве связи файл на секунды недоступен.
  */
+async function downloadConfig(): Promise<unknown> {
+  const res = await fetch('/config.json', { cache: 'no-store' });
+  if (!res.ok) throw new Error(`config.json: HTTP ${res.status}`);
+  const raw = (await res.json()) as Partial<AppConfig> | null;
+  if (!raw?.homeserverUrl || !raw.serverName) throw new Error('config.json: нужны homeserverUrl и serverName');
+  try {
+    localStorage.setItem(CONFIG_CACHE, JSON.stringify(raw));
+  } catch {
+    /* без сохранения — не страшно */
+  }
+  return raw;
+}
+
 async function fetchConfig(): Promise<unknown> {
   let cached: unknown = null;
   try {
@@ -39,22 +52,15 @@ async function fetchConfig(): Promise<unknown> {
   } catch {
     cached = null;
   }
+  if (cached) {
+    void downloadConfig().catch(() => undefined);
+    return cached;
+  }
   let lastError: unknown = null;
   for (let attempt = 0; attempt < 6; attempt++) {
-    if (attempt > 0) {
-      if (cached) return cached;
-      await new Promise((r) => setTimeout(r, Math.min(8000, 1000 * 2 ** (attempt - 1))));
-    }
+    if (attempt > 0) await new Promise((r) => setTimeout(r, Math.min(8000, 1000 * 2 ** (attempt - 1))));
     try {
-      const res = await fetch('/config.json', { cache: 'no-store' });
-      if (!res.ok) throw new Error(`config.json: HTTP ${res.status}`);
-      const raw: unknown = await res.json();
-      try {
-        localStorage.setItem(CONFIG_CACHE, JSON.stringify(raw));
-      } catch {
-        /* без сохранения — не страшно */
-      }
-      return raw;
+      return await downloadConfig();
     } catch (e) {
       lastError = e;
     }
