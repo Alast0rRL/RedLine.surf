@@ -24,11 +24,13 @@ async def cleanup_once(db: aiosqlite.Connection, notifier: TelegramNotifier, han
     """handled — уже обработанные за этот запуск id (дополняется)."""
     cur = await db.execute(
         "SELECT id FROM inbox_messages m WHERE status = 'delivered' AND delivered_at >= ? "
-        "AND EXISTS (SELECT 1 FROM tg_updates u WHERE u.inbox_id = m.id) "
+        # старше 48 часов Telegram удалить не даст, а один такой id срывает удаление всей пачки
+        "AND EXISTS (SELECT 1 FROM tg_updates u WHERE u.inbox_id = m.id "
+        "AND CAST(json_extract(u.raw_json, '$.date') AS INTEGER) > ?) "
         # файл не скачался — оригинал остаётся только в Telegram, такое сообщение не удаляем
         "AND NOT EXISTS (SELECT 1 FROM inbox_attachments a WHERE a.inbox_id = m.id AND a.status != 'ok') "
         "ORDER BY id",
-        (to_iso(utcnow() - WINDOW),),
+        (to_iso(utcnow() - WINDOW), int((utcnow() - WINDOW).timestamp())),
     )
     ids = [r[0] for r in await cur.fetchall() if r[0] not in handled]
     if ids:

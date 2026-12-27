@@ -1,7 +1,7 @@
 """Приём сообщений, очередь redhead, очистка чата. Без сети."""
 import asyncio
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from aiogram.types import Chat, Message, PhotoSize, User
@@ -18,7 +18,7 @@ OWNER = 111
 
 
 def msg(message_id, **kw):
-    return Message(message_id=message_id, date=datetime(2026, 10, 31, 9, 5, tzinfo=timezone.utc),
+    return Message(message_id=message_id, date=kw.pop("date", datetime.now(timezone.utc)),
                    chat=Chat(id=OWNER, type="private"),
                    from_user=User(id=OWNER, is_bot=False, first_name="U"), **kw)
 
@@ -127,3 +127,11 @@ async def test_forwarded_batch(db, svc):
     items = await redhead_queue.list_pending(db, 200)
     assert len(items) == 100
     assert len({i["note_name"] for i in items}) == 100
+
+
+async def test_cleanup_skips_messages_older_than_48h(db, svc, bot):
+    await svc.accept(msg(20, text="старое", date=datetime.now(timezone.utc) - timedelta(days=3)))
+    await svc.accept(msg(21, text="новое"))
+    await redhead_queue.ack(db, [i["id"] for i in await redhead_queue.list_pending(db, 10)])
+    await cleanup_once(db, svc.notifier, set())
+    assert bot.deleted == [(OWNER, [21])]
