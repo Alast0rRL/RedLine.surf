@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRedHeadClient } from './clientContext';
 import { navigate } from '../hooks/useHashRoute';
 import { Button, Icon, toast } from '../components/ui';
 import { RedHeadAuthError, getMonitor, setMonitorNotify, type RedHeadItem, type RedHeadMonitor } from './api';
+import { NoAccess } from './NoAccess';
 import '../styles/redhead.css';
 
 const PAGE = 50;
@@ -34,13 +35,14 @@ function fmtSince(sec: number | null): string {
   return d.toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
-/** Состояние сейчас: что лежит (или «всё работает»). Общее для карточки на экране RedHead и истории. */
+/** Состояние сейчас: сколько не работает (или «всё работает»). */
 export function monitorStatusText(m: Pick<RedHeadMonitor, 'status'> | null): string {
   if (!m) return '';
   if (m.status.last_run == null) return 'Мониторинг на сервере не запущен';
   const down = m.status.down;
   if (!down.length) return 'Всё работает';
-  return `Не работает: ${down.map((d) => d.title).join(', ')}`;
+  // несколько сразу — в заголовке только число, названия — в списке под ним
+  return down.length > 1 ? `Не работает: ${down.length}` : 'Не работает';
 }
 
 /** Переключатель «уведомлять»: выключено — записи копятся в истории молча. */
@@ -70,22 +72,54 @@ export function MonitorScreen() {
   const [atEnd, setAtEnd] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
+  const [authError, setAuthError] = useState(false);
+
+  const toggling = useRef(false);
+  const loadedOnce = useRef(false);
+
+  // пока экран виден — обновляем раз в минуту и при возврате в приложение
+  useEffect(() => {
+    const tick = () => document.visibilityState === 'visible' && setReload((n) => n + 1);
+    const timer = window.setInterval(tick, 60_000);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, []);
 
   const fail = useCallback((e: unknown) => {
-    setError(e instanceof RedHeadAuthError ? 'Нет доступа' : e instanceof Error ? e.message : 'Не удалось загрузить мониторинг');
+    if (e instanceof RedHeadAuthError) setAuthError(true);
+    else setError(e instanceof Error ? e.message : 'Не удалось загрузить мониторинг');
   }, []);
 
   useEffect(() => {
     let alive = true;
     getMonitor(client, 0, PAGE).then((m) => {
       if (!alive) return;
+      setAuthError(false);
       setError(null);
-      setData(m);
-      setItems(m.items);
-      setAtEnd(m.items.length < PAGE);
+      // идёт переключение «уведомлять» — его значение не затираем
+      setData((d) => (d && toggling.current ? { ...m, notify: d.notify } : m));
+      // при обновлении подгруженное кнопкой «Показать раньше» остаётся
+      const oldest = m.items.at(-1)?.id ?? 0;
+      setItems((prev) => [...m.items, ...prev.filter((it) => it.id < oldest)]);
+      if (!loadedOnce.current) setAtEnd(m.items.length < PAGE);
+      loadedOnce.current = true;
     }, (e) => alive && fail(e));
     return () => { alive = false; };
   }, [client, fail, reload]);
+
+  useEffect(() => {
+    const retry = () => setReload((n) => n + 1);
+    const onFocus = () => authError && retry();
+    window.addEventListener('online', retry);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.removeEventListener('online', retry);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [authError]);
 
   const more = async () => {
     const last = items.at(-1);
@@ -105,14 +139,17 @@ export function MonitorScreen() {
   const toggle = async (notify: boolean) => {
     if (!data) return;
     setBusy(true);
+    toggling.current = true;
     setData({ ...data, notify });
     try {
       const r = await setMonitorNotify(client, notify);
       setData((d) => (d ? { ...d, notify: r.notify } : d));
     } catch (e) {
       setData((d) => (d ? { ...d, notify: !notify } : d));
-      toast(e instanceof Error ? e.message : 'Не удалось переключить', { variant: 'error' });
+      if (e instanceof RedHeadAuthError) setAuthError(true);
+      else toast(e instanceof Error ? e.message : 'Не удалось переключить', { variant: 'error' });
     } finally {
+      toggling.current = false;
       setBusy(false);
     }
   };
@@ -130,7 +167,8 @@ export function MonitorScreen() {
       </header>
 
       <div className="rh-body">
-        {error && (
+        {authError && <NoAccess className="rh-state" />}
+        {!authError && error && (
           <div className="rh-state" role="status">
             <p>{error}</p>
             <Button variant="secondary" size="sm" onClick={() => setReload((n) => n + 1)}>
@@ -138,7 +176,7 @@ export function MonitorScreen() {
             </Button>
           </div>
         )}
-        {data && (
+        {!authError && data && (
           <div className="rh-monitor-card">
             <div className="rh-monitor-card__row">
               <div>
@@ -160,8 +198,15 @@ export function MonitorScreen() {
           </div>
         )}
 
-        {data && !items.length && <div className="rh-state">История пока пустая</div>}
-        <div className="rh-monitor-list">
+        {!authError && !data && !error && (
+          <div className="rh-monitor-loading" role="status" aria-label="Загружаю">
+            <span className="rl-skeleton" />
+            <span className="rl-skeleton" />
+            <span className="rl-skeleton" />
+          </div>
+        )}
+        {!authError && data && !items.length && <div className="rh-state">История пока пустая</div>}
+        <div className="rh-monitor-list" hidden={authError}>
           {items.map((it, i) => {
             const day = fmtDay(it.at);
             const showDay = i === 0 || fmtDay(items[i - 1].at) !== day;
@@ -178,7 +223,7 @@ export function MonitorScreen() {
             );
           })}
         </div>
-        {items.length > 0 && !atEnd && (
+        {!authError && items.length > 0 && !atEnd && (
           <div className="rh-monitor-more">
             <Button variant="ghost" size="sm" busy={loadingMore} onClick={() => void more()}>Показать раньше</Button>
           </div>

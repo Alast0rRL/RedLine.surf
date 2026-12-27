@@ -1,0 +1,168 @@
+/* Заставка загрузки — общая для всех сайтов Redline (splash.js), перенесена из чата.
+   Фон заставки — --rl-splash-bg (по умолчанию фон страницы). */
+
+.splash-overlay {
+  --rl-splash-pad-top: env(safe-area-inset-top, 0px);
+  --rl-splash-pad-bottom: env(safe-area-inset-bottom, 0px);
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--rl-z-overlay, 150) + 100);
+  overflow: hidden;
+  background: var(--rl-splash-bg, var(--rl-color-bg));
+}
+.splash-overlay--exiting {
+  pointer-events: none;
+  background: transparent;
+}
+
+.splash-panel {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  padding:
+    calc(var(--rl-splash-pad-top) + var(--rl-space-6))
+    var(--rl-space-4)
+    calc(var(--rl-splash-pad-bottom) + var(--rl-space-6));
+  overflow: hidden;
+  background: var(--rl-splash-bg, var(--rl-color-bg));
+  will-change: transform;
+}
+
+.splash__content {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  justify-items: center;
+  gap: var(--rl-space-6);
+}
+.splash__status {
+  position: relative;
+  display: grid;
+  justify-items: center;
+}
+/* надпись вне потока: иначе её смена сдвигала кольцо по высоте */
+.splash__text {
+  position: absolute;
+  top: calc(100% + var(--rl-space-4));
+  left: 50%;
+  translate: -50% 0;
+  white-space: nowrap;
+  margin: 0;
+  color: var(--rl-color-text-muted);
+  font-size: var(--rl-text-sm);
+  transition: opacity 200ms ease;
+}
+.splash-overlay--exiting .splash__text { opacity: 0; }
+.splash__error {
+  max-width: 22rem;
+  margin: 0;
+  color: var(--rl-danger-500);
+  text-align: center;
+}
+/* якорь для замера центра кольца */
+.splash-ring-anchor {
+  display: grid;
+  place-items: center;
+}
+
+/* кольцо для «меньше движения» */
+.splash-ring {
+  width: 3.25rem;
+  height: 3.25rem;
+  overflow: visible;
+  color: var(--rl-color-accent);
+  filter: drop-shadow(0 0 8px rgb(var(--rl-red-500-rgb) / 0.45));
+}
+.splash-ring__arc {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.splash-ring__rotor {
+  transform-origin: 25px 25px;
+  animation: splash-ring-pulse 2.4s ease-in-out infinite;
+}
+@keyframes splash-ring-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+@keyframes splash-fade-out {
+  to { opacity: 0; }
+}
+.splash-overlay--reduce.splash-overlay--exiting .splash-panel {
+  animation: splash-fade-out 200ms ease forwards;
+}
+.splash-overlay--reduce.splash-overlay--exiting .splash-waves {
+  animation: splash-fade-out 200ms ease forwards;
+}
+
+/* дуги → кольцо → линия: красные линии с ровным мягким свечением */
+.splash-morph {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 2;
+  filter:
+    drop-shadow(0 0 2px rgb(var(--rl-red-500-rgb, 224 36 43) / 0.6))
+    drop-shadow(0 0 6px rgb(var(--rl-red-500-rgb, 224 36 43) / 0.35));
+}
+.splash-morph--top { z-index: 4; }
+.rl-saber {
+  fill: none;
+  stroke: var(--rl-color-accent);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+/* занавес: половинки режутся clip-path по диагонали; фон продлён за экран только в ту сторону,
+   что въезжает в экран, и не дальше хода — иначе телефон не успевал отрисовать огромный слой */
+.splash-curtain {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  will-change: transform;
+}
+.splash-curtain .splash-panel {
+  overflow: visible;
+  will-change: auto;
+}
+.splash-curtain .splash-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0 -110vmax -110vmax 0;
+  z-index: -1;
+  background: var(--rl-splash-bg, var(--rl-color-bg));
+}
+.splash-curtain--b .splash-panel::before {
+  inset: -110vmax 0 0 -110vmax;
+}
+/* пока занавес ждёт, целая панель над ним закрывает шов по диагонали */
+.splash-panel--cover { z-index: 0; }
+
+/* края занавеса: тонкие полосы со свечением тенью — двигается только transform */
+.splash-edge {
+  position: absolute;
+  height: 3px;
+  z-index: 2;
+  border-radius: 2px;
+  background: var(--rl-color-accent);
+  box-shadow:
+    0 0 2px rgb(var(--rl-red-500-rgb, 224 36 43) / 0.6),
+    0 0 6px rgb(var(--rl-red-500-rgb, 224 36 43) / 0.35);
+  transform-origin: 50% 50%;
+  will-change: transform;
+  pointer-events: none;
+}
+.splash-edge--exit { z-index: 4; }
+
+/* волны заставки — над панелями и половинками занавеса, под его краями */
+.splash-overlay > .splash-waves { z-index: 1; }
+/* пока заставка на экране, волны страницы под ней почти прозрачны (но отрисованы): фаза у всех
+   волн общая, поэтому смена незаметна */
+:root[data-splash] .waves:not(.splash-waves) { opacity: 0.002; }

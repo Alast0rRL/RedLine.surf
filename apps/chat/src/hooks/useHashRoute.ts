@@ -236,6 +236,7 @@ export const navigate = {
   /** Назад из информации/профиля: шаг истории, иначе — запасной экран. */
   back: (fallback: string) => {
     if (history.state?.rlFromList) history.back();
-    else location.hash = fallback;
+    // заменой: иначе системная «Назад» с запасного экрана вернула бы сюда же, по кругу
+    else navigate.replace(fallback);
   },
 };

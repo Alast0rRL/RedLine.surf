@@ -1,36 +1,28 @@
-import { useRef } from 'react';
 import type { MatrixClient } from 'matrix-js-sdk';
-import { RedHeadAuthError, getHistory, type RedHeadItem } from '../api';
+import type { RedHeadItem } from '../api';
+import { sendOrQueue, type OutboxDraft } from '../outbox';
 
-/** Отметка сегодняшних записей еды: изменилась — значит, что-то записалось. */
-async function foodMark(client: MatrixClient): Promise<string> {
-  const h = await getHistory(client, 'food');
-  return h.kind === 'food' ? JSON.stringify(h.meals.map((m) => [m.id, m.kcal, m.items.length])) : '';
-}
+/** Номер текущей серии попыток: та же еда повторно — тот же номер (и после закрытия окна). */
+let series: { key: string; id: string } | null = null;
+
+export const newId = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+/** Отметка самой еды: другой текст или другое фото — новая серия. */
+export const payloadKey = (p: string | File): string => (typeof p === 'string' ? `t:${p}` : `f:${p.name}:${p.size}:${p.lastModified}`);
 
 /**
- * Отправка еды без дублей: после ошибки или таймаута сначала перечитываем историю.
- * null — ответ потерялся, но еда записалась. Не удалось проверить — следующая отправка начнёт с проверки.
+ * Отправка еды без дублей: повтор после ошибки идёт с тем же номером, сервер второй раз не запишет.
+ * null — связи нет, еда ждёт в очереди.
  */
 export function useFoodSubmit(client: MatrixClient) {
-  const unchecked = useRef<string | null>(null);
-  return async (send: () => Promise<{ items: RedHeadItem[] }>): Promise<RedHeadItem[] | null> => {
-    if (unchecked.current !== null) {
-      const changed = (await foodMark(client)) !== unchecked.current;
-      unchecked.current = null;
-      if (changed) throw new Error('Прошлая отправка всё-таки дошла — проверьте записи, прежде чем повторять');
-    }
-    const before = await foodMark(client);
-    try {
-      return (await send()).items;
-    } catch (e) {
-      if (e instanceof RedHeadAuthError) throw e;
-      try {
-        if ((await foodMark(client)) !== before) return null;
-      } catch {
-        unchecked.current = before;
-      }
-      throw e;
-    }
+  return async (
+    key: string,
+    draft: OutboxDraft,
+    send: (requestId: string, at: string) => Promise<{ items: RedHeadItem[] }>,
+  ): Promise<RedHeadItem[] | null> => {
+    if (series?.key !== key) series = { key, id: newId() };
+    const r = await sendOrQueue(client, { ...draft, id: series.id }, send);
+    series = null;
+    return r.queued ? null : r.result.items;
   };
 }

@@ -53,6 +53,12 @@ export function getMyRoles(token: string): Promise<MyRoles> {
   return api<MyRoles>('GET', 'me', token);
 }
 
+/** Решает сервер по ролям: принимать ли личный чат от этого человека сразу. */
+export function shouldAutoAccept(token: string, inviter: string): Promise<boolean> {
+  return api<{ accept: boolean }>('GET', `auto-accept?${new URLSearchParams({ inviter })}`, token)
+    .then((data) => data.accept === true);
+}
+
 export async function getUsersRoles(token: string, ids: string[]): Promise<Record<string, string[]>> {
   const unique = [...new Set(ids)].filter(Boolean);
   const batches: string[][] = [];

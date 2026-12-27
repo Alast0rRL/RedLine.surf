@@ -1,0 +1,8 @@
+format=1
+id=home
+version=1
+name=Redline Home
+description=Умный дом, камеры, мониторинг и экран сервера
+start=https://home.redline.surf/
+host=home.redline.surf
+media=https://home.redline.surf

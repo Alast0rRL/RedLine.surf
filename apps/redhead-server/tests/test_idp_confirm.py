@@ -124,7 +124,7 @@ async def test_confirm_creates_message_with_four_actions(idp_client):
         {"label": "Это не я", "action": f"id:{LOGIN_ID}:no"},
     ]
     assert len(idp_client.pusher.sent) == 1
-    assert idp_client.pusher.sent[0][0] == item["id"] and idp_client.pusher.sent[0][2] is None
+    assert idp_client.pusher.sent[0][0] == item["id"] and idp_client.pusher.sent[0][2] == "login"
 
 
 @pytest.mark.parametrize("answer,expected", [

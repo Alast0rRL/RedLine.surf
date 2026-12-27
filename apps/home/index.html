@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Redline Home</title>
+  <link rel="stylesheet" href="/ui/index.css?v=20261226">
+  <link rel="stylesheet" href="/ui/goo-switch.css?v=20261226">
+  <link rel="stylesheet" href="/ui/service-menu.css?v=20261226roles">
+  <link rel="stylesheet" href="/ui/fonts/logo.css">
+  <link rel="stylesheet" href="/ui/waves.css?v=20261226">
+  <link rel="stylesheet" href="/ui/splash.css?v=20261226">
+  <link rel="stylesheet" href="./home.css?v=20261227power">
+  <script type="module">
+    import { initTheme } from '/ui/theme.js';
+    initTheme();
+  </script>
+</head>
+<body>
+  <!-- первый кадр до запуска JS: фон заставки (стили уже загружены), splash.js заменит его заставкой -->
+  <div class="splash-overlay" id="splashBoot" aria-hidden="true"><div class="splash-panel splash-panel--full"></div></div>
+  <script type="module">
+    // Заставка загрузки — общая для всех сайтов Redline (redline-ui/splash.js), как в чате
+    import { showSplash } from '/ui/splash.js?v=20261226b';
+    // fast: без минимального времени показа — страница готова, заставка сразу гаснет
+    const splash = showSplash({ fast: true });
+    document.getElementById('splashBoot')?.remove();
+    // ждём только шрифт логотипа (не дольше 0,5 с); камеру, прогноз и Home Assistant заставка не ждёт
+    Promise.race([document.fonts ? document.fonts.ready : Promise.resolve(), new Promise((r) => setTimeout(r, 500))]).then(() => splash.ready());
+  </script>
+  <rl-red-lines></rl-red-lines>
+  <!-- волны внизу экрана — общие для всех сайтов Redline (redline-ui/waves.js) -->
+  <rl-waves fixed></rl-waves>
+  <script type="module" src="/ui/waves.js?v=20261226"></script>
+  <header class="rl-nav home-nav">
+    <div class="rl-nav__inner">
+      <h1 class="rl-nav__logo" id="redline-logo">Redline <span>Home</span></h1>
+      <nav class="home-tabs" role="tablist" aria-label="Основные разделы">
+        <button class="rl-goo__tab home-tab" role="tab" aria-selected="true" data-panel="main" tabindex="0">Главная</button>
+        <button class="rl-goo__tab home-tab" role="tab" aria-selected="false" data-panel="smart" tabindex="-1">Умный дом</button>
+        <button class="rl-goo__tab home-tab" role="tab" aria-selected="false" data-panel="monitor" tabindex="-1">Мониторинг</button>
+      </nav>
+      <div class="home-nav__right">
+        <div class="home-clock" aria-live="polite">
+          <div class="home-clock__time" id="clockTime">--:--</div>
+          <div class="home-clock__date" id="clockDate">--</div>
+        </div>
+        <button class="rl-nav__icon-btn" data-rl-theme-toggle aria-label="Сменить тему">
+          <svg class="rl-nav__icon-sun" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+          <svg class="rl-nav__icon-moon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+  <div class="home">
+    <main class="home-panels">
+      <section class="home-panel" role="tabpanel" data-panel="main">
+        <article class="rl-card home-card home-card--media" style="grid-column: 1 / 8; grid-row: 1 / 5;">
+          <header class="home-card__head">
+            <h2 class="home-card__title">Камера · Подъезд</h2>
+            <span class="home-live-badge is-off"><span class="home-live-badge__dot"></span><span class="home-live-badge__text">Загрузка</span></span>
+          </header>
+          <div class="home-camera" aria-label="Видео с камеры Уфанет">
+            <p class="home-camera__placeholder">Видео с камеры Уфанет появится здесь</p>
+          </div>
+          <footer class="home-card__actions">
+            <a class="rl-btn rl-btn--sm rl-btn--primary home-act home-call-btn" href="/link/" target="_blank" rel="noopener" title="Связь с домом: сразу на экране, после подтверждения"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg><span>Позвонить<span class="home-act__more"> домой</span></span></a>
+            <a class="rl-btn rl-btn--sm rl-btn--primary home-act home-call-max" href="https://chat.redline.surf/#/call/@admin:redline.surf" target="_blank" rel="noopener" title="Видеозвонок Максу: он увидит камеру и экран этого компьютера" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg><span>Позвонить Максу</span></a>
+            <a class="rl-btn rl-btn--sm home-act home-screen-cta" href="/api/screen/open" target="_blank" rel="noopener" title="Экран домашнего компьютера: смотреть и управлять"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span>Экран<span class="home-act__more"> сервера</span></span></a>
+            <button class="rl-btn rl-btn--sm home-act" type="button" data-cam-door title="Открыть дверь подъезда: два нажатия"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17"/><circle cx="14.5" cy="12" r="1"/></svg><span>Открыть дверь</span></button>
+            <button class="rl-btn rl-btn--sm home-act" type="button" data-cam-archive title="Архив записи"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Архив</span></button>
+          </footer>
+        </article>
+
+        <article class="rl-card home-card home-card--weather" style="grid-column: 8 / 13; grid-row: 1;">
+          <header class="home-card__head">
+            <h2 class="home-card__title">Погода</h2>
+          </header>
+          <div class="home-weather">
+            <div class="home-weather__city" data-city="0">
+              <div class="home-weather__name">Пыть-Ях</div>
+              <div class="home-weather__temp">…</div>
+              <div class="home-weather__desc">загружаю прогноз</div>
+              <div class="home-weather__hourly" role="list" aria-label="Прогноз: Пыть-Ях"><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">День</span><span class="home-weather__hour-temp">…</span><span class="home-weather__hour-icon"></span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">Ночь</span><span class="home-weather__hour-temp">…</span><span class="home-weather__hour-icon"></span></div></div>
+            </div>
+            <div class="home-weather__city" data-city="1">
+              <div class="home-weather__name">Санкт-Петербург</div>
+              <div class="home-weather__temp">…</div>
+              <div class="home-weather__desc">загружаю прогноз</div>
+              <div class="home-weather__hourly" role="list" aria-label="Прогноз: Санкт-Петербург"><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">День</span><span class="home-weather__hour-temp">…</span><span class="home-weather__hour-icon"></span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">Ночь</span><span class="home-weather__hour-temp">…</span><span class="home-weather__hour-icon"></span></div></div>
+            </div>
+            <div class="home-weather__city" data-city="2">
+              <div class="home-weather__name">Октябрьский</div>
+              <div class="home-weather__temp">…</div>
+              <div class="home-weather__desc">загружаю прогноз</div>
+              <div class="home-weather__hourly" role="list" aria-label="Прогноз: Октябрьский"><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">День</span><span class="home-weather__hour-temp">…</span><span class="home-weather__hour-icon"></span></div><div class="home-weather__hour" role="listitem"><span class="home-weather__hour-time">Ночь</span><span class="home-weather__hour-temp">…</span><span class="home-weather__hour-icon"></span></div></div>
+            </div>
+          </div>
+        </article>
+
+        <article class="rl-card home-card home-card--room home-card--interactive" data-switch-tab="smart" role="link" tabindex="0" aria-label="В комнате — открыть «Умный дом»" style="grid-column: 11 / 13; grid-row: 2;">
+          <header class="home-card__head">
+            <h2 class="home-card__title">В комнате</h2>
+          </header>
+          <div class="home-room">
+            <div class="home-room__metrics">
+              <div class="home-room__metric">
+                <div class="home-room__value" id="roomTemp">—</div>
+                <div class="home-room__label">температура</div>
+              </div>
+              <div class="home-room__metric">
+                <div class="home-room__value" id="roomHum">—</div>
+                <div class="home-room__label">влажность</div>
+              </div>
+            </div>
+            <div class="home-room__bar-wrap">
+              <div class="home-room__bar" id="roomHumBar" style="--fill: 0%"></div>
+            </div>
+            <p class="home-room__note" id="roomNote">нет датчика</p>
+          </div>
+        </article>
+
+        <article class="rl-card home-card home-card--span" style="grid-column: 8 / 13; grid-row: 3;">
+          <header class="home-card__head">
+            <!-- заголовок и есть ссылка на RedHead: отдельной кнопки «Открыть» нет -->
+            <h2 class="home-card__title"><a class="home-rh-link" href="https://redhead.redline.surf/" title="Открыть RedHead">RedHead<svg class="home-rh-link__arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a></h2>
+            <span class="home-rh-counter" id="rhCounter" hidden></span>
+          </header>
+          <div class="home-redhead home-rh" id="rhRoot">
+            <p class="home-redhead__err" id="rhErr" hidden></p>
+            <!-- активное напоминание: полосой сверху и сразу с действиями -->
+            <div class="home-rh-alert" id="rhAlert" role="status" hidden>
+              <span class="home-rh-alert__text" id="rhAlertText"></span>
+              <span class="home-rh-alert__actions" id="rhAlertActions"></span>
+            </div>
+            <div class="home-rh__body" id="rhBody" hidden>
+              <section class="home-rh-block" aria-label="Вода">
+                <div class="home-rh-block__label">Вода</div>
+                <div class="home-rh-block__num"><b id="rhWaterNum">—</b><span id="rhWaterGoal"></span></div>
+                <div class="home-rh-bar"><div class="home-rh-bar__fill" id="rhWaterBar" style="width: 0%"></div></div>
+                <div class="home-rh-block__act">
+                  <button type="button" class="rl-btn rl-btn--secondary rl-btn--sm home-rh-water" id="rhWaterBtn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11Z"/></svg><span>+250 мл</span></button>
+                  <span class="home-rh-block__note" id="rhWaterNext" hidden></span>
+                </div>
+              </section>
+              <section class="home-rh-block" aria-label="Еда">
+                <div class="home-rh-block__label">Еда</div>
+                <div class="home-rh-block__num"><b id="rhFoodNum">—</b><span id="rhFoodGoal"></span></div>
+                <div class="home-rh-bar" id="rhFoodWrap"><div class="home-rh-bar__fill" id="rhFoodBar" style="width: 0%"></div></div>
+                <form class="home-rh-block__act home-food" id="rhFoodForm" autocomplete="off">
+                  <div class="home-food__row">
+                    <input class="rl-input home-food__input" id="rhFoodInput" name="food" maxlength="300" placeholder="что съел?" aria-label="Внести еду" enterkeyhint="send">
+                    <button class="rl-btn rl-btn--primary rl-btn--sm home-food__btn" type="submit" aria-label="Внести еду"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+                  </div>
+                  <div class="home-food__msg" id="rhFoodMsg" role="status" aria-live="polite"></div>
+                </form>
+              </section>
+            </div>
+          </div>
+        </article>
+        <article class="rl-card home-card home-card--interactive home-card--status" style="grid-column: 8 / 11; grid-row: 2;" data-switch-tab="monitor">
+          <header class="home-card__head">
+            <h2 class="home-card__title">Мониторинг</h2>
+            <span id="statusErr" class="home-services__detail" hidden>нет связи с сервером</span>
+          </header>
+          <ul class="home-status home-status--table" aria-label="Состояние сервисов">
+            <li data-sum="fornex"><span class="home-status__name"><span class="home-status__dot"></span>Fornex</span><span class="home-status__state">—</span><span class="home-status__value">—</span></li>
+            <li data-sum="relay"><span class="home-status__name"><span class="home-status__dot"></span>RU relay</span><span class="home-status__state">—</span><span class="home-status__value">—</span></li>
+            <li data-sum="vpn"><span class="home-status__name"><span class="home-status__dot"></span>VPN</span><span class="home-status__state">—</span><span class="home-status__value">—</span></li>
+            <li data-sum="sites"><span class="home-status__name"><span class="home-status__dot"></span>Сайты</span><span class="home-status__state">—</span><span class="home-status__value">—</span></li>
+          </ul>
+        </article>
+
+        <article class="rl-card home-card home-card--apps" style="grid-column: 8 / 13; grid-row: 4;">
+          <header class="home-card__head">
+            <h2 class="home-card__title">Проекты</h2>
+          </header>
+          <div class="home-apps" role="list">
+            <a class="home-app" href="https://cloud.home.redline.surf" target="_blank" rel="noopener" role="listitem" title="Облако"><span class="home-app__icon home-app__icon--img"><img src="/icons/cloud.png" alt="" width="28" height="28" loading="lazy"></span><span class="home-app__name">Облако</span></a>
+            <a class="home-app" href="https://cloud.home.redline.surf/apps/photos/" target="_blank" rel="noopener" role="listitem" title="Фото"><span class="home-app__icon home-app__icon--img home-app__icon--mono"><img src="/icons/photos.svg" alt="" width="28" height="28" loading="lazy"></span><span class="home-app__name">Фото</span></a>
+            <a class="home-app" href="#" role="listitem" title="Obsidian"><span class="home-app__icon home-app__icon--img"><img src="/icons/obsidian.png" alt="" width="28" height="28" loading="lazy"></span><span class="home-app__name">Obsidian</span></a>
+          </div>
+        </article>
+
+      </section>
+
+      <section class="home-panel" role="tabpanel" data-panel="smart" hidden>
+        <div id="smartStatus" class="home-smart__status" hidden></div>
+        <!-- верх вкладки: климат компактно слева, сценарии рядом (на телефоне — друг под другом) -->
+        <div class="home-smart-top">
+          <article class="rl-card rl-card--solid home-smart-block home-smart-climate" id="smartClimate" aria-label="Климат в комнате">
+            <header class="home-smart-block__head">
+              <h2 class="home-smart-block__title home-smart-climate__title">В комнате</h2>
+              <button class="rl-btn rl-btn--sm rl-btn--secondary home-smart-refresh" type="button" id="smartRefresh" title="Обновить из Яндекса" aria-label="Обновить из Яндекса">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+                <span>Обновить</span>
+              </button>
+            </header>
+            <div class="home-smart-climate__body">
+              <div class="home-smart-climate__metric">
+                <div class="home-smart-climate__value" id="smartTemp">—</div>
+                <div class="home-smart-climate__label">температура</div>
+                <div class="home-smart-climate__note" id="smartTempNote">нет данных</div>
+              </div>
+              <div class="home-smart-climate__metric">
+                <div class="home-smart-climate__value" id="smartHum">—</div>
+                <div class="home-smart-climate__label">влажность</div>
+                <div class="home-smart-climate__note" id="smartHumNote">нет данных</div>
+              </div>
+            </div>
+          </article>
+          <article class="rl-card rl-card--solid home-smart-block home-smart-scen" id="smartScenBlock" aria-label="Сценарии" hidden>
+            <header class="home-smart-block__head">
+              <h2 class="home-smart-block__title">Сценарии</h2>
+              <span class="home-smart-block__hint">нажми, чтобы запустить</span>
+            </header>
+            <div id="smartScenarios" class="home-smart-scenarios"></div>
+          </article>
+        </div>
+        <div id="smartRooms" class="home-smart-rooms"></div>
+      </section>
+
+      <section class="home-panel" role="tabpanel" data-panel="monitor" hidden>
+        <article class="rl-card home-card home-mon home-mon--summary">
+          <div class="home-mon-summary">
+            <div class="home-mon-summary__main">
+              <div class="home-mon-summary__status" id="monOverall">
+                <span class="home-mon-dot" id="monOverallDot"></span>
+                <span class="home-mon-summary__headline" id="monOverallText">Проверяю…</span>
+              </div>
+              <div class="home-mon-summary__problems" id="monProblems"></div>
+            </div>
+            <div class="home-mon-summary__meta">
+              <div class="home-mon-summary__updated" id="monUpdated">обновлено —</div>
+              <div class="home-mon-summary__counts" id="monCounts"></div>
+              <button type="button" class="rl-btn rl-btn--sm rl-btn--secondary home-power-btn" id="powerBtn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v10M18.4 6.6a9 9 0 1 1-12.8 0"/></svg><span>Выключить сервер</span></button>
+            </div>
+          </div>
+        </article>
+
+        <article class="rl-card home-card home-mon home-mon--server" id="monServer-fornex">
+          <header class="home-card__head home-mon__head">
+            <h2 class="home-mon__title">Fornex · VPN</h2>
+            <span class="home-mon-badge" data-badge="fornex">—</span>
+          </header>
+          <p class="home-mon-server__ping" data-ping="fornex">Пинг —</p>
+          <ul class="home-mon-metrics">
+            <li class="home-mon-metric" data-metric="cpu"><span class="home-mon-metric__label">ЦП</span><div class="home-mon-bar"><div class="home-mon-bar__fill" style="width:0%"></div></div><span class="home-mon-metric__value">—</span></li>
+            <li class="home-mon-metric" data-metric="mem"><span class="home-mon-metric__label">Память</span><div class="home-mon-bar"><div class="home-mon-bar__fill" style="width:0%"></div></div><span class="home-mon-metric__value">—</span></li>
+            <li class="home-mon-metric" data-metric="disk"><span class="home-mon-metric__label">Диск</span><div class="home-mon-bar"><div class="home-mon-bar__fill" style="width:0%"></div></div><span class="home-mon-metric__value">—</span></li>
+          </ul>
+          <div class="home-mon-server__meta">
+            <div class="home-mon-server__traffic" data-traffic="fornex">↓ — ↑ —</div>
+            <div class="home-mon-server__extra" data-extra="fornex"></div>
+          </div>
+          <p class="home-mon-server__note" data-note="fornex" hidden></p>
+        </article>
+
+        <article class="rl-card home-card home-mon home-mon--server" id="monServer-relay">
+          <header class="home-card__head home-mon__head">
+            <h2 class="home-mon__title">RU relay · Aeza</h2>
+            <span class="home-mon-badge" data-badge="relay">—</span>
+          </header>
+          <p class="home-mon-server__ping" data-ping="relay">Пинг —</p>
+          <ul class="home-mon-metrics">
+            <li class="home-mon-metric" data-metric="cpu"><span class="home-mon-metric__label">ЦП</span><div class="home-mon-bar"><div class="home-mon-bar__fill" style="width:0%"></div></div><span class="home-mon-metric__value">—</span></li>
+            <li class="home-mon-metric" data-metric="mem"><span class="home-mon-metric__label">Память</span><div class="home-mon-bar"><div class="home-mon-bar__fill" style="width:0%"></div></div><span class="home-mon-metric__value">—</span></li>
+            <li class="home-mon-metric" data-metric="disk"><span class="home-mon-metric__label">Диск</span><div class="home-mon-bar"><div class="home-mon-bar__fill" style="width:0%"></div></div><span class="home-mon-metric__value">—</span></li>
+          </ul>
+          <div class="home-mon-server__meta">
+            <div class="home-mon-server__traffic" data-traffic="relay">↓ — ↑ —</div>
+            <div class="home-mon-server__extra" data-extra="relay"></div>
+          </div>
+          <p class="home-mon-server__note" data-note="relay" hidden></p>
+        </article>
+
+        <article class="rl-card home-card home-mon home-mon--vpn">
+          <header class="home-card__head home-mon__head">
+            <h2 class="home-mon__title">VPN</h2>
+            <span class="home-mon-badge home-mon-badge--muted" id="monVpnBadge">—</span>
+          </header>
+          <ul class="home-mon-list" id="vpnList"></ul>
+        </article>
+
+        <article class="rl-card home-card home-mon home-mon--sites">
+          <header class="home-card__head home-mon__head">
+            <h2 class="home-mon__title">Сайты и сервисы</h2>
+          </header>
+          <ul class="home-mon-sites" id="sitesList"></ul>
+        </article>
+
+        <article class="rl-card home-card home-mon home-mon--events">
+          <header class="home-card__head home-mon__head">
+            <h2 class="home-mon__title">События</h2>
+          </header>
+          <ul class="home-mon-events" id="eventsList"></ul>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="/ui/index.js"></script>
+  <script type="module">import { gooSwitch } from '/ui/goo-switch.js?v=20261226'; gooSwitch(document.querySelector('.home-tabs'));</script>
+  <script type="module">
+    import { attachServiceMenu } from '/ui/service-menu.js?v=20261226d';
+    import { serviceItems } from '/ui/services.js?v=20261226roles';
+    // Семье — только чат (Home уже открыт) и без карточек владельца; сами данные закрыты на сервере
+    const me = await fetch('/api/me', { cache: 'no-store' }).then((r) => r.json()).catch(() => ({}));
+    const family = Boolean(me.user) && me.user !== 'admin';
+    if (family) {
+      document.body.classList.add('home-family');
+      if (document.querySelector('.home-tab[data-panel="monitor"][aria-selected="true"]')) document.querySelector('.home-tab[data-panel="main"]').click();
+      // вкладку убираем совсем: вместе с её подписью в красной «капле», иначе подписи разъезжаются
+      document.querySelector('.home-tab[data-panel="monitor"]')?.remove();
+      document.querySelectorAll('.home-tabs .rl-goo__lit > span')[2]?.remove();
+      window.dispatchEvent(new Event('resize'));
+    }
+    // Подсказка для меню сайта Minecraft, кто смотрит (только вид меню, доступа не даёт)
+    const menuCookie = (value, age) => { document.cookie = `rl_menu=${value}; Domain=redline.surf; Path=/; Max-Age=${age}; Secure; SameSite=Lax`; };
+    if (me.user) menuCookie(family ? 'family' : 'owner', 604800);
+    window.addEventListener('home:logout', () => menuCookie('', 0));
+    attachServiceMenu(document.getElementById('redline-logo'), {
+      header: document.querySelector('.home-nav'),
+      items: [
+        ...serviceItems({ current: 'home', roles: [family ? 'family' : 'owner'] }),
+        // «Выйти» — в самом низу, отдельно от сервисов, чтобы не нажать случайно
+        { id: 'logout', label: 'Выйти', separated: true, onSelect: () => window.dispatchEvent(new CustomEvent('home:logout')) },
+      ],
+    });
+  </script>
+  <script type="module" src="./home.js?v=20261227power"></script>
+  <!-- Выключение домашнего сервера: только владелец (вкладка «Мониторинг»), сервер проверяет ещё раз -->
+  <dialog class="rl-modal home-power" id="powerDialog" aria-labelledby="powerTitle">
+    <h2 class="rl-modal__title" id="powerTitle">Выключить сервер?</h2>
+    <div class="rl-modal__body">
+      <p>Домашний сервер выключится полностью. Перестанут работать все сайты Redline: чат, RedHead, Home, облако, DvAI и сайт Minecraft.</p>
+      <p><b>Включить его обратно можно только кнопкой на самом компьютере.</b></p>
+      <p class="home-power__msg" id="powerMsg" role="status" aria-live="polite"></p>
+    </div>
+    <div class="rl-modal__actions">
+      <button type="button" class="rl-btn rl-btn--primary" id="powerConfirm">Да, выключить</button>
+      <button type="button" class="rl-btn rl-btn--ghost" id="powerCancel">Отмена</button>
+    </div>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,47 @@
+/* Волны внизу экрана — общие для всех сайтов Redline (взяты из чата, а туда — из hero сайта Minecraft).
+   Разметка: <rl-waves> (waves.js) или вручную: .waves > svg.wave-layer.wave-layer--1…4 (см. waves.js).
+   Каждый слой — свой маленький SVG, двигает его видеокарта (transform), без перерисовки в каждом кадре. */
+.waves {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  /* одна высота везде — волны одинаковые во всех окнах */
+  height: 110px;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+  /* светлые полупрозрачные слои поверх фона, без своей заливки */
+  color: rgb(255 255 255);
+}
+:root:not([data-theme="dark"]) .waves { color: rgb(var(--rl-ink-950-rgb)); }
+.waves--subtle { height: 48px; }
+/* волны на всё окно, к низу экрана, под содержимым страницы */
+.waves--fixed { position: fixed; z-index: 0; }
+rl-waves { display: block; }
+
+/* слой шире экрана на период волны: viewBox 352 из 150 видимых, начало на x=48-160 */
+.waves > .wave-layer {
+  position: absolute;
+  left: -74.667%;
+  width: 234.667%;
+  max-width: none;
+  height: 100%;
+  overflow: visible;
+  will-change: transform;
+  animation: rl-wave-move 25s var(--rl-ease-wave) infinite;
+}
+.waves path { fill: currentColor; }
+.waves > .wave-layer--1 { fill-opacity: 0.02; animation-delay: -2s; animation-duration: 7s; }
+.waves > .wave-layer--2 { fill-opacity: 0.03; animation-delay: -3s; animation-duration: 10s; }
+.waves > .wave-layer--3 { fill-opacity: 0.04; animation-delay: -4s; animation-duration: 13s; }
+.waves > .wave-layer--4 { fill-opacity: 0.055; animation-delay: -5s; animation-duration: 20s; }
+@keyframes rl-wave-move {
+  0% { transform: translate3d(-25.568%, 0, 0); }
+  100% { transform: translate3d(24.148%, 0, 0); }
+}
+
+/* «Меньше движения» — волны стоят */
+@media (prefers-reduced-motion: reduce) {
+  .waves > .wave-layer { animation: none; }
+}

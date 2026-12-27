@@ -185,7 +185,7 @@ async def test_dashboard_empty_db(redline_client):
     r = await redline_client.get("/api/v1/redline/dashboard", headers=MATRIX_H)
     assert r.status == 200
     d = await r.json()
-    assert set(d) == {"mode", "counter", "session", "food", "water", "monitor", "tasks", "phrase", "meal_due", "vahta_due", "mute"}
+    assert set(d) == {"mode", "counter", "session", "food", "water", "monitor", "tasks", "phrase", "meal_due", "vahta_due", "mute", "trips"}
     assert d["vahta_due"] is None
     assert d["session"] is None  # календаря в тесте нет — про сессию ничего не знаем
     assert d["mode"] == "home"

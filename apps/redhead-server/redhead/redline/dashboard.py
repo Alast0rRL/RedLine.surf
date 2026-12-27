@@ -31,6 +31,7 @@ from redhead.redline.feed import RedlineFeed
 from redhead.reminders.service import ReminderService
 from redhead.settings_repo import Settings
 from redhead.timeutil import to_iso
+from redhead.trips.service import TripService
 from redhead.vahta.service import Shift, VahtaService
 
 log = logging.getLogger(__name__)
@@ -325,7 +326,7 @@ def _default_monitor() -> dict[str, Any]:
 async def build_dashboard(*, food: FoodService, settings: Settings, vahta: VahtaService | None,
                           reminders: ReminderService | None, calendar: GoogleCalendarClient | None,
                           tasks: GoogleTasksClient | None, tasks_cache: TasksCache, feed: RedlineFeed,
-                          monitor_state: Path | None) -> dict[str, Any]:
+                          monitor_state: Path | None, trips: TripService | None = None) -> dict[str, Any]:
     """Собрать ответ `GET /dashboard`. Каждая часть в своём try/except — экран не падает целиком."""
     now = food.clock()
     tz = ZoneInfo(await settings.tz())
@@ -397,7 +398,14 @@ async def build_dashboard(*, food: FoodService, settings: Settings, vahta: Vahta
         log.exception("Dashboard: не удалось прочитать мут")
         mute_part = {"state": "on", "label": "Включены"}
 
+    try:
+        trips_part = await trips.upcoming() if trips is not None else []
+    except Exception:  # noqa: BLE001
+        log.exception("Dashboard: не удалось прочитать поездки")
+        trips_part = []
+
     return {
+        "trips": trips_part,
         "mode": mode_value(vahta_on, shift),
         "mute": mute_part,
         "counter": counter_part,

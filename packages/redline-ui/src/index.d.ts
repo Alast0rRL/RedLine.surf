@@ -28,8 +28,34 @@ export declare function toast(
 export declare function avatarColor(seed: string): number;
 export declare function initials(name: string): string;
 
+export interface ServiceMenuItem {
+  id: string;
+  label: string;
+  hint?: string;
+  href?: string;
+  onSelect?: () => void;
+  current?: boolean;
+  /** Логотип сервиса как на его сайте: части текста, accent — красная. */
+  logo?: { text: string; accent?: boolean }[];
+  /** Пункт отдельно от остальных (линия сверху), например «Выйти». */
+  separated?: boolean;
+}
+export declare function serviceItems(options: {
+  current: string;
+  roles?: string[];
+  overrides?: Record<string, { href?: string; onSelect?: () => void }>;
+}): ServiceMenuItem[];
+export declare function menuRolesFromCookie(cookie?: string): string[];
+
+export declare function attachServiceMenu(
+  anchorElement: HTMLElement,
+  /** header — шапка, из нижней линии которой выезжает меню (как на Redline Home). */
+  options: { items: ServiceMenuItem[]; header?: HTMLElement },
+): () => void;
+
 declare global {
   interface HTMLElementTagNameMap {
     'rl-red-lines': RedLines;
   }
 }
+export function gooSwitch(track: HTMLElement): { go(index: number): void; measure(): void } | undefined;

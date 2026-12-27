@@ -12,6 +12,7 @@
 apps/site/            Redline Minecraft — сайт сервера minecraft.redline.surf (FastAPI + Jinja + Tailwind)
 apps/chat/            Redline Chat — семейный мессенджер, PWA-клиент Matrix (React + matrix-js-sdk)
 apps/chat/src/redhead/ RedHead — личная помощница владельца, раздел чата (виден только ему)
+apps/chat/redhead.html RedHead-сайт redhead.redline.surf (вторая точка входа чата): `pnpm --filter @redline/chat build:redhead` → `apps/chat/dist-redhead`
 apps/android/         Android-оболочка чата (Kotlin)
 apps/push-gateway/    push-шлюз Matrix → Web Push
 packages/redline-ui/  дизайн-система: токены, красные линии, компоненты
@@ -57,6 +58,12 @@ E2E-шифрование (rust-crypto), push-уведомления и бейд�
 и после сброса и может подбирать его онлайн — сервер не ограничивает число попыток. Ссылки хранятся в
 незашифрованных account data администратора, поэтому владелец сервера может читать переписку.
 Администратор входит по паролю и фразе восстановления. Звонков нет.
+
+Личный чат, который начинает администратор сервера, у собеседника принимать не нужно: клиент админа сам
+вводит собеседника командой `!admin users force-join-room` (`apps/chat/src/lib/adminAutoJoin.ts`), заодно для уже
+висящих приглашений. Только личные чаты с людьми нашего сервера; группы и приглашения от остальных — как раньше.
+Личные приглашения от админа и между людьми с выданной ролью «Семья» приложение получателя принимает само,
+спросив сервер (`GET /api/roles/auto-accept`); роль по умолчанию для этого не считается.
 
 Развёртывание — [deploy/README.md](deploy/README.md).
 

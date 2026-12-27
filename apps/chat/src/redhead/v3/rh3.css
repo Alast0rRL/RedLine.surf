@@ -1,13 +1,17 @@
 /* RedHead 3.0 — главный экран (RedHeadHome.tsx). Грузится только вместе с разделом RedHead (ленивый кусок). */
 
 .rh3 { display: flex; flex-direction: column; min-height: 0; position: relative; overflow: hidden; }
-.rh3 > .rh3-top, .rh3 > .rh3-body, .rh3 > .rh3-dock, .rh3 > .rh3-state { position: relative; z-index: 1; }
+.rh3 > .rh3-top, .rh3 > .trips, .rh3 > .rh3-body, .rh3 > .rh3-dock, .rh3 > .rh3-state { position: relative; z-index: 1; }
 .rh3-top { flex: none; }
 .rh3-body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--rl-space-2) var(--rl-space-3) var(--rl-space-4);
+  padding: var(--rl-space-2) var(--rl-space-3) calc(var(--rh3-fade) + var(--rl-space-2));
+  /* низ списка тает над панелью с микрофоном — видно, что там ещё есть блоки */
+  --rh3-fade: 28px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--rh3-fade)), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--rh3-fade)), transparent);
   display: flex;
   flex-direction: column;
   gap: var(--rl-space-3);
@@ -16,8 +20,9 @@
 
 /* ---------- шапка, режим и счётчик ---------- */
 /* логотип — как «REDLINE CHAT» на входе: Montserrat Black, заглавные, вторая половина красная */
-.rh3-logo { font-family: 'Montserrat', var(--rl-font-display); font-weight: 900; font-size: var(--rl-text-xl); letter-spacing: var(--rl-tracking-tighter); text-transform: uppercase; color: var(--rl-color-text); }
-.rh3-logo b { color: var(--rl-color-accent); font-weight: inherit; }
+/* Логотип RedHead: RED красным, HEAD цветом основного текста (чёрный в светлой теме, светлый в тёмной) */
+.rh3-logo { font-family: 'Montserrat', var(--rl-font-display); font-weight: 900; font-size: var(--rl-text-xl); letter-spacing: var(--rl-tracking-tighter); text-transform: uppercase; color: var(--rl-color-accent); }
+.rh3-logo b { color: var(--rl-color-text); font-weight: inherit; }
 /* режим — выпадающий список (системный select: на телефоне открывает родной список) */
 .rh3-mode {
   position: relative;
@@ -26,7 +31,7 @@
   align-items: center;
   gap: 8px;
   padding: 0 12px 0 16px;
-  min-height: 38px;
+  min-height: 44px;
   border-radius: 999px;
 }
 .rh3-pills { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; align-self: center; }
@@ -41,6 +46,7 @@
   font: inherit;
   font-size: var(--rl-text-sm);
   font-weight: var(--rl-weight-semibold);
+  min-height: 44px;
   padding: 7px 26px 7px 0;
   margin-right: -26px;
   cursor: pointer;
@@ -78,6 +84,11 @@
 .rh3-slot.is-wide { grid-column: 1 / -1; }
 .rh3-slot > * { flex: 1; min-width: 0; }
 .rh3-slot.is-empty:not(.is-editing) { display: none; }
+/* совсем узкий телефон: одна колонка, чтобы названия и подписи не резались */
+@media (max-width: 340px) {
+  .rh3-grid { grid-template-columns: 1fr; }
+  .rh3-grid > .rh3-slot { grid-column: 1; }
+}
 
 /* ---------- блок ---------- */
 .rh3-thought {
@@ -211,7 +222,13 @@
   z-index: 2;
 }
 .rh3-slot__hide svg { width: 14px; height: 14px; }
+/* кружок маленький, а зона нажатия 44px (справа меньше — чтобы не появилась прокрутка вбок) */
+.rh3-slot__hide::before { content: ''; position: absolute; inset: -10px -6px -10px -14px; }
 @keyframes rh3-wiggle { from { transform: rotate(-0.8deg); } to { transform: rotate(0.8deg); } }
+
+/* всплывашки — над панелью с микрофоном и плашкой «Отменить», а не поверх них */
+/* TODO(redline-ui): отступ всплывашек снизу — переменной в общем toast */
+body:has(.rh3-dock) > .rl-toaster { bottom: calc(172px + var(--chat-safe-bottom, 0px)); }
 
 /* ---------- низ: микрофон по центру, чат сбоку ---------- */
 .rh3 > .rh3-dock {
@@ -327,6 +344,7 @@
 /* ---------- история еды и воды (HistoryModal) ---------- */
 .rh3-thought--food, .rh3-thought--water { cursor: pointer; }
 .rh3-hist { width: min(100% - 2 * var(--rl-space-4), 30rem); }
+.rh3-hist .rl-btn--sm { --_h: 2.75rem; }
 .rh3-hist .rl-modal__body { max-height: min(70vh, 34rem); overflow-y: auto; }
 .rh3-hist__week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-bottom: var(--rl-space-2); }
 .rh3-hist__bar { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0; background: none; border: 0; color: var(--rl-color-text-muted); cursor: pointer; font: inherit; }
@@ -354,6 +372,7 @@
 .rh3-hist__items { list-style: none; margin: 4px 0 0; padding: 0 0 0 52px; font-size: 13px; color: var(--rl-color-text-subtle); }
 .rh3-hist__items li { display: flex; justify-content: space-between; gap: 10px; padding: 1px 0; }
 .rh3-hist__items li span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.rh3-hist__note { text-align: center; color: var(--rl-color-text-muted); font-size: 14px; margin: var(--rl-space-3) 0 0; }
 .rh3-hist__empty { text-align: center; color: var(--rl-color-text-muted); font-size: 14px; margin: var(--rl-space-3) 0; }
 
 /* подтверждение входа в Redline ID */

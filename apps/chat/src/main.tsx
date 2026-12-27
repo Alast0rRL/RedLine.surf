@@ -22,6 +22,8 @@ import { App } from './App';
 import { initTheme, syncNativeTheme } from './lib/theme';
 import { installBubbleOpen } from './lib/bubbleOpen';
 import { showUpdateCard } from './lib/updateCard';
+import { isCallBusy } from './call/CallManager';
+import { getAutoAnswerList } from './lib/autoAnswer';
 
 let swRegistration: ServiceWorkerRegistration | undefined;
 
@@ -59,6 +61,35 @@ async function applyUpdate(): Promise<void> {
   waiting.postMessage({ type: 'SKIP_WAITING' });
 }
 
+/**
+ * Веб: новая версия ставится сама, без окна «Обновить». Ждём момента, когда не идёт звонок и
+ * человек не занят: вкладка скрыта или минуту не было ввода. «Домашний экран» (автоответ) — сразу,
+ * как только нет звонка: там некому нажимать кнопки.
+ */
+let autoUpdateArmed = false;
+function autoUpdateWhenIdle(): void {
+  if (autoUpdateArmed) return;
+  autoUpdateArmed = true;
+  let lastInput = Date.now();
+  for (const ev of ['keydown', 'pointerdown', 'input', 'wheel', 'touchstart']) {
+    window.addEventListener(ev, () => { lastInput = Date.now(); }, { capture: true, passive: true });
+  }
+  let done = false;
+  const tick = () => {
+    if (done || isCallBusy()) return;
+    const homeScreen = getAutoAnswerList().length > 0;
+    const idle = document.visibilityState === 'hidden' || Date.now() - lastInput > 60 * 1000;
+    if (homeScreen || idle) {
+      done = true;
+      window.clearInterval(timer);
+      void applyUpdate();
+    }
+  };
+  const timer = window.setInterval(tick, 5000);
+  document.addEventListener('visibilitychange', tick);
+  tick();
+}
+
 registerSW({
   onNeedRefresh() {
     if ((window as any).RedlineNative) {
@@ -76,7 +107,7 @@ registerSW({
       /* хранилище недоступно — спросим */
     }
     if (!signedIn) return void applyUpdate();
-    showUpdateCard(() => void applyUpdate());
+    autoUpdateWhenIdle();
   },
   onRegisteredSW(_url, registration) {
     if (!registration) return;

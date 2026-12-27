@@ -12,7 +12,7 @@ from redhead.food.service import FoodService
 from redhead.reminders.service import ReminderService
 from redhead.settings_repo import Settings
 from redhead.timeutil import to_iso
-from redhead.vahta.service import CHECKS_BY_KEY, MEALS_BY_KEY, VAHTA_TZ, Stats, VahtaService
+from redhead.vahta.service import CHECKS_BY_KEY, VAHTA_TZ, Stats, VahtaService
 
 # Понедельник 02.11.2026. Пояс вахты UTC+5: 8:30 местного = 03:30 UTC
 DAY = "2026-11-02"

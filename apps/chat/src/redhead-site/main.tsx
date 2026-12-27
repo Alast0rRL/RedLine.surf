@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { registerSW } from 'virtual:pwa-register';
 import type { MatrixClient } from 'matrix-js-sdk';
 import '@fontsource/montserrat/latin-700.css';
 import '@fontsource/montserrat/latin-900.css';
@@ -28,8 +29,10 @@ let embedToken: string | null = null;
 const STUB = { getAccessToken: () => embedToken } as unknown as MatrixClient;
 
 initTheme();
+registerSW({ immediate: true });
 
-/** Не во фрейме: первый запрос к API без доступа (401) — на страницу входа Redline ID. Нет сети — остаёмся. */
+/** Не во фрейме: первый запрос к API без доступа (401) или редирект на вход по любому запросу (сессия протухла)
+ *  — на страницу входа Redline ID. Нет сети — остаёмся. */
 function guardFirstApiCall(): void {
   const orig = window.fetch.bind(window);
   let first = true;
@@ -38,10 +41,11 @@ function guardFirstApiCall(): void {
   };
   window.fetch = async (input, init) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-    const watch = first && url.includes('/mari/');
+    const mari = url.includes('/mari/');
+    const watch = first && mari;
     if (watch) first = false;
-    const res = await orig(input, init);
-    if (watch && res.status === 401) toLogin();
+    const res = await orig(input, mari ? { ...init, redirect: 'manual' } : init);
+    if (mari && (res.type === 'opaqueredirect' || (watch && res.status === 401))) toLogin();
     return res;
   };
 }

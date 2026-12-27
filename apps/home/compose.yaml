@@ -1,0 +1,21 @@
+# Redline Home на домашнем сервере (/opt/stacks/redline-home): src/ — копия репозитория Redline.
+# Сеть хоста: мониторингу нужен SOCKS 127.0.0.1:10808; слушает только 127.0.0.1:3010 (снаружи — Caddy + Redline ID).
+services:
+  redline-home:
+    build:
+      context: ./src
+      dockerfile: apps/home/Dockerfile
+    image: redline-home:local
+    container_name: redline-home
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - home-data:/data
+      - /var/lib/redline-backup:/var/lib/redline-backup:ro
+      - /var/lib/redline-stats:/var/lib/redline-stats:ro
+      # Токен Home Assistant (долгоживущий, создаётся в профиле HA): secrets/ha_token, владелец uid 1000, права 0400
+      - ./secrets:/run/secrets:ro
+      # Кнопка «Выключить сервер»: Home кладёт сюда файл-запрос, выключает хост redline-power.path (deploy/home-power)
+      - /var/lib/redline-power:/var/lib/redline-power
+volumes:
+  home-data:

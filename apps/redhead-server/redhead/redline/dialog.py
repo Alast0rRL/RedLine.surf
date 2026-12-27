@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Awaitable, Callable
 from zoneinfo import ZoneInfo
@@ -27,8 +27,11 @@ from redhead.food.service import FoodService, Meal
 from redhead.mute import is_muted, mute_actions, mute_day, mute_forever, status_text, unmute, until_label
 from redhead.reminders.service import (ALL_DAYS, WEEKDAYS, WEEKEND,
                                        ReminderService, normalize_days, parse_times)
-from redhead.settings_repo import NUMBER_SETTINGS, Settings
-from redhead.timeutil import fmt_date, parse_date_ru, parse_tz
+from redhead.settings_repo import NUMBER_SETTINGS
+from redhead.timeutil import fmt_date, parse_date_ru, parse_tz, skip_reminder_close
+from redhead.trips import texts as trip_texts
+from redhead.trips.parse import parse_manual
+from redhead.trips.service import MAX_DELAY, MIN_DELAY, TripService
 from redhead.vahta.service import CHECKS_BY_KEY, WATER_ML, VahtaService, night_shift_on
 
 log = logging.getLogger(__name__)
@@ -55,6 +58,8 @@ HELP_TEXT = (
     "🩺 «/hex» — шестиугольник; «/sleep 23:30 07:10», «/workout сила 40», «/med».\n"
     "⚙️ «настройки», «норма 2200», «вес 70», «пол м», «вода цель 2500», «план 08:00».\n"
     "🕘 «пояс +3», «город Москва», «/addfood Название; ккал; Б; Ж; У».\n"
+    "🧳 Поездки — пришлите PDF-билет; «поездки», «задержка 20», «удалить поездку», "
+    "«поездка поезд 12.01 14:30 - 13.01 08:15 Пенза - Москва».\n"
     "📝 «заметка: …», «в заметки: …» или /note — сохраню в Obsidian."
 )
 
@@ -75,12 +80,16 @@ class Reply(str):
 
     actions: list[dict[str, str]] | None
     image: str | None
+    trips: bool  # список поездок изменился — нужен push с ним
+    failed: bool  # ничего не записано из-за сбоя (отправке из очереди отвечаем 422)
 
     def __new__(cls, text: str, actions: list[dict[str, str]] | None = None,
-                image: str | None = None) -> "Reply":
+                image: str | None = None, trips: bool = False, failed: bool = False) -> "Reply":
         obj = super().__new__(cls, text)
         obj.actions = actions or None
         obj.image = image
+        obj.trips = trips
+        obj.failed = failed
         return obj
 
     @property
@@ -98,7 +107,8 @@ class RedlineDialog:
                  hexes=None, plans=None, calendar=None, notes=None,
                  media_dir: Path | str | None = None,
                  monitor_state: Path | None = None,
-                 idp_url: str = "", idp_hook_token: str = "") -> None:
+                 idp_url: str = "", idp_hook_token: str = "",
+                 trips: TripService | None = None) -> None:
         self.food = food
         self.chat_id = chat_id
         self.on_water = on_water
@@ -110,6 +120,7 @@ class RedlineDialog:
         self.notes = notes
         self.media_dir = Path(media_dir) if media_dir is not None else None
         self.monitor_state = Path(monitor_state) if monitor_state is not None else None
+        self.trips = trips
         self.idp_url = idp_url
         self.idp_hook_token = idp_hook_token
         self._last_meal_id: int | None = None
@@ -117,11 +128,13 @@ class RedlineDialog:
     # ------------------------------------------------------------------ текст
     async def reply(self, text: str) -> Reply:
         """Разобрать текст и вернуть ответ (никогда не бросает исключение наружу)."""
+        changes = self.food.db.total_changes
         try:
             return await self._reply(text)
         except Exception:  # noqa: BLE001 — ответить владельцу понятным текстом, а не 500
             log.exception("Redline dialog: ошибка разбора сообщения")
-            return Reply("Не получилось: внутренняя ошибка, попробуйте ещё раз.")
+            return Reply("Не получилось: внутренняя ошибка, попробуйте ещё раз.",
+                         failed=self.food.db.total_changes == changes)
 
     async def _reply(self, text: str) -> Reply:
         raw = text.strip()
@@ -186,7 +199,7 @@ class RedlineDialog:
         return Reply(f"{prefix}+{water.ml} мл\n{food_texts.water_line(summary)}")
 
     async def _close_water(self) -> None:
-        if self.on_water is not None:
+        if self.on_water is not None and not skip_reminder_close.get():
             try:
                 await self.on_water()
             except Exception:  # noqa: BLE001 — вода уже записана, напоминание вторично
@@ -195,7 +208,7 @@ class RedlineDialog:
     async def _meal(self, text: str) -> Reply:
         meal = await self.food.create_meal(self.chat_id, text, after_meal=True, require_food=False)
         if meal is None:
-            return Reply(NO_FOOD_TEXT)
+            return Reply(NO_FOOD_TEXT, failed=True)
         self._last_meal_id = meal.id
         return await self.meal_reply(meal)
 
@@ -232,7 +245,7 @@ class RedlineDialog:
         try:
             await self.notes.add(text)
         except ValueError as exc:
-            return Reply(f"Не сохранила заметку: {exc}.")
+            return Reply(f"Не сохранила заметку: {exc}.", failed=True)
         return Reply("📝 Сохранила в заметки")
 
     # ------------------------------------------------------------------ команды
@@ -240,6 +253,10 @@ class RedlineDialog:
         cmd, _, arg = raw.partition(" ")
         cmd_low = cmd.casefold()
         rest = arg.strip()
+
+        trip = await self._trip_command(raw, low)
+        if trip is not None:
+            return trip
 
         if low in {"напоминания", "/reminders", "напоминания:", "/напоминания"}:
             return await self._reminders_list()
@@ -290,6 +307,60 @@ class RedlineDialog:
         if low in {"помощь", "/help", "help", "/start"}:
             return Reply(HELP_TEXT)
         return None
+
+    # ------------------------------------------------------------------ поездки
+    async def _trip_command(self, raw: str, low: str) -> Reply | None:
+        words = low.replace("ё", "е").split()
+        if not words:
+            return None
+        head = words[0].rstrip(":,.!?")
+        delay = re.fullmatch(r"задержка(?:\s+([+-]?\d{1,4})(?:\s*мин\w*)?)?", low)
+        delete = low.rstrip(".!") in {"удалить поездку", "удали поездку"}
+        if not (delay or delete or head in {"поездка", "поездки"}):
+            return None
+        if self.trips is None:
+            return Reply("Поездки сейчас не подключены.")
+        if delay or delete:
+            if delay and delay.group(1) is None:
+                return Reply("Напишите, на сколько минут: «задержка 20».")
+            upcoming = await self.trips.upcoming()
+            if not upcoming:
+                return Reply("Ближайших поездок нет.")
+            if delete:
+                return await self._trip_delete(upcoming[0]["id"])
+            return await self._trip_delay(upcoming[0]["id"], int(delay.group(1)))
+        if low in {"поездки", "поездка"}:
+            upcoming = await self.trips.upcoming()
+            if not upcoming:
+                return Reply("Поездок нет. Пришлите PDF-билет или напишите: " + trip_texts.MANUAL_HELP)
+            return Reply("\n\n".join(trip_texts.card(t) for t in upcoming), trip_texts.actions(upcoming[0]["id"]))
+        data = parse_manual(raw, self.trips.clock())
+        if data is None:
+            return Reply("Не поняла поездку. Формат: " + trip_texts.MANUAL_HELP)
+        trip = await self.trips.add(data)
+        return Reply("Поездку добавила.\n" + trip_texts.card(trip), trip_texts.actions(trip["id"]), trips=True)
+
+    async def _trip_delay(self, trip_id: int, minutes: int) -> Reply | None:
+        if not MIN_DELAY <= minutes <= MAX_DELAY:
+            return Reply(f"Задержка — от {MIN_DELAY} до {MAX_DELAY} минут.")
+        trip = await self.trips.delay(trip_id, minutes)  # type: ignore[union-attr]
+        if trip is None:
+            return None
+        return Reply("Учла задержку.\n" + trip_texts.card(trip), trip_texts.actions(trip_id), trips=True)
+
+    async def _trip_delete(self, trip_id: int) -> Reply | None:
+        trip = await self.trips.delete(trip_id)  # type: ignore[union-attr]
+        if trip is None:
+            return None
+        return Reply("🗑 Поездку удалила: " + trip_texts.title(trip), trips=True)
+
+    async def _action_trip(self, action: str) -> Reply | None:
+        match = re.fullmatch(r"tr:(?:delay:(\d{1,18}):(-?\d{1,4})|del:(\d{1,18}))", action)
+        if self.trips is None or match is None:
+            return None
+        if match.group(3):
+            return await self._trip_delete(int(match.group(3)))
+        return await self._trip_delay(int(match.group(1)), int(match.group(2)))
 
     async def _mute_command(self, low: str) -> Reply | None:
         settings = self.food.settings
@@ -374,7 +445,7 @@ class RedlineDialog:
             rem = await self.reminders.create(kind, text, times, days,
                                               water_ml=250 if kind == "water" else None)
         except ValueError as exc:
-            return Reply(f"Не получилось сохранить напоминание: {exc}.")
+            return Reply(f"Не получилось сохранить напоминание: {exc}.", failed=True)
         return Reply("✅ Напоминание добавлено.\n\n" + RT.card_text(rem), RT.card_actions(rem))
 
     async def _vahta_card(self) -> Reply:
@@ -514,7 +585,7 @@ class RedlineDialog:
         try:
             saved = await self.food.remember_label(parts[0], kcal, p, f, c)
         except ValueError as exc:
-            return Reply(f"Не получилось: {exc}. {usage}")
+            return Reply(f"Не получилось: {exc}. {usage}", failed=True)
         return Reply(f"✅ Запомнила: {saved.name} на 100 г: {fmt_num(kcal)} ккал, "
                      f"Б {fmt_num(p)} · Ж {fmt_num(f)} · У {fmt_num(c)}")
 
@@ -569,7 +640,7 @@ class RedlineDialog:
             from redhead.hex.service import parse_value
             minutes = int(parse_value("sleep_end", args[1]) - parse_value("sleep_start", args[0])) % 1440
         except ValueError as exc:
-            return Reply(f"Не записала: {exc}.\n\n{help_text}")
+            return Reply(f"Не записала: {exc}.\n\n{help_text}", failed=True)
         return Reply(f"😴 Сон за {fmt_date(day)}: {args[0]} → {args[1]}, "
                      f"{minutes // 60} ч {minutes % 60:02d} мин. Шестиугольник — /hex")
 
@@ -593,7 +664,7 @@ class RedlineDialog:
                 await self.hexes.save_metrics(day, {key: value}, "manual")
                 total = value
         except ValueError as exc:
-            return Reply(f"Не записала: {exc}.\n\n{help_text}")
+            return Reply(f"Не записала: {exc}.\n\n{help_text}", failed=True)
         what = {"strength_min": "силовая", "cardio_moderate_min": "кардио умеренное",
                 "cardio_vigorous_min": "кардио интенсивное", "steps": "шаги"}[key]
         unit = "" if key == "steps" else " мин"
@@ -628,7 +699,7 @@ class RedlineDialog:
         try:
             await self.hexes.set_med({k: day for k in keys})
         except ValueError as exc:
-            return Reply(f"Не записала: {exc}.")
+            return Reply(f"Не записала: {exc}.", failed=True)
         labels = ", ".join(MED_ITEMS[k][0] for k in dict.fromkeys(keys))
         return Reply(f"🩺 Отмечено на {fmt_date(day)}: {labels}.")
 
@@ -636,6 +707,8 @@ class RedlineDialog:
     async def handle_action(self, action: str) -> Reply | None:
         """Выполнить действие кнопки. None — действие устарело или неизвестно (API вернёт 409)."""
         try:
+            if action.startswith("tr:"):
+                return await self._action_trip(action)
             if action.startswith("mu:"):
                 return await self._action_mute(action)
             if action.startswith("rv:"):

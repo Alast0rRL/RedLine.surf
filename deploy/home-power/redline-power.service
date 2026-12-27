@@ -1,0 +1,6 @@
+[Unit]
+Description=Redline Home: выключить сервер по кнопке
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/redline-power.sh

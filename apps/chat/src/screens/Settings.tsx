@@ -31,6 +31,8 @@ import {
 import { parseAutoAnswer, setAutoAnswerRaw, useAutoAnswerRaw } from '../lib/autoAnswer';
 import { getSoundName, MAX_SOUND_SIZE, saveSound } from '../lib/soundStore';
 import { nativeSoundId, nativeSoundsAvailable, syncNativeSound } from '../lib/nativeSounds';
+import { installAddon, loginAddons, openAddon, refreshAddons, removeAddon, useAddons } from '../lib/addons';
+import { getConfig } from '../config';
 import '../styles/sounds.css';
 
 const PUSH_TEXT: Record<PushState, string> = {
@@ -443,9 +445,9 @@ function HomeScreenGroup() {
     <SettingsGroup title="Домашний экран">
       <div className="settings-row" style={{ display: 'grid', gap: 8, alignItems: 'start' }}>
         <div className="settings-row__label">
-          <span>Автоответ на видеозвонки</span>
+          <span>Доверенные ID</span>
           <span className="settings-row__note">
-            Только для экрана дома: звонки от этих Matrix ID принимаются сами, с камерой. Остальные — как обычно.
+            Только для экрана дома: приглашения в личку от этих Matrix ID принимаются сами. Звонки сами не принимаются — связь с домом идёт через Home.
           </span>
         </div>
         <input
@@ -453,7 +455,7 @@ function HomeScreenGroup() {
           type="text"
           value={draft}
           placeholder="@user:redline.surf"
-          aria-label="Matrix ID для автоответа"
+          aria-label="Доверенные Matrix ID"
           onChange={(e) => setDraft(e.target.value)}
           onBlur={commit}
           onKeyDown={(e) => {
@@ -491,6 +493,69 @@ function AdminGroup() {
     <SettingsGroup title="Администрирование">
       {adminRoom && <SettingsRow icon="users" label="Люди" onClick={() => navigate.people()} />}
       {admin && <SettingsRow icon="shield" label="Роли" onClick={() => navigate.roles()} />}
+    </SettingsGroup>
+  );
+}
+
+function AddonsGroup() {
+  const client = useClient();
+  const owner = getConfig().mariOwner;
+  const isOwner = !!owner && client.getUserId() === owner;
+  const state = useAddons(isOwner);
+
+  if (!state) return null;
+  const visible = state.store === 'ok'
+    || state.installed.length > 0
+    || (isOwner && (state.store === 'auth' || state.store === 'loading'));
+  if (!visible) return null;
+
+  const ids = [...new Set([...state.available, ...state.installed].map((a) => a.id))];
+
+  return (
+    <SettingsGroup title="Дополнения">
+      {state.store === 'loading' && <SettingsRow icon="clock" label="Загружаю список…" />}
+      {state.store === 'auth' && isOwner && (
+        <SettingsRow icon="shield" label="Войти в Redline ID" note="Дополнения выдаёт только сервер и только владельцу" onClick={loginAddons} />
+      )}
+      {state.store === 'error' && (
+        <SettingsRow icon="alert" label="Не удалось загрузить список" note={state.error ?? undefined} value="Повторить" onClick={refreshAddons} />
+      )}
+      {state.store === 'ok' && state.error && <SettingsRow icon="alert" label={state.error} />}
+      {ids.flatMap((id) => {
+        const available = state.available.find((a) => a.id === id);
+        const installed = state.installed.find((a) => a.id === id);
+        const name = available?.name ?? installed!.name;
+        const note = available?.description || (installed && !installed.valid ? 'Повреждено — переустановите' : '');
+        let value: string | undefined;
+        let onClick: (() => void) | undefined;
+        if (state.busy === id) {
+          value = 'Устанавливаю…';
+        } else if (installed?.valid) {
+          const update = !!available && available.version > installed.version;
+          value = update ? 'Обновить' : 'Открыть';
+          onClick = update ? () => installAddon(id) : () => openAddon(id);
+        } else if (available) {
+          value = 'Установить';
+          onClick = () => installAddon(id);
+        }
+        const rows = [
+          <SettingsRow key={id} icon={installed ? 'check' : 'download'} label={name} note={note || undefined} value={value} onClick={onClick} />,
+        ];
+        if (installed) {
+          rows.push(
+            <SettingsRow
+              key={`${id}:remove`}
+              icon="trash"
+              label={`Удалить «${name}»`}
+              danger
+              onClick={() => {
+                if (window.confirm(`Удалить «${name}»?`)) removeAddon(id);
+              }}
+            />,
+          );
+        }
+        return rows;
+      })}
     </SettingsGroup>
   );
 }
@@ -859,6 +924,8 @@ export function Settings() {
         </SettingsGroup>
 
         <AdminGroup />
+
+        <AddonsGroup />
 
         <Card solid className="settings-card settings-logout">
           <button type="button" className="settings-row settings-row--button settings-row--danger" onClick={() => setConfirm(true)}>

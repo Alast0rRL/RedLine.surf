@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { useMatrix } from './state/MatrixContext';
 import { attach as attachCall, detach as detachCall } from './call/CallManager';
 import { CallOverlay } from './call/CallOverlay';
+import { attachAdminForceJoin } from './lib/adminAutoJoin';
+import { attachAutoJoin } from './lib/autoJoin';
 import { navigate, useHashRoute } from './hooks/useHashRoute';
 import { useEdgeSwipeBack } from './hooks/useEdgeSwipeBack';
 import { Button, Card, Icon, Modal, RedLines } from './components/ui';
@@ -37,6 +39,8 @@ import { PushPrompt } from './components/PushPrompt';
 import { syncNativeSoundsOnStart } from './lib/nativeSounds';
 import { getNotifySound, getRingtone } from './lib/sounds';
 import { RedHeadFrame } from './screens/RedHeadFrame';
+import { RedHeadBackgroundSender } from './screens/RedHeadBackgroundSender';
+import { readOutboxCount, subscribeOutboxCount } from './lib/redheadOutboxCount';
 import { LoginConfirmModal } from './redhead/v3/LoginConfirmModal';
 
 // звуки, выбранные в настройках раньше, — в каналы Android-приложения (один раз при запуске)
@@ -156,7 +160,13 @@ function CallHost() {
   useEffect(() => {
     if (status !== 'ready' || !client) return;
     attachCall(client);
-    return () => detachCall();
+    const stopAutoJoin = attachAutoJoin(client);
+    const stopAdminForceJoin = attachAdminForceJoin(client);
+    return () => {
+      stopAdminForceJoin();
+      stopAutoJoin();
+      detachCall();
+    };
   }, [status, client]);
   if (status !== 'ready' || !client) return null;
   return <CallOverlay />;
@@ -166,6 +176,9 @@ function AppContent() {
   const { status, error, progress, client } = useMatrix();
   const [splashMounted, setSplashMounted] = useState(true);
   const [splashReady, setSplashReady] = useState(false);
+  const [outboxCount, setOutboxCount] = useState(readOutboxCount);
+
+  useEffect(() => subscribeOutboxCount(setOutboxCount), []);
 
   // Показываем оверлей на boot/starting/fatal; на ready/logged-out запускаем выход.
   useEffect(() => {
@@ -214,6 +227,7 @@ function AppContent() {
   // Домашний экран: ссылка вида #/call/@user:server открывает ЛС и сразу начинает видеозвонок.
   const callRouteHandled = useRef<string | null>(null);
   useEffect(() => {
+    if (route.name !== 'call') callRouteHandled.current = null; // повторное нажатие кнопки снова звонит
     if (status !== 'ready' || !client || route.name !== 'call') return;
     if (callRouteHandled.current === route.userId) return;
     callRouteHandled.current = route.userId;
@@ -375,6 +389,9 @@ function AppContent() {
       {beneath}
       {/* Подтверждение входа в Redline ID прямо в чате (только владельцу); на экране RedHead окно показывает сам сайт RedHead */}
       {showReadyApp && client && isRedHeadOwner && !redheadRoute && <LoginConfirmModal client={client} />}
+      {showReadyApp && client && isRedHeadOwner && !redheadRoute && outboxCount > 0 && (
+        <RedHeadBackgroundSender client={client} />
+      )}
       {splashMounted && (
         <SplashOverlay
           text={splashText}

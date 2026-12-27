@@ -47,10 +47,12 @@ data class Incoming(
     val body: String?,
     val unread: Int?,
     val isDirect: Boolean?,
+    /** поездки RedHead — JSON-массив (push с section = trip) */
+    val trips: String? = null,
 ) {
     companion object {
         /** Разделы, которые умеет открыть веб-часть (#/redhead/<раздел>). */
-        val REDHEAD_SECTIONS = setOf("water", "food", "monitor", "meal")
+        val REDHEAD_SECTIONS = setOf("water", "food", "monitor", "meal", "trip", "login")
 
         fun from(get: (String) -> String?) = Incoming(
             eventId = get("event_id"),
@@ -72,6 +74,7 @@ data class Incoming(
             body = get("body"),
             unread = get("unread")?.toIntOrNull(),
             isDirect = get("is_direct")?.let { it == "true" },
+            trips = get("trips"),
         )
 
         fun fromJson(o: JSONObject) = from { k -> if (o.has(k) && !o.isNull(k)) o.get(k).toString() else null }
@@ -84,6 +87,9 @@ object Notifier {
     const val CH_OTHER = "other"
     private const val CH_MARI_WATER = "mari_water_v1"
     private const val CH_MARI_MEAL = "mari_meal_v1"
+    private const val CH_LOGIN = "redline_id_v1"
+    private const val LOGIN_TAG = "redline-id"
+    private const val LOGIN_ID = 0
     private const val GROUP = "surf.redline.chat.MESSAGES"
     private const val SUMMARY_ID = 1
     const val ONGOING_CALL_ID = 2
@@ -189,12 +195,18 @@ object Notifier {
             lightColor = ContextCompat.getColor(ctx, R.color.accent)
             setShowBadge(true)
         }
+        // подтверждение входа в Redline ID — не сообщение Мари, свой канал
+        val login = NotificationChannel(CH_LOGIN, "Вход в Redline ID", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Подтверждение входа в Redline ID"
+            group = "chat"
+            enableVibration(true)
+        }
         val other = NotificationChannel(CH_OTHER, "Прочее", NotificationManager.IMPORTANCE_DEFAULT).apply {
             group = "chat"
         }
-        nm.createNotificationChannels(listOf(messages, calls, ongoing, mari, mariWater, mariMeal, other))
+        nm.createNotificationChannels(listOf(messages, calls, ongoing, mari, mariWater, mariMeal, login, other))
         // прежние поколения каналов (звук сменили) и старый «messages» без капли — убрать
-        val keep = setOf(messages.id, calls.id, mari.id, mariWater.id, mariMeal.id, CH_ONGOING, CH_OTHER)
+        val keep = setOf(messages.id, calls.id, mari.id, mariWater.id, mariMeal.id, login.id, CH_ONGOING, CH_OTHER)
         nm.notificationChannels.map { it.id }
             .filter { it !in keep && (it.startsWith("messages") || it.startsWith("calls") || it.startsWith("mari")) }
             .forEach { nm.deleteNotificationChannel(it) }
@@ -208,7 +220,13 @@ object Notifier {
     /** Главная точка: решает, что показать по событию из push. [network] — можно ли идти в сеть (фоновый поток). */
     fun handle(ctx: Context, m: Incoming, network: Boolean) {
         val roomId = m.roomId
-        if (m.mari) {
+        if (m.trips != null) {
+            Trips.apply(ctx, m.trips, full = false)
+            Trips.flush(ctx)
+        }
+        // push поездки без текста только обновляет отсчёт
+        if (m.section == "trip" && m.body.isNullOrBlank()) return
+        if (m.mari || m.section == "trip") {
             // веб-часть Мари сама не звучит — показываем со своим звуком и при открытом приложении
             showMari(ctx, m)
             return
@@ -240,9 +258,42 @@ object Notifier {
     private fun showMari(ctx: Context, m: Incoming) {
         if (!canPost(ctx)) return
         val text = m.body?.takeIf { it.isNotBlank() } ?: "Новое сообщение"
+        if (m.section == "login") {
+            postLogin(ctx, text)
+            return
+        }
         postMari(ctx, text, m.section)
         // Прошивки часто игнорируют FLAG_INSISTENT: повторяем оповещение сами, пока напоминание не закрыто
         if (m.section == "water" || m.section == "meal") ReminderRepeat.start(ctx, m.section, text)
+    }
+
+    /** Подтверждение входа: без кнопок — число выбирают только внутри приложения. */
+    private fun postLogin(ctx: Context, text: String) {
+        val route = "/#/redhead"
+        val open = PendingIntent.getActivity(
+            ctx,
+            route.hashCode(),
+            openRouteIntent(ctx, route),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = NotificationCompat.Builder(ctx, CH_LOGIN)
+            .setSmallIcon(R.drawable.ic_notification_icon)
+            .setColor(ContextCompat.getColor(ctx, R.color.accent))
+            .setContentTitle("Вход в Redline ID")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(open)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            // на экране блокировки не показываем IP
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setAutoCancel(true)
+            .setTimeoutAfter(5 * 60_000L)
+            .build()
+        try {
+            NotificationManagerCompat.from(ctx).notify(LOGIN_TAG, LOGIN_ID, n)
+        } catch (_: SecurityException) {
+        }
     }
 
     /** Публикует уведомление Мари; повторная публикация с тем же тегом/id заново подаёт звук и вибрацию. */
@@ -251,7 +302,8 @@ object Notifier {
         val water = section == "water"
         val meal = section == "meal"
         // веб-часть знает только food|water|monitor: «meal» открывает раздел еды
-        val route = if (meal) "/#/redhead/food" else section?.let { "/#/redhead/$it" } ?: "/#/redhead"
+        // карточка поездки — на главном экране RedHead, отдельного раздела нет
+        val route = if (meal) "/#/redhead/food" else section?.takeIf { it != "trip" }?.let { "/#/redhead/$it" } ?: "/#/redhead"
         val open = PendingIntent.getActivity(
             ctx,
             route.hashCode(),
@@ -274,6 +326,8 @@ object Notifier {
         } else {
             builder.setAutoCancel(true)
         }
+        // напоминание о поездке («пора выезжать» и другие) — билет в одно касание
+        if (section == "trip") Trips.addTicketAction(ctx, builder, Trips.tripFor(ctx, text))
         try {
             val tag = if (water) MARI_WATER_TAG else if (meal) MARI_MEAL_TAG else "mari"
             val id = if (water) MARI_WATER_ID else if (meal) MARI_MEAL_ID else 0

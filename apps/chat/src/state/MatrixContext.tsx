@@ -63,7 +63,7 @@ export function MatrixProvider({ children }: { children: ReactNode }) {
       await new Promise<void>((resolve) => {
         if (c.isInitialSyncComplete()) return resolve();
         const onSync = (state: SyncState) => {
-          if (state === SyncState.Prepared || state === SyncState.Syncing) {
+          if (state === SyncState.Prepared || state === SyncState.Syncing || state === SyncState.Reconnecting || state === SyncState.Error) {
             c.off(ClientEvent.Sync, onSync);
             resolve();
           }

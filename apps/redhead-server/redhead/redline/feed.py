@@ -11,7 +11,7 @@ from typing import Any, Callable
 
 import aiosqlite
 
-from redhead.timeutil import to_iso, utcnow
+from redhead.timeutil import record_now, to_iso, utcnow
 
 # Пределы, чтобы один огромный текст не раздул базу и ответы API
 MAX_TEXT = 8000
@@ -86,7 +86,7 @@ class RedlineFeed:
                   actions: list[dict[str, str]] | None = None,
                   image: str | None = None) -> dict[str, Any]:
         """Добавить запись в ленту и вернуть её как словарь {id, at, direction, kind, text, actions, image}."""
-        created_at = to_iso(self.clock())
+        created_at = to_iso(record_now(self.clock))
         text = _clip(text)
         raw_actions = _actions_json(actions)
         async with self.lock:

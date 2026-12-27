@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 from aiohttp import web
@@ -630,3 +630,225 @@ async def test_api_media_serves_files_and_blocks_traversal(redline_client):
     for bad in ("nope.png", "..%2Fsecret", "a%5Cb"):
         r = await redline_client.get(f"/api/v1/redline/media/{bad}", headers=MATRIX_H)
         assert r.status == 404
+
+
+async def test_api_message_request_id_no_duplicates(redline_client):
+    body = {"text": "вода 300", "request_id": "abc-1"}
+    # два одинаковых одновременно: второй ждёт первый
+    r1, r2 = await asyncio.gather(*(redline_client.post("/api/v1/redline/message", json=body, headers=MATRIX_H)
+                                    for _ in range(2)))
+    # и повтор после ответа
+    r3 = await redline_client.post("/api/v1/redline/message", json=body, headers=MATRIX_H)
+    assert await r1.json() == await r2.json() == await r3.json()
+    assert (await redline_client.food.summary(DAY)).water_ml == 300
+    # другой id и запрос без id записывают как обычно
+    for extra in ({"request_id": "abc-2"}, {}, {}):
+        await redline_client.post("/api/v1/redline/message", json={"text": "вода 300", **extra}, headers=MATRIX_H)
+    assert (await redline_client.food.summary(DAY)).water_ml == 1200
+
+
+async def test_api_message_request_id_failure_not_remembered(redline_client, monkeypatch):
+    calls = {"n": 0}
+    real = redline_client.redline.dialog.reply
+
+    async def flaky(text):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("boom")
+        return await real(text)
+
+    monkeypatch.setattr(redline_client.redline.dialog, "reply", flaky)
+    body = {"text": "вода 100", "request_id": "abc-3"}
+    assert (await redline_client.post("/api/v1/redline/message", json=body, headers=MATRIX_H)).status == 500
+    assert (await redline_client.post("/api/v1/redline/message", json=body, headers=MATRIX_H)).status == 200
+    assert calls["n"] == 2
+
+
+async def test_api_photo_request_id_no_duplicates(redline_client, monkeypatch):
+    calls = {"n": 0}
+
+    async def items_from_photo(image):
+        calls["n"] += 1
+        return []
+
+    monkeypatch.setattr(redline_client.food.estimator, "items_from_photo", items_from_photo)
+    import aiohttp
+
+    answers = []
+    for _ in range(2):
+        form = aiohttp.FormData()
+        form.add_field("image", b"x", filename="p.jpg", content_type="image/jpeg")
+        form.add_field("request_id", "photo-1")
+        r = await redline_client.post("/api/v1/redline/photo", data=form, headers=MATRIX_H)
+        assert r.status == 200
+        answers.append(await r.json())
+    assert answers[0] == answers[1] and calls["n"] == 1
+
+
+# ------------------------------------------------------- оффлайн-записи (request_id, at)
+
+async def test_api_water_request_id_no_duplicates(redline_client):
+    body = {"ml": 300, "request_id": "water-1"}
+    r1, r2 = await asyncio.gather(*(redline_client.post("/api/v1/redline/water", json=body, headers=MATRIX_H)
+                                    for _ in range(2)))
+    r3 = await redline_client.post("/api/v1/redline/water", json=body, headers=MATRIX_H)
+    d1, d2, d3 = await r1.json(), await r2.json(), await r3.json()
+    assert d1 == d2 == d3
+    assert d1["undo_id"] > 0 and d1["water"]["ml"] == 300
+    assert (await redline_client.food.summary(DAY)).water_ml == 300
+    assert redline_client.water_closed["n"] == 1
+
+
+async def test_api_message_request_id_survives_app_restart(redline_client, db, aiohttp_client, tmp_path):
+    body = {"text": "вода 250", "request_id": "offline-restart-1"}
+    first = await (await redline_client.post("/api/v1/redline/message", json=body, headers=MATRIX_H)).json()
+    # Новое приложение (пустые in-memory requests_seen) над той же БД
+    other = await _proxy_client(redline_client, db, aiohttp_client, tmp_path, "")
+    second = await (await other.post("/api/v1/redline/message", json=body, headers=MATRIX_H)).json()
+    assert second == first
+    assert (await redline_client.food.summary(DAY)).water_ml == 250
+    assert len(await redline_client.redline.feed.list()) == 2
+    assert redline_client.water_closed["n"] == 1
+
+
+async def test_api_water_at_yesterday(redline_client):
+    at = (T0 - timedelta(days=1)).isoformat()
+    r = await redline_client.post("/api/v1/redline/water", json={"ml": 300, "at": at}, headers=MATRIX_H)
+    assert r.status == 200
+    yesterday = DAY - timedelta(days=1)
+    water = await redline_client.food.day_water(yesterday)
+    assert len(water) == 1 and water[0].ml == 300
+    assert water[0].local_date == yesterday.isoformat() and water[0].local_time == "08:30"
+    cur = await redline_client.food.db.execute("SELECT created_at FROM water_entries WHERE id = ?", (water[0].id,))
+    assert (await cur.fetchone())[0] == at
+    assert (await redline_client.food.summary(DAY)).water_ml == 0
+    assert (await r.json())["water"]["ml"] == 300
+    assert redline_client.water_closed["n"] == 0  # старая запись не закрывает текущее напоминание
+
+
+async def test_api_message_food_at_yesterday(redline_client):
+    at = datetime(2026, 10, 31, 7, 30, tzinfo=timezone.utc).isoformat()  # 12:30 по Екатеринбургу
+    r = await redline_client.post("/api/v1/redline/message",
+                                  json={"text": "2 яйца и гречка 150 г", "at": at}, headers=MATRIX_H)
+    assert r.status == 200
+    yesterday = DAY - timedelta(days=1)
+    entries = await redline_client.food.day_entries(yesterday)
+    assert entries
+    assert all(e.local_date == yesterday.isoformat() and e.local_time == "12:30" for e in entries)
+    meal = await redline_client.food.get_meal(entries[0].meal_id)
+    assert meal is not None and meal.meal_name == "Обед"
+    assert (await redline_client.food.summary(yesterday)).eaten.kcal > 0
+    assert (await redline_client.food.summary(DAY)).eaten.kcal == 0
+    feed = await redline_client.redline.feed.list(after_id=0, limit=10)
+    assert feed[0]["at"] == at
+
+
+async def test_api_absurd_at_ignored(redline_client):
+    bad_values = [
+        (T0 - timedelta(days=45)).isoformat(),
+        (T0 + timedelta(days=1)).isoformat(),
+        "не дата",
+        "2026-10-31T12:30:00",
+    ]
+    for at in bad_values:
+        r = await redline_client.post("/api/v1/redline/water", json={"ml": 100, "at": at}, headers=MATRIX_H)
+        assert r.status == 200
+    water = await redline_client.food.day_water(DAY)
+    assert len(water) == len(bad_values) and all(w.local_date == DAY.isoformat() for w in water)
+    assert redline_client.water_closed["n"] == len(bad_values)
+
+
+async def test_api_old_at_does_not_call_on_water(redline_client):
+    old_at = (T0 - timedelta(minutes=90)).isoformat()
+    r1 = await redline_client.post("/api/v1/redline/water", json={"ml": 200, "at": old_at}, headers=MATRIX_H)
+    assert r1.status == 200
+    r2 = await redline_client.post("/api/v1/redline/message",
+                                   json={"text": "вода 200", "at": old_at}, headers=MATRIX_H)
+    assert r2.status == 200
+    assert redline_client.water_closed["n"] == 0
+    water = await redline_client.food.day_water(DAY)
+    assert len(water) == 2 and all(w.local_time == "07:00" for w in water)
+    # Свежая запись по-прежнему закрывает напоминания
+    r3 = await redline_client.post("/api/v1/redline/water", json={"ml": 200}, headers=MATRIX_H)
+    assert r3.status == 200
+    assert redline_client.water_closed["n"] == 1
+
+
+async def test_api_note_request_id_and_at(redline_client, db):
+    from aiohttp import FormData
+    at = (T0 - timedelta(hours=3)).isoformat()  # 05:30 по Екатеринбургу, >60 мин назад
+
+    async def send():
+        form = FormData(default_to_multipart=True)
+        form.add_field("request_id", "note-1")
+        form.add_field("at", at)
+        form.add_field("text", "Заметка оффлайн")
+        return await redline_client.post("/api/v1/redline/note", data=form, headers=MATRIX_H)
+
+    r1, r2 = await send(), await send()
+    d1, d2 = await r1.json(), await r2.json()
+    assert r1.status == r2.status == 200 and d1 == d2
+    cur = await db.execute("SELECT received_at FROM inbox_messages WHERE note_name = ?", (d1["note"],))
+    assert (await cur.fetchone())[0] == at
+    assert d1["items"][0]["at"] == at
+
+
+async def test_api_at_context_isolated_between_requests(redline_client):
+    old_at = (T0 - timedelta(hours=3)).isoformat()  # 05:30 местного времени
+    r1, r2 = await asyncio.gather(
+        redline_client.post("/api/v1/redline/water", json={"ml": 100, "at": old_at}, headers=MATRIX_H),
+        redline_client.post("/api/v1/redline/water", json={"ml": 200}, headers=MATRIX_H),
+    )
+    assert r1.status == r2.status == 200
+    assert redline_client.water_closed["n"] == 1
+    assert [(w.ml, w.local_time) for w in await redline_client.food.day_water(DAY)] == [
+        (100, "05:30"), (200, "08:30")]
+
+
+# ------------------------------------------------------- отправка из очереди и отмена воды
+
+async def test_api_queued_message_failure_is_422_and_not_remembered(redline_client, monkeypatch):
+    async def boom(ml):
+        raise RuntimeError("boom")
+
+    post = lambda body: redline_client.post("/api/v1/redline/message", json=body, headers=MATRIX_H)
+    body = {"text": "вода 100", "request_id": "q-1", "queued": True}
+    with monkeypatch.context() as m:
+        m.setattr(redline_client.redline.dialog, "_water", boom)
+        r = await post(body)
+        assert r.status == 422 and "Не получилось" in (await r.json())["error"]
+        assert await redline_client.redline.feed.list() == []
+    r = await post(body)  # тот же номер пробует заново
+    assert r.status == 200
+    assert (await redline_client.food.summary(DAY)).water_ml == 100
+    assert [x["direction"] for x in await redline_client.redline.feed.list()] == ["in", "out"]
+
+
+async def test_api_queued_photo_failure_is_422(redline_client, monkeypatch):
+    import aiohttp
+
+    async def items_from_photo(image):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(redline_client.food.estimator, "items_from_photo", items_from_photo)
+    form = aiohttp.FormData()
+    form.add_field("image", b"x", filename="p.jpg", content_type="image/jpeg")
+    form.add_field("request_id", "q-photo")
+    form.add_field("queued", "1")
+    r = await redline_client.post("/api/v1/redline/photo", data=form, headers=MATRIX_H)
+    assert r.status == 422 and (await r.json())["error"]
+    assert await redline_client.redline.feed.list() == []
+
+
+async def test_api_water_undo_by_request_id(redline_client):
+    post = lambda path, body: redline_client.post(f"/api/v1/redline/{path}", json=body, headers=MATRIX_H)
+    # вода уже записана — отмена удаляет её, повторная отмена не ошибка
+    await post("water", {"ml": 300, "request_id": "w-1"})
+    for _ in range(2):
+        r = await post("water/undo", {"request_id": "w-1"})
+        assert r.status == 200 and (await r.json())["water"]["ml"] == 0
+    # отмена пришла раньше записи — запись ничего не добавляет
+    assert (await post("water/undo", {"request_id": "w-2"})).status == 200
+    r = await post("water", {"ml": 300, "request_id": "w-2", "queued": True})
+    assert r.status == 200 and (await r.json())["water"]["ml"] == 0
+    assert (await redline_client.food.summary(DAY)).water_ml == 0

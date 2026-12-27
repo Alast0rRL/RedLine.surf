@@ -17,7 +17,7 @@ RUN cd apps/chat && pnpm exec vite build -c vite.auth.config.ts \
 
 FROM node:24-alpine
 WORKDIR /app
-COPY apps/auth/server.mjs apps/auth/lib.mjs ./
+COPY apps/auth/server.mjs apps/auth/lib.mjs apps/auth/passkey.mjs ./
 COPY --from=build /src/apps/chat/dist-auth ./dist-auth
 ENV NODE_ENV=production STATIC_DIR=/app/dist-auth
 USER node

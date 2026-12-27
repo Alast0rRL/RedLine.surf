@@ -2,8 +2,9 @@ import { useEffect, useRef } from 'react';
 import type { MatrixClient } from 'matrix-js-sdk';
 import { navigate, type Route } from '../hooks/useHashRoute';
 import { OPEN_SIDE_MENU } from '../lib/sideMenu';
-import { clearNativeMealReminder, clearNativeWaterReminder } from '../lib/native';
+import { clearNativeMealReminder, clearNativeWaterReminder, saveNativeTicket, setNativeTrips } from '../lib/native';
 import { REDHEAD_ORIGIN, redheadHash, redheadSrc } from '../lib/redheadSite';
+import { writeOutboxCount } from '../lib/redheadOutboxCount';
 import { useRedHeadPush } from '../lib/redheadPush';
 
 /** RedHead — отдельный сайт в iframe (только владельцу). Фрейм не перезагружается при смене экрана RedHead. */
@@ -37,13 +38,16 @@ export function RedHeadFrame({ route, client }: { route: Route; client: MatrixCl
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (e.origin !== REDHEAD_ORIGIN || e.source !== ref.current?.contentWindow) return;
-      const d = e.data as { type?: string; action?: string } | null;
+      const d = e.data as { type?: string; action?: string; json?: unknown; id?: unknown; data?: unknown; count?: unknown } | null;
       if (!d || typeof d !== 'object') return;
       if (d.type === 'rl:redhead-hello') sendToken();
+      else if (d.type === 'rl:redhead-outbox' && typeof d.count === 'number') writeOutboxCount(d.count);
       else if (d.type === 'rl:open-side-menu') window.dispatchEvent(new Event(OPEN_SIDE_MENU));
       else if (d.type === 'rl:native') {
         if (d.action === 'clear-water') clearNativeWaterReminder();
         else if (d.action === 'clear-meal') clearNativeMealReminder();
+        else if (d.action === 'set-trips' && typeof d.json === 'string') setNativeTrips(d.json);
+        else if (d.action === 'save-ticket' && typeof d.id === 'number' && typeof d.data === 'string') saveNativeTicket(d.id, d.data);
       }
     };
     window.addEventListener('message', onMessage);

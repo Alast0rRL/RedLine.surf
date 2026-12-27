@@ -142,6 +142,9 @@
   --rl-color-fill: var(--rl-gray-100);
   --rl-color-border: var(--rl-gray-100);
   --rl-color-border-strong: var(--rl-gray-300);
+  /* Обводка блоков (карточек) во всех проектах: тонкая приглушённая фирменным красным, одна для обеих тем */
+  --rl-color-border-card: rgb(var(--rl-red-500-rgb) / 0.28);
+  --rl-color-border-card-hover: rgb(var(--rl-red-500-rgb) / 0.42);
   --rl-color-text: var(--rl-gray-900);
   --rl-color-text-muted: var(--rl-gray-500);
   --rl-color-text-subtle: var(--rl-gray-400);

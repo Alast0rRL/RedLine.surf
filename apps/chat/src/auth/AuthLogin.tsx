@@ -7,6 +7,7 @@ import { errMsg, getJson, postJson, type ApiErr, type LoginRes, type MeRes } fro
 import { AuthMfa } from './AuthMfa';
 import { AuthEnroll } from './AuthEnroll';
 import { AuthAccount } from './AuthAccount';
+import { loginWithPasskey, passkeySupported } from './passkeyClient';
 
 /** Куда вернуть после входа: только https://*.redline.surf (сервер проверяет ещё раз). */
 function target(): string {
@@ -43,6 +44,14 @@ export function AuthLogin() {
 
   const goTarget = useCallback(() => { location.replace(target()); }, []);
 
+  // На самом домашнем компьютере вместо ключа — одна кнопка (сервер сам решает, он ли это)
+  const [homePc, setHomePc] = useState(false);
+  useEffect(() => {
+    getJson<{ available: boolean }>('/auth/api/device')
+      .then(({ data }) => setHomePc(Boolean(data?.available)))
+      .catch(() => { /* обычный вход */ });
+  }, []);
+
   // При загрузке: если уже вошли — аккаунт или сразу редирект (когда есть rd).
   useEffect(() => {
     let dead = false;
@@ -52,7 +61,7 @@ export function AuthLogin() {
         if (dead) return;
         if (res.ok && data && typeof data.user === 'string') {
           if (hasRd() && !needReauth()) { goTarget(); return; }
-          setStep({ name: 'login' });
+          setStep(needReauth() ? { name: 'login' } : { name: 'account', me: data });
           return;
         }
       } catch { /* нет сессии/сети — покажем форму входа */ }
@@ -99,6 +108,38 @@ export function AuthLogin() {
     }
   };
 
+  const submitKey = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await loginWithPasskey();
+      goTarget();
+    } catch (err) {
+      const e = err as Error;
+      setError(e.name === 'NotAllowedError'
+        ? 'Вход ключом отменён'
+        : e instanceof TypeError ? 'Нет связи с сервером' : e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitHomePc = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const { res, data } = await postJson<ApiErr>('/auth/api/device/login', {});
+      if (!res.ok) throw new Error(errMsg(data, 'Не удалось войти'));
+      goTarget();
+    } catch (err) {
+      setError(err instanceof TypeError ? 'Нет связи с сервером' : (err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const backToLogin = useCallback((msg: string) => {
     setError(msg);
     setPin('');
@@ -120,6 +161,11 @@ export function AuthLogin() {
       {step.name === 'login' && (
         <form className="stack" onSubmit={(e) => void submit(e)} noValidate>
           {needReauth() && <p className="login__note">Для этого раздела подтвердите вход ещё раз</p>}
+          {homePc && (
+            <Button type="button" variant="primary" size="lg" block disabled={busy} onClick={() => void submitHomePc()}>
+              Войти на этом компьютере
+            </Button>
+          )}
           <Field
             label="Телефон или логин"
             name="username"
@@ -146,6 +192,11 @@ export function AuthLogin() {
           <Button type="submit" variant="primary" size="lg" block busy={busy} disabled={busy || !login.trim() || !pinOk(pin)}>
             Войти
           </Button>
+          {!homePc && passkeySupported() && (
+            <Button type="button" variant="secondary" size="lg" block disabled={busy} onClick={() => void submitKey()}>
+              Войти ключом
+            </Button>
+          )}
           <p className="login__note">Тот же логин и PIN, что в Redline Chat</p>
         </form>
       )}

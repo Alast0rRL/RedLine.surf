@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
-
-const WAVE_PATH = 'M-160 44c30 0 58-18 88-18s 58 18 88 18 58-18 88-18 58 18 88 18 v44h-352z';
-const LAYERS = [0, 3, 5, 7];
+// волны — общие для всех сайтов Redline: разметка и стили из дизайн-системы
+import { WAVE_PATH, WAVE_LAYERS as LAYERS, waveLayerTop, syncWaves } from '@redline/ui/waves.js';
+import '@redline/ui/waves.css';
 
 /**
  * Четыре слоя волны как на сайте. Каждый слой — свой маленький SVG, который двигает видеокарта
@@ -13,9 +13,7 @@ export function Waves({ subtle = false, className = '' }: { subtle?: boolean; cl
   // появления этого экземпляра. Иначе при смене окна (заставка → чат, вход → чат) новая волна
   // начиналась в другой фазе и одна волна «перескакивала» в другую.
   useLayoutEffect(() => {
-    ref.current?.querySelectorAll('.wave-layer').forEach((el) => {
-      for (const a of el.getAnimations()) a.startTime = 0;
-    });
+    if (ref.current) syncWaves(ref.current);
   }, []);
   return (
     <div ref={ref} className={`waves${subtle ? ' waves--subtle' : ''}${className ? ` ${className}` : ''}`} aria-hidden="true">
@@ -23,7 +21,7 @@ export function Waves({ subtle = false, className = '' }: { subtle?: boolean; cl
         <svg
           key={i}
           className={`wave-layer wave-layer--${i + 1}`}
-          style={{ top: `${((y / 28) * 100).toFixed(3)}%` }}
+          style={{ top: waveLayerTop(y) }}
           xmlns="http://www.w3.org/2000/svg"
           viewBox="-160 24 352 28"
           preserveAspectRatio="none"

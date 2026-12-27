@@ -85,6 +85,15 @@ export function createRolesApi({ roles, homeserverUrl, log = () => {}, prefix = 
         admin,
       });
     }
+    // Принимать ли личный чат без вопроса. Приглашённый — всегда тот, чей токен, а не из запроса.
+    if (req.method === 'GET' && p === 'auto-accept') {
+      const inviter = url.searchParams.get('inviter') ?? '';
+      const accept = MXID_RE.test(inviter) && inviter !== user && (
+        roles.hasAssignedRole(inviter, 'admin') ||
+        (roles.hasAssignedRole(inviter, 'family') && roles.hasAssignedRole(user, 'family'))
+      );
+      return send(res, 200, { accept });
+    }
     if (req.method === 'GET' && p === 'users') {
       const ids = (url.searchParams.get('ids') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
       if (ids.length > 200) throw Object.assign(new Error('too many ids'), { status: 400 });
