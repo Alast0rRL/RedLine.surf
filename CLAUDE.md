@@ -26,7 +26,7 @@
 | `Mari`, `mari-backup` | старьё — не менять и не запускать |
 | `infra` | карта серверов, доступы, выкатка — смотреть туда, прежде чем гадать про хосты |
 
-Telegram-бот Ginger (@telegobsidibot) — `apps/ginger`: пересылает сообщения в Obsidian через очередь RedHead. Дома стоит отдельным compose-проектом в `/opt/ginger`, основной compose Redline его не пересобирает.
+Telegram-бот Ginger (@telegobsidibot) — `apps/ginger`: функции бывшей Мари в Telegram (считает RedHead, `/api/v1/ginger/*`) и пересылка заметок в Obsidian через очередь RedHead. Дома стоит отдельным compose-проектом в `/opt/ginger`, основной compose Redline его не пересобирает.
 
 ## RedHead: как связан с сервером
 - Сервер — `apps/redhead-server` (пакет `redhead`, Python, без Telegram): еда, вода, напоминания, вахта, планы, здоровье,
