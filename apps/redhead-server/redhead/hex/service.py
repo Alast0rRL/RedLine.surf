@@ -23,7 +23,7 @@ from redhead.hex import health
 from redhead.hex.score import MED_ITEMS, METRICS, WINDOW_DAYS, HexReport, compute
 from redhead.plans.service import parse_hhmm
 from redhead.settings_repo import Settings
-from redhead.timeutil import to_iso, utcnow
+from redhead.timeutil import record_now, to_iso, utcnow
 
 MAX_PAST_DAYS = 60  # старше — не принимаем: в шестиугольник (7 дней) это уже не попадёт, скорее опечатка
 
@@ -64,7 +64,7 @@ class HexService:
         self.hr_max = hr_max  # максимальный пульс: зоны кардио по данным часов
 
     async def today(self) -> date:
-        return self.clock().astimezone(ZoneInfo(await self.settings.tz())).date()
+        return record_now(self.clock).astimezone(ZoneInfo(await self.settings.tz())).date()
 
     async def check_day(self, day: date) -> None:
         """День в будущем или слишком давно — ValueError."""

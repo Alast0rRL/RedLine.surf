@@ -4,6 +4,7 @@ import { Button, Icon, Modal } from '../../components/ui';
 import { RedHeadAuthError, addWater, apiError, getHistory, sendMessage, sendPhoto, type RedHeadHistory, type RedHeadHistoryKind, type RedHeadItem, type RedHeadWater } from '../api';
 import { clearNativeMealReminder, clearNativeWaterReminder } from '../../lib/native';
 import { payloadKey, useFoodSubmit } from './useFoodSubmit';
+import { QUEUED_TEXT, sendOrQueue } from '../outbox';
 
 /*
  * История еды или воды: нажатие на модуль «Еда» / «Вода» на главном экране RedHead
@@ -96,9 +97,13 @@ export function HistoryModal({
     setAddError(null);
     setNote(null);
     try {
-      const r = await addWater(client, 250);
-      onWater?.(r.water);
+      const r = await sendOrQueue(client, { kind: 'water', payload: { ml: 250 } }, (id, at) => addWater(client, 250, id, at));
       clearNativeWaterReminder();
+      if (r.queued) {
+        setNote(QUEUED_TEXT);
+        return;
+      }
+      onWater?.(r.result.water);
       setDay(null); // запись всегда в сегодня — показываем сегодня
       setReload((n) => n + 1);
       setNote('+250 мл');
@@ -117,11 +122,13 @@ export function HistoryModal({
     setAddError(null);
     setNote(null);
     try {
-      const items = await submit(payloadKey(value), (id) => sendMessage(client, value, id));
+      const items = await submit(payloadKey(value), { kind: 'message', payload: { text: value } }, (id, at) =>
+        sendMessage(client, value, id, at),
+      );
       clearNativeMealReminder();
-      setNote(items ? firstLine(items) : 'Записано');
+      setNote(items ? firstLine(items) : QUEUED_TEXT);
       setFoodText('');
-      setReload((n) => n + 1);
+      if (items) setReload((n) => n + 1);
     } catch (e) {
       if (e instanceof RedHeadAuthError) onAuth();
       else setAddError(apiError(e instanceof Error ? e.message : '', 0) || 'Не получилось, попробуйте ещё раз');
@@ -138,10 +145,10 @@ export function HistoryModal({
     setAddError(null);
     setNote(null);
     try {
-      const items = await submit(payloadKey(file), (id) => sendPhoto(client, file, id));
+      const items = await submit(payloadKey(file), { kind: 'photo', payload: { file } }, (id, at) => sendPhoto(client, file, id, at));
       clearNativeMealReminder();
-      setNote(items ? firstLine(items) : 'Записано');
-      setReload((n) => n + 1);
+      setNote(items ? firstLine(items) : QUEUED_TEXT);
+      if (items) setReload((n) => n + 1);
     } catch (e) {
       if (e instanceof RedHeadAuthError) onAuth();
       else setAddError(apiError(e instanceof Error ? e.message : '', 0) || 'Не получилось, попробуйте ещё раз');
@@ -173,6 +180,48 @@ export function HistoryModal({
     </div>
   );
 
+  const foodForm = (
+        <form
+          className="rh3-meal__input"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void onFoodSend();
+          }}
+        >
+          <input
+            type="text"
+            value={foodText}
+            onChange={(e) => setFoodText(e.target.value)}
+            placeholder="Что ел?"
+            aria-label="Что ел"
+            disabled={foodBusy}
+            enterKeyHint="send"
+          />
+          <Button variant="ghost" icon aria-label="Фото еды" disabled={foodBusy} onClick={() => fileRef.current?.click()}>
+            <Icon name="image" />
+          </Button>
+          <Button
+            type="submit"
+            variant="primary"
+            icon={!foodBusy}
+            aria-label={foodBusy ? 'Считаю…' : 'Внести'}
+            disabled={foodBusy || !foodText.trim()}
+          >
+            {foodBusy ? 'Считаю…' : <Icon name="send" />}
+          </Button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(e) => {
+              void onFoodPhoto(e.target.files?.[0]);
+              e.target.value = '';
+            }}
+          />
+        </form>
+  );
+
   return (
     <Modal
       open
@@ -190,6 +239,8 @@ export function HistoryModal({
     >
       {!data && !error && <p className="rh3-hist__empty">Загружаю…</p>}
       {error && !data && loadFailed}
+      {/* без связи история не грузится, а записать еду всё равно можно */}
+      {error && !data && kind === 'food' && foodForm}
       {data && (
         <>
           <div className={`rh3-hist__week rh3-hist__week--${kind}`} role="list">
@@ -277,47 +328,7 @@ export function HistoryModal({
                   ))}
                 </ul>
               )}
-              {isToday && (
-                <form
-                  className="rh3-meal__input"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void onFoodSend();
-                  }}
-                >
-                  <input
-                    type="text"
-                    value={foodText}
-                    onChange={(e) => setFoodText(e.target.value)}
-                    placeholder="Что ел?"
-                    aria-label="Что ел"
-                    disabled={foodBusy}
-                    enterKeyHint="send"
-                  />
-                  <Button variant="ghost" icon aria-label="Фото еды" disabled={foodBusy} onClick={() => fileRef.current?.click()}>
-                    <Icon name="image" />
-                  </Button>
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    icon={!foodBusy}
-                    aria-label={foodBusy ? 'Считаю…' : 'Внести'}
-                    disabled={foodBusy || !foodText.trim()}
-                  >
-                    {foodBusy ? 'Считаю…' : <Icon name="send" />}
-                  </Button>
-                  <input
-                    ref={fileRef}
-                    type="file"
-                    accept="image/*"
-                    hidden
-                    onChange={(e) => {
-                      void onFoodPhoto(e.target.files?.[0]);
-                      e.target.value = '';
-                    }}
-                  />
-                </form>
-              )}
+              {isToday && foodForm}
             </>
           ) : data.items.length === 0 ? (
             <p className="rh3-hist__empty">Записей нет</p>

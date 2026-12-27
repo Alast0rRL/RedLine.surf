@@ -20,7 +20,7 @@ from redhead.inbox.naming import (attachment_file_name, note_file_name, note_tit
                                   with_counter)
 from redhead.inbox.note import MAX_DOWNLOAD_BYTES, AttachmentView, build_note
 from redhead.settings_repo import Settings
-from redhead.timeutil import to_iso, utcnow
+from redhead.timeutil import record_now, to_iso, utcnow
 
 INBOX_REL = "0. Inbox/Telegram"  # та же папка Obsidian, что у старого Telegram-плагина
 MEDIA_SUBDIR = "inbox"           # файлы лежат в media/inbox/<подпапка>/<имя>
@@ -75,7 +75,7 @@ class NoteService:
         if len(files) > MAX_FILES:
             raise ValueError(f"не больше {MAX_FILES} файлов в заметке")
 
-        local = self.clock().astimezone(ZoneInfo(await self.settings.tz()))
+        local = record_now(self.clock).astimezone(ZoneInfo(await self.settings.tz()))
         views, saved = await self._save_files(files, local)
         kind = "album" if len(files) > 1 else (file_kind(files[0].content_type) if files else "text")
         title = note_title(text, kind)
@@ -90,7 +90,7 @@ class NoteService:
             cur = await self.db.execute(
                 "INSERT INTO inbox_messages(chat_id, first_tg_message_id, kind, received_at, note_name, "
                 "markdown, status) VALUES (?, ?, ?, ?, ?, ?, 'pending')",
-                (self.chat_id, first_id, kind, to_iso(self.clock()), note_name, markdown))
+                (self.chat_id, first_id, kind, to_iso(record_now(self.clock)), note_name, markdown))
             inbox_id = int(cur.lastrowid)
             for position, (view, info) in enumerate(zip(views, saved), 1):
                 await self.db.execute(

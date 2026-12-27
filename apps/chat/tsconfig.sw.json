@@ -9,5 +9,5 @@
     "isolatedModules": true,
     "noEmit": true
   },
-  "include": ["src/sw.ts"]
+  "include": ["src/sw.ts", "src/redhead-sw.ts"]
 }

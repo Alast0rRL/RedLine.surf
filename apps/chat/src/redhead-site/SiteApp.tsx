@@ -5,10 +5,15 @@ import { Waves } from '../components/Waves';
 import { RedHeadHome } from '../redhead/v3/RedHeadHome';
 import { RedHeadScreen } from '../redhead/RedHeadScreen';
 import { MonitorScreen } from '../redhead/MonitorScreen';
+import { useRedHeadClient } from '../redhead/clientContext';
+import { startOutbox } from '../redhead/outbox';
 
 /** Корень отдельного сайта RedHead: тот же каркас `.app`, что и в чате, но только экраны RedHead. */
 export function SiteApp() {
   const route = useHashRoute();
+  const client = useRedHeadClient();
+  // записи, сделанные без связи, досылаются с любого экрана
+  useEffect(() => startOutbox(client), [client]);
   // чат (родитель) переключает экран RedHead без перезагрузки iframe
   useEffect(() => {
     const onMsg = (e: MessageEvent) => {

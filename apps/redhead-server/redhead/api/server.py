@@ -12,7 +12,7 @@ import logging
 import re
 import time
 from collections.abc import Awaitable, Callable
-from datetime import date
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import aiosqlite
@@ -33,7 +33,8 @@ from redhead.redline import dashboard
 from redhead.redline.meal_prompt import MealPrompt
 from redhead.redline.notes import MAX_FILES, MAX_NOTE_TEXT, IncomingFile, NoteService
 from redhead.redline.service import RedlineService
-from redhead.timeutil import fmt_date, parse_date_ru, to_iso
+from redhead.timeutil import (OLD_RECORD_AGE, fmt_date, from_iso, parse_date_ru, parse_record_at,
+                              record_time, skip_reminder_close, to_iso, utcnow)
 from redhead.trips import texts as trip_texts
 from redhead.trips.parse import parse_ticket
 from redhead.trips.service import MAX_DELAY, MIN_DELAY
@@ -63,7 +64,16 @@ MAX_WAIT_SECONDS = 25
 WAIT_POLL_SECONDS = 1.0
 # Повтор записи еды с тем же request_id (клиент не дождался ответа) столько секунд получает прежний результат
 REQUEST_TTL = 15 * 60
+REQUEST_KEEP_DAYS = 30
 MAX_REQUEST_ID = 64
+
+
+class _NotRecorded(Exception):
+    """Отправка из очереди: ничего не записано — 422, ответ по request_id не запоминаем."""
+
+
+def _is_queued(value: object) -> bool:
+    return value is True or value == "1"
 
 
 async def _read_limited(part, limit: int) -> bytes | None:
@@ -488,34 +498,101 @@ def create_app(
             log.exception("API Redline: диагностика не удалась")
             return web.json_response({"error": "Диагностика не удалась"}, status=500)
 
-    # request_id → (задача, когда забыть; None — ещё выполняется). Только в памяти.
+    # request_id → (задача, когда забыть; None — ещё выполняется). В памяти — только в полёте и TTL.
     requests_seen: dict[str, tuple[asyncio.Task, float | None]] = {}
+    requests_lock = asyncio.Lock()
 
-    async def _once(request_id: object, action: Callable[[], Awaitable[dict]]) -> web.Response:
-        """Выполнить action один раз на request_id: повтор ждёт первый запрос или получает его ответ.
-        Без id (старый клиент) — просто выполнить. Ошибку не запоминаем: повтор пробует заново."""
+    def _now() -> datetime:
+        """Часы сервиса еды (в проде — реальное время, в тестах — фиксированные)."""
+        return redline.dialog.food.clock() if redline is not None else utcnow()  # type: ignore[union-attr]
+
+    def _parse_at(raw: object) -> datetime | None:
+        return parse_record_at(raw, now=_now())
+
+    async def _stored_response(request_id: str) -> dict | None:
+        """Ответ успешной записи из БД (переживает перезапуск сервера)."""
+        cur = await db.execute("SELECT response, created_at FROM redline_requests WHERE request_id = ?",
+                               (request_id,))
+        row = await cur.fetchone()
+        if row is None:
+            return None
+        try:
+            if utcnow() - from_iso(row["created_at"]) > timedelta(days=REQUEST_KEEP_DAYS):
+                return None
+            data = json.loads(row["response"])
+        except (TypeError, ValueError):
+            return None
+        return data if isinstance(data, dict) else None
+
+    async def _run_action(request_id: str | None, action: Callable[[], Awaitable[dict]],
+                          at: datetime | None) -> dict:
+        """Выполнить действие в контексте времени записи; при успехе сохранить ответ по request_id."""
+        token = record_time.set(at)
+        skip_token = skip_reminder_close.set(at is not None and _now() - at > OLD_RECORD_AGE)
+        try:
+            result = await action()
+        finally:
+            skip_reminder_close.reset(skip_token)
+            record_time.reset(token)
+        if request_id is not None:
+            payload = json.dumps(result, ensure_ascii=False, separators=(",", ":"))
+            wall = utcnow()
+            cutoff = to_iso(wall - timedelta(days=REQUEST_KEEP_DAYS))
+            async with lock:
+                await db.execute(
+                    "INSERT INTO redline_requests(request_id, response, created_at) VALUES (?, ?, ?) "
+                    "ON CONFLICT(request_id) DO NOTHING",
+                    (request_id, payload, to_iso(wall)))
+                await db.execute("DELETE FROM redline_requests WHERE created_at < ?", (cutoff,))
+                await db.commit()
+        return result
+
+    async def _once(request_id: object, action: Callable[[], Awaitable[dict]],
+                    at: datetime | None = None) -> web.Response:
+        try:
+            result = await _once_result(request_id, action, at)
+        except _NotRecorded as exc:
+            return web.json_response({"error": str(exc)}, status=422)
+        if result.get("undone"):  # воду отменили раньше, чем она дошла: ничего не записываем
+            result = {"water": await _water_response(), "undo_id": 0}
+        return web.json_response(result)
+
+    async def _once_result(request_id: object, action: Callable[[], Awaitable[dict]],
+                           at: datetime | None) -> dict:
+        """Выполнить action один раз на request_id: повтор ждёт первый запрос или получает прежний ответ.
+
+        Успешный ответ хранится в БД 30 дней (переживает перезапуск). Без id (старый клиент) —
+        просто выполнить. Ошибку не запоминаем: повтор пробует заново.
+        """
         if not isinstance(request_id, str) or not 1 <= len(request_id) <= MAX_REQUEST_ID:
-            return web.json_response(await action())
-        now = time.monotonic()
-        for key, (_, expires) in list(requests_seen.items()):
-            if expires is not None and expires <= now:
-                del requests_seen[key]
-        entry = requests_seen.get(request_id)
-        if entry is None:
-            task = asyncio.ensure_future(action())
-            requests_seen[request_id] = (task, None)
+            return await _run_action(None, action, at)
+        rid = request_id
+        # Проверка БД и регистрация задачи под одной блокировкой: два одновременных повтора
+        # не должны оба дойти до _stored_response и запустить действие дважды.
+        async with requests_lock:
+            now = time.monotonic()
+            for key, (_, expires) in list(requests_seen.items()):
+                if expires is not None and expires <= now:
+                    del requests_seen[key]
+            entry = requests_seen.get(rid)
+            if entry is None:
+                stored = await _stored_response(rid)
+                if stored is not None:
+                    return stored
+                task = asyncio.ensure_future(_run_action(rid, action, at))
+                requests_seen[rid] = (task, None)
 
-            def done(t: asyncio.Task) -> None:
-                if t.cancelled() or t.exception() is not None:
-                    requests_seen.pop(request_id, None)
-                else:
-                    requests_seen[request_id] = (t, time.monotonic() + REQUEST_TTL)
+                def done(t: asyncio.Task) -> None:
+                    if t.cancelled() or t.exception() is not None:
+                        requests_seen.pop(rid, None)
+                    else:
+                        requests_seen[rid] = (t, time.monotonic() + REQUEST_TTL)
 
-            task.add_done_callback(done)
-        else:
-            task = entry[0]
+                task.add_done_callback(done)
+            else:
+                task = entry[0]
         # shield: обрыв соединения клиентом не должен отменять запись на полпути
-        return web.json_response(await asyncio.shield(task))
+        return await asyncio.shield(task)
 
     async def redline_message(request: web.Request) -> web.Response:
         """Сообщение владельца из Redline → записать в ленту, ответить, вернуть обе записи."""
@@ -524,16 +601,24 @@ def create_app(
         if not isinstance(text, str) or not (1 <= len(text.strip()) <= 2000):
             return web.json_response({"error": "text: нужна строка от 1 до 2000 символов"}, status=400)
         text = text.strip()
+        at = _parse_at(data.get("at"))
+        queued = _is_queued(data.get("queued"))
+
         async def add() -> dict:
-            in_item = await redline.feed.add("in", "text", text)  # type: ignore[union-attr]
+            # Из очереди — сначала ответ: при сбое в ленту ничего не кладём
+            in_item = None if queued else await redline.feed.add("in", "text", text)  # type: ignore[union-attr]
             reply = await redline.dialog.reply(text)  # type: ignore[union-attr]
+            if in_item is None:
+                if reply.failed:
+                    raise _NotRecorded(reply.text)
+                in_item = await redline.feed.add("in", "text", text)  # type: ignore[union-attr]
             out_item = await redline.feed.add("out", "reply", reply.text,  # type: ignore[union-attr]
                                              actions=reply.actions, image=reply.image)
             if reply.trips:
                 _push_trips(out_item)
             return {"items": [in_item, out_item]}
 
-        return await _once(data.get("request_id"), add)
+        return await _once(data.get("request_id"), add, at)
 
     async def redline_device_save(request: web.Request) -> web.Response:
         """Зарегистрировать устройство для push (как setPusher у Matrix-клиента)."""
@@ -664,27 +749,59 @@ def create_app(
     async def redline_water(request: web.Request) -> web.Response:
         """Записать воду из Redline как обычную запись воды: то же, что «вода 300» в ленте.
 
-        Тело: {"ml": 50..2000}. Помимо записи закрываем ждущие напоминания о воде (хук on_water
-        из диалога — тот же путь, что у текстового сообщения). Ответ: {"water": {...}, "undo_id": id}.
+        Тело: {"ml": 50..2000, "request_id"?: str, "at"?: ISO 8601}. Помимо записи закрываем
+        ждущие напоминания о воде (хук on_water), но не для старых оффлайн-записей (>60 мин).
+        Ответ: {"water": {...}, "undo_id": id}.
         """
         data = await _json(request)
         ml = data.get("ml")
         if isinstance(ml, bool) or not isinstance(ml, int) or not 50 <= ml <= 2000:
             return web.json_response({"error": "ml: целое число от 50 до 2000 мл"}, status=400)
+        at = _parse_at(data.get("at"))
         food = redline.dialog.food  # type: ignore[union-attr]
-        water = await food.add_water(ml)
-        # Как в RedlineDialog._reply для «вода N»: закрываем напоминания о воде (вода уже записана)
-        hook = redline.dialog.on_water  # type: ignore[union-attr]
-        if hook is not None:
-            try:
-                await hook()
-            except Exception:  # noqa: BLE001 — вода сохранена, напоминание вторично
-                log.exception("API Redline: не удалось закрыть напоминания о воде")
-        return web.json_response({"water": await _water_response(), "undo_id": water.id})
+
+        async def add() -> dict:
+            water = await food.add_water(ml)
+            # Как в RedlineDialog._reply для «вода N»: закрываем напоминания о воде (вода уже записана)
+            hook = redline.dialog.on_water  # type: ignore[union-attr]
+            if hook is not None and not skip_reminder_close.get():
+                try:
+                    await hook()
+                except Exception:  # noqa: BLE001 — вода сохранена, напоминание вторично
+                    log.exception("API Redline: не удалось закрыть напоминания о воде")
+            return {"water": await _water_response(), "undo_id": water.id}
+
+        return await _once(data.get("request_id"), add, at)
+
+    async def _undo_request(rid: str) -> None:
+        """Удалить воду, записанную запросом rid; ещё не записана — оставить отметку «отменено»."""
+        while True:
+            async with requests_lock:
+                entry = requests_seen.get(rid)
+                if entry is None or entry[0].done():
+                    stored = await _stored_response(rid)
+                    if stored is None:
+                        requests_seen.pop(rid, None)
+                        async with lock:
+                            await db.execute(
+                                "INSERT OR REPLACE INTO redline_requests(request_id, response, created_at) "
+                                "VALUES (?, ?, ?)", (rid, '{"undone":true}', to_iso(utcnow())))
+                            await db.commit()
+                    break
+            await asyncio.wait([entry[0]])  # запись в пути — дождаться и удалить
+        if stored is not None and isinstance(stored.get("undo_id"), int):
+            await redline.dialog.food.delete_water(stored["undo_id"])  # type: ignore[union-attr]
 
     async def redline_water_undo(request: web.Request) -> web.Response:
-        """Отменить запись воды по undo_id (та же отмена, что «↩️ Отменить» в Telegram)."""
+        """Отменить запись воды по undo_id (та же отмена, что «↩️ Отменить» в Telegram)
+        или по request_id записи (клиент не знает, дошла ли она)."""
         data = await _json(request)
+        if "request_id" in data:
+            rid = data["request_id"]
+            if not isinstance(rid, str) or not 1 <= len(rid) <= MAX_REQUEST_ID:
+                return web.json_response({"error": "request_id: строка 1..64"}, status=400)
+            await _undo_request(rid)
+            return web.json_response({"water": await _water_response()})
         raw = data.get("undo_id")
         if isinstance(raw, bool):
             raise web.HTTPBadRequest(text="undo_id: нужен номер записи воды")
@@ -786,17 +903,23 @@ def create_app(
         image: bytes | None = None
         content_type = ""
         request_id = ""
+        at_raw = ""
+        queued = False
         while True:
             part = await reader.next()
             if part is None:
                 break
-            if part.name == "image":
+            if part.name == "queued":
+                queued = _is_queued((await _read_limited(part, 8) or b"").decode("ascii", errors="ignore"))
+            elif part.name == "image":
                 content_type = (part.headers.get("Content-Type") or "").split(";")[0].strip().lower()
                 image = await _read_limited(part, MAX_PHOTO_BYTES)
                 if image is None:
                     return web.json_response({"error": "Фото больше 10 МБ"}, status=400)
             elif part.name == "request_id":
                 request_id = (await _read_limited(part, MAX_REQUEST_ID) or b"").decode("ascii", errors="ignore")
+            elif part.name == "at":
+                at_raw = (await _read_limited(part, 64) or b"").decode("utf-8", errors="ignore")
             else:
                 await part.read()  # caption и прочее: дочитываем, но не используем
         if not image:
@@ -804,21 +927,29 @@ def create_app(
         if content_type not in PHOTO_TYPES:
             return web.json_response({"error": "Фото должно быть JPEG, PNG или WebP"}, status=400)
 
-        return await _once(request_id, lambda: _add_photo(image))
+        return await _once(request_id, lambda: _add_photo(image, queued), _parse_at(at_raw))
 
-    async def _add_photo(image: bytes) -> dict:
+    async def _add_photo(image: bytes, queued: bool = False) -> dict:
         food = redline.dialog.food  # type: ignore[union-attr]
         # Запись «фото пришло» — как «in» у текстового сообщения (kind=photo)
-        in_item = await redline.feed.add("in", "photo", "📷 Фото еды")  # type: ignore[union-attr]
+        # Из очереди — только после успеха: при сбое в ленту ничего не кладём
+        async def add_in() -> dict:
+            return await redline.feed.add("in", "photo", "📷 Фото еды")  # type: ignore[union-attr]
+
+        in_item = None if queued else await add_in()
 
         async def out(text: str) -> dict:
+            """Порция не записана: из очереди — 422, иначе обычный ответ."""
+            if queued:
+                raise _NotRecorded(text)
             item = await redline.feed.add("out", "reply", text)  # type: ignore[union-attr]
             return {"items": [in_item, item]}
 
         async def out_reply(reply) -> dict:
+            first = in_item or await add_in()
             item = await redline.feed.add("out", "reply", reply.text,  # type: ignore[union-attr]
                                           actions=reply.actions, image=reply.image)
-            return {"items": [in_item, item]}
+            return {"items": [first, item]}
 
         try:
             items = await food.estimator.items_from_photo(image)
@@ -950,7 +1081,7 @@ def create_app(
             reader = await request.multipart()
         except Exception:  # noqa: BLE001 — битая форма от клиента
             return web.json_response({"error": "Не удалось прочитать форму"}, status=400)
-        text, files = "", []
+        text, files, request_id, at_raw = "", [], "", ""
         while True:
             part = await reader.next()
             if part is None:
@@ -961,6 +1092,12 @@ def create_app(
                     return web.json_response({"error": "Текст заметки слишком длинный"}, status=400)
                 text = raw.decode("utf-8", errors="replace")
                 continue
+            if part.name == "request_id":
+                request_id = (await _read_limited(part, MAX_REQUEST_ID) or b"").decode("ascii", errors="ignore")
+                continue
+            if part.name == "at":
+                at_raw = (await _read_limited(part, 64) or b"").decode("utf-8", errors="ignore")
+                continue
             name = part.filename or part.name or "file"
             content_type = (part.headers.get("Content-Type") or "application/octet-stream").split(";")[0].strip().lower()
             blob = await _read_limited(part, MAX_NOTE_FILE)
@@ -969,18 +1106,22 @@ def create_app(
             files.append(IncomingFile(name, content_type, blob))
             if len(files) > MAX_FILES:
                 return web.json_response({"error": f"Не больше {MAX_FILES} файлов в заметке"}, status=400)
-        try:
+
+        async def add() -> dict:
             note_name = await notes.add(text, files)  # type: ignore[union-attr]
+            # В ленту: что ушло в заметки и подтверждение — как у текстовой «заметка: …»
+            shown = text.strip() or ""
+            if files:
+                names = ", ".join(f.name for f in files)
+                shown = f"{shown}\n📎 {names}" if shown else f"📎 {names}"
+            in_item = await redline.feed.add("in", "text", shown or "📎 заметка")  # type: ignore[union-attr]
+            out_item = await redline.feed.add("out", "reply", "📝 Сохранила в заметки")  # type: ignore[union-attr]
+            return {"ok": True, "note": note_name, "items": [in_item, out_item]}
+
+        try:
+            return await _once(request_id, add, _parse_at(at_raw))
         except ValueError as exc:
             return web.json_response({"error": str(exc)}, status=400)
-        # В ленту: что ушло в заметки и подтверждение — как у текстовой «заметка: …»
-        shown = text.strip() or ""
-        if files:
-            names = ", ".join(f.name for f in files)
-            shown = f"{shown}\n📎 {names}" if shown else f"📎 {names}"
-        in_item = await redline.feed.add("in", "text", shown or "📎 заметка")  # type: ignore[union-attr]
-        out_item = await redline.feed.add("out", "reply", "📝 Сохранила в заметки")  # type: ignore[union-attr]
-        return web.json_response({"ok": True, "note": note_name, "items": [in_item, out_item]})
 
     async def redline_media(request: web.Request) -> web.StreamResponse:
         """Файл из media по имени (картинки /hex и т. п.). Только простые имена, без путей."""

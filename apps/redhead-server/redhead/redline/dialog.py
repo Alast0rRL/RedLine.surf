@@ -28,7 +28,7 @@ from redhead.mute import is_muted, mute_actions, mute_day, mute_forever, status_
 from redhead.reminders.service import (ALL_DAYS, WEEKDAYS, WEEKEND,
                                        ReminderService, normalize_days, parse_times)
 from redhead.settings_repo import NUMBER_SETTINGS
-from redhead.timeutil import fmt_date, parse_date_ru, parse_tz
+from redhead.timeutil import fmt_date, parse_date_ru, parse_tz, skip_reminder_close
 from redhead.trips import texts as trip_texts
 from redhead.trips.parse import parse_manual
 from redhead.trips.service import MAX_DELAY, MIN_DELAY, TripService
@@ -81,13 +81,15 @@ class Reply(str):
     actions: list[dict[str, str]] | None
     image: str | None
     trips: bool  # список поездок изменился — нужен push с ним
+    failed: bool  # ничего не записано из-за сбоя (отправке из очереди отвечаем 422)
 
     def __new__(cls, text: str, actions: list[dict[str, str]] | None = None,
-                image: str | None = None, trips: bool = False) -> "Reply":
+                image: str | None = None, trips: bool = False, failed: bool = False) -> "Reply":
         obj = super().__new__(cls, text)
         obj.actions = actions or None
         obj.image = image
         obj.trips = trips
+        obj.failed = failed
         return obj
 
     @property
@@ -126,11 +128,13 @@ class RedlineDialog:
     # ------------------------------------------------------------------ текст
     async def reply(self, text: str) -> Reply:
         """Разобрать текст и вернуть ответ (никогда не бросает исключение наружу)."""
+        changes = self.food.db.total_changes
         try:
             return await self._reply(text)
         except Exception:  # noqa: BLE001 — ответить владельцу понятным текстом, а не 500
             log.exception("Redline dialog: ошибка разбора сообщения")
-            return Reply("Не получилось: внутренняя ошибка, попробуйте ещё раз.")
+            return Reply("Не получилось: внутренняя ошибка, попробуйте ещё раз.",
+                         failed=self.food.db.total_changes == changes)
 
     async def _reply(self, text: str) -> Reply:
         raw = text.strip()
@@ -195,7 +199,7 @@ class RedlineDialog:
         return Reply(f"{prefix}+{water.ml} мл\n{food_texts.water_line(summary)}")
 
     async def _close_water(self) -> None:
-        if self.on_water is not None:
+        if self.on_water is not None and not skip_reminder_close.get():
             try:
                 await self.on_water()
             except Exception:  # noqa: BLE001 — вода уже записана, напоминание вторично
@@ -204,7 +208,7 @@ class RedlineDialog:
     async def _meal(self, text: str) -> Reply:
         meal = await self.food.create_meal(self.chat_id, text, after_meal=True, require_food=False)
         if meal is None:
-            return Reply(NO_FOOD_TEXT)
+            return Reply(NO_FOOD_TEXT, failed=True)
         self._last_meal_id = meal.id
         return await self.meal_reply(meal)
 
@@ -241,7 +245,7 @@ class RedlineDialog:
         try:
             await self.notes.add(text)
         except ValueError as exc:
-            return Reply(f"Не сохранила заметку: {exc}.")
+            return Reply(f"Не сохранила заметку: {exc}.", failed=True)
         return Reply("📝 Сохранила в заметки")
 
     # ------------------------------------------------------------------ команды
@@ -441,7 +445,7 @@ class RedlineDialog:
             rem = await self.reminders.create(kind, text, times, days,
                                               water_ml=250 if kind == "water" else None)
         except ValueError as exc:
-            return Reply(f"Не получилось сохранить напоминание: {exc}.")
+            return Reply(f"Не получилось сохранить напоминание: {exc}.", failed=True)
         return Reply("✅ Напоминание добавлено.\n\n" + RT.card_text(rem), RT.card_actions(rem))
 
     async def _vahta_card(self) -> Reply:
@@ -581,7 +585,7 @@ class RedlineDialog:
         try:
             saved = await self.food.remember_label(parts[0], kcal, p, f, c)
         except ValueError as exc:
-            return Reply(f"Не получилось: {exc}. {usage}")
+            return Reply(f"Не получилось: {exc}. {usage}", failed=True)
         return Reply(f"✅ Запомнила: {saved.name} на 100 г: {fmt_num(kcal)} ккал, "
                      f"Б {fmt_num(p)} · Ж {fmt_num(f)} · У {fmt_num(c)}")
 
@@ -636,7 +640,7 @@ class RedlineDialog:
             from redhead.hex.service import parse_value
             minutes = int(parse_value("sleep_end", args[1]) - parse_value("sleep_start", args[0])) % 1440
         except ValueError as exc:
-            return Reply(f"Не записала: {exc}.\n\n{help_text}")
+            return Reply(f"Не записала: {exc}.\n\n{help_text}", failed=True)
         return Reply(f"😴 Сон за {fmt_date(day)}: {args[0]} → {args[1]}, "
                      f"{minutes // 60} ч {minutes % 60:02d} мин. Шестиугольник — /hex")
 
@@ -660,7 +664,7 @@ class RedlineDialog:
                 await self.hexes.save_metrics(day, {key: value}, "manual")
                 total = value
         except ValueError as exc:
-            return Reply(f"Не записала: {exc}.\n\n{help_text}")
+            return Reply(f"Не записала: {exc}.\n\n{help_text}", failed=True)
         what = {"strength_min": "силовая", "cardio_moderate_min": "кардио умеренное",
                 "cardio_vigorous_min": "кардио интенсивное", "steps": "шаги"}[key]
         unit = "" if key == "steps" else " мин"
@@ -695,7 +699,7 @@ class RedlineDialog:
         try:
             await self.hexes.set_med({k: day for k in keys})
         except ValueError as exc:
-            return Reply(f"Не записала: {exc}.")
+            return Reply(f"Не записала: {exc}.", failed=True)
         labels = ", ".join(MED_ITEMS[k][0] for k in dict.fromkeys(keys))
         return Reply(f"🩺 Отмечено на {fmt_date(day)}: {labels}.")
 

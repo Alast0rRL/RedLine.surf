@@ -50,7 +50,7 @@ from redhead.gcal import Where
 from redhead.gtasks import Task
 from redhead.plans.greeting import PLAN_HEADER, compose_morning, tasks_digest
 from redhead.settings_repo import DEFAULTS, Settings
-from redhead.timeutil import to_iso, utcnow
+from redhead.timeutil import record_now, to_iso, utcnow
 from redhead.vahta.service import NIGHT_PLAN_TIME, night_shift_on
 from redhead.weather import NoForecast, Weather
 
@@ -143,7 +143,7 @@ class PlanService:
         self._pending: dict[tuple[str, date], Outgoing] = {}
 
     async def _now_local(self) -> datetime:
-        return self.clock().astimezone(ZoneInfo(await self.settings.tz()))
+        return record_now(self.clock).astimezone(ZoneInfo(await self.settings.tz()))
 
     async def today(self) -> date:
         return (await self._now_local()).date()

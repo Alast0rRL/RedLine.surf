@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
 import { useRedHeadClient } from './clientContext';
 import { navigate } from '../hooks/useHashRoute';
-import { Button, Icon } from '../components/ui';
+import { Button, Icon, toast } from '../components/ui';
 import { ExtraIcon } from '../components/extraIcons';
 import {
   RedHeadAuthError,
@@ -17,6 +17,8 @@ import {
   type RedHeadItem,
 } from './api';
 import { newId } from './v3/useFoodSubmit';
+import { QUEUED_TEXT, sendOrQueue } from './outbox';
+import { OutboxBlock } from './OutboxBlock';
 import type { MatrixClient } from 'matrix-js-sdk';
 import { clearNativeMealReminder, clearNativeWaterReminder } from '../lib/native';
 import { useRedHeadPush } from './usePush';
@@ -310,10 +312,13 @@ export function RedHeadScreen() {
       inputRef.current?.focus(); // клавиатура на телефоне остаётся открытой
     }
     try {
-      const res = await sendMessage(client, value, request.id);
+      const r = await sendOrQueue(client, { kind: 'message', payload: { text: value }, id: request.id }, (id, at) =>
+        sendMessage(client, value, id, at),
+      );
       unsent = null;
       clearNativeMealReminder(); // текст в ленте тоже записывает еду
-      takeItems(res.items ?? [], true);
+      if (r.queued) toast(QUEUED_TEXT);
+      else takeItems(r.result.items ?? [], true);
     } catch (e) {
       if (fromInput) setText((cur) => cur || value); // не отправилось — возвращаем в поле
       if (e instanceof RedHeadAuthError) setAuthError(true);
@@ -355,7 +360,9 @@ export function RedHeadScreen() {
     setSending(true);
     setError(null);
     try {
-      takeItems((await sendPhoto(client, file)).items ?? [], true);
+      const r = await sendOrQueue(client, { kind: 'photo', payload: { file } }, (id, at) => sendPhoto(client, file, id, at));
+      if (r.queued) toast(QUEUED_TEXT);
+      else takeItems(r.result.items ?? [], true);
       clearNativeMealReminder();
     } catch (err) {
       if (err instanceof RedHeadAuthError) setAuthError(true);
@@ -430,9 +437,10 @@ export function RedHeadScreen() {
     setError(null);
     try {
       const note = text.trim();
-      const res = await sendNote(client, note, files);
+      const r = await sendOrQueue(client, { kind: 'note', payload: { text: note, files } }, (id, at) => sendNote(client, note, files, id, at));
       setText((cur) => (cur.trim() === note ? '' : cur));
-      takeItems(res.items ?? [], true); // «📎 файлы» и «Сохранила в заметки»
+      if (r.queued) toast(QUEUED_TEXT);
+      else takeItems(r.result.items ?? [], true); // «📎 файлы» и «Сохранила в заметки»
     } catch (err) {
       if (err instanceof RedHeadAuthError) setAuthError(true);
       else setError(err instanceof Error ? err.message : 'Не удалось сохранить заметку');
@@ -461,6 +469,7 @@ export function RedHeadScreen() {
       </header>
 
       {!authError && <TripCards client={client} />}
+      {!authError && <OutboxBlock client={client} onSent={() => setReload((n) => n + 1)} />}
 
       <div className="rh-body" ref={bodyRef}>
         {authError ? (

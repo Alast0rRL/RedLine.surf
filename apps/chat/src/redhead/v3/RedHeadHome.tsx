@@ -30,6 +30,8 @@ import { MealPromptModal } from './MealPromptModal';
 import { VahtaPromptModal } from './VahtaPromptModal';
 import { LoginConfirmModal } from './LoginConfirmModal';
 import { HistoryModal } from './HistoryModal';
+import { QUEUED_TEXT, cancelWater, sendOrQueue } from '../outbox';
+import { OutboxBlock } from '../OutboxBlock';
 import { OPEN_SIDE_MENU } from '../../lib/sideMenu';
 import './rh3.css';
 
@@ -309,7 +311,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
     setTasksOpen(!tasksOpen);
   };
   const [picked, setPicked] = useState<ModuleId | null>(null);
-  const [undo, setUndo] = useState<{ id: number; text: string } | null>(null);
+  const [undo, setUndo] = useState<{ id: number | string; text: string } | null>(null);
   const [waterBusy, setWaterBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const undoTimer = useRef(0);
@@ -490,12 +492,12 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
     setWaterBusy(true);
     const done = beginMutation();
     try {
-      const r = await addWater(client, 250);
-      setWater(r.water);
+      const r = await sendOrQueue(client, { kind: 'water', payload: { ml: 250 } }, (id, at) => addWater(client, 250, id, at));
+      if (!r.queued) setWater(r.result.water);
       clearNativeWaterReminder();
       setNow(Date.now());
       window.clearTimeout(undoTimer.current);
-      setUndo({ id: r.undo_id, text: 'Записано +250 мл' });
+      setUndo(r.queued ? { id: r.id, text: QUEUED_TEXT } : { id: r.result.undo_id, text: 'Записано +250 мл' });
       undoTimer.current = window.setTimeout(() => setUndo(null), UNDO_MS);
     } catch (e) {
       failed(e, apiError(e instanceof Error ? e.message : '', 0) || 'Не удалось записать воду');
@@ -515,8 +517,8 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
     window.clearTimeout(undoTimer.current);
     const done = beginMutation();
     try {
-      const r = await undoWater(client, id);
-      setWater(r.water);
+      if (typeof id === 'string') await cancelWater(client, id); // сводку перечитает load() ниже
+      else setWater((await undoWater(client, id)).water);
       toast('Отменено');
     } catch (e) {
       failed(e, apiError(e instanceof Error ? e.message : ''));
@@ -593,7 +595,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
 
   // ---------- модули ----------
   const renderModule = (m: ModuleId): ReactNode => {
-    if (!data) return <div className="rh3-thought rh3-thought--loading">…</div>;
+    if (!data) return <div className="rh3-thought rh3-thought--loading">{loadError ? '—' : '…'}</div>;
     switch (m) {
       case 'phrase':
         return (
@@ -791,6 +793,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
       </header>
 
       {!authError && <TripCards client={client} />}
+      {!authError && <OutboxBlock client={client} onSent={() => void load()} />}
 
       {authError ? (
         <NoAccess className="rh3-state" />

@@ -41,21 +41,46 @@ export class RedHeadAuthError extends Error {
   }
 }
 
+export class RedHeadOfflineError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'RedHeadOfflineError';
+  }
+}
+
+/** Ответ сервера 500: живая отправка показывает ошибку, очередь пробует ещё несколько раз. */
+export class RedHeadServerError extends Error {}
+
+/** fetch к /mari/*: протухшая сессия Redline ID отвечает 302 на home.redline.surf — это не «нет сети», а нет доступа. */
+async function mariFetch(path: string, init: RequestInit): Promise<Response> {
+  let res: Response;
+  try {
+    res = await fetch(path, { ...init, redirect: 'manual' });
+  } catch (e) {
+    throw netError(e);
+  }
+  if (res.type === 'opaqueredirect' || res.status === 401) throw new RedHeadAuthError();
+  return res;
+}
+
 /** Ошибка fetch → короткий текст для человека (не «Failed to fetch»). */
 function netError(e: unknown): Error {
-  if (e instanceof DOMException && e.name === 'AbortError') return new Error('Сервер не ответил, попробуйте ещё раз');
-  return new Error('Нет связи с RedHead');
+  if (e instanceof DOMException && e.name === 'AbortError') return new RedHeadOfflineError('Сервер не ответил, попробуйте ещё раз');
+  return new RedHeadOfflineError('Нет связи с RedHead');
 }
 
 /** Ответ не 2xx: текст из {"error": "..."} сервера, иначе только код — тело (HTML страницы 502) не показываем. */
 async function httpError(res: Response): Promise<Error> {
+  const offline = res.status === 502 || res.status === 503 || res.status === 504;
+  const Plain = res.status === 500 ? RedHeadServerError : Error;
   try {
     const j = (await res.json()) as { error?: unknown };
-    if (typeof j.error === 'string' && j.error) return new Error(j.error);
+    if (typeof j.error === 'string' && j.error) return offline ? new RedHeadOfflineError(j.error) : new Plain(j.error);
   } catch {
     /* не JSON */
   }
-  return new Error(res.status >= 500 ? `Сервер недоступен (${res.status})` : `Ошибка сервера (${res.status})`);
+  const message = offline ? `Сервер недоступен (${res.status})` : `Ошибка сервера (${res.status})`;
+  return offline ? new RedHeadOfflineError(message) : new Plain(message);
 }
 
 async function readJson<T>(res: Response): Promise<T> {
@@ -77,21 +102,15 @@ async function request<T>(client: MatrixClient, path: string, init?: RequestInit
     else init.signal.addEventListener('abort', onAbort, { once: true });
   }
   try {
-    let res: Response;
-    try {
-      res = await fetch(path, {
-        ...init,
-        signal: ctrl.signal,
-        headers: {
-          'Content-Type': 'application/json',
-          ...(init?.headers ?? {}),
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-      });
-    } catch (e) {
-      throw netError(e);
-    }
-    if (res.status === 401) throw new RedHeadAuthError();
+    const res = await mariFetch(path, {
+      ...init,
+      signal: ctrl.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(init?.headers ?? {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
     if (!res.ok) throw await httpError(res);
     return await readJson<T>(res);
   } finally {
@@ -115,11 +134,12 @@ export function waitFeed(client: MatrixClient, since: number, timeout = 25): Pro
   return request<{ last_id: number }>(client, `/mari/wait?${q.toString()}`, undefined, timeout * 1000 + 15_000);
 }
 
-/** requestId — для повторов записи еды: сервер с тем же номером не запишет второй раз. */
-export function sendMessage(client: MatrixClient, text: string, requestId?: string): Promise<{ items: RedHeadItem[] }> {
+/** requestId — для повторов записи еды: сервер с тем же номером не запишет второй раз.
+ *  queued — отправка из очереди: если ничего не записалось, сервер ответит 422, а не текстом «Не получилось». */
+export function sendMessage(client: MatrixClient, text: string, requestId?: string, at?: string, queued?: boolean): Promise<{ items: RedHeadItem[] }> {
   return request<{ items: RedHeadItem[] }>(client, '/mari/message', {
     method: 'POST',
-    body: JSON.stringify({ text, request_id: requestId }),
+    body: JSON.stringify({ text, request_id: requestId, at, queued }),
   });
 }
 
@@ -238,12 +258,17 @@ export function getDashboard(client: MatrixClient): Promise<RedHeadDashboard> {
   return request<RedHeadDashboard>(client, '/mari/dashboard');
 }
 
-export function addWater(client: MatrixClient, ml: number): Promise<{ water: RedHeadWater; undo_id: number }> {
-  return request(client, '/mari/water', { method: 'POST', body: JSON.stringify({ ml }) });
+export function addWater(client: MatrixClient, ml: number, requestId?: string, at?: string, queued?: boolean): Promise<{ water: RedHeadWater; undo_id: number }> {
+  return request(client, '/mari/water', { method: 'POST', body: JSON.stringify({ ml, request_id: requestId, at, queued }) });
 }
 
 export function undoWater(client: MatrixClient, undoId: number): Promise<{ water: RedHeadWater }> {
   return request(client, '/mari/water/undo', { method: 'POST', body: JSON.stringify({ undo_id: undoId }) });
+}
+
+/** Отменить воду по номеру запроса: записанную — удалить, ещё не дошедшую — не записывать. */
+export function undoQueuedWater(client: MatrixClient, requestId: string): Promise<{ water: RedHeadWater }> {
+  return request(client, '/mari/water/undo', { method: 'POST', body: JSON.stringify({ request_id: requestId }) });
 }
 
 /** Сменить режим. Ошибка сервера (например, «Сессия» до этапа 2) приходит как Error с его текстом. */
@@ -275,8 +300,8 @@ export function putLayout(client: MatrixClient, layout: RedHeadLayout): Promise<
 }
 
 /** Фото еды: multipart, поле image. Content-Type не ставим — его с границей задаёт сам браузер. */
-export function sendPhoto(client: MatrixClient, file: Blob, requestId?: string): Promise<{ items: RedHeadItem[] }> {
-  return upload(client, '/mari/photo', 'image', file, 'photo.jpg', requestId);
+export function sendPhoto(client: MatrixClient, file: Blob, requestId?: string, at?: string, queued?: boolean): Promise<{ items: RedHeadItem[] }> {
+  return upload(client, '/mari/photo', 'image', file, 'photo.jpg', requestId, at, queued);
 }
 
 /** PDF-билет на поезд или самолёт: multipart, поле file; ответ как у фото. */
@@ -284,27 +309,26 @@ export function sendTicket(client: MatrixClient, file: File): Promise<{ items: R
   return upload(client, '/mari/ticket', 'file', file, file.name || 'ticket.pdf');
 }
 
-async function upload(client: MatrixClient, path: string, field: string, file: Blob, name: string, requestId?: string): Promise<{ items: RedHeadItem[] }> {
+async function upload(client: MatrixClient, path: string, field: string, file: Blob, name: string, requestId?: string, at?: string, queued?: boolean): Promise<{ items: RedHeadItem[] }> {
   const token = client.getAccessToken();
   const form = new FormData();
   form.append(field, file, name);
-  if (requestId) form.append('request_id', requestId);
+  if (requestId !== undefined) form.append('request_id', requestId);
+  if (at !== undefined) form.append('at', at);
+  if (queued) form.append('queued', '1');
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 120_000 /* фото с телефона — дольше */);
   let res: Response;
   try {
-    res = await fetch(path, {
+    res = await mariFetch(path, {
       method: 'POST',
       body: form,
       signal: ctrl.signal,
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
-  } catch (e) {
-    throw netError(e);
   } finally {
     clearTimeout(timer);
   }
-  if (res.status === 401) throw new RedHeadAuthError();
   if (!res.ok) throw await httpError(res);
   return readJson<{ items: RedHeadItem[] }>(res);
 }
@@ -365,22 +389,22 @@ export function doAction(client: MatrixClient, itemId: number, action: string): 
 }
 
 /** Заметка в Obsidian с файлами: multipart, поля text и file (до 10 файлов по 20 МБ). */
-export async function sendNote(client: MatrixClient, text: string, files: File[]): Promise<{ ok: true; note: string; items?: RedHeadItem[] }> {
+export async function sendNote(client: MatrixClient, text: string, files: File[], requestId?: string, at?: string, queued?: boolean): Promise<{ ok: true; note: string; items?: RedHeadItem[] }> {
   const token = client.getAccessToken();
   const form = new FormData();
   if (text) form.append('text', text);
   for (const f of files) form.append('file', f, f.name);
+  if (requestId !== undefined) form.append('request_id', requestId);
+  if (at !== undefined) form.append('at', at);
+  if (queued) form.append('queued', '1');
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 300_000 /* до 10 файлов по 20 МБ */);
   let res: Response;
   try {
-    res = await fetch('/mari/note', { method: 'POST', body: form, signal: ctrl.signal, headers: token ? { Authorization: `Bearer ${token}` } : {} });
-  } catch (e) {
-    throw netError(e);
+    res = await mariFetch('/mari/note', { method: 'POST', body: form, signal: ctrl.signal, headers: token ? { Authorization: `Bearer ${token}` } : {} });
   } finally {
     clearTimeout(timer);
   }
-  if (res.status === 401) throw new RedHeadAuthError();
   if (!res.ok) throw await httpError(res);
   return readJson<{ ok: true; note: string; items?: RedHeadItem[] }>(res);
 }
@@ -388,10 +412,7 @@ export async function sendNote(client: MatrixClient, text: string, files: File[]
 /** Картинка ленты: <img> не умеет слать токен, поэтому берём файл fetch'ем и отдаём blob-адрес. */
 export async function fetchMedia(client: MatrixClient, url: string): Promise<string> {
   const token = client.getAccessToken();
-  const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} }).catch((e: unknown) => {
-    throw netError(e);
-  });
-  if (res.status === 401) throw new RedHeadAuthError();
+  const res = await mariFetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
   if (!res.ok) throw await httpError(res);
   return URL.createObjectURL(await res.blob());
 }
@@ -404,10 +425,7 @@ export function tripAction(client: MatrixClient, body: { id: number; action: 'de
 /** PDF билета (с токеном, как картинки ленты). */
 export async function fetchTicket(client: MatrixClient, url: string): Promise<Response> {
   const token = client.getAccessToken();
-  const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} }).catch((e: unknown) => {
-    throw netError(e);
-  });
-  if (res.status === 401) throw new RedHeadAuthError();
+  const res = await mariFetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
   if (!res.ok) throw await httpError(res);
   return res;
 }

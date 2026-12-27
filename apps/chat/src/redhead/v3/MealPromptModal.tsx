@@ -12,6 +12,7 @@ import {
   type RedHeadMealDue,
 } from '../api';
 import { payloadKey, useFoodSubmit } from './useFoodSubmit';
+import { QUEUED_TEXT } from '../outbox';
 import { clearNativeMealReminder } from '../../lib/native';
 
 /*
@@ -99,21 +100,21 @@ export function MealPromptModal({
     }
   };
 
-  const added = async (key: string, send: (requestId: string) => Promise<{ items: RedHeadItem[] }>) => {
-    const items = await submit(key, send);
-    return items ? firstLine(items) : 'Записано';
+  const added = async (...args: Parameters<typeof submit>) => {
+    const items = await submit(...args);
+    return items ? firstLine(items) : QUEUED_TEXT;
   };
 
   const onSend = () => {
     const value = text.trim();
     if (!value) return;
     writeDraft(dueKey, value);
-    void run('send', async () => added(payloadKey(value), (id) => sendMessage(client, value, id)));
+    void run('send', async () => added(payloadKey(value), { kind: 'message', payload: { text: value } }, (id, at) => sendMessage(client, value, id, at)));
   };
 
   const onPhoto = (file: File | undefined) => {
     if (!file) return;
-    void run('send', async () => added(payloadKey(file), (id) => sendPhoto(client, file, id)));
+    void run('send', async () => added(payloadKey(file), { kind: 'photo', payload: { file } }, (id, at) => sendPhoto(client, file, id, at)));
   };
 
   const onSnooze = () => void run('snooze', async () => (await mealSnooze(client, due), 'Напомню через 15 минут'));

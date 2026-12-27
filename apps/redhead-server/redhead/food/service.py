@@ -28,7 +28,7 @@ from redhead.food.estimate import FoodEstimator, Per100, Position, build_positio
 from redhead.food.parse import ParsedItem
 from redhead.llm.client import LLMUnavailable
 from redhead.settings_repo import Settings
-from redhead.timeutil import from_iso, to_iso, utcnow
+from redhead.timeutil import from_iso, record_now, to_iso, utcnow
 
 log = logging.getLogger(__name__)
 
@@ -144,9 +144,13 @@ class FoodService:
         self.changed = asyncio.Event()
 
     # ------------------------------------------------------------------ время
+    def now(self) -> datetime:
+        """Часы записи: время оффлайн-записи из контекста запроса, иначе реальное время."""
+        return record_now(self.clock)
+
     async def local_now(self) -> tuple[str, str]:
         """(дата YYYY-MM-DD, время ЧЧ:ММ) по текущему поясу владельца."""
-        local = self.clock().astimezone(ZoneInfo(await self.settings.tz()))
+        local = self.now().astimezone(ZoneInfo(await self.settings.tz()))
         return local.date().isoformat(), local.strftime("%H:%M")
 
     async def today(self) -> date:
@@ -235,9 +239,9 @@ class FoodService:
 
     async def _store_meal(self, chat_id: int, positions: list[Position], after_meal: bool) -> Meal | None:
         day, hhmm = await self.local_now()
-        now = self.clock()
+        now = self.now()
         status = "confirmed" if after_meal else "draft"
-        auto = None if after_meal else to_iso(now + timedelta(minutes=await self.settings.auto_confirm_min()))
+        auto = None if after_meal else to_iso(self.clock() + timedelta(minutes=await self.settings.auto_confirm_min()))
         night = await _night_shift(self.settings)
         async with self.lock:
             cur = await self.db.execute(
@@ -255,7 +259,7 @@ class FoodService:
                             hhmm: str) -> None:
         n = pos.nutrients
         p100 = pos.per100
-        now = to_iso(self.clock())
+        now = to_iso(self.now())
         await self.db.execute(
             "INSERT INTO food_entries(meal_id, position, product, amount, unit, qty_text, grams, kcal100, p100, f100, "
             "c100, piece_g, serving_g, kcal, p, f, c, source, food_id, status, local_date, local_time, created_at, "
@@ -276,7 +280,7 @@ class FoodService:
             (pos.amount, pos.unit, pos.qty_text, pos.grams, p100.kcal if p100 else None, p100.p if p100 else None,
              p100.f if p100 else None, p100.c if p100 else None, pos.piece_g, pos.serving_g,
              n.kcal if n else None, n.p if n else None, n.f if n else None, n.c if n else None,
-             pos.source, to_iso(self.clock()), pos.source_url, entry_id))
+             pos.source, to_iso(self.now()), pos.source_url, entry_id))
 
     async def set_card(self, meal_id: int, message_id: int) -> None:
         """Запомнить сообщение бота с карточкой порции: его обновит автоподтверждение."""
@@ -302,7 +306,7 @@ class FoodService:
                 return None
             await self.db.execute(
                 "UPDATE food_entries SET status = ?, updated_at = ?, sync_version = sync_version + 1 "
-                "WHERE meal_id = ? AND status != 'deleted'", (new, to_iso(self.clock()), meal_id))
+                "WHERE meal_id = ? AND status != 'deleted'", (new, to_iso(self.now()), meal_id))
             cur = await self.db.execute("SELECT local_date FROM food_meals WHERE id = ?", (meal_id,))
             await self._touched((await cur.fetchone())[0])
         return await self.get_meal(meal_id)
@@ -324,7 +328,7 @@ class FoodService:
         черновики подтвердятся при первой же проверке."""
         cur = await self.db.execute(
             "SELECT id FROM food_meals WHERE status = 'draft' AND auto_confirm_at IS NOT NULL AND auto_confirm_at <= ?",
-            (to_iso(self.clock()),))
+            (to_iso(self.now()),))
         out = []
         for (meal_id,) in await cur.fetchall():
             meal = await self._set_meal_status(meal_id, "auto_confirmed", ("draft",))
@@ -376,7 +380,7 @@ class FoodService:
             else:
                 await self.db.execute(
                     "UPDATE food_entries SET status = 'deleted', updated_at = ?, sync_version = sync_version + 1 "
-                    "WHERE id = ?", (to_iso(self.clock()), entry_id))
+                    "WHERE id = ?", (to_iso(self.now()), entry_id))
             cur = await self.db.execute(
                 "SELECT count(*) FROM food_entries WHERE meal_id = ? AND status != 'deleted'", (entry.meal_id,))
             if (await cur.fetchone())[0] == 0:
@@ -459,7 +463,7 @@ class FoodService:
         async with self.lock:
             cur = await self.db.execute(
                 "INSERT INTO water_entries(ml, local_date, local_time, created_at) VALUES (?, ?, ?, ?)",
-                (ml, day, hhmm, to_iso(self.clock())))
+                (ml, day, hhmm, to_iso(self.now())))
             water_id = cur.lastrowid
             await self._touched(day)
         return WaterEntry(water_id, ml, day, hhmm)

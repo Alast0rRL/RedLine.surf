@@ -204,6 +204,16 @@ pnpm --filter @redline/chat build:redhead      # → apps/chat/dist-redhead
 docker restart redhead-web
 ```
 
+### Офлайн
+
+Сайт открывается без сети и без сервера (service worker `redhead-sw.js`, нужен один заход после выкладки).
+Еда, вода, фото и заметки, сделанные без связи, копятся в очереди на телефоне (IndexedDB,
+`apps/chat/src/redhead/outbox.ts`) и отправляются сами, когда открыт RedHead или чат. Кнопки под
+сообщениями, билеты, режим и мут без связи не откладываются.
+
+Сервер: `request_id` хранится 30 дней (миграция `0017_idempotency.sql`), повтор не создаёт дубль;
+поле `at` — время, когда запись сделана (принимается не старше 30 дней). Выкладывать сервер вместе с сайтом.
+
 Caddy — блок `redhead.redline.surf` с `import redline_id`; `/mari/*` → `127.0.0.1:8765` (контейнер `redhead`).
 Вход по Redline ID: в `/etc/redhead/redhead.env` задан `REDLINE_PROXY_USER_HEADER=Remote-User`. На
 `chat.redline.surf` Caddy вырезает `Remote-User` (`request_header` и `header_up -Remote-User`) — не убирать.
