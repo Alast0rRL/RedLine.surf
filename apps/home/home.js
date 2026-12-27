@@ -2093,3 +2093,41 @@ document.addEventListener('DOMContentLoaded', () => {
     btn.disabled = false;
   });
 })();
+
+// ===== Выключение домашнего сервера (только владелец; кнопка на вкладке «Мониторинг») =====
+function initPower() {
+  const btn = document.getElementById('powerBtn');
+  const dlg = document.getElementById('powerDialog');
+  if (!btn || !dlg) return;
+  const ok = document.getElementById('powerConfirm');
+  const cancel = document.getElementById('powerCancel');
+  const msg = document.getElementById('powerMsg');
+  btn.addEventListener('click', () => {
+    msg.textContent = ''; msg.className = 'home-power__msg';
+    ok.disabled = false; ok.style.display = ''; cancel.textContent = 'Отмена';
+    dlg.showModal();
+    cancel.focus(); // по умолчанию — «Отмена», случайный Enter ничего не выключит
+  });
+  cancel.addEventListener('click', () => dlg.close());
+  ok.addEventListener('click', async () => {
+    ok.disabled = true;
+    msg.className = 'home-power__msg'; msg.textContent = 'Отправляю…';
+    try {
+      const res = await fetch('/api/power/shutdown', {
+        method: 'POST',
+        headers: { 'X-Home': '1', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: 'выключить' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'ошибка ' + res.status);
+      msg.classList.add('is-ok');
+      msg.textContent = 'Сервер выключается. Через минуту сайты перестанут открываться.';
+      ok.style.display = 'none'; cancel.textContent = 'Закрыть';
+    } catch (e) {
+      msg.classList.add('is-err');
+      msg.textContent = 'Не получилось: ' + (e.message || 'нет связи');
+      ok.disabled = false;
+    }
+  });
+}
+initPower();

@@ -415,6 +415,27 @@ async function proxyRedhead(req, res, pathname) {
   }
 }
 
+// ---------- Выключение домашнего сервера (deploy/home-power) ----------
+// Только владелец и только одно действие: создать файл-запрос; выключает хост systemd-юнит redline-power.path.
+const POWER_DIR = process.env.POWER_DIR || '/var/lib/redline-power';
+async function handlePowerShutdown(req, res) {
+  if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end(); return; }
+  if (String(req.headers['remote-user'] || '').trim() !== OWNER_USER) { sendJson(res, 403, { error: 'только для владельца' }); return; }
+  const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  if (req.headers['x-home'] !== '1' || ct !== 'application/json') { sendJson(res, 403, { error: 'запрещено' }); return; }
+  let parsed;
+  try { parsed = JSON.parse(await readBody(req, 256)); } catch { sendJson(res, 400, { error: 'неверный запрос' }); return; }
+  if (!parsed || parsed.confirm !== 'выключить') { sendJson(res, 400, { error: 'нужно подтверждение' }); return; }
+  try {
+    fs.accessSync(POWER_DIR, fs.constants.W_OK);
+    fs.writeFileSync(path.join(POWER_DIR, 'shutdown'), new Date().toISOString() + '\n');
+  } catch {
+    sendJson(res, 503, { error: 'выключение не настроено на сервере' }); return;
+  }
+  console.log('[power] запрос на выключение от', OWNER_USER);
+  sendJson(res, 202, { ok: true });
+}
+
 async function handleTvScreen(req, res, pathname) {
   // Экран ноутбука на телевизоре (redline-tvcast): только владелец
   const isSession = pathname === '/api/tvscreen/session';
@@ -1134,6 +1155,10 @@ const server = http.createServer((req, res) => {
   }
   if (pathname === '/api/camera' || pathname.startsWith('/api/camera/')) {
     handleCamera(req, res, pathname);
+    return;
+  }
+  if (pathname === '/api/power/shutdown') {
+    handlePowerShutdown(req, res);
     return;
   }
   if (pathname === '/api/tvscreen/start' || pathname === '/api/tvscreen/session' || pathname === '/api/tvscreen/stop') {

@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="/ui/fonts/logo.css">
   <link rel="stylesheet" href="/ui/waves.css?v=20261226">
   <link rel="stylesheet" href="/ui/splash.css?v=20261226">
-  <link rel="stylesheet" href="./home.css?v=20261226max">
+  <link rel="stylesheet" href="./home.css?v=20261227power">
   <script type="module">
     import { initTheme } from '/ui/theme.js';
     initTheme();
@@ -233,6 +233,7 @@
             <div class="home-mon-summary__meta">
               <div class="home-mon-summary__updated" id="monUpdated">обновлено —</div>
               <div class="home-mon-summary__counts" id="monCounts"></div>
+              <button type="button" class="rl-btn rl-btn--sm rl-btn--secondary home-power-btn" id="powerBtn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v10M18.4 6.6a9 9 0 1 1-12.8 0"/></svg><span>Выключить сервер</span></button>
             </div>
           </div>
         </article>
@@ -327,6 +328,19 @@
       ],
     });
   </script>
-  <script type="module" src="./home.js?v=20261226max"></script>
+  <script type="module" src="./home.js?v=20261227power"></script>
+  <!-- Выключение домашнего сервера: только владелец (вкладка «Мониторинг»), сервер проверяет ещё раз -->
+  <dialog class="rl-modal home-power" id="powerDialog" aria-labelledby="powerTitle">
+    <h2 class="rl-modal__title" id="powerTitle">Выключить сервер?</h2>
+    <div class="rl-modal__body">
+      <p>Домашний сервер выключится полностью. Перестанут работать все сайты Redline: чат, RedHead, Home, облако, DvAI и сайт Minecraft.</p>
+      <p><b>Включить его обратно можно только кнопкой на самом компьютере.</b></p>
+      <p class="home-power__msg" id="powerMsg" role="status" aria-live="polite"></p>
+    </div>
+    <div class="rl-modal__actions">
+      <button type="button" class="rl-btn rl-btn--primary" id="powerConfirm">Да, выключить</button>
+      <button type="button" class="rl-btn rl-btn--ghost" id="powerCancel">Отмена</button>
+    </div>
+  </dialog>
 </body>
 </html>

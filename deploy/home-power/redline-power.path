@@ -1,0 +1,10 @@
+# Следит за файлом-запросом от Redline Home: появился — запускает redline-power.service.
+[Unit]
+Description=Redline Home: запрос на выключение сервера
+
+[Path]
+PathExists=/var/lib/redline-power/shutdown
+Unit=redline-power.service
+
+[Install]
+WantedBy=multi-user.target

@@ -1774,3 +1774,13 @@ rl-red-lines {
 /* RedHead не отвечает: сообщение по центру карточки, а не мелкой строкой в углу */
 .home-rh > .home-redhead__err:not([hidden]) { margin: auto; padding: 10px 14px; border-radius: 12px; text-align: center; font-size: 14px; font-weight: 700; color: var(--rl-color-accent); background: rgb(var(--rl-red-500-rgb) / .08); }
 .home-rh-bar { background: rgb(var(--rl-red-500-rgb) / .2); } :root[data-theme="dark"] .home-rh-bar { background: rgb(255 255 255 / .1); }
+
+/* ============ Кнопка «Выключить сервер» (вкладка «Мониторинг») ============ */
+.home-power-btn { margin-top: 10px; gap: 6px; text-transform: none; letter-spacing: normal; font-weight: 700;
+  color: var(--rl-color-accent); border: 1px solid rgb(var(--rl-red-500-rgb) / .5); background: rgb(var(--rl-red-500-rgb) / .08); }
+.home-power-btn:hover { background: var(--rl-color-accent); color: #fff; border-color: var(--rl-color-accent); }
+.home-power .rl-modal__body p { margin: 0 0 10px; }
+.home-power__msg:empty { display: none; }
+.home-power__msg { font-weight: 700; }
+.home-power__msg.is-ok { color: #16a34a; }
+.home-power__msg.is-err { color: var(--rl-color-accent); }
