@@ -7,6 +7,7 @@ import tls from 'node:tls';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
+import { photoList, photoFile } from './photos.mjs';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -545,6 +546,18 @@ function pcFrame() {
   });
 }
 
+async function handlePhotos(req, res, pathname) {
+  const user = String(req.headers['remote-user'] || '').trim();
+  if (user !== 'admin' && !(user === 'home' && pcPaired(req))) { sendJson(res, 403, { error: 'это устройство не привязано' }); return; }
+  if (req.method !== 'GET') { sendJson(res, 405, { error: 'только чтение' }); return; }
+  if (pathname === '/api/camera/pc/photos') { sendJson(res, 200, photoList()); return; }
+  const m = /^\/api\/camera\/pc\/photos\/(thumb|view)\/([a-f0-9]{20})\.jpg$/.exec(pathname);
+  const file = m && await photoFile(m[1], m[2]);
+  if (!file) { sendJson(res, 404, { error: 'нет такого фото' }); return; }
+  res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400' });
+  fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
+}
+
 async function handlePcIpad(req, res, pathname) {
   const user = String(req.headers['remote-user'] || '').trim();
   if (user !== 'admin' && user !== 'home') { sendJson(res, 403, { error: 'нет доступа' }); return; }
@@ -612,6 +625,11 @@ async function redheadQuick(req, res, pathname) {
 }
 
 async function handleCamera(req, res, pathname) {
+  // Фото: под /api/camera/pc, чтобы действовала та же привязка iPad (кука с этим Path)
+  if (pathname.startsWith('/api/camera/pc/photos')) {
+    await handlePhotos(req, res, pathname);
+    return;
+  }
   if (pathname === '/api/camera/pc/access' || pathname === '/api/camera/pc/pair' || pathname === '/api/camera/pc/frame.jpg') {
     await handlePcIpad(req, res, pathname);
     return;

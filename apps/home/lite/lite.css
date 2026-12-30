@@ -45,6 +45,25 @@ h2 { margin: 0; }
 .camera__gate { position: absolute; left: 0; right: 0; top: 0; bottom: 0; padding-top: 22%; text-align: center; background: #000; color: #d1d5db; z-index: 2; }
 .camera__gate-num { font: 900 72px/96px Montserrat, Arial, sans-serif; color: #fff; }
 [hidden] { display: none !important; }
+button.app { background: transparent; font-family: inherit; line-height: normal; }
+.ph { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 30; background: #000; color: #fff; }
+.ph .pill { background: #1c1c1e; border-color: #333; color: #fff; }
+.ph__head { position: relative; height: 56px; padding: 10px 12px; white-space: nowrap; }
+.ph__head .pill { margin-right: 8px; min-width: 44px; height: 36px; }
+.ph__nav { position: absolute; right: 4px; top: 10px; font-size: 14px; }
+.ph__nav span { display: inline-block; min-width: 72px; margin-right: 8px; text-align: center; }
+.ph__body { position: absolute; top: 56px; left: 0; right: 0; bottom: 0; text-align: center; font-size: 0; }
+.ph__cell { display: inline-block; vertical-align: top; position: relative; padding: 0; margin: 2px; border: 0; background: #151517; color: #999; font-size: 14px; overflow: hidden; }
+.ph__cell img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+.ph__say { padding: 60px 24px; font-size: 16px; color: #bbb; }
+.ph__say .pill { margin-top: 14px; }
+.ph__big { display: block; margin: 14px auto 0; font-size: 44px; font-weight: 800; }
+.ph__albums { padding: 20px 12px; }
+.ph__albums .pill { margin: 6px; height: 46px; font-size: 16px; }
+.ph__view { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: #000; text-align: center; }
+.ph__view img { position: absolute; top: 0; left: 0; right: 0; bottom: 0; margin: auto; max-width: 100%; max-height: 100%; }
+.ph__msg { position: absolute; top: 48%; left: 0; right: 0; font-size: 16px; color: #bbb; }
+.ph__back { position: absolute; left: 12px; top: 10px; height: 36px; opacity: .8; }
 .apps { padding: 14px 12px 0; font-size: 0; text-align: center; }
 .app { display: inline-block; vertical-align: top; width: 180px; margin: 0 6px 12px; padding: 22px 0 18px; border: 1px solid var(--card-border); border-radius: 18px; color: inherit; text-decoration: none; font-size: 16px; font-weight: 700; }
 .app img, .app__letter { display: block; width: 56px; height: 56px; margin: 0 auto 10px; }

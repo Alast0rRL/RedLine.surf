@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-title" content="Home">
   <title>Redline Home</title>
   <link rel="apple-touch-icon" href="/auth/lite/icon.png">
-  <link rel="stylesheet" href="/lite/lite.css?v=14">
+  <link rel="stylesheet" href="/lite/lite.css?v=15">
 </head>
 <body>
   <header class="top">
@@ -128,15 +128,11 @@
 
   <div class="panel" id="panelProj">
     <div class="apps">
-      <a class="app" href="https://cloud.home.redline.surf/"><img src="/icons/cloud.png" alt=""><span>Облако</span></a>
-      <a class="app" href="https://cloud.home.redline.surf/apps/photos/"><img class="app__mono" src="/icons/photos.svg" alt=""><span>Фото</span></a>
+      <button type="button" class="app" id="appPhotos"><img src="/icons/photos.svg" class="app__mono" alt=""><span>Фото</span></button>
+      <a class="app app--admin" href="https://cloud.home.redline.surf/" hidden><img src="/icons/cloud.png" alt=""><span>Облако</span></a>
       <a class="app" id="appDvai" href="https://dvai.home.redline.surf/" hidden><span class="app__letter">D</span><span>DvAI</span></a>
     </div>
-    <div class="apps__note">
-      <p><b>Облако и фото открываются только под админом.</b> Аккаунт home туда не пускают.</p>
-      <p>Они откроются в Safari. Чтобы вернуться, нажмите круглую кнопку под экраном и откройте значок Home.</p>
-      <p>Облако рассчитано на новые браузеры, на этом iPad оно может не заработать.</p>
-    </div>
+    <div class="apps__note">Фото из Nextcloud, только просмотр.</div>
   </div>
 
   <div class="panel" id="panelMon">
@@ -161,6 +157,19 @@
       <div class="ask__row"><button type="button" class="pill" id="confirmNo">Отмена</button><button type="button" class="pill is-on" id="confirmYes"></button></div>
     </div>
   </div>
-  <script src="/lite/lite.js?v=15"></script>
+  <div class="ph" id="ph" hidden>
+    <div class="ph__head">
+      <button type="button" class="pill" id="phClose">Закрыть ✕</button>
+      <button type="button" class="pill" id="phAlbum">Все фото</button>
+      <span class="ph__nav"><button type="button" class="pill" id="phPrev">‹</button><span id="phPage"></span><button type="button" class="pill" id="phNext">›</button></span>
+    </div>
+    <div class="ph__body" id="phBody"></div>
+    <div class="ph__view" id="phView" hidden>
+      <img id="phImg" alt="">
+      <div class="ph__msg" id="phMsg"></div>
+      <button type="button" class="pill ph__back" id="phBack">Назад</button>
+    </div>
+  </div>
+  <script src="/lite/lite.js?v=16"></script>
 </body>
 </html>

@@ -502,6 +502,160 @@
     }).catch(function () { if (mine === pcTry) pcSay('Не удалось отправить запрос', true); });
   }
 
+  // ----- Фото из Nextcloud: только просмотр -----
+  var PH = '/api/camera/pc/photos';
+  var phData = null, phAlbum = -1, phPageNo = 0, phPer = 1, phAt = -1, phTimer = null;
+  function phItems() {
+    if (!phData) return [];
+    if (phAlbum < 0) return phData.items;
+    return phData.items.filter(function (i) { return i[1] === phAlbum; });
+  }
+  function phSay(text, label, action) {
+    var box = byId('phBody');
+    box.innerHTML = '';
+    var say = el('div', 'ph__say', text);
+    if (label) { say.appendChild(el('br')); say.appendChild(button('pill', label, action)); }
+    box.appendChild(say);
+    return say;
+  }
+  function phOpen() {
+    byId('ph').hidden = false;
+    byId('phView').hidden = true;
+    phPageNo = 0; phAlbum = -1; phData = null;
+    byId('phAlbum').textContent = 'Все фото';
+    byId('phPage').textContent = '';
+    phLoad();
+  }
+  function phClose() {
+    clearTimeout(phTimer);
+    byId('ph').hidden = true;
+    byId('phBody').innerHTML = '';
+    byId('phImg').removeAttribute('src');
+    phData = null;
+  }
+  function phLoad() {
+    phSay('Открываю фото…');
+    getJson(PH).then(function (r) {
+      if (byId('ph').hidden) return;
+      if (r.status === 403) { phSay('Фото открываются только на привязанном iPad.', 'Привязать этот iPad', phPair); return; }
+      if (!r.ok || !r.data) throw new Error('list');
+      phData = r.data;
+      phRender();
+    }).catch(function () { if (!byId('ph').hidden) phSay('Фото не отвечают', 'Повторить', phLoad); });
+  }
+  function phPair() {
+    var say = phSay('Отправляю запрос…');
+    function fail() { if (!byId('ph').hidden) phSay('Не получилось', 'Повторить', phPair); }
+    postJson('/auth/api/stepup/start', { purpose: 'camera' }).then(function (r) {
+      if (!r.ok || !r.data || !r.data.id) throw new Error('start');
+      var id = r.data.id, left = 60;
+      say.textContent = 'Один раз для этого iPad: нажмите это число в Redline или RedHead на телефоне';
+      say.appendChild(el('span', 'ph__big', r.data.number));
+      function poll() {
+        if (byId('ph').hidden) return;
+        getJson('/auth/api/stepup/status?id=' + encodeURIComponent(id)).then(function (s) {
+          var state = s.data && s.data.status;
+          if (state === 'approved') {
+            postJson('/api/camera/pc/pair', { stepup: id }).then(function (p) { if (p.ok) phLoad(); else fail(); }).catch(fail);
+            return;
+          }
+          if (state !== 'waiting' || !left--) { fail(); return; }
+          phTimer = setTimeout(poll, 2000);
+        }).catch(function () { phTimer = setTimeout(poll, 3000); });
+      }
+      poll();
+    }).catch(fail);
+  }
+  function phRender() {
+    if (!phData) return;
+    var box = byId('phBody');
+    var list = phItems();
+    var w = box.clientWidth - 8, h = box.clientHeight - 8;
+    var cols = Math.max(3, Math.round(w / 180));
+    var size = Math.floor(w / cols) - 4;
+    var rows = Math.max(1, Math.floor(h / (size + 4)));
+    phPer = cols * rows;
+    var pages = Math.max(1, Math.ceil(list.length / phPer));
+    phPageNo = Math.min(Math.max(phPageNo, 0), pages - 1);
+    byId('phPage').textContent = (phPageNo + 1) + ' / ' + pages;
+    // в памяти только одна страница: старые картинки отпускаем сразу
+    var old = box.getElementsByTagName('img');
+    for (var i = 0; i < old.length; i++) old[i].removeAttribute('src');
+    box.innerHTML = '';
+    if (!list.length) { phSay('Здесь пусто'); return; }
+    var wrap = el('div');
+    wrap.style.width = (cols * (size + 4)) + 'px';
+    wrap.style.margin = '2px auto 0';
+    wrap.style.textAlign = 'left';
+    list.slice(phPageNo * phPer, (phPageNo + 1) * phPer).forEach(function (item, n) {
+      var cell = button('ph__cell', item[2] ? '▶ видео' : '', function () { phShow(phPageNo * phPer + n); });
+      cell.style.width = cell.style.height = size + 'px';
+      if (!item[2]) {
+        var img = el('img');
+        img.onerror = function () { cell.textContent = 'не открылось'; };
+        img.src = PH + '/thumb/' + item[0] + '.jpg';
+        cell.appendChild(img);
+      }
+      wrap.appendChild(cell);
+    });
+    box.appendChild(wrap);
+  }
+  function phShow(n) {
+    var list = phItems();
+    if (n < 0 || n >= list.length) return;
+    phAt = n;
+    var item = list[n], img = byId('phImg'), msg = byId('phMsg');
+    byId('phView').hidden = false;
+    img.removeAttribute('src');
+    img.hidden = true;
+    msg.textContent = item[2] ? 'Видео на этом iPad пока не открывается' : 'Загружаю…';
+    if (item[2]) return;
+    img.onload = function () { msg.textContent = ''; img.hidden = false; };
+    img.onerror = function () { msg.textContent = 'Это фото не открылось'; };
+    img.src = PH + '/view/' + item[0] + '.jpg';
+  }
+  function phBack() {
+    byId('phView').hidden = true;
+    byId('phImg').removeAttribute('src');
+    var page = Math.floor(phAt / phPer);
+    if (page !== phPageNo) { phPageNo = page; phRender(); }
+  }
+  function phAlbums() {
+    if (!phData) return;
+    var box = byId('phBody');
+    box.innerHTML = '';
+    var wrap = el('div', 'ph__albums');
+    [-1].concat(phData.albums.map(function (a, i) { return i; })).forEach(function (i) {
+      var name = i < 0 ? 'Все фото' : phData.albums[i];
+      wrap.appendChild(button('pill' + (i === phAlbum ? ' is-on' : ''), name, function () {
+        phAlbum = i; phPageNo = 0;
+        byId('phAlbum').textContent = name.length > 22 ? name.slice(0, 21) + '…' : name;
+        phRender();
+      }));
+    });
+    box.appendChild(wrap);
+    byId('phPage').textContent = '';
+  }
+  function phStep(by) {
+    if (!byId('phView').hidden) phShow(phAt + by);
+    else if (phData) { phPageNo += by; phRender(); }
+  }
+  function bindPhotos() {
+    byId('appPhotos').onclick = phOpen;
+    byId('phClose').onclick = phClose;
+    byId('phBack').onclick = phBack;
+    byId('phAlbum').onclick = phAlbums;
+    byId('phPrev').onclick = function () { phStep(-1); };
+    byId('phNext').onclick = function () { phStep(1); };
+    var x = 0, y = 0;
+    byId('ph').addEventListener('touchstart', function (e) { x = e.touches[0].clientX; y = e.touches[0].clientY; });
+    byId('ph').addEventListener('touchend', function (e) {
+      var dx = e.changedTouches[0].clientX - x, dy = e.changedTouches[0].clientY - y;
+      if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) { e.preventDefault(); phStep(dx < 0 ? 1 : -1); }
+    });
+    window.addEventListener('resize', function () { if (!byId('ph').hidden && byId('phView').hidden) phRender(); });
+  }
+
   // ----- RedHead: только вода и еда -----
   function rhShow(d) {
     if (d.water) byId('rhWater').textContent = d.water.ml + ' / ' + d.water.goal + ' мл';
@@ -1213,7 +1367,7 @@
     document.addEventListener('touchstart', function (e) {
       var t = e.touches[0];
       x = t.clientX; y = t.clientY; dir = '';
-      skip = !byId('menu').hidden || !byId('sheet').hidden || !byId('confirm').hidden || e.touches.length > 1 || /^(SELECT|INPUT|VIDEO)$/.test(e.target.tagName);
+      skip = !byId('ph').hidden || !byId('menu').hidden || !byId('sheet').hidden || !byId('confirm').hidden || e.touches.length > 1 || /^(SELECT|INPUT|VIDEO)$/.test(e.target.tagName);
       scroller = inside(e.target, 'sheet');
       if (scroller && scroller.scrollHeight <= scroller.clientHeight) scroller = null;
     });
@@ -1237,6 +1391,7 @@
 
   function init() {
     bindSwipe();
+    bindPhotos();
     byId('sheetClose').onclick = closeSheet;
     byId('sheet').onclick = function (e) { if (e.target === byId('sheet')) closeSheet(); };
     byId('confirmNo').onclick = closeConfirm;
@@ -1252,7 +1407,10 @@
     };
     byId('tabProj').onclick = function () { showPanel('proj'); };
     // DvAI, как в обычном Home, только владельцу
-    getJson('/api/me').then(function (r) { byId('appDvai').hidden = !(r.data && r.data.user === 'admin'); }).catch(function () {});
+    getJson('/api/me').then(function (r) { var admin = !!(r.data && r.data.user === 'admin');
+      var links = document.querySelectorAll('.app--admin');
+      for (var i = 0; i < links.length; i++) links[i].hidden = !admin;
+      byId('appDvai').hidden = !admin; }).catch(function () {});
     byId('tabMain').onclick = function () { showPanel('main'); };
     byId('tabSmart').onclick = function () { showPanel('smart'); };
     byId('tabMon').onclick = function () { showPanel('mon'); };
