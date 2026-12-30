@@ -1,283 +1,103 @@
-/* Redline Home Lite - for old iPad Safari (iOS 10.3.4). No flex gap, no :has, no clamp/min/max, no aspect-ratio. */
-html, body { margin: 0; padding: 0; }
-body {
-  background: #0a0a0a;
-  color: #f3f4f6;
-  font-family: "Open Sans", "Helvetica Neue", Arial, sans-serif;
-  font-size: 16px;
-  line-height: 1.4;
-  -webkit-text-size-adjust: 100%;
+/* Лёгкий Home для старого iPad (iOS 10.3). Цвета и размеры — из packages/redline-ui/src/tokens.css
+   (сам файл Safari 10 не понимает). Без теней, размытия и анимаций. Страница не прокручивается вниз. */
+:root {
+  --bg: #ffffff; --surface: #f9fafb; --fill: #f3f4f6; --border: #d1d5db;
+  --card-border: rgba(196, 0, 29, 0.28); --text: #111827; --muted: #6b7280; --red: #C4001D;
 }
-* { box-sizing: border-box; }
-img { border: 0; }
-button, input, select { font: inherit; }
+[data-theme="dark"] {
+  --bg: #0a0a0a; --surface: #121212; --fill: #1a1a1a; --border: #333333;
+  --text: #f3f4f6; --muted: #9ca3af;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
+body { background: var(--bg); color: var(--text); font: 15px/1.35 "Open Sans", "Helvetica Neue", Arial, sans-serif; -webkit-text-size-adjust: 100%; }
+button, select { font: inherit; color: var(--text); }
+button { cursor: pointer; }
+h2 { margin: 0; }
 
-.page { max-width: 1180px; margin: 0 auto; padding: 14px 14px 24px; }
+.top { position: absolute; top: 0; left: 0; right: 0; height: 68px; border-bottom: 1px solid var(--border); }
+.brand { position: absolute; left: 16px; top: 20px; font: 900 22px/28px Montserrat, "Helvetica Neue", Arial, sans-serif; color: var(--red); }
+.brand span { color: var(--text); }
+.tabs { position: absolute; left: 50%; top: 12px; width: 300px; margin-left: -150px; padding: 3px; border: 1px solid var(--card-border); border-radius: 24px; white-space: nowrap; font-size: 0; }
+.tab { width: 146px; height: 38px; border: 0; border-radius: 20px; background: transparent; color: var(--muted); font-size: 15px; font-weight: 700; }
+.tab.is-active { background: var(--red); color: #fff; }
+.theme { position: absolute; right: 16px; top: 13px; width: 42px; height: 42px; border: 1px solid var(--card-border); border-radius: 12px; background: var(--surface); font-size: 20px; }
+.clock { position: absolute; right: 70px; top: 14px; text-align: right; }
+.clock__time { font: 700 22px/22px Montserrat, Arial, sans-serif; }
+.clock__date { color: var(--muted); font-size: 11px; margin-top: 3px; }
 
-.top {
-  overflow: hidden;
-  padding: 8px 4px 14px;
-  border-bottom: 1px solid #222222;
-  margin-bottom: 14px;
-}
-.brand { float: left; }
-.brand__icon {
-  float: left;
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  margin-right: 12px;
-  background: #121212;
-}
-.brand__text { float: left; padding-top: 2px; }
-.brand__name {
-  font-family: Montserrat, Arial, sans-serif;
-  font-size: 24px;
-  font-weight: 900;
-  letter-spacing: 0.02em;
-  color: #f3f4f6;
-  line-height: 1.1;
-}
-.brand__sub { color: #C4001D; font-weight: 700; }
-.brand__hint { color: #9ca3af; font-size: 13px; margin-top: 4px; }
-.clock { float: right; text-align: right; padding-top: 2px; }
-.clock__time {
-  font-family: Montserrat, Arial, sans-serif;
-  font-size: 32px;
-  font-weight: 700;
-  color: #f3f4f6;
-  line-height: 1;
-}
-.clock__date { color: #9ca3af; font-size: 14px; margin-top: 6px; }
+.panel { position: absolute; top: 69px; left: 0; right: 0; bottom: 0; display: none; }
+.panel.is-active { display: block; }
+.card { position: absolute; overflow: hidden; padding: 14px; border: 1px solid var(--card-border); border-radius: 16px; background: var(--surface); }
+.card__title { font: 700 17px/24px Montserrat, Arial, sans-serif; }
+.card__note { position: absolute; right: 14px; top: 16px; font-size: 12px; color: var(--muted); }
+.card--camera { left: 12px; top: 12px; bottom: 12px; width: 61%; }
+.card--weather { right: 12px; left: 61%; margin-left: 24px; top: 12px; height: 196px; }
+.card--room { right: 12px; left: 61%; margin-left: 24px; top: 220px; height: 120px; }
+.card--mon { right: 12px; left: 61%; margin-left: 24px; top: 352px; bottom: 12px; }
 
-.grid {
-  display: -ms-grid;
-  display: grid;
-  -ms-grid-columns: 1fr 1fr 1fr;
-  grid-template-columns: 1fr 1fr 1fr;
-  grid-gap: 14px;
-}
-
-.card {
-  background: #121212;
-  border: 1px solid rgba(196, 0, 29, 0.28);
-  border-radius: 16px;
-  padding: 16px;
-  min-width: 0;
-}
-.card__head { margin-bottom: 12px; overflow: hidden; }
-.card__title {
-  margin: 0;
-  font-family: Montserrat, Arial, sans-serif;
-  font-size: 18px;
-  font-weight: 700;
-  color: #f3f4f6;
-  float: left;
-}
-.card__note {
-  float: right;
-  color: #9ca3af;
-  font-size: 13px;
-  min-height: 18px;
-  padding-top: 2px;
-  text-align: right;
-  max-width: 60%;
-}
-
-.card--weather { -ms-grid-column: 1; -ms-grid-column-span: 2; grid-column: 1 / span 2; -ms-grid-row: 1; grid-row: 1; }
-.card--room { -ms-grid-column: 3; grid-column: 3; -ms-grid-row: 1; grid-row: 1; }
-.card--camera { -ms-grid-column: 1; -ms-grid-column-span: 2; grid-column: 1 / span 2; -ms-grid-row: 2; grid-row: 2; }
-.card--smart { -ms-grid-column: 3; grid-column: 3; -ms-grid-row: 2; grid-row: 2; }
-
-/* Weather */
-.weather { overflow: hidden; margin: 0 -6px; }
-.weather__city {
-  float: left;
-  width: 33.33%;
-  padding: 0 6px;
-  min-width: 0;
-}
-.weather__name { color: #9ca3af; font-size: 13px; margin-bottom: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.weather__temp {
-  font-family: Montserrat, Arial, sans-serif;
-  font-size: 34px;
-  font-weight: 700;
-  color: #f3f4f6;
-  line-height: 1.1;
-}
-.weather__desc { color: #d1d5db; font-size: 14px; margin-top: 6px; min-height: 20px; }
-.weather__range { color: #9ca3af; font-size: 12px; margin-top: 10px; line-height: 1.5; }
-.weather__sep { color: #333333; padding: 0 4px; }
-
-/* Room */
-.room { overflow: hidden; padding: 8px 0 4px; }
-.room__metric { float: left; width: 50%; }
-.room__value {
-  font-family: Montserrat, Arial, sans-serif;
-  font-size: 36px;
-  font-weight: 700;
-  color: #f3f4f6;
-  line-height: 1.1;
-}
-.room__label { color: #9ca3af; font-size: 13px; margin-top: 6px; }
-.room__note { color: #9ca3af; font-size: 13px; margin-top: 14px; min-height: 18px; }
-
-/* Camera */
-.camera__select-wrap { margin-bottom: 10px; }
-.camera__label { display: block; color: #9ca3af; font-size: 13px; margin-bottom: 6px; }
-.select {
-  width: 100%;
-  max-width: 360px;
-  min-height: 44px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid #333333;
-  background: #0a0a0a;
-  color: #f3f4f6;
-  font-size: 16px;
-}
-.camera__frame {
-  position: relative;
-  background: #000;
-  border-radius: 12px;
-  overflow: hidden;
-  min-height: 320px;
-  border: 1px solid #222222;
-}
-.camera__video {
-  display: block;
-  width: 100%;
-  min-height: 320px;
-  max-height: 560px;
-  background: #000;
-}
-.camera__msg {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  padding: 10px 12px;
-  color: #d1d5db;
-  font-size: 14px;
-  background: #111111;
-  background: rgba(17,17,17,0.85);
-}
-.camera__play {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  margin-left: -70px;
-  margin-top: -24px;
-  width: 140px;
-  min-height: 48px;
-  border-radius: 24px;
-  border: 1px solid rgba(196,0,29,0.5);
-  background: #121212;
-  color: #f3f4f6;
-  font-size: 16px;
-  font-weight: 600;
-  cursor: pointer;
-  padding: 10px 16px;
-  display: none;
-}
-.camera__play:active { background: #1a1a1a; }
+.card__head { position: relative; height: 40px; }
+.card__tools { position: absolute; right: 0; top: -2px; white-space: nowrap; }
+.select { height: 36px; margin-left: 6px; padding: 0 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--fill); font-size: 14px; -webkit-appearance: none; }
+.camera__frame { position: absolute; left: 14px; right: 14px; top: 58px; bottom: 14px; background: #000; border-radius: 12px; overflow: hidden; }
+.camera__video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.camera__msg { position: absolute; left: 0; right: 0; top: 50%; margin-top: -12px; text-align: center; color: #d1d5db; }
+.camera__status { position: absolute; left: 10px; top: 10px; padding: 3px 10px; border-radius: 10px; background: rgba(0,0,0,0.6); color: #f3f4f6; font-size: 12px; }
+.camera__status:empty { display: none; }
+.camera__play { position: absolute; left: 50%; top: 50%; width: 150px; height: 48px; margin: -24px 0 0 -75px; border: 1px solid var(--red); border-radius: 24px; background: #121212; color: #fff; display: none; }
 .camera__frame.is-ready .camera__msg { display: none; }
 .camera__frame.show-play .camera__play { display: block; }
 .camera__frame.show-play .camera__msg { display: none; }
-.camera__frame.has-error .camera__msg { color: #fca5a5; }
 
-/* Smart home */
-.smart-block { margin-bottom: 14px; }
-.smart-block__title {
-  color: #9ca3af;
-  font-size: 12px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  margin-bottom: 8px;
-}
-.smart-list { margin: 0; padding: 0; }
-.smart-item {
-  display: block;
-  width: 100%;
-  min-height: 48px;
-  padding: 10px 12px;
-  margin: 0 0 8px 0;
-  border-radius: 12px;
-  border: 1px solid #333333;
-  background: #1a1a1a;
-  color: #f3f4f6;
-  text-align: left;
-  cursor: pointer;
-  position: relative;
-}
-.smart-item:last-child { margin-bottom: 0; }
-.smart-item:active { background: #222222; }
-.smart-item.is-on {
-  border-color: rgba(196,0,29,0.55);
-  background: #1d1416;
-}
-.smart-item.is-busy { opacity: 0.65; }
-.smart-item[disabled] { opacity: 0.55; cursor: default; }
-.smart-item__name { font-size: 15px; font-weight: 600; padding-right: 70px; display: block; }
-.smart-item__state { font-size: 12px; color: #9ca3af; margin-top: 4px; display: block; }
-.smart-item.is-on .smart-item__state { color: #f3a3b1; }
-.smart-item__badge {
-  position: absolute;
-  right: 12px;
-  top: 14px;
-  font-size: 11px;
-  font-weight: 700;
-  color: #9ca3af;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-.smart-item.is-on .smart-item__badge { color: #E0223D; }
-.smart-empty { color: #9ca3af; font-size: 14px; padding: 8px 0; display: none; }
-.smart-empty.is-show { display: block; }
+.weather { margin-top: 8px; white-space: nowrap; font-size: 0; }
+.weather__city { display: inline-block; vertical-align: top; width: 33.33%; font-size: 12px; overflow: hidden; padding-right: 4px; }
+.weather__name { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.weather__temp { font: 700 28px/34px Montserrat, Arial, sans-serif; }
+.weather__desc { white-space: normal; height: 34px; overflow: hidden; }
+.weather__range { color: var(--muted); margin-top: 4px; }
+.room { margin-top: 8px; white-space: nowrap; font-size: 0; }
+.room__metric { display: inline-block; width: 50%; text-align: center; font-size: 12px; }
+.room__value { font: 700 30px/36px Montserrat, Arial, sans-serif; }
+.room__label { color: var(--muted); }
+.mon { margin-top: 8px; }
+.mon__row { position: relative; padding: 6px 0 6px 18px; border-bottom: 1px solid var(--border); }
+.mon__row:last-child { border-bottom: 0; }
+.mon__dot { position: absolute; left: 0; top: 11px; width: 9px; height: 9px; border-radius: 5px; background: #22c55e; }
+.mon__row.is-bad .mon__dot { background: #ef4444; }
+.mon__val { position: absolute; right: 0; top: 6px; color: var(--muted); }
+.mon__row.is-bad .mon__val { color: #ef4444; }
 
-.foot {
-  margin-top: 18px;
-  padding: 10px 4px;
-  color: #6b7280;
-  font-size: 12px;
-  text-align: center;
-}
+.smart-bar { position: absolute; left: 12px; right: 12px; top: 8px; height: 36px; line-height: 36px; }
+.smart-bar__note { margin-left: 12px; color: var(--muted); font-size: 13px; }
+.smart-scroll { position: absolute; left: 0; right: 0; top: 52px; bottom: 8px; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; }
+#smartCols { white-space: nowrap; font-size: 0; padding-left: 12px; height: 100%; }
+.col { display: inline-block; vertical-align: top; white-space: normal; width: 300px; margin-right: 12px; font-size: 15px; }
+.tile { margin-bottom: 10px; padding: 10px 12px; border: 1px solid var(--card-border); border-radius: 14px; background: var(--surface); }
+.tile.is-on { border-color: var(--red); }
+.tile__top { display: block; position: relative; width: 100%; min-height: 44px; padding: 0 52px 0 0; border: 0; background: transparent; text-align: left; }
+.tile__name { display: block; font-weight: 700; }
+.tile__state { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.tile__badge { position: absolute; right: 0; top: 10px; font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--muted); }
+.tile.is-on .tile__badge { color: var(--red); }
+.ctl { position: relative; min-height: 40px; margin-top: 8px; border-top: 1px solid var(--border); padding-top: 8px; }
+.ctl__label { display: block; position: absolute; left: 0; top: 16px; width: 100px; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ctl__box { display: block; text-align: right; padding-left: 104px; white-space: nowrap; }
+.ctl .select { max-width: 100%; }
+.ctl__value { display: inline-block; width: 70px; text-align: center; font-size: 14px; }
+.step { width: 40px; height: 36px; border: 1px solid var(--border); border-radius: 10px; background: var(--fill); font-size: 20px; }
+.pill { height: 36px; min-width: 56px; padding: 0 14px; border: 1px solid var(--border); border-radius: 18px; background: var(--fill); font-size: 14px; }
+.pill.is-on { border-color: var(--red); background: var(--red); color: #fff; }
+.remote { margin-top: 8px; }
+.remote .pill { margin: 0 4px 6px 0; min-width: 48px; padding: 0 10px; }
 
-/* Portrait / narrow */
-@media (max-width: 980px) {
-  .grid {
-    -ms-grid-columns: 1fr 1fr;
-    grid-template-columns: 1fr 1fr;
-  }
-  .card--weather { -ms-grid-column: 1; -ms-grid-column-span: 2; grid-column: 1 / span 2; -ms-grid-row: 1; grid-row: 1; }
-  .card--room { -ms-grid-column: 1; grid-column: 1; -ms-grid-row: 2; grid-row: 2; }
-  .card--camera { -ms-grid-column: 1; -ms-grid-column-span: 2; grid-column: 1 / span 2; -ms-grid-row: 3; grid-row: 3; }
-  .card--smart { -ms-grid-column: 2; grid-column: 2; -ms-grid-row: 2; grid-row: 2; }
-}
-@media (max-width: 700px) {
-  .page { padding: 10px 10px 20px; }
-  .top { padding: 6px 2px 12px; }
-  .brand__name { font-size: 22px; }
-  .clock__time { font-size: 28px; }
-  .clock__date { font-size: 13px; }
-  .grid {
-    -ms-grid-columns: 1fr;
-    grid-template-columns: 1fr;
-    grid-gap: 12px;
-  }
-  .card--weather, .card--room, .card--camera, .card--smart {
-    -ms-grid-column: 1;
-    grid-column: 1;
-    grid-row: auto;
-  }
-  .weather__city { float: none; width: auto; padding: 10px 6px; border-bottom: 1px solid #222222; }
-  .weather__city:last-child { border-bottom: 0; padding-bottom: 0; }
-  .weather__city:first-child { padding-top: 0; }
-  .camera__frame { min-height: 240px; }
-  .camera__video { min-height: 240px; }
-}
-@media (max-width: 420px) {
-  .clock { float: none; clear: both; text-align: left; padding-top: 12px; }
-  .brand { float: none; overflow: hidden; }
+@media (orientation: portrait) {
+  .tabs { left: 224px; margin-left: 0; width: 260px; }
+  .tab { width: 126px; }
+  .clock__date { display: none; }
+  .clock { top: 22px; }
+  .card--camera { left: 12px; right: 12px; top: 12px; bottom: auto; width: auto; height: 52%; }
+  .card--weather, .card--room, .card--mon { margin-left: 0; top: 52%; margin-top: 24px; }
+  .card--weather { left: 12px; right: 50%; margin-right: 6px; height: auto; bottom: 150px; }
+  .card--mon { left: 50%; margin-left: 6px; right: 12px; bottom: 150px; }
+  .card--room { left: 12px; right: 12px; top: auto; bottom: 12px; height: 126px; margin-top: 0; }
 }

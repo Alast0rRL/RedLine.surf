@@ -1,16 +1,26 @@
+// Лёгкий Home для старого iPad (iOS 10.3): только ES5, без flex/grid на кнопках, без анимаций.
 (function () {
   'use strict';
 
+  window.onerror = function (msg, src, line) {
+    try {
+      var x = new XMLHttpRequest();
+      x.open('POST', '/api/client-error', true);
+      x.send(String(msg) + ' @' + (src || '') + ':' + line);
+    } catch (e) {}
+  };
+
   var AUTH_URL = 'https://home.redline.surf/auth/?rd=' + encodeURIComponent(location.href);
-  var weatherTimer = null;
-  var roomTimer = null;
-  var smartTimer = null;
-  var cameraTimer = null;
   var cameraBusy = false;
-  var currentCameraId = '';
   var videoWantedId = '';
   var videoOk = false;
+  var videoStartedAt = 0;
   var cameraListSig = '';
+  var archiveHours = 0;
+  var archiveFrom = 0;
+  var smartData = null;
+  var smartSig = '';
+  var smartBusyUntil = 0;
 
   function byId(id) { return document.getElementById(id); }
 
@@ -195,201 +205,13 @@
   }
 
   function renderRoom(climate) {
-    var t = byId('roomTemp');
-    var h = byId('roomHum');
-    var note = byId('roomNote');
-    var title = byId('roomTitle');
     var hasTemp = climate && isFinite(Number(climate.temp));
     var hasHum = climate && isFinite(Number(climate.hum));
-    if (t) t.textContent = hasTemp ? fmtRoomTemp(climate.temp) : '—';
-    if (h) h.textContent = hasHum ? fmtRoomHum(climate.hum) : '—';
-    if (note) note.textContent = (hasTemp || hasHum) ? '' : 'нет данных';
-    if (title && climate && climate.room) title.textContent = climate.room;
-  }
-  function loadRoom() {
-    getJson('/api/smart').then(function (r) {
-      if (r.status === 401) { goAuth(); return; }
-      if (r.status === 403) { hideCard('roomCard'); return; }
-      if (!r.ok || !r.data) { renderRoom(null); return; }
-      var data = r.data;
-      if (data.climate && data.climate.room) {
-        var title = byId('roomTitle');
-        if (title) title.textContent = data.climate.room;
-      }
-      if (!data.configured || !data.climate) { renderRoom(null); return; }
-      renderRoom(data.climate);
-    }).catch(function () { renderRoom(null); });
+    byId('roomTemp').textContent = hasTemp ? fmtRoomTemp(climate.temp) : '—';
+    byId('roomHum').textContent = hasHum ? fmtRoomHum(climate.hum) : '—';
+    if (climate && climate.room) byId('roomTitle').textContent = climate.room;
   }
 
-  function hideCard(id) {
-    var el = byId(id);
-    if (el) el.style.display = 'none';
-  }
-
-  function setSmartNote(text) {
-    var el = byId('smartNote');
-    if (el) el.textContent = text || '';
-  }
-
-  function showSmartEmpty(text) {
-    var el = byId('smartEmpty');
-    var body = byId('smartBody');
-    if (el) { el.textContent = text || ''; el.className = 'smart-empty' + (text ? ' is-show' : ''); }
-    if (body) body.style.display = text ? 'none' : '';
-  }
-
-  function smartStateText(dev) {
-    if (dev && dev._err) return dev._err;
-    if (dev && dev.state === 'unavailable') return dev.tv ? 'Выключен · включите пультом' : 'Не в сети';
-    if (dev && dev.on) return 'Включено';
-    return 'Выключено';
-  }
-
-  function makeSmartButton(name, stateText, on, disabled, badge) {
-    var btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'smart-item' + (on ? ' is-on' : '');
-    if (disabled) btn.disabled = true;
-    var nameEl = document.createElement('span');
-    nameEl.className = 'smart-item__name';
-    nameEl.textContent = name;
-    var stateEl = document.createElement('span');
-    stateEl.className = 'smart-item__state';
-    stateEl.textContent = stateText;
-    var badgeEl = document.createElement('span');
-    badgeEl.className = 'smart-item__badge';
-    badgeEl.textContent = badge || (on ? 'Вкл' : 'Выкл');
-    btn.appendChild(nameEl);
-    btn.appendChild(stateEl);
-    btn.appendChild(badgeEl);
-    return { btn: btn, stateEl: stateEl, badgeEl: badgeEl, nameEl: nameEl };
-  }
-
-  function renderScenarios(list) {
-    var box = byId('smartScenarios');
-    var block = byId('smartScenariosBlock');
-    if (!box) return;
-    box.innerHTML = '';
-    if (!list || !list.length) {
-      if (block) block.style.display = 'none';
-      return;
-    }
-    if (block) block.style.display = '';
-    for (var i = 0; i < list.length; i++) {
-      (function (sc) {
-        var ui = makeSmartButton(sc.name || 'Сценарий', sc.off ? 'Автозапуск выключен' : 'Нажмите, чтобы запустить', false, false, 'Пуск');
-        ui.btn.onclick = function () {
-          if (ui.btn.disabled) return;
-          ui.btn.disabled = true;
-          ui.btn.className += ' is-busy';
-          ui.stateEl.textContent = 'Запускаю…';
-          postJson('/api/smart/scenario', { id: sc.id }).then(function (r) {
-            if (r.status === 401) { goAuth(); return; }
-            if (r.status === 403) { hideCard('smartCard'); return; }
-            ui.stateEl.textContent = r.ok ? 'Запущено' : 'Не получилось';
-            if (r.ok) setTimeout(function () { loadSmart(); }, 3000);
-          }).catch(function () {
-            ui.stateEl.textContent = 'Нет связи';
-          }).then(function () {
-            setTimeout(function () {
-              ui.btn.disabled = false;
-              ui.btn.className = 'smart-item';
-              ui.badgeEl.textContent = 'Пуск';
-              ui.stateEl.textContent = sc.off ? 'Автозапуск выключен' : 'Нажмите, чтобы запустить';
-            }, 2500);
-          });
-        };
-        box.appendChild(ui.btn);
-      })(list[i]);
-    }
-  }
-
-  function renderDevices(devices) {
-    var box = byId('smartDevices');
-    if (!box) return;
-    box.innerHTML = '';
-    if (!devices || !devices.length) {
-      return;
-    }
-    for (var i = 0; i < devices.length; i++) {
-      (function (dev) {
-        var on = !!dev.on;
-        var unavailable = dev.state === 'unavailable';
-        var ui = makeSmartButton(dev.name || dev.id, smartStateText(dev), on, unavailable, on ? 'Вкл' : 'Выкл');
-        function sync() {
-          var isOn = !!dev.on;
-          ui.btn.className = 'smart-item' + (isOn ? ' is-on' : '') + (dev.state === 'unavailable' ? '' : '');
-          if (dev.state === 'unavailable') ui.btn.disabled = true;
-          ui.stateEl.textContent = smartStateText(dev);
-          ui.badgeEl.textContent = (dev.state === 'unavailable') ? '—' : (isOn ? 'Вкл' : 'Выкл');
-        }
-        ui.btn.onclick = function () {
-          if (dev.state === 'unavailable' || ui.btn.disabled) return;
-          ui.btn.disabled = true;
-          ui.btn.className = ui.btn.className + ' is-busy';
-          var prevOn = !!dev.on;
-          var prevState = dev.state;
-          dev.on = !prevOn;
-          dev.state = dev.on ? 'on' : 'off';
-          sync();
-          ui.btn.disabled = true;
-          postJson('/api/smart/toggle', { id: dev.id }).then(function (r) {
-            if (r.status === 401) { goAuth(); return; }
-            if (r.status === 403) { hideCard('smartCard'); return; }
-            if (!r.ok) throw new Error('toggle');
-            dev._err = '';
-            return loadSmart(true);
-          }).catch(function () {
-            dev.on = prevOn;
-            dev.state = prevState;
-            dev._err = 'Не ответил';
-            sync();
-            setTimeout(function () { dev._err = ''; sync(); }, 4000);
-          }).then(function () {
-            ui.btn.disabled = (dev.state === 'unavailable');
-            if (dev.state !== 'unavailable') sync();
-          });
-        };
-        box.appendChild(ui.btn);
-      })(devices[i]);
-    }
-  }
-
-  function loadSmart(silent) {
-    if (!silent) setSmartNote('');
-    return getJson('/api/smart').then(function (r) {
-      if (r.status === 401) { goAuth(); return; }
-      if (r.status === 403) { hideCard('smartCard'); hideCard('roomCard'); return; }
-      if (!r.ok || !r.data) {
-        if (!silent) setSmartNote('не отвечает');
-        return;
-      }
-      var data = r.data;
-      // room card can also use climate
-      if (data.climate) {
-        if (data.climate.room) {
-          var title = byId('roomTitle');
-          if (title) title.textContent = data.climate.room;
-        }
-        renderRoom(data.configured ? data.climate : null);
-      }
-      if (!data.configured) {
-        renderScenarios([]);
-        renderDevices([]);
-        showSmartEmpty('Умный дом не настроен');
-        return;
-      }
-      showSmartEmpty('');
-      setSmartNote('');
-      renderScenarios(data.scenarios || []);
-      renderDevices(data.devices || []);
-      if ((!data.devices || !data.devices.length) && (!data.scenarios || !data.scenarios.length)) {
-        showSmartEmpty('Устройства не найдены');
-      }
-    }).catch(function () {
-      if (!silent) setSmartNote('нет связи');
-    });
-  }
   function setCameraStatus(text, isError) {
     var s = byId('cameraStatus');
     var msg = byId('cameraMsg');
@@ -430,14 +252,18 @@
     var v = byId('cameraVideo');
     var frame = byId('cameraFrame');
     if (!v || !id) return;
-    var key = String(id);
+    var key = String(id) + (archiveFrom ? '@' + archiveFrom : '');
     if (videoWantedId === key && videoOk) return;
+    // не перезагружаем тот же поток, пока он ещё подключается
+    if (videoWantedId === key && Date.now() - videoStartedAt < 20000) return;
+    videoStartedAt = Date.now();
     videoWantedId = key;
     videoOk = false;
     if (frame) frame.className = frame.className.replace(/\s*is-ready/g, '').replace(/\s*has-error/g, '');
     showPlayButton(false);
     setCameraStatus('Подключаем видео…', false);
-    var src = '/api/camera/' + encodeURIComponent(key) + '/live.m3u8';
+    var src = '/api/camera/' + encodeURIComponent(String(id)) + (archiveFrom ? '/archive.m3u8?from=' + archiveFrom + '&dur=3600' : '/live.m3u8');
+    v.controls = !!archiveFrom;
     try { v.pause(); } catch (e0) {}
     v.muted = true;
     v.autoplay = true;
@@ -452,7 +278,7 @@
       var f = byId('cameraFrame');
       if (f && f.className.indexOf('is-ready') === -1) f.className += ' is-ready';
       showPlayButton(false);
-      setCameraStatus('В эфире', false);
+      setCameraStatus(archiveFrom ? 'Архив' : 'В эфире', false);
     };
     var onError = function () {
       if (videoWantedId !== key) return;
@@ -494,7 +320,7 @@
     var sel = byId('cameraSelect');
     var wanted = '';
     try { wanted = localStorage.getItem('rl.home.camera') || ''; } catch (e) {}
-    if (sel && sel.value) wanted = sel.value;
+
     var i;
     for (i = 0; i < cameras.length; i++) {
       if (String(cameras[i].id) === wanted) return cameras[i];
@@ -535,7 +361,7 @@
     cameraBusy = true;
     getJson('/api/camera').then(function (r) {
       if (r.status === 401) { goAuth(); return; }
-      if (r.status === 403) { hideCard('cameraCard'); return; }
+      if (r.status === 403) { setCameraStatus('Камера недоступна этому аккаунту', true); return; }
       var data = r.data || {};
       if (r.status === 503 || data.error === 'not logged in') {
         stopVideo();
@@ -549,92 +375,314 @@
         return;
       }
       var cameras = data.cameras;
+      if (byId('panelMain').className.indexOf('is-active') === -1) return;
       fillCameraSelect(cameras);
       var cam = selectedCamera(cameras);
       if (!cam) return;
       var sel = byId('cameraSelect');
       if (sel && sel.value !== String(cam.id)) sel.value = String(cam.id);
-      currentCameraId = String(cam.id);
       var titleEl = byId('cameraTitle');
       if (titleEl) titleEl.textContent = 'Камера · ' + cameraLabel(cam, 0);
-      startCameraVideo(currentCameraId);
+      startCameraVideo(String(cam.id));
     }).catch(function () {
       if (!videoOk) setCameraStatus('Нет связи с сервером', true);
     }).then(function () { cameraBusy = false; });
   }
 
+  // ----- Мониторинг: только состояние -----
+  function monRow(name, ok, text) {
+    return '<div class="mon__row' + (ok ? '' : ' is-bad') + '"><span class="mon__dot"></span><span class="mon__name">' + name +
+      '</span><span class="mon__val">' + text + '</span></div>';
+  }
+  function loadMonitor() {
+    getJson('/api/monitor/summary').then(function (r) {
+      if (!r.ok || !r.data) throw new Error('bad');
+      var d = r.data;
+      function ping(s) { return s.ok ? (s.ms === null ? 'онлайн' : Number(s.ms) + ' мс') : 'нет связи'; }
+      byId('monList').innerHTML =
+        monRow('Fornex', d.fornex.ok, ping(d.fornex)) +
+        monRow('RU relay', d.relay.ok, ping(d.relay)) +
+        monRow('VPN', d.vpn.ok, Number(d.vpn.up) + ' из ' + Number(d.vpn.total)) +
+        monRow('Сайты', d.sites.up === d.sites.total, Number(d.sites.up) + ' из ' + Number(d.sites.total));
+      byId('monNote').textContent = '';
+    }).catch(function () { byId('monNote').textContent = 'не обновилось'; });
+  }
+
+  // ----- Умный дом -----
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = text;
+    return n;
+  }
+  function button(cls, text, onTap) {
+    var b = el('button', cls, text);
+    b.type = 'button';
+    b.onclick = onTap;
+    return b;
+  }
+  function note(text) { byId('smartNote').textContent = text || ''; }
+
+  function send(url, body, failText) {
+    note('Отправляю…');
+    smartBusyUntil = Date.now() + 1500;
+    postJson(url, body).then(function (r) {
+      if (!r.ok) throw new Error((r.data && r.data.error) || failText);
+      note('Готово');
+      setTimeout(function () { smartSig = ''; loadSmart(); }, 1500);
+    }).catch(function (e) {
+      note(e && e.message && e.message !== 'network' ? e.message : 'Нет связи');
+      smartSig = '';
+      loadSmart(true);
+    });
+  }
+  function set(id, action, value) { send('/api/smart/set', { id: id, action: action, value: value }, 'Не получилось'); }
+
+  function row(label, control) {
+    var r = el('div', 'ctl');
+    r.appendChild(el('span', 'ctl__label', label));
+    var box = el('span', 'ctl__box');
+    for (var i = 0; i < control.length; i++) box.appendChild(control[i]);
+    r.appendChild(box);
+    return r;
+  }
+  function stepper(label, o, send_) {
+    var has = o.value !== null && o.value !== undefined && isFinite(Number(o.value));
+    var value = has ? Number(o.value) : null;
+    var out = el('span', 'ctl__value', has ? value + (o.unit || '') : '—');
+    var timer = null;
+    function move(dir) {
+      var from = value === null ? (dir > 0 ? o.min : o.max) : value + dir * o.step;
+      value = Math.min(o.max, Math.max(o.min, from));
+      out.textContent = value + (o.unit || '');
+      smartBusyUntil = Date.now() + 2000;
+      clearTimeout(timer);
+      timer = setTimeout(function () { send_(value); }, 700);
+    }
+    return row(label, [button('step', '−', function () { move(-1); }), out, button('step', '+', function () { move(1); })]);
+  }
+  function choice(label, options, current, send_) {
+    var sel = el('select', 'select select--small');
+    var found = false;
+    for (var i = 0; i < options.length; i++) {
+      var o = typeof options[i] === 'string' ? { v: options[i], t: options[i] } : options[i];
+      var opt = el('option', '', o.t);
+      opt.value = o.v;
+      if (String(o.v) === String(current)) { opt.selected = true; found = true; }
+      sel.appendChild(opt);
+    }
+    if (!found) {
+      var none = el('option', '', '—');
+      none.value = '';
+      none.selected = true;
+      sel.insertBefore(none, sel.firstChild);
+    }
+    sel.onchange = function () { if (sel.value !== '') send_(sel.value); };
+    return row(label, [sel]);
+  }
+  function onOff(label, on, send_) {
+    return row(label, [button('pill' + (on ? ' is-on' : ''), on ? 'Вкл' : 'Выкл', function () { send_(!on); })]);
+  }
+
+  var COLORS = [{ v: 0, t: 'Красный' }, { v: 30, t: 'Оранжевый' }, { v: 55, t: 'Жёлтый' }, { v: 120, t: 'Зелёный' },
+    { v: 185, t: 'Бирюзовый' }, { v: 230, t: 'Синий' }, { v: 275, t: 'Фиолетовый' }, { v: 320, t: 'Розовый' }];
+  var TV_KEYS = [['DPAD_UP', '▲'], ['DPAD_DOWN', '▼'], ['DPAD_LEFT', '◀'], ['DPAD_RIGHT', '▶'], ['DPAD_CENTER', 'OK'], ['BACK', 'Назад'], ['HOME', 'Домой']];
+
+  function controls(tile, dev) {
+    var c = dev.controls || {};
+    var id = dev.id;
+    var f = function (action) { return function (v) { set(id, action, v); }; };
+    if (c.brightness !== undefined) tile.appendChild(stepper('Яркость', { value: c.brightness, step: 10, min: 1, max: 100, unit: '%' }, f('brightness')));
+    if (c.kelvin) tile.appendChild(stepper('Оттенок', { value: c.kelvin.value, step: 500, min: c.kelvin.min, max: c.kelvin.max, unit: ' K' }, f('kelvin')));
+    if (c.color !== undefined) tile.appendChild(choice('Цвет', COLORS, '', function (v) { set(id, 'hue', Number(v)); }));
+    if (c.effects && c.effects.length) tile.appendChild(choice('Режим света', c.effects, c.effect, f('effect')));
+    if (c.speed) tile.appendChild(stepper('Скорость', { value: c.speed.value, step: c.speed.step || 10, min: 1, max: 100, unit: '%' }, f('speed')));
+    if (c.oscillating !== undefined) tile.appendChild(onOff('Поворот', c.oscillating, f('oscillate')));
+    if (c.humidity) tile.appendChild(stepper('Влажность', { value: c.humidity.value, step: 5, min: c.humidity.min, max: c.humidity.max, unit: '%' }, f('humidity')));
+    if (c.temperature) tile.appendChild(stepper('Температура', { value: c.temperature.value, step: c.temperature.step || 1, min: c.temperature.min, max: c.temperature.max, unit: '°' }, f('temperature')));
+    if (c.modes && c.modes.length) tile.appendChild(choice('Режим', c.modes, c.mode, f('mode')));
+    if (c.position !== undefined) tile.appendChild(stepper('Положение', { value: c.position, step: 10, min: 0, max: 100, unit: '%' }, f('position')));
+    if (c.volume !== undefined) tile.appendChild(stepper('Громкость', { value: c.volume, step: 5, min: 0, max: 100, unit: '%' }, f('volume')));
+    if (c.muted !== undefined) tile.appendChild(onOff('Без звука', c.muted, f('mute')));
+    if (dev.remote && dev.state !== 'unavailable') {
+      var pad = el('div', 'remote');
+      for (var i = 0; i < TV_KEYS.length; i++) {
+        (function (k) { pad.appendChild(button('pill', k[1], function () { set(dev.remote, 'key', k[0]); })); })(TV_KEYS[i]);
+      }
+      tile.appendChild(pad);
+    }
+  }
+
+  function deviceTile(dev, extras) {
+    var off = dev.state === 'unavailable';
+    var tile = el('div', 'tile' + (dev.on ? ' is-on' : ''));
+    var top = button('tile__top', '', function () {
+      if (off || dev.domain === 'select' || dev.domain === 'number') return;
+      dev.on = !dev.on;
+      tile.className = 'tile' + (dev.on ? ' is-on' : '');
+      send('/api/smart/toggle', { id: dev.id }, 'Не ответил');
+    });
+    top.appendChild(el('span', 'tile__badge', off ? '—' : (dev.on ? 'Вкл' : 'Выкл')));
+    top.appendChild(el('span', 'tile__name', dev.name || dev.id));
+    top.appendChild(el('span', 'tile__state', (dev.place ? dev.place + ' · ' : '') +
+      (off ? (dev.tv ? 'выключен, включите пультом' : 'не в сети') : (dev.on ? 'включено' : 'выключено'))));
+    tile.appendChild(top);
+    if (!off) {
+      controls(tile, dev);
+      for (var i = 0; i < extras.length; i++) {
+        (function (x) {
+          var label = String(x.name).slice(dev.name.length + 1) || x.name;
+          if (x.domain === 'select' && x.options) tile.appendChild(choice(label, x.options, x.state, function (v) { set(x.id, 'option', v); }));
+          else if (x.domain === 'number' && x.controls) tile.appendChild(stepper(label, { value: Number(x.state), step: x.controls.step || 1, min: x.controls.min, max: x.controls.max, unit: ' ' + (x.controls.unit || '') }, function (v) { set(x.id, 'value', v); }));
+          else if (x.state !== 'unavailable') tile.appendChild(onOff(label, x.on, function () { send('/api/smart/toggle', { id: x.id }, 'Не ответил'); }));
+        })(extras[i]);
+      }
+    }
+    return tile;
+  }
+
+  // Плитки раскладываются по колонкам высотой в экран, колонки листаются вбок
+  function layoutSmart() {
+    var box = byId('smartCols');
+    var data = smartData;
+    if (!data || byId('panelSmart').className.indexOf('is-active') === -1) return;
+    var left = box.parentNode.scrollLeft;
+    box.innerHTML = '';
+    var height = box.parentNode.clientHeight - 4;
+    var col = null;
+    function place(node) {
+      if (!col) { col = el('div', 'col'); box.appendChild(col); }
+      col.appendChild(node);
+      if (col.offsetHeight > height && col.childNodes.length > 1) {
+        col.removeChild(node);
+        col = el('div', 'col');
+        box.appendChild(col);
+        col.appendChild(node);
+      }
+    }
+    var i, j;
+    var list = data.scenarios || [];
+    for (i = 0; i < list.length; i++) {
+      (function (sc) {
+        var tile = el('div', 'tile');
+        var b = button('tile__top', '', function () { send('/api/smart/scenario', { id: sc.id }, 'Сценарий не запустился'); });
+        b.appendChild(el('span', 'tile__badge', 'Пуск'));
+        b.appendChild(el('span', 'tile__name', sc.name || 'Сценарий'));
+        b.appendChild(el('span', 'tile__state', sc.off ? 'сценарий · автозапуск выключен' : 'сценарий'));
+        tile.appendChild(b);
+        place(tile);
+      })(list[i]);
+    }
+    var devs = data.devices || [];
+    var used = {};
+    var mains = [];
+    for (i = 0; i < devs.length; i++) {
+      if (used[devs[i].id]) continue;
+      var extras = [];
+      for (j = 0; j < devs.length; j++) {
+        if (i !== j && devs[j].place === devs[i].place && String(devs[j].name).indexOf(devs[i].name + ' ') === 0 &&
+            /^(switch|select|number)$/.test(devs[j].domain)) { extras.push(devs[j]); used[devs[j].id] = true; }
+      }
+      mains.push([devs[i], extras]);
+    }
+    for (i = 0; i < mains.length; i++) if (!used[mains[i][0].id]) place(deviceTile(mains[i][0], mains[i][1]));
+    box.parentNode.scrollLeft = left;
+  }
+
+  function loadSmart(keepNote) {
+    getJson('/api/smart').then(function (r) {
+      if (!r.ok || !r.data) throw new Error((r.data && r.data.error) || 'Не отвечает');
+      var data = r.data;
+      renderRoom(data.configured ? data.climate : null);
+      if (!data.configured) { note('Умный дом не настроен'); return; }
+      smartData = data;
+      var sig = JSON.stringify([data.devices, data.scenarios]);
+      if (sig !== smartSig && Date.now() > smartBusyUntil) { smartSig = sig; layoutSmart(); }
+      if (!keepNote) note('');
+    }).catch(function () { note('Нет связи с умным домом'); });
+  }
+
+  // ----- Вкладки, тема, запуск -----
+  function onMain() { return byId('panelMain').className.indexOf('is-active') !== -1; }
+  function showPanel(name) {
+    var names = ['main', 'smart'];
+    for (var i = 0; i < names.length; i++) {
+      var on = names[i] === name;
+      byId(names[i] === 'main' ? 'panelMain' : 'panelSmart').className = 'panel' + (on ? ' is-active' : '');
+      byId(names[i] === 'main' ? 'tabMain' : 'tabSmart').className = 'tab' + (on ? ' is-active' : '');
+    }
+    try { localStorage.setItem('home-tab', name); } catch (e) {}
+    // камера играет только на открытой вкладке: бережём память и батарею
+    if (onMain()) { loadCameras(); } else { stopVideo(); videoStartedAt = 0; }
+    if (name === 'smart') { layoutSmart(); loadSmart(); }
+  }
+
+  function setTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
+    byId('themeBtn').textContent = theme === 'dark' ? '☀' : '☾';
+  }
+
+  function init() {
+    var theme = 'dark', panel = 'main';
+    try { theme = localStorage.getItem('theme') || 'dark'; panel = localStorage.getItem('home-tab') || 'main'; } catch (e) {}
+    setTheme(theme);
+    byId('themeBtn').onclick = function () {
+      var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      try { localStorage.setItem('theme', next); } catch (e) {}
+      setTheme(next);
+    };
+    byId('tabMain').onclick = function () { showPanel('main'); };
+    byId('tabSmart').onclick = function () { showPanel('smart'); };
+    byId('smartRefresh').onclick = function () {
+      note('Обновляю список…');
+      postJson('/api/smart/refresh', {}).then(function (r) {
+        if (!r.ok) throw new Error('bad');
+        smartSig = '';
+        setTimeout(loadSmart, 2000);
+      }).catch(function () { note('Не удалось обновить'); });
+    };
+    bindCameraControls();
+    updateClock();
+    loadWeather();
+    loadMonitor();
+    loadSmart();
+    showPanel(panel === 'smart' ? 'smart' : 'main');
+
+    setInterval(updateClock, 10000);
+    setInterval(loadWeather, 15 * 60 * 1000);
+    setInterval(function () { if (!document.hidden) loadSmart(); }, 60000);
+    setInterval(function () { if (!document.hidden && onMain()) loadMonitor(); }, 120000);
+    setInterval(function () { if (!videoOk && !document.hidden && onMain()) loadCameras(); }, 10000);
+    window.addEventListener('resize', layoutSmart);
+    document.addEventListener('visibilitychange', function () {
+      var v = byId('cameraVideo');
+      if (document.hidden) { v.pause(); return; }
+      if (videoOk && !archiveFrom) { videoOk = false; videoWantedId = ''; }
+      if (onMain()) loadCameras();
+      loadSmart();
+    });
+  }
+
   function bindCameraControls() {
     var sel = byId('cameraSelect');
-    var play = byId('cameraPlay');
+    var arc = byId('archiveSelect');
     var video = byId('cameraVideo');
-    if (sel) {
-      sel.onchange = function () {
-        try { localStorage.setItem('rl.home.camera', sel.value); } catch (e) {}
-        currentCameraId = sel.value;
-        stopVideo();
-        loadCameras();
-      };
-    }
-    if (play) {
-      play.onclick = function () {
-        var v = byId('cameraVideo');
-        if (!v) return;
-        showPlayButton(false);
-        var p;
-        try {
-          p = v.play();
-          if (p && p.catch) p.catch(function () {
-            showPlayButton(true);
-            setCameraStatus('Не удалось запустить видео', true);
-          });
-        } catch (e) {
-          showPlayButton(true);
-          setCameraStatus('Не удалось запустить видео', true);
-        }
-      };
-    }
-    if (video) {
-      video.onclick = function () {
-        if (video.paused) {
-          try { video.play(); } catch (e) {}
-        }
-      };
-    }
-  }
-  function init() {
-    updateClock();
-    setInterval(updateClock, 10000);
-    bindCameraControls();
-    loadWeather();
-    loadSmart(false);
-    loadCameras();
-
-    weatherTimer = setInterval(loadWeather, 15 * 60 * 1000);
-    roomTimer = setInterval(loadRoom, 5 * 60 * 1000);
-    smartTimer = setInterval(function () { loadSmart(true); }, 30000);
-    cameraTimer = setInterval(function () {
-      if (!videoOk) loadCameras();
-    }, 3000);
-    if (typeof document.addEventListener === 'function') {
-      document.addEventListener('visibilitychange', function () {
-        if (document.hidden) {
-          var v = byId('cameraVideo');
-          if (v && videoOk) { try { v.pause(); } catch (e) {} }
-        } else if (videoWantedId) {
-          var v2 = byId('cameraVideo');
-          if (v2) { try { v2.play(); } catch (e2) {} }
-        } else {
-          loadCameras();
-        }
-      });
-    }
-
-    loadRoom();
+    function restart() { stopVideo(); cameraBusy = false; loadCameras(); }
+    sel.onchange = function () {
+      try { localStorage.setItem('rl.home.camera', sel.value); } catch (e) {}
+      restart();
+    };
+    arc.onchange = function () {
+      archiveHours = Number(arc.value) || 0;
+      archiveFrom = archiveHours ? Math.floor(Date.now() / 1000) - archiveHours * 3600 : 0;
+      restart();
+    };
+    byId('cameraPlay').onclick = function () {
+      showPlayButton(false);
+      var p = video.play();
+      if (p && p.catch) p.catch(function () { showPlayButton(true); });
+    };
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-  } else {
-    init();
-  }
+  init();
 })();

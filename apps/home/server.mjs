@@ -1193,6 +1193,13 @@ const server = http.createServer((req, res) => {
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); res.end(); return; }
   if (pathname === '/api/weather') { serveWeather(res); return; }
+  // Короткое состояние для лёгкой страницы: любому вошедшему, без адресов, журналов и кнопок
+  if (pathname === '/api/monitor/summary') {
+    if (!String(req.headers['remote-user'] || '').trim()) { sendJson(res, 401, { error: 'нет входа' }); return; }
+    const { fornex, relay, vpn, sites } = buildMonitor().summary;
+    sendJson(res, 200, { fornex: { ok: fornex.ok, ms: fornex.ms }, relay: { ok: relay.ok, ms: relay.ms }, vpn, sites });
+    return;
+  }
   if (pathname === '/api/monitor') {
     if (notOwner(req)) { sendJson(res, 403, { error: 'только для владельца' }); return; }
     const body = JSON.stringify(buildMonitor());
