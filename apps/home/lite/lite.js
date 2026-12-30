@@ -789,34 +789,159 @@
   function openSheet(id) { sheetId = id; byId('sheet').hidden = false; fillSheet(); }
   function closeSheet() { sheetId = ''; byId('sheet').hidden = true; }
 
-  var confirmDev = null;
-  function closeConfirm() { confirmDev = null; byId('confirm').hidden = true; }
+  var confirmAction = null;
+  function ask(title, text, yes, action) {
+    confirmAction = action;
+    byId('askTitle').textContent = title;
+    byId('askText').textContent = text;
+    byId('confirmYes').textContent = yes;
+    byId('confirm').hidden = false;
+  }
+  function closeConfirm() { confirmAction = null; byId('confirm').hidden = true; }
   function doToggle(dev) {
     dev.on = !dev.on;
     layoutSmart();
     send('/api/smart/toggle', { id: dev.id }, 'Не ответил');
   }
   function toggle(dev) {
-    if (isServer(dev) && dev.on) { confirmDev = dev; byId('confirm').hidden = false; return; }
+    if (isServer(dev) && dev.on) {
+      ask('Выключить сервер?', 'Эта страница и камера дома могут перестать работать, пока сервер не включат снова.', 'Выключить', function () { doToggle(dev); });
+      return;
+    }
     doToggle(dev);
+  }
+
+  // ----- Быстрые действия прямо на плитке -----
+  var COFFEE = { cappuccino: 'Капучино', espresso: 'Эспрессо', double_espresso: 'Двойной эспрессо', americano: 'Американо', latte: 'Латте' };
+  var coffeePick = '';
+  function isCoffee(dev) { return /кофе/i.test(dev.name); }
+  function coffeeSelect(extras) {
+    for (var i = 0; i < extras.length; i++) if (extras[i].domain === 'select' && extras[i].options && /кофе$/i.test(extras[i].name)) return extras[i];
+    return null;
+  }
+  // сначала выбираем напиток, потом включаем кофеварку; уже включённую не трогаем
+  function brew(dev, sel, drink) {
+    ask('Чашка стоит?', 'Кофеварка начнёт готовить: ' + (COFFEE[drink] || drink).toLowerCase() + '.', 'Сделать', function () {
+      note('Отправляю…');
+      smartBusyUntil = Date.now() + 4000;
+      postJson('/api/smart/set', { id: sel.id, action: 'option', value: drink }).then(function (r) {
+        if (!r.ok) throw new Error('bad');
+        if (!dev.on) setTimeout(function () { send('/api/smart/toggle', { id: dev.id }, 'Кофеварка не ответила'); }, 1200);
+        else note('Кофеварка уже включена, напиток выбран');
+      }).catch(function () { note('Кофеварка не ответила'); });
+    });
+  }
+  function act(children) {
+    var box = el('div', 'act');
+    for (var i = 0; i < children.length; i++) box.appendChild(children[i]);
+    return box;
+  }
+  function pick(label, selected, onTap) { return button(selected ? 'is-sel' : '', label, onTap); }
+  function nudge(dev, action, current, step, min, max) {
+    var value = current === null || current === undefined ? null : Number(current);
+    var out = el('span', 'act__value', value === null ? '—' : value + '%');
+    var timer = null;
+    function move(dir) {
+      value = Math.min(max, Math.max(min, value === null ? (dir > 0 ? 50 : min) : value + dir * step));
+      out.textContent = value + '%';
+      smartBusyUntil = Date.now() + 2000;
+      clearTimeout(timer);
+      timer = setTimeout(function () { set(dev.id, action, value); }, 700);
+    }
+    return act([button('', '−', function () { move(-1); }), out, button('', '+', function () { move(1); })]);
+  }
+  function quick(dev, extras) {
+    var c = dev.controls || {};
+    var off = dev.state === 'unavailable';
+    var out = [];
+    if (dev.domain === 'media_player') {
+      if (!off && c.volume !== undefined) out.push(nudge(dev, 'volume', c.volume, 5, 0, 100));
+      var cast = button('', 'Транслировать экран · скоро', function () {});
+      cast.disabled = true;
+      out.push(act([cast]));
+      return out;
+    }
+    if (off || isServer(dev)) return out;
+    if (isCoffee(dev)) {
+      var sel = coffeeSelect(extras);
+      if (!sel) return out;
+      var has = function (v) { return sel.options.indexOf(v) !== -1; };
+      // двойного капучино кофеварка не умеет — закреплён обычный
+      if (has('cappuccino')) out.push(act([button('is-sel', 'Капучино', function () { brew(dev, sel, 'cappuccino'); })]));
+      var list = el('select', '');
+      for (var i = 0; i < sel.options.length; i++) {
+        var o = el('option', '', COFFEE[sel.options[i]] || sel.options[i]);
+        o.value = sel.options[i];
+        list.appendChild(o);
+      }
+      list.value = coffeePick && has(coffeePick) ? coffeePick : has(sel.state) ? sel.state : sel.options[0];
+      list.onchange = function () { coffeePick = list.value; };
+      out.push(act([list, button('', 'Сделать', function () { brew(dev, sel, list.value); })]));
+    } else if (dev.domain === 'light') {
+      if (c.brightness !== undefined) out.push(nudge(dev, 'brightness', c.brightness, 10, 1, 100));
+      if (c.kelvin) {
+        var k = Number(c.kelvin.value) || 0;
+        var tone = function (label, v, lo, hi) { return pick(label, dev.on && k >= lo && k < hi, function () { set(dev.id, 'kelvin', Math.min(c.kelvin.max, Math.max(c.kelvin.min, v))); }); };
+        out.push(act([tone('Тёплый', 2700, 1, 3500), tone('Белый', 4500, 3500, 5500), tone('Холод', 6500, 5500, 99999)]));
+      }
+    } else if (dev.domain === 'fan') {
+      if (c.speed) {
+        var step = c.speed.step || 25;
+        var range = el('input', '');
+        range.type = 'range';
+        range.min = step;
+        range.max = 100;
+        range.step = step;
+        range.value = dev.on && c.speed.value ? c.speed.value : step;
+        var shown = el('span', 'act__value', range.value + '%');
+        range.oninput = function () { shown.textContent = range.value + '%'; smartBusyUntil = Date.now() + 2000; };
+        range.onchange = function () { set(dev.id, 'speed', Number(range.value)); };
+        out.push(act([range, shown]));
+      }
+      if (c.oscillating !== undefined) out.push(act([pick('Поворот', c.oscillating, function () { set(dev.id, 'oscillate', !c.oscillating); })]));
+    } else if (dev.domain === 'humidifier' && c.modes) {
+      var names = { auto: 'Авто', low: 'Тихо', medium: 'Средне', high: 'Сильно' };
+      var buttons = [];
+      for (var j = 0; j < c.modes.length; j++) {
+        (function (m) { buttons.push(pick(names[m] || m, c.mode === m, function () { set(dev.id, 'mode', m); })); })(c.modes[j]);
+      }
+      out.push(act(buttons));
+    }
+    return out;
+  }
+
+  function stateLine(dev, extras) {
+    if (dev.state === 'unavailable') return 'не в сети';
+    var a = /а$/i.test(String(dev.name).split(' ')[0]) ? 'а' : '';
+    var text = dev.on ? 'включ' + (a ? 'ена' : 'ён') : 'выключен' + a;
+    var c = dev.controls || {};
+    if (dev.on && dev.domain === 'light' && c.brightness) text += ' · ' + c.brightness + '%';
+    if (dev.domain === 'humidifier' && smartData.climate && smartData.climate.hum !== undefined) text += ' · ' + fmtRoomHum(smartData.climate.hum);
+    return text;
   }
 
   function deviceTile(dev, extras) {
     var off = dev.state === 'unavailable';
     var tile = el('div', 'dtile' + (dev.on && !off ? ' is-on' : '') + (off ? ' is-off' : ''));
     var top = el('div', 'dtile__top');
-    var pic = el('span', '');
+    var pic = el('span', 'dtile__icon');
     pic.innerHTML = icon(dev);
     top.appendChild(pic);
+    var text = el('div', 'dtile__text');
+    text.appendChild(el('b', '', String(dev.name || dev.id).replace('Телевизор', 'ТВ')));
+    text.appendChild(el('small', '', stateLine(dev, extras)));
+    top.appendChild(text);
     if (hasSettings(dev, extras)) {
-      top.appendChild(button('dtile__set', 'Настроить', function (e) { e.stopPropagation(); openSheet(dev.id); }));
+      top.appendChild(button('dtile__set', 'Ещё', function (e) { e.stopPropagation(); openSheet(dev.id); }));
     }
     tile.appendChild(top);
-    var text = el('div', '');
-    var a = /а$/i.test(String(dev.name).split(' ')[0]) ? 'а' : '';
-    text.appendChild(el('b', '', dev.name || dev.id));
-    text.appendChild(el('small', '', off ? 'не в сети' : (dev.on ? 'включ' + (a ? 'ена' : 'ён') : 'выключен' + a)));
-    tile.appendChild(text);
+    var acts = quick(dev, extras);
+    if (acts.length) {
+      var area = el('div', 'dtile__acts');
+      area.onclick = function (e) { e.stopPropagation(); };
+      for (var i = 0; i < acts.length; i++) area.appendChild(acts[i]);
+      tile.appendChild(area);
+    }
     tile.onclick = function () { if (!off) toggle(dev); };
     return tile;
   }
@@ -1014,7 +1139,7 @@
       var dx = t.clientX - x, dy = t.clientY - y;
       if (!dir) dir = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
       // страница не тянется вверх-вниз; листается только длинная панель настроек
-      if (!(scroller && dir === 'y')) e.preventDefault();
+      if (e.target.type !== 'range' && !(scroller && dir === 'y')) e.preventDefault();
     }, { passive: false });
     document.addEventListener('touchend', function (e) {
       var t = e.changedTouches[0];
@@ -1032,7 +1157,7 @@
     byId('sheetClose').onclick = closeSheet;
     byId('sheet').onclick = function (e) { if (e.target === byId('sheet')) closeSheet(); };
     byId('confirmNo').onclick = closeConfirm;
-    byId('confirmYes').onclick = function () { var dev = confirmDev; closeConfirm(); if (dev) doToggle(dev); };
+    byId('confirmYes').onclick = function () { var action = confirmAction; closeConfirm(); if (action) action(); };
     bindMenu();
     var theme = 'dark', panel = 'main';
     try { theme = localStorage.getItem('theme') || 'dark'; panel = localStorage.getItem('home-tab') || 'main'; } catch (e) {}
