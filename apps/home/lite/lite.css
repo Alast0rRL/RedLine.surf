@@ -106,10 +106,11 @@ h2 { margin: 0; }
 .menu__logo b { color: var(--red); }
 .menu__hint { display: block; font-size: 12px; color: var(--muted); }
 .menu__out { border-top: 1px solid var(--border); border-radius: 0; color: var(--muted); }
-.places { position: absolute; right: 10px; top: 10px; white-space: nowrap; font-size: 0; }
-.place { height: 30px; min-width: 58px; margin-left: 6px; border: 1px solid var(--border); border-radius: 15px; background: var(--fill); font-size: 13px; }
-.place.is-active { border-color: var(--red); background: var(--red); color: #fff; }
-.room__none { margin-top: 16px; text-align: center; color: var(--muted); font-size: 14px; }
+.card--room { padding: 12px 0; }
+.zone { position: absolute; left: 0; top: 0; bottom: 0; width: 50%; padding: 12px 10px; text-align: center; }
+.zone--north { left: 50%; border-left: 1px solid var(--border); }
+.zone .room__value { font-size: 28px; }
+.room__none { margin-top: 4px; color: var(--muted); font-size: 11px; white-space: nowrap; }
 .smart-bar { position: absolute; left: 12px; right: 12px; top: 8px; height: 36px; line-height: 36px; }
 .smart-bar__note { margin-left: 12px; color: var(--muted); font-size: 13px; }
 .smart-scroll { position: absolute; left: 0; right: 0; top: 52px; bottom: 8px; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; }
@@ -144,6 +145,6 @@ h2 { margin: 0; }
   .card--mon .mon__val { top: 3px; }
   .mbox--fornex { left: 0; top: 0; width: 50%; height: 30%; }
   .mbox--relay { left: 50%; top: 0; width: 50%; height: 30%; }
-  .mbox--vpn { left: 0; top: 30%; width: 55%; height: 70%; }
-  .mbox--sites { left: 55%; top: 30%; width: 45%; height: 70%; }
+  .mbox--vpn { left: 0; top: 30%; width: 50%; height: 70%; }
+  .mbox--sites { left: 50%; top: 30%; width: 50%; height: 70%; }
 }

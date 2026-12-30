@@ -204,27 +204,16 @@
     return Math.round(n) + '%';
   }
 
-  var roomData = null;
-  var roomPlace = 'home';
   function renderRoom(climate) {
-    if (climate) roomData = climate;
-    var north = roomPlace === 'north';
-    var c = north ? (roomData && roomData.north) || {} : roomData || {};
-    var hasTemp = c.temp !== null && c.temp !== undefined && isFinite(Number(c.temp));
-    var hasHum = c.hum !== null && c.hum !== undefined && isFinite(Number(c.hum));
-    byId('roomTemp').textContent = hasTemp ? fmtRoomTemp(c.temp) : '—';
-    byId('roomHum').textContent = hasHum ? fmtRoomHum(c.hum) : '—';
-    byId('roomTitle').textContent = north ? 'Север' : (c.room || 'Комната');
-    var none = north && !!roomData && !hasTemp && !hasHum;
-    byId('roomNone').hidden = !none;
-    byId('roomNone').previousElementSibling.style.display = none ? 'none' : '';
-    byId('placeHome').className = 'place' + (north ? '' : ' is-active');
-    byId('placeNorth').className = 'place' + (north ? ' is-active' : '');
-  }
-  function setPlace(place) {
-    roomPlace = place;
-    try { localStorage.setItem('rl.home.place', place); } catch (e) {}
-    renderRoom(null);
+    if (!climate) return;
+    var north = climate.north || {};
+    function has(v) { return v !== null && v !== undefined && isFinite(Number(v)); }
+    byId('roomTemp').textContent = has(climate.temp) ? fmtRoomTemp(climate.temp) : '—';
+    byId('roomHum').textContent = has(climate.hum) ? fmtRoomHum(climate.hum) : '—';
+    if (climate.room) byId('roomTitle').textContent = climate.room;
+    byId('northTemp').textContent = has(north.temp) ? fmtRoomTemp(north.temp) : '—';
+    byId('northHum').textContent = has(north.hum) ? fmtRoomHum(north.hum) : '—';
+    byId('northNote').hidden = has(north.temp) || has(north.hum);
   }
 
   // ----- Меню сервисов с логотипа: по нажатию и по долгому нажатию, закрывается касанием мимо -----
@@ -551,7 +540,7 @@
       var rx = cw + g * 2, rw = W - rx - g;
       box('cardCamera', g, g, cw, ch);
       box('cardRh', g, ch + g * 2, cw, H - ch - g * 3);
-      var wh = 180, rh = 104;
+      var wh = 180, rh = 132;
       box('cardWeather', rx, g, rw, wh);
       box('cardRoom', rx, wh + g * 2, rw, rh);
       box('cardMon', rx, wh + rh + g * 3, rw, H - wh - rh - g * 4);
@@ -905,9 +894,6 @@
   function init() {
     bindSwipe();
     bindMenu();
-    byId('placeHome').onclick = function () { setPlace('home'); };
-    byId('placeNorth').onclick = function () { setPlace('north'); };
-    try { setPlace(localStorage.getItem('rl.home.place') === 'north' ? 'north' : 'home'); } catch (e) {}
     var theme = 'dark', panel = 'main';
     try { theme = localStorage.getItem('theme') || 'dark'; panel = localStorage.getItem('home-tab') || 'main'; } catch (e) {}
     setTheme(theme);

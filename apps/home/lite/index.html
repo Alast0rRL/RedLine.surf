@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-title" content="Home">
   <title>Redline Home</title>
   <link rel="apple-touch-icon" href="/auth/lite/icon.png">
-  <link rel="stylesheet" href="/lite/lite.css?v=7">
+  <link rel="stylesheet" href="/lite/lite.css?v=8">
 </head>
 <body>
   <header class="top">
@@ -90,13 +90,21 @@
     </section>
 
     <section class="card card--room" id="cardRoom">
-      <h2 class="card__title" id="roomTitle">Комната</h2>
-      <div class="places"><button type="button" class="place is-active" id="placeHome">Дом</button><button type="button" class="place" id="placeNorth">Север</button></div>
-      <div class="room">
-        <div class="room__metric"><div class="room__value" id="roomTemp">—</div><div class="room__label">температура</div></div>
-        <div class="room__metric"><div class="room__value" id="roomHum">—</div><div class="room__label">влажность</div></div>
+      <div class="zone">
+        <h2 class="card__title" id="roomTitle">Комната</h2>
+        <div class="room">
+          <div class="room__metric"><div class="room__value" id="roomTemp">—</div><div class="room__label">темп.</div></div>
+          <div class="room__metric"><div class="room__value" id="roomHum">—</div><div class="room__label">влажность</div></div>
+        </div>
       </div>
-      <div class="room__none" id="roomNone" hidden>Датчик влажности ещё не подключён</div>
+      <div class="zone zone--north">
+        <h2 class="card__title">Север</h2>
+        <div class="room">
+          <div class="room__metric"><div class="room__value" id="northTemp">—</div><div class="room__label">темп.</div></div>
+          <div class="room__metric"><div class="room__value" id="northHum">—</div><div class="room__label">влажность</div></div>
+        </div>
+        <div class="room__none" id="northNote" hidden>датчик не подключён</div>
+      </div>
     </section>
 
     <section class="card card--mon" id="cardMon">
@@ -129,6 +137,6 @@
     </div>
     <div class="smart-scroll"><div id="smartCols"></div></div>
   </div>
-  <script src="/lite/lite.js?v=7"></script>
+  <script src="/lite/lite.js?v=8"></script>
 </body>
 </html>
