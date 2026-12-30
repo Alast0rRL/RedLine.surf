@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Redline ID">
+  <meta name="theme-color" content="#0a0a0a">
+  <title>Вход — Redline</title>
+  <link rel="icon" href="/auth/lite/icon.png" type="image/png">
+  <link rel="apple-touch-icon" href="/auth/lite/icon.png">
+  <link rel="stylesheet" href="/auth/lite/lite.css">
+</head>
+<body>
+  <div class="page">
+    <div class="card" id="card">
+      <div class="brand">
+        <img class="brand__icon" src="/auth/lite/icon.png" alt="" width="56" height="56">
+        <div class="brand__text">
+          <div class="brand__name">REDLINE</div>
+          <div class="brand__sub">Вход</div>
+        </div>
+      </div>
+
+      <div id="view-login" class="view">
+        <h1 class="title">Redline ID</h1>
+        <p class="lead">Один вход для дома, облака и других сервисов.</p>
+        <label class="field">
+          <span class="field__label">Логин или телефон</span>
+          <input class="input" id="login" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Логин или номер телефона">
+        </label>
+        <label class="field">
+          <span class="field__label">PIN</span>
+          <input class="input" id="pin" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="current-password" maxlength="6" placeholder="4–6 цифр">
+        </label>
+        <p class="error" id="login-error" aria-live="polite"></p>
+        <button class="btn btn--primary" id="login-btn" type="button">Войти</button>
+        <p class="hint">Лёгкая версия для старого iPad. Ключи и настройка 2FA — на другом устройстве.</p>
+      </div>
+
+      <div id="view-mfa" class="view" hidden>
+        <h1 class="title">Подтверждение</h1>
+        <p class="lead" id="mfa-lead">В чате Redline или в RedHead на телефоне нажмите это число.</p>
+        <div class="number-box" id="mfa-number">--</div>
+        <p class="status" id="mfa-status" aria-live="polite">Ждём подтверждения…</p>
+
+        <div id="mfa-code-wrap" class="code-wrap" hidden>
+          <div class="divider"><span>или код</span></div>
+          <div class="seg">
+            <button class="seg__btn is-on" id="mode-totp" type="button">Из приложения</button>
+            <button class="seg__btn" id="mode-backup" type="button">Резервный код</button>
+          </div>
+          <div id="totp-pane">
+            <label class="field">
+              <span class="field__label">Код из приложения</span>
+              <input class="input" id="totp-code" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="6 цифр">
+            </label>
+            <button class="btn btn--primary" id="totp-btn" type="button">Подтвердить код</button>
+          </div>
+          <div id="backup-pane" hidden>
+            <label class="field">
+              <span class="field__label">Резервный код</span>
+              <input class="input" id="backup-code" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="xxxx-xxxx">
+            </label>
+            <button class="btn btn--primary" id="backup-btn" type="button">Использовать резервный код</button>
+          </div>
+        </div>
+
+        <p class="error" id="mfa-error" aria-live="polite"></p>
+        <button class="btn btn--ghost" id="mfa-back" type="button">Назад</button>
+      </div>
+
+      <div id="view-enroll" class="view" hidden>
+        <h1 class="title">Нужна настройка</h1>
+        <p class="lead">На этом аккаунте ещё не настроен вход. Откройте эту страницу на обычном телефоне или компьютере, чтобы настроить подтверждение, а потом войдите здесь снова.</p>
+        <p class="error" id="enroll-error" aria-live="polite"></p>
+        <button class="btn btn--ghost" id="enroll-back" type="button">Назад</button>
+      </div>
+    </div>
+    <p class="foot">Redline ID</p>
+  </div>
+  <script src="/auth/lite/lite.js"></script>
+</body>
+</html>

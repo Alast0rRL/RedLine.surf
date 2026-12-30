@@ -1,0 +1,232 @@
+/* Redline ID lite — iOS 10 Safari safe (no gap, no :has, no clamp). */
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: #0a0a0a;
+  color: #f3f4f6;
+  font-family: "Open Sans", "Helvetica Neue", Arial, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+.page {
+  min-height: 100vh;
+  padding: 24px 16px 32px 16px;
+  background-color: #0a0a0a;
+  background-image:
+    -webkit-radial-gradient(ellipse 70% 50% at 50% -10%, rgba(196, 0, 29, 0.28), rgba(196, 0, 29, 0) 70%),
+    -webkit-linear-gradient(top, #141414 0%, #0a0a0a 100%);
+  background-image:
+    radial-gradient(ellipse 70% 50% at 50% -10%, rgba(196, 0, 29, 0.28), rgba(196, 0, 29, 0) 70%),
+    linear-gradient(180deg, #141414 0%, #0a0a0a 100%);
+}
+.card {
+  max-width: 440px;
+  margin: 0 auto;
+  padding: 28px 24px 24px 24px;
+  background: #121212;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 24px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+.brand {
+  overflow: hidden;
+  margin-bottom: 24px;
+}
+.brand__icon {
+  float: left;
+  width: 56px;
+  height: 56px;
+  margin-right: 14px;
+  border-radius: 14px;
+  background: #1a1a1a;
+}
+.brand__text { padding-top: 6px; }
+.brand__name {
+  font-family: "Montserrat", "Helvetica Neue", Arial, sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  color: #f3f4f6;
+}
+.brand__sub {
+  margin-top: 4px;
+  font-size: 13px;
+  color: #9ca3af;
+}
+.title {
+  margin: 0 0 8px 0;
+  font-family: "Montserrat", "Helvetica Neue", Arial, sans-serif;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #f9fafb;
+}
+.lead {
+  margin: 0 0 20px 0;
+  font-size: 16px;
+  line-height: 1.5;
+  color: #9ca3af;
+}
+.field {
+  display: block;
+  margin-bottom: 16px;
+}
+.field__label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #d1d5db;
+}
+.input {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 14px;
+  font-size: 17px;
+  line-height: 22px;
+  color: #f3f4f6;
+  background: #1a1a1a;
+  border: 1px solid #3a3a3a;
+  border-radius: 12px;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.input:focus {
+  border-color: #C4001D;
+  box-shadow: 0 0 0 3px rgba(196, 0, 29, 0.2);
+}
+.input::-webkit-input-placeholder { color: #6b7280; }
+.error {
+  min-height: 1.2em;
+  margin: 0 0 12px 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: #f87171;
+}
+.error:empty { min-height: 0; margin-bottom: 0; }
+.status {
+  margin: 0 0 14px 0;
+  font-size: 15px;
+  line-height: 1.4;
+  color: #9ca3af;
+  text-align: center;
+}
+.hint {
+  margin: 16px 0 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+.btn {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 18px;
+  margin-top: 8px;
+  font-size: 16px;
+  font-weight: 700;
+  font-family: "Montserrat", "Helvetica Neue", Arial, sans-serif;
+  line-height: 20px;
+  text-align: center;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.btn--primary {
+  color: #ffffff;
+  background: #C4001D;
+  border-color: #C4001D;
+}
+.btn--primary:active { background: #A30018; }
+.btn--ghost {
+  color: #d1d5db;
+  background: transparent;
+  border-color: #3a3a3a;
+}
+.btn--ghost:active { background: #1a1a1a; }
+
+.number-box {
+  margin: 12px 0 16px 0;
+  padding: 18px 12px;
+  font-family: "Montserrat", "Helvetica Neue", Arial, sans-serif;
+  font-size: 48px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 6px;
+  text-align: center;
+  color: #f9fafb;
+  background: #1a1a1a;
+  border: 1px solid rgba(196, 0, 29, 0.45);
+  border-radius: 18px;
+}
+.code-wrap { margin-top: 10px; }
+.divider {
+  position: relative;
+  margin: 18px 0 14px 0;
+  text-align: center;
+  color: #6b7280;
+  font-size: 13px;
+}
+.divider:before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  border-top: 1px solid #2a2a2a;
+}
+.divider span {
+  position: relative;
+  padding: 0 10px;
+  background: #121212;
+}
+.seg {
+  margin-bottom: 14px;
+  overflow: hidden;
+}
+.seg__btn {
+  float: left;
+  width: 50%;
+  min-height: 44px;
+  padding: 10px 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #9ca3af;
+  background: #1a1a1a;
+  border: 1px solid #3a3a3a;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.seg__btn:first-child {
+  border-radius: 10px 0 0 10px;
+  border-right: 0;
+}
+.seg__btn:last-child {
+  border-radius: 0 10px 10px 0;
+}
+.seg__btn.is-on {
+  color: #ffffff;
+  background: #2a1215;
+  border-color: #C4001D;
+}
+.foot {
+  margin: 18px 0 0 0;
+  font-size: 12px;
+  color: #6b7280;
+  text-align: center;
+}
+@media (min-width: 700px) {
+  .page { padding-top: 56px; }
+  .card { padding: 32px 32px 28px 32px; }
+}

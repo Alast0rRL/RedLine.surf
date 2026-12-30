@@ -1134,8 +1134,29 @@ function handleScreen(req, res) {
   res.end();
 }
 
+function isOldIos(ua) {
+  const s = String(ua || '');
+  const m = s.match(/OS (\d+)[_](\d+)(?:[_](\d+))?/);
+  if (!m) return false;
+  // iPad/iPhone/iPod iOS < 13.4 (no ?. / ?? / modern CSS used by main page)
+  const major = Number(m[1]);
+  const minor = Number(m[2]);
+  if (major < 13) return true;
+  if (major === 13 && minor < 4) return true;
+  return false;
+}
+
 const server = http.createServer((req, res) => {
   const pathname = new URL(req.url, 'http://x').pathname;
+  if (req.method === 'GET' && pathname === '/lite') {
+    res.writeHead(302, { Location: '/lite/', 'Cache-Control': 'no-store' }); res.end(); return;
+  }
+  if (req.method === 'GET' && pathname === '/lite/') {
+    serveFile(res, STATIC_DIR, 'lite/index.html'); return;
+  }
+  if (req.method === 'GET' && pathname === '/' && isOldIos(req.headers['user-agent'])) {
+    res.writeHead(302, { Location: '/lite/', 'Cache-Control': 'no-store' }); res.end(); return;
+  }
   if (pathname === '/api/redhead/dashboard' || pathname === '/api/redhead/water' || pathname === '/api/redhead/food' || pathname === '/api/redhead/action') {
     proxyRedhead(req, res, pathname);
     return;

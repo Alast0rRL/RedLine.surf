@@ -91,6 +91,21 @@ const MIME = {
   '.wasm': 'application/wasm',
 };
 
+const LITE_DIR = path.resolve(process.env.LITE_DIR || path.join(STATIC_DIR, 'lite'));
+const LITE_FILES = new Set(['index.html', 'lite.js', 'lite.css', 'icon.png']);
+
+function isOldIos(ua) {
+  const s = String(ua || '');
+  const m = s.match(/OS (\d+)[_](\d+)(?:[_](\d+))?/);
+  if (!m) return false;
+  // iPad/iPhone/iPod iOS < 13.4 (no ?. / ?? / modern CSS features used by React page)
+  const major = Number(m[1]);
+  const minor = Number(m[2]);
+  if (major < 13) return true;
+  if (major === 13 && minor < 4) return true;
+  return false;
+}
+
 function securityHeaders() {
   return {
     'X-Content-Type-Options': 'nosniff',
@@ -350,15 +365,33 @@ function clearFails(ip) {
 }
 
 // --- Статика ---
-function safeStaticPath(urlPath) {
-  let p = urlPath;
-  if (p === '/auth' || p === '/auth/' || p === '/auth/index.html') {
+function safeStaticPath(urlPath, req) {
+  let decoded;
+  try {
+    decoded = decodeURIComponent(urlPath);
+  } catch {
+    return null;
+  }
+  // Лёгкая версия для старого Safari (iOS < 13.4): только allowlist из 4 файлов.
+  if (decoded === '/auth/lite' || decoded === '/auth/lite/') {
+    return { file: path.join(LITE_DIR, 'index.html'), kind: 'lite' };
+  }
+  if (decoded.startsWith('/auth/lite/')) {
+    const name = decoded.slice('/auth/lite/'.length);
+    if (!name || name.includes('/') || name.includes('\\') || !LITE_FILES.has(name)) return null;
+    return { file: path.join(LITE_DIR, name), kind: 'lite' };
+  }
+  // /auth -> index.html, /auth/ -> index.html, /auth/index.html -> index.html
+  if (decoded === '/auth' || decoded === '/auth/' || decoded === '/auth/index.html') {
+    if (req && isOldIos(req.headers['user-agent'])) {
+      return { file: path.join(LITE_DIR, 'index.html'), kind: 'lite' };
+    }
     return { file: path.join(STATIC_DIR, 'index.html'), kind: 'index' };
   }
   const prefix = '/auth/assets/';
-  if (p.startsWith(prefix)) {
-    const rest = p.slice(prefix.length);
-    if (!rest || rest.includes('..') || rest.includes(String.fromCharCode(92)) || path.isAbsolute(rest)) return null;
+  if (decoded.startsWith(prefix)) {
+    const rest = decoded.slice(prefix.length);
+    if (!rest || rest.includes('..') || rest.includes('\\') || path.isAbsolute(rest)) return null;
     const file = path.resolve(STATIC_DIR, 'assets', rest);
     const assetsRoot = path.resolve(STATIC_DIR, 'assets');
     if (!file.startsWith(assetsRoot + path.sep) && file !== assetsRoot) return null;
@@ -368,7 +401,7 @@ function safeStaticPath(urlPath) {
 }
 
 async function serveStatic(req, res, urlPath) {
-  const loc = safeStaticPath(urlPath);
+  const loc = safeStaticPath(urlPath, req);
   if (!loc) return false;
   let data;
   try {
@@ -385,6 +418,7 @@ async function serveStatic(req, res, urlPath) {
     'Cache-Control': cache,
     'Content-Length': data.length,
   });
+  if (req.method === 'HEAD') { res.end(); return true; }
   res.end(data);
   return true;
 }

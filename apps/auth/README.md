@@ -63,6 +63,12 @@
 
 RedHead: `REDLINE_ID_HOOK_TOKEN` (тот же токен) и `REDLINE_ID_URL` в `/etc/redhead/redhead.env`.
 
+## Лёгкая версия для старого Safari (iPad 4, iOS 10.3.4)
+
+Файлы `apps/auth/lite/` (`index.html`, `lite.js`, `lite.css`, `icon.png`) — отдельная страница входа без сборки и без современных JS/CSS-фич.
+Сервер отдаёт её на `/auth/` (и `/auth/index.html`) для старого iOS User-Agent (< 13.4); обычные браузеры получают основную страницу.
+`/auth/lite/*` отдаёт только эти 4 файла (allowlist), остальное — 404.
+
 ## Команды
 - Тесты: `node --test apps/auth/`
 - Сброс 2FA (сервер остановлен): `node server.mjs reset-2fa <user>`
@@ -81,3 +87,8 @@ RedHead: `REDLINE_ID_HOOK_TOKEN` (тот же токен) и `REDLINE_ID_URL` в
 - `/auth/api/verify` пускает семью только при `X-Forwarded-Host` из `FAMILY_HOSTS`; без заголовка — 403.
 - Ключи входа (passkey) — только у владельца. Вход семьи подтверждает владелец числом в RedHead.
 - Home сам закрывает семье `/api/redhead/*`, `/api/monitor` и вход в Уфанет; камера подъезда, погода и комната открыты.
+
+## Лёгкая Home-страница (iPad 4)
+
+`apps/home/lite/` — лёгкая версия Redline Home (часы/дата, погода, температура/влажность комнаты, камера, сценарии и выключатели умного дома) для старого Safari.
+Сервер Home отдаёт `/lite/` и редиректит на неё старый iOS User-Agent (< 13.4) с `/`. Dockerfile Home копирует `apps/home/lite/` в образ.

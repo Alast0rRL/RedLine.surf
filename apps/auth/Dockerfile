@@ -18,8 +18,9 @@ RUN cd apps/chat && pnpm exec vite build -c vite.auth.config.ts \
 FROM node:24-alpine
 WORKDIR /app
 COPY apps/auth/server.mjs apps/auth/lib.mjs apps/auth/passkey.mjs ./
+COPY apps/auth/lite ./lite
 COPY --from=build /src/apps/chat/dist-auth ./dist-auth
-ENV NODE_ENV=production STATIC_DIR=/app/dist-auth
+ENV NODE_ENV=production STATIC_DIR=/app/dist-auth LITE_DIR=/app/lite
 USER node
 EXPOSE 9092
 HEALTHCHECK --interval=30s --timeout=3s CMD wget -qO- http://127.0.0.1:${PORT:-9092}/auth/api/health >/dev/null || exit 1
