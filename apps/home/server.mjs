@@ -1131,6 +1131,38 @@ function buildSmart(states, { whiteOnly, places } = { whiteOnly: new Set(), plac
   return { configured: true, devices, climate: { ...climate, north } };
 }
 
+// Розетка сервера мощность не отдаёт, поэтому ватт здесь нет
+let cpuPrev = null;
+function serverStats() {
+  const read = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return ''; } };
+  let temp = null;
+  for (let i = 0; i < 8; i++) {
+    if (read(`/sys/class/thermal/thermal_zone${i}/type`).trim() !== 'x86_pkg_temp') continue;
+    const v = Number(read(`/sys/class/thermal/thermal_zone${i}/temp`));
+    if (v > 0) temp = Math.round(v / 1000);
+  }
+  // загрузка — доля занятого времени с прошлого запроса (первый раз — с включения)
+  const t = read('/proc/stat').split('\n')[0].trim().split(/\s+/).slice(1, 9).map(Number);
+  let cpu = null;
+  if (t.length >= 5) {
+    const total = t.reduce((a, b) => a + b, 0), idle = t[3] + t[4];
+    const d = total - (cpuPrev?.total || 0);
+    if (d > 0) cpu = Math.round(100 * (1 - (idle - (cpuPrev?.idle || 0)) / d));
+    cpuPrev = { total, idle };
+  }
+  const meminfo = read('/proc/meminfo');
+  const kb = (k) => Number(new RegExp('^' + k + ':\\s+(\\d+)', 'm').exec(meminfo)?.[1] || 0);
+  const mem = kb('MemTotal') ? Math.round(100 * (1 - kb('MemAvailable') / kb('MemTotal'))) : null;
+  let diskFree = null, diskTotal = null;
+  try {
+    const s = fs.statfsSync(path.dirname(process.env.STATE_FILE || '/data/home-state.json'));
+    diskFree = Math.round(s.bavail * s.bsize / 1e9);
+    diskTotal = Math.round(s.blocks * s.bsize / 1e9);
+  } catch {}
+  const uptime = Math.round(Number(read('/proc/uptime').split(' ')[0])) || null;
+  return { temp, cpu, mem, diskFree, diskTotal, uptime };
+}
+
 async function handleSmart(req, res, pathname) {
   // Доступ только для вошедшего пользователя (как RedHead)
   const user = String(req.headers['remote-user'] || '').trim();
@@ -1356,6 +1388,12 @@ const server = http.createServer((req, res) => {
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); res.end(); return; }
   if (pathname === '/api/weather') { serveWeather(res); return; }
+  // Показатели домашнего сервера для плитки: только числа, без процессов и адресов
+  if (pathname === '/api/server-stats') {
+    if (!['admin', 'home'].includes(String(req.headers['remote-user'] || '').trim())) { sendJson(res, 403, { error: 'нет доступа' }); return; }
+    sendJson(res, 200, serverStats());
+    return;
+  }
   // Короткое состояние для лёгкой страницы: любому вошедшему, без адресов, журналов и кнопок
   if (pathname === '/api/monitor/summary') {
     if (!String(req.headers['remote-user'] || '').trim()) { sendJson(res, 401, { error: 'нет входа' }); return; }

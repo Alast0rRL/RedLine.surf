@@ -769,15 +769,28 @@
   var sheetId = '';
   var mainsById = {};
   function fillSheet() {
-    var item = mainsById[sheetId];
+    var drinks = sheetId.indexOf('drinks:') === 0;
+    var item = mainsById[drinks ? sheetId.slice(7) : sheetId];
     if (!item || item[0].state === 'unavailable') { closeSheet(); return; }
     var dev = item[0], extras = item[1];
     var body = byId('sheetBody');
-    byId('sheetTitle').textContent = dev.name;
+    byId('sheetTitle').textContent = drinks ? 'Выберите напиток' : dev.name;
     body.innerHTML = '';
+    if (isServer(dev)) { fillServer(body); return; }
+    if (drinks) {
+      var sel = coffeeSelect(extras);
+      if (!sel) { closeSheet(); return; }
+      var list = el('div', 'drinks');
+      for (var n = 0; n < sel.options.length; n++) {
+        (function (o) { list.appendChild(button('pill', COFFEE[o] || o, function () { closeSheet(); brew(dev, sel, o); })); })(sel.options[n]);
+      }
+      body.appendChild(list);
+      return;
+    }
     body.appendChild(onOff('Питание', dev.on, function () { toggle(dev); }));
     controls(body, dev);
     for (var i = 0; i < extras.length; i++) {
+      if (extras[i] === coffeeSelect(extras)) continue;
       (function (x) {
         var label = String(x.name).slice(dev.name.length + 1) || x.name;
         if (x.domain === 'select' && x.options) body.appendChild(choice(label, x.options, x.state, function (v) { set(x.id, 'option', v); }));
@@ -812,8 +825,46 @@
   }
 
   // ----- Быстрые действия прямо на плитке -----
+  // ----- Сервер: показатели на плитке, выключение только отдельной кнопкой -----
+  var serverData = null;
+  function loadServer() {
+    getJson('/api/server-stats').then(function (r) {
+      if (!r.ok || !r.data) return;
+      serverData = r.data;
+      layoutSmart();
+    }).catch(function () {});
+  }
+  function show(v, unit) { return v === null || v === undefined ? '—' : v + unit; }
+  function since(s) {
+    if (!s) return '—';
+    var d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600);
+    return d ? d + ' дн. ' + h + ' ч' : h + ' ч ' + Math.floor(s % 3600 / 60) + ' мин';
+  }
+  function serverStats() {
+    var s = serverData || {};
+    var box = el('div', 'stats');
+    var items = [['Темп. ', show(s.temp, '°')], ['Проц. ', show(s.cpu, '%')], ['Память ', show(s.mem, '%')], ['Своб. ', show(s.diskFree, ' ГБ')]];
+    for (var i = 0; i < items.length; i++) {
+      var span = el('span', '', items[i][0]);
+      span.appendChild(el('b', '', items[i][1]));
+      box.appendChild(span);
+    }
+    return box;
+  }
+  function fillServer(body) {
+    var s = serverData || {};
+    var rows = [['Температура процессора', show(s.temp, ' °C')], ['Загрузка процессора', show(s.cpu, '%')], ['Занято памяти', show(s.mem, '%')],
+      ['Свободно на диске', s.diskFree === null || s.diskFree === undefined ? '—' : s.diskFree + ' из ' + s.diskTotal + ' ГБ'],
+      ['Работает без перезагрузки', since(s.uptime)], ['Потребление', 'розетка не сообщает']];
+    for (var i = 0; i < rows.length; i++) {
+      var r = el('div', 'info', '');
+      r.appendChild(el('span', '', rows[i][0]));
+      r.appendChild(el('b', '', rows[i][1]));
+      body.appendChild(r);
+    }
+  }
+
   var COFFEE = { cappuccino: 'Капучино', espresso: 'Эспрессо', double_espresso: 'Двойной эспрессо', americano: 'Американо', latte: 'Латте' };
-  var coffeePick = '';
   function isCoffee(dev) { return /кофе/i.test(dev.name); }
   function coffeeSelect(extras) {
     for (var i = 0; i < extras.length; i++) if (extras[i].domain === 'select' && extras[i].options && /кофе$/i.test(extras[i].name)) return extras[i];
@@ -861,22 +912,16 @@
       out.push(act([cast]));
       return out;
     }
-    if (off || isServer(dev)) return out;
+    if (isServer(dev)) { out.push(serverStats()); return out; }
+    if (off) return out;
     if (isCoffee(dev)) {
       var sel = coffeeSelect(extras);
       if (!sel) return out;
-      var has = function (v) { return sel.options.indexOf(v) !== -1; };
       // двойного капучино кофеварка не умеет — закреплён обычный
-      if (has('cappuccino')) out.push(act([button('is-sel', 'Капучино', function () { brew(dev, sel, 'cappuccino'); })]));
-      var list = el('select', '');
-      for (var i = 0; i < sel.options.length; i++) {
-        var o = el('option', '', COFFEE[sel.options[i]] || sel.options[i]);
-        o.value = sel.options[i];
-        list.appendChild(o);
-      }
-      list.value = coffeePick && has(coffeePick) ? coffeePick : has(sel.state) ? sel.state : sel.options[0];
-      list.onchange = function () { coffeePick = list.value; };
-      out.push(act([list, button('', 'Сделать', function () { brew(dev, sel, list.value); })]));
+      var both = [];
+      if (sel.options.indexOf('cappuccino') !== -1) both.push(button('is-sel', 'Капучино', function () { brew(dev, sel, 'cappuccino'); }));
+      both.push(button('', 'Выбрать', function () { openSheet('drinks:' + dev.id); }));
+      out.push(act(both));
     } else if (dev.domain === 'light') {
       if (c.brightness !== undefined) out.push(nudge(dev, 'brightness', c.brightness, 10, 1, 100));
       if (c.kelvin) {
@@ -931,7 +976,9 @@
     text.appendChild(el('b', '', String(dev.name || dev.id).replace('Телевизор', 'ТВ')));
     text.appendChild(el('small', '', stateLine(dev, extras)));
     top.appendChild(text);
-    if (hasSettings(dev, extras)) {
+    if (isServer(dev)) {
+      if (!off) top.appendChild(button('dtile__set', dev.on ? 'Выключить' : 'Включить', function (e) { e.stopPropagation(); toggle(dev); }));
+    } else if (hasSettings(dev, extras)) {
       top.appendChild(button('dtile__set', 'Ещё', function (e) { e.stopPropagation(); openSheet(dev.id); }));
     }
     tile.appendChild(top);
@@ -942,7 +989,7 @@
       for (var i = 0; i < acts.length; i++) area.appendChild(acts[i]);
       tile.appendChild(area);
     }
-    tile.onclick = function () { if (!off) toggle(dev); };
+    tile.onclick = function () { if (isServer(dev)) openSheet(dev.id); else if (!off) toggle(dev); };
     return tile;
   }
 
@@ -1046,7 +1093,7 @@
       if (rest.length) line(rest);
     } else {
       var single = [];
-      var flush = function () { if (single.length) { line(single); single = []; } };
+      var flush = function () { if (single.length) { line(single); box.lastChild.style.flex = '1 1 40px'; single = []; } };
       for (i = 0; i < order.length; i++) {
         var items = rooms[order[i]];
         if (items.length === 1) {
@@ -1064,7 +1111,7 @@
           rows++;
         }
         line([g]);
-        box.lastChild.style.flex = rows + ' ' + rows + ' 0';
+        box.lastChild.style.flex = rows + ' ' + rows + ' ' + (40 + 8 * (rows - 1)) + 'px';
       }
       flush();
     }
@@ -1099,7 +1146,7 @@
     // камера играет только на открытой вкладке: бережём память и батарею
     if (name === 'main') { layoutMain(); loadCameras(); }
     else { stopVideo(); videoStartedAt = 0; leavePc(); }
-    if (name === 'smart') { layoutSmart(); loadSmart(); }
+    if (name === 'smart') { layoutSmart(); loadSmart(); loadServer(); }
     if (name === 'mon') loadMonitor();
   }
   function leavePc() {
@@ -1196,6 +1243,7 @@
     setInterval(updateClock, 10000);
     setInterval(loadWeather, 15 * 60 * 1000);
     setInterval(function () { if (!document.hidden) loadSmart(); }, 60000);
+    setInterval(function () { if (!document.hidden && byId('panelSmart').className.match('is-active')) loadServer(); }, 10000);
     setInterval(function () { if (!document.hidden && !byId('panelSmart').className.match('is-active')) loadMonitor(); }, 120000);
     setInterval(function () { if (!document.hidden && onMain()) loadRh(); }, 300000);
     setInterval(function () { if (!videoOk && !document.hidden && onMain()) loadCameras(); }, 10000);
