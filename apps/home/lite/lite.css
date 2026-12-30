@@ -44,6 +44,8 @@ h2 { margin: 0; }
 .camera__msg { position: absolute; left: 0; right: 0; top: 50%; margin-top: -12px; text-align: center; color: #d1d5db; }
 .camera__status { position: absolute; left: 10px; top: 10px; padding: 3px 10px; border-radius: 10px; background: rgba(0,0,0,0.6); color: #f3f4f6; font-size: 12px; }
 .camera__status:empty { display: none; }
+.camera__tools { position: absolute; right: 10px; bottom: 10px; white-space: nowrap; }
+.camera__tool { height: 40px; margin-left: 8px; padding: 0 14px; border: 1px solid rgba(255,255,255,0.3); border-radius: 20px; background: rgba(0,0,0,0.6); color: #fff; font-size: 14px; }
 .camera__play { position: absolute; left: 50%; top: 50%; width: 150px; height: 48px; margin: -24px 0 0 -75px; border: 1px solid var(--red); border-radius: 24px; background: #121212; color: #fff; display: none; }
 .camera__frame.is-ready .camera__msg { display: none; }
 .camera__frame.show-play .camera__play { display: block; }

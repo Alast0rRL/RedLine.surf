@@ -677,6 +677,15 @@
       archiveFrom = archiveHours ? Math.floor(Date.now() / 1000) - archiveHours * 3600 : 0;
       restart();
     };
+    var snd = byId('cameraSound');
+    function soundLabel() { snd.textContent = video.muted ? 'Звук выкл' : 'Звук вкл'; }
+    snd.onclick = function () { video.muted = !video.muted; soundLabel(); };
+    video.addEventListener('volumechange', soundLabel);
+    byId('cameraFull').onclick = function () {
+      // на iOS 10 весь экран умеет только само видео, через свой плеер
+      var go = video.webkitEnterFullscreen || video.requestFullscreen || video.webkitRequestFullscreen;
+      try { if (go) go.call(video); } catch (e) {}
+    };
     byId('cameraPlay').onclick = function () {
       showPlayButton(false);
       var p = video.play();
