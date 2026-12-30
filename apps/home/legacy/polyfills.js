@@ -116,21 +116,22 @@
     };
   }
 
+  // iOS до 12: fetch по умолчанию НЕ отправляет куки (credentials: 'omit') — без них сервер
+  // отвечает страницей входа (200, не JSON): «Ошибка 200», «не отвечает». Поэтому задаём 'same-origin'.
   if (win.fetch) {
     var nativeFetch = win.fetch;
     win.fetch = function (input, init) {
       var signal = init && init.signal;
-      if (!signal) return nativeFetch.call(this, input, init);
-      if (signal.aborted) return Promise.reject(AbortError());
       var opts = {};
-      for (var k in init) if (Object.prototype.hasOwnProperty.call(init, k) && k !== 'signal') opts[k] = init[k];
-      var self = this;
+      for (var k in init) if (k !== 'signal') opts[k] = init[k];
+      if (!opts.credentials) opts.credentials = 'same-origin';
+      if (!signal) return nativeFetch.call(win, input, opts);
+      if (signal.aborted) return Promise.reject(AbortError());
       return new Promise(function (resolve, reject) {
         var done = false;
         var onAbort = function () { if (!done) { done = true; reject(AbortError()); } };
         if (signal.addEventListener) signal.addEventListener('abort', onAbort);
-        else if (signal.addListener) signal.addListener(onAbort);
-        nativeFetch.call(self, input, opts).then(function (r) {
+        nativeFetch.call(win, input, opts).then(function (r) {
           if (!done) { done = true; resolve(r); }
         }, function (e) { if (!done) { done = true; reject(e); } });
       });
@@ -331,14 +332,77 @@
     if (ml) k.style.marginLeft = ml;
   }
 
+  var probeBox = null, pxCache = {};
+  function toPx(cs, value) {
+    var v = String(value).replace(/^\s+|\s+$/g, ''), n = 0, m;
+    while ((m = /var\(\s*(--[\w-]+)\s*(?:,\s*([^()]*))?\)/.exec(v)) && n++ < 10) {
+      var got = cs.getPropertyValue(m[1]).replace(/^\s+|\s+$/g, '') || m[2] || '0px';
+      v = v.slice(0, m.index) + got + v.slice(m.index + m[0].length);
+    }
+    if (!v || v === '0px' || v === '0') return 0;
+    if (/^-?[\d.]+px$/.test(v)) return parseFloat(v);
+    if (pxCache[v] !== undefined) return pxCache[v];
+    if (!doc.body) return 0;
+    if (!probeBox) {
+      probeBox = doc.createElement('div');
+      probeBox.style.cssText = 'position:absolute;left:-9999px;top:0;height:0;visibility:hidden';
+    }
+    if (!probeBox.parentNode) doc.body.appendChild(probeBox);
+    probeBox.style.width = '0px';
+    probeBox.style.width = v;
+    return (pxCache[v] = probeBox.offsetWidth);
+  }
+
+  // Safari до 11 не умеет flex и grid на самой кнопке: переносим раскладку на вложенный span
+  var buttonFlexBroken = null;
+  function detectButtonFlex() {
+    if (win.__LG_WRAP) return true;
+    var b = doc.createElement('button');
+    b.style.cssText = 'display:-webkit-flex;display:flex;position:absolute;left:-9999px;top:0;width:100px';
+    b.innerHTML = '<div style="width:10px;height:10px"></div><div style="width:10px;height:10px"></div>';
+    doc.body.appendChild(b);
+    var broken = b.firstChild.offsetTop !== b.lastChild.offsetTop;
+    doc.body.removeChild(b);
+    return broken;
+  }
+  var COPY = ['flex-direction', 'align-items', 'justify-content', 'flex-wrap', 'align-content',
+    'grid-template-columns', 'grid-template-rows', 'grid-column-gap', 'grid-row-gap', '--lg-r', '--lg-c'];
+  function wrapButtons() {
+    if (!doc.body) return;
+    if (buttonFlexBroken === null) buttonFlexBroken = detectButtonFlex();
+    if (!buttonFlexBroken) return;
+    var list = doc.querySelectorAll('button');
+    for (var i = 0; i < list.length; i++) {
+      var b = list[i];
+      var first = b.firstElementChild;
+      if (first && first.className === '__lg-btn') continue;
+      if (!b.firstChild) continue;
+      var cs = getComputedStyle(b);
+      var d = cs.display || '';
+      var grid = d.indexOf('grid') !== -1;
+      if (!grid && d.indexOf('flex') === -1) continue;
+      if (b.children.length + (b.textContent.replace(/\s/g, '') ? 1 : 0) < 2) continue;
+      var span = doc.createElement('span');
+      span.className = '__lg-btn';
+      span.style.display = grid ? 'grid' : '-webkit-flex';
+      for (var c = 0; c < COPY.length; c++) {
+        var val = cs.getPropertyValue(COPY[c]) || cs.getPropertyValue('-webkit-' + COPY[c]);
+        if (val) span.style.setProperty(COPY[c], val);
+      }
+      span.style.width = '100%';
+      while (b.firstChild) span.appendChild(b.firstChild);
+      b.appendChild(span);
+    }
+  }
+
   function applyFlexGaps() {
     var all = doc.querySelectorAll('*');
     for (var i = 0; i < all.length; i++) {
       var el = all[i];
       var cs = getComputedStyle(el);
       var disp = cs.display || '';
-      var r = parseFloat(cs.getPropertyValue('--lg-r')) || 0;
-      var c = parseFloat(cs.getPropertyValue('--lg-c')) || 0;
+      var r = toPx(cs, cs.getPropertyValue('--lg-r'));
+      var c = toPx(cs, cs.getPropertyValue('--lg-c'));
       var kids = [];
       if (disp.indexOf('flex') !== -1 && (r > 0 || c > 0)) {
         for (var j = 0; j < el.children.length; j++) {
@@ -430,6 +494,7 @@
     scheduled = true;
     requestAnimationFrame(function () {
       scheduled = false;
+      try { wrapButtons(); } catch (e) {}
       try { applyFlexGaps(); } catch (e) {}
       try { applyHas(); } catch (e) {}
     });
