@@ -59,6 +59,8 @@ const HTTP_CHECKS = [
 
 const TCP_CHECKS = [
   { key: 'relay443', title: 'RU relay :443', host: RELAY_IP, port: 443, group: 'relay' },
+  { key: 'direct443', title: 'Прямой Германия :443', host: '130.17.12.42', port: 443, group: 'vpn' },
+  { key: 'direct4443', title: 'Прямой Германия :4443', host: '130.17.12.42', port: 4443, group: 'vpn' },
   { key: 'relay8443', title: 'Через RU relay (вход VPN :8443)', host: RELAY_IP, port: 8443, group: 'vpn' },
   { key: 'fornex22', title: 'Fornex', host: '130.17.12.42', port: 22, group: 'fornex' },
 ];
@@ -466,7 +468,6 @@ async function handleTvScreen(req, res, pathname) {
 }
 
 const AUTH_URL = (process.env.AUTH_URL || 'http://127.0.0.1:9093').replace(/\/+$/, '');
-const PC_VIEW_MS = 5 * 60 * 1000;
 // Одноразовое подтверждение Redline ID (число на телефоне владельца), то же, что у звонка домой
 async function consumeStepup(req, id) {
   if (!/^[A-Za-z0-9_-]{8,64}$/.test(id)) return false;
@@ -484,6 +485,90 @@ async function consumeStepup(req, id) {
   }
 }
 
+// ----- Камера дома на старом iPad: покадрово, только для привязанного устройства -----
+// Привязка — один раз подтвердить число на телефоне; дальше этот браузер узнаётся по своей куке (другие устройства аккаунта home — нет).
+// Отвязать всё: удалить файл ключа рядом со STATE_FILE.
+const PC_KEY_FILE = path.join(path.dirname(process.env.STATE_FILE || '/data/home-state.json'), 'pc-cam.key');
+function pcKey() {
+  try { return fs.readFileSync(PC_KEY_FILE); } catch {}
+  const k = crypto.randomBytes(32);
+  fs.writeFileSync(PC_KEY_FILE, k, { mode: 0o600 });
+  return k;
+}
+const pcSign = (exp) => crypto.createHmac('sha256', pcKey()).update('pc-cam:home:' + exp).digest('hex');
+function pcPaired(req) {
+  const m = /(?:^|;\s*)rl_cam=(\d{10,16})\.([a-f0-9]{64})/.exec(String(req.headers.cookie || ''));
+  if (!m || Number(m[1]) < Date.now()) return false;
+  return crypto.timingSafeEqual(Buffer.from(m[2]), Buffer.from(pcSign(m[1])));
+}
+
+// Один общий поток с камеры, пока кадры кто-то просит; отдаём последний кадр
+let pcFeed = null;
+function pcClose(feed) {
+  if (pcFeed === feed) pcFeed = null;
+  clearInterval(feed.idle);
+  feed.req.destroy();
+  for (const w of feed.waiting.splice(0)) w(null, feed.status);
+}
+function pcFrame() {
+  return new Promise((resolve) => {
+    if (!pcFeed) {
+      const feed = { frame: null, buf: Buffer.alloc(0), waiting: [], used: Date.now(), status: 502 };
+      pcFeed = feed;
+      feed.req = http.get({ host: '127.0.0.1', port: PC_CAM_PORT, path: '/stream.mjpg' }, (r) => {
+        if (r.statusCode !== 200) { feed.status = r.statusCode === 409 ? 409 : 502; r.resume(); pcClose(feed); return; }
+        r.on('data', (d) => {
+          feed.buf = Buffer.concat([feed.buf, d]);
+          for (;;) {
+            const head = feed.buf.indexOf('\r\n\r\n');
+            if (head < 0) break;
+            const len = /Content-Length:\s*(\d+)/i.exec(feed.buf.subarray(0, head).toString('latin1'));
+            if (!len) { feed.buf = feed.buf.subarray(head + 4); continue; }
+            const end = head + 4 + Number(len[1]);
+            if (feed.buf.length < end) break;
+            feed.frame = Buffer.from(feed.buf.subarray(head + 4, end));
+            feed.buf = feed.buf.subarray(end);
+            for (const w of feed.waiting.splice(0)) w(feed.frame);
+          }
+          if (feed.buf.length > 4 * 1024 * 1024) feed.buf = Buffer.alloc(0);
+        });
+        r.on('close', () => pcClose(feed));
+      });
+      feed.req.on('error', () => pcClose(feed));
+      feed.req.setTimeout(8000, () => pcClose(feed));
+      feed.idle = setInterval(() => { if (Date.now() - feed.used > 4000) pcClose(feed); }, 1000);
+    }
+    pcFeed.used = Date.now();
+    if (pcFeed.frame) resolve({ frame: pcFeed.frame });
+    else pcFeed.waiting.push((frame, status) => resolve({ frame, status }));
+  });
+}
+
+async function handlePcIpad(req, res, pathname) {
+  const user = String(req.headers['remote-user'] || '').trim();
+  if (user !== 'admin' && user !== 'home') { sendJson(res, 403, { error: 'нет доступа' }); return; }
+  const paired = user === 'admin' || pcPaired(req);
+  if (pathname === '/api/camera/pc/access') { sendJson(res, 200, { paired }); return; }
+  if (pathname === '/api/camera/pc/pair') {
+    const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (req.method !== 'POST' || req.headers['x-home'] !== '1' || ct !== 'application/json') { sendJson(res, 403, { error: 'запрещено' }); return; }
+    let id = '';
+    try { id = String(JSON.parse(await readBody(req, 1024)).stepup || ''); } catch {}
+    if (!await consumeStepup(req, id)) { sendJson(res, 403, { error: 'нужно подтверждение на телефоне' }); return; }
+    const exp = String(Date.now() + 365 * 24 * 3600 * 1000);
+    console.log('pc-cam: device paired for', user);
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store',
+      'Set-Cookie': `rl_cam=${exp}.${pcSign(exp)}; Path=/api/camera/pc; Max-Age=31536000; HttpOnly; Secure; SameSite=Strict` });
+    res.end(JSON.stringify({ paired: true }));
+    return;
+  }
+  if (!paired) { sendJson(res, 403, { error: 'это устройство не привязано' }); return; }
+  const { frame, status } = await pcFrame();
+  if (!frame) { sendJson(res, status, { error: status === 409 ? 'камера занята звонком' : 'камера дома недоступна' }); return; }
+  res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': frame.length, 'Cache-Control': 'no-store' });
+  res.end(frame);
+}
+
 // Виджет RedHead на старом iPad: семье — только добавить воду и еду и видеть итог за сегодня
 async function redheadQuick(req, res, pathname) {
   const user = String(req.headers['remote-user'] || '').trim();
@@ -498,7 +583,7 @@ async function redheadQuick(req, res, pathname) {
     try { parsed = JSON.parse(await readBody(req, 2048)); } catch { sendJson(res, 400, { error: 'неверный запрос' }); return; }
     if (kind === '/water') {
       const ml = parsed && parsed.ml;
-      if (ml !== 250 && ml !== 500) { sendJson(res, 400, { error: 'ml: 250 или 500' }); return; }
+      if (ml !== 100 && ml !== 250 && ml !== 500) { sendJson(res, 400, { error: 'ml: 100, 250 или 500' }); return; }
       body = JSON.stringify({ ml });
     } else {
       const t = String((parsed && parsed.text) || '').replace(/\s+/g, ' ').trim();
@@ -526,22 +611,17 @@ async function redheadQuick(req, res, pathname) {
 }
 
 async function handleCamera(req, res, pathname) {
+  if (pathname === '/api/camera/pc/access' || pathname === '/api/camera/pc/pair' || pathname === '/api/camera/pc/frame.jpg') {
+    await handlePcIpad(req, res, pathname);
+    return;
+  }
   // Веб-камера домашнего ПК (та, что для видеозвонков): только владелец, MJPEG через redline-pc-cam (127.0.0.1:8791)
   if (pathname === '/api/camera/pc/stream.mjpg' || pathname === '/api/camera/pc/status') {
-    const who = String(req.headers['remote-user'] || '').trim();
-    // Семейному аккаунту (старый iPad) — только сам поток и только после подтверждения на телефоне, каждый раз
-    const family = who === 'home' && pathname.endsWith('stream.mjpg');
-    if (who !== 'admin' && !family) { sendJson(res, 403, { error: 'только для владельца' }); return; }
-    if (family) {
-      const id = new URL(req.url, 'http://x').searchParams.get('stepup') || '';
-      if (!await consumeStepup(req, id)) { sendJson(res, 403, { error: 'нужно подтверждение на телефоне' }); return; }
-      console.log('pc-cam: view by', who);
-    }
+    if (String(req.headers['remote-user'] || '').trim() !== 'admin') { sendJson(res, 403, { error: 'только для владельца' }); return; }
     const up = http.get({ host: '127.0.0.1', port: PC_CAM_PORT, path: pathname.endsWith('status') ? '/status' : '/stream.mjpg' }, (r) => {
       if (r.statusCode !== 200) { r.resume(); sendJson(res, r.statusCode === 409 ? 409 : 502, { error: r.statusCode === 409 ? 'камера занята звонком' : 'камера ПК недоступна' }); return; }
       res.writeHead(200, { 'Content-Type': r.headers['content-type'] || 'text/plain', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
       r.pipe(res);
-      if (family) { const t = setTimeout(() => res.end(), PC_VIEW_MS); res.on('close', () => clearTimeout(t)); }
     });
     up.on('error', () => { if (!res.headersSent) sendJson(res, 502, { error: 'камера ПК недоступна' }); else res.end(); });
     res.on('close', () => up.destroy());
@@ -996,6 +1076,7 @@ function buildSmart(states, { whiteOnly, places } = { whiteOnly: new Set(), plac
   const list = Array.isArray(states) ? states : [];
   const devices = [];
   let climate = {};
+  const north = {};
   let tempSet = false;
   let humSet = false;
   for (const e of list) {
@@ -1004,6 +1085,12 @@ function buildSmart(states, { whiteOnly, places } = { whiteOnly: new Set(), plac
     const attrs = e.attributes && typeof e.attributes === 'object' ? e.attributes : {};
     if (domain === 'sensor') {
       const dc = attrs.device_class;
+      // «Север» — другой дом: его датчики идут отдельно и домашнюю «Комнату» не подменяют
+      if (placeOf(places, attrs.friendly_name) === 'Север') {
+        const v = Number(e.state);
+        if (Number.isFinite(v) && (dc === 'temperature' || dc === 'humidity')) north[dc === 'temperature' ? 'temp' : 'hum'] = v;
+        continue;
+      }
       if (!tempSet && dc === 'temperature') {
         const v = Number(e.state);
         if (Number.isFinite(v)) {
@@ -1038,7 +1125,7 @@ function buildSmart(states, { whiteOnly, places } = { whiteOnly: new Set(), plac
     });
   }
   devices.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
-  return { configured: true, devices, climate };
+  return { configured: true, devices, climate: { ...climate, north } };
 }
 
 async function handleSmart(req, res, pathname) {
@@ -1271,7 +1358,20 @@ const server = http.createServer((req, res) => {
     if (!String(req.headers['remote-user'] || '').trim()) { sendJson(res, 401, { error: 'нет входа' }); return; }
     const { fornex, relay, vpn, sites } = buildMonitor().summary;
     const node = (n) => ({ ok: n.ok, ms: n.ms, cpu: n.stats?.cpu ?? null, mem: n.stats?.mem ?? null, disk: n.stats?.disk ?? null, uptime: n.stats?.uptime ?? null });
-    sendJson(res, 200, { fornex: node(fornex), relay: node(relay), vpn, sites });
+    // Понятные имена без адресов; Hysteria2 идёт по UDP — отдельной проверки нет, так и пишем (ok: null)
+    const by = (k) => latest.checks.find((c) => c.key === k);
+    const way = (name, k) => { const c = by(k); return { name, ok: c ? c.ok : null, ms: c?.ms ?? null }; };
+    const ways = [
+      way('Выход в интернет через VPN', 'vpnexit'),
+      way('Через CDN Яндекса', 'cdn'),
+      way('Через СПб (REALITY)', 'relay8443'),
+      way('Германия напрямую :443', 'direct443'),
+      way('Германия напрямую :4443', 'direct4443'),
+      { name: 'Через СПб (Hysteria2)', ok: null, ms: null },
+      { name: 'Германия напрямую (Hysteria2)', ok: null, ms: null },
+    ];
+    const siteList = latest.checks.filter((c) => c.group === 'sites').map((c) => ({ name: c.title, ok: c.ok, ms: c.ms ?? null }));
+    sendJson(res, 200, { fornex: node(fornex), relay: node(relay), vpn, sites, ways, siteList });
     return;
   }
   if (pathname === '/api/monitor') {

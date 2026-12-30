@@ -204,12 +204,55 @@
     return Math.round(n) + '%';
   }
 
+  var roomData = null;
+  var roomPlace = 'home';
   function renderRoom(climate) {
-    var hasTemp = climate && isFinite(Number(climate.temp));
-    var hasHum = climate && isFinite(Number(climate.hum));
-    byId('roomTemp').textContent = hasTemp ? fmtRoomTemp(climate.temp) : '—';
-    byId('roomHum').textContent = hasHum ? fmtRoomHum(climate.hum) : '—';
-    if (climate && climate.room) byId('roomTitle').textContent = climate.room;
+    if (climate) roomData = climate;
+    var north = roomPlace === 'north';
+    var c = north ? (roomData && roomData.north) || {} : roomData || {};
+    var hasTemp = c.temp !== null && c.temp !== undefined && isFinite(Number(c.temp));
+    var hasHum = c.hum !== null && c.hum !== undefined && isFinite(Number(c.hum));
+    byId('roomTemp').textContent = hasTemp ? fmtRoomTemp(c.temp) : '—';
+    byId('roomHum').textContent = hasHum ? fmtRoomHum(c.hum) : '—';
+    byId('roomTitle').textContent = north ? 'Север' : (c.room || 'Комната');
+    var none = north && !!roomData && !hasTemp && !hasHum;
+    byId('roomNone').hidden = !none;
+    byId('roomNone').previousElementSibling.style.display = none ? 'none' : '';
+    byId('placeHome').className = 'place' + (north ? '' : ' is-active');
+    byId('placeNorth').className = 'place' + (north ? ' is-active' : '');
+  }
+  function setPlace(place) {
+    roomPlace = place;
+    try { localStorage.setItem('rl.home.place', place); } catch (e) {}
+    renderRoom(null);
+  }
+
+  // ----- Меню сервисов с логотипа: по нажатию и по долгому нажатию, закрывается касанием мимо -----
+  function bindMenu() {
+    var brand = byId('brand'), menu = byId('menu');
+    var timer = null, held = false;
+    function open(on) { menu.hidden = !on; }
+    brand.addEventListener('touchstart', function () {
+      held = false;
+      clearTimeout(timer);
+      timer = setTimeout(function () { held = true; open(true); }, 450);
+    });
+    brand.addEventListener('touchend', function (e) {
+      clearTimeout(timer);
+      if (held) e.preventDefault();
+    });
+    brand.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    brand.onclick = function () { open(menu.hidden); };
+    function outside(e) {
+      var n = e.target;
+      while (n) { if (n === menu || n === brand) return; n = n.parentNode; }
+      open(false);
+    }
+    document.addEventListener('touchstart', outside);
+    document.addEventListener('mousedown', outside);
+    byId('menuLogout').onclick = function () {
+      postJson('/auth/api/logout', {}).then(goAuth, goAuth);
+    };
   }
 
   function setCameraStatus(text, isError) {
@@ -388,64 +431,91 @@
     }).then(function () { cameraBusy = false; });
   }
 
-  // ----- Камера дома: каждый просмотр подтверждается числом на телефоне -----
+  // ----- Камера дома: кадры по одному — старый iPad не тянет непрерывный поток -----
   var pcTry = 0;
   var pcTimer = null;
+  function pcSay(text, again) {
+    byId('pcText').textContent = text;
+    byId('pcRetry').hidden = !again;
+    byId('pcGate').hidden = !text;
+    byId('cameraStatus').textContent = '';
+    byId('cameraMsg').textContent = '';
+  }
   function stopPc(text) {
     pcTry++;
     clearTimeout(pcTimer);
     var img = byId('pcImage');
-    img.onerror = null;
+    img.onload = img.onerror = null;
     img.hidden = true;
     img.removeAttribute('src');
     byId('pcNumber').textContent = '';
-    byId('pcText').textContent = text || '';
-    byId('pcRetry').hidden = !text;
-    byId('pcGate').hidden = !text;
+    pcSay(text || '', !!text);
   }
   function startPc() {
     stopVideo();
     stopPc('');
     var mine = pcTry;
-    function say(text, again) {
-      byId('pcText').textContent = text;
-      byId('pcRetry').hidden = !again;
-      byId('pcGate').hidden = false;
-      byId('cameraStatus').textContent = '';
-      byId('cameraMsg').textContent = '';
+    pcSay('Открываю камеру дома…');
+    getJson('/api/camera/pc/access').then(function (r) {
+      if (mine !== pcTry) return;
+      if (!r.ok || !r.data) throw new Error('access');
+      if (r.data.paired) pcPlay(mine); else pcPair(mine);
+    }).catch(function () { if (mine === pcTry) pcSay('Камера дома не отвечает', true); });
+  }
+  function pcPlay(mine) {
+    var img = byId('pcImage');
+    var until = Date.now() + 5 * 60 * 1000;
+    var fails = 0;
+    function next() {
+      if (mine !== pcTry) return;
+      if (Date.now() > until) { stopPc('Пауза, чтобы не сажать батарею'); return; }
+      img.src = '/api/camera/pc/frame.jpg?t=' + Date.now();
     }
-    say('Отправляю запрос на телефон…');
+    img.onload = function () {
+      if (mine !== pcTry) return;
+      fails = 0;
+      img.hidden = false;
+      byId('pcGate').hidden = true;
+      pcTimer = setTimeout(next, 700);
+    };
+    img.onerror = function () {
+      if (mine !== pcTry) return;
+      if (++fails > 3) { stopPc('Камера дома сейчас занята звонком или выключена'); return; }
+      pcTimer = setTimeout(next, 1500);
+    };
+    next();
+  }
+  function pcPair(mine) {
     postJson('/auth/api/stepup/start', { purpose: 'camera' }).then(function (r) {
       if (mine !== pcTry) return;
       if (!r.ok || !r.data || !r.data.id) throw new Error('start');
       var id = r.data.id, left = 60;
-      say('Нажмите это число в Redline или RedHead на телефоне');
+      pcSay('Один раз для этого iPad: нажмите это число в Redline или RedHead на телефоне');
       byId('pcNumber').textContent = r.data.number;
       function poll() {
         if (mine !== pcTry) return;
         getJson('/auth/api/stepup/status?id=' + encodeURIComponent(id)).then(function (s) {
           if (mine !== pcTry) return;
           var state = s.data && s.data.status;
-          if (state === 'approved') { show(id, mine); return; }
-          if (state !== 'waiting' || !left--) { byId('pcNumber').textContent = ''; say('Не подтверждено', true); return; }
+          if (state === 'approved') {
+            byId('pcNumber').textContent = '';
+            postJson('/api/camera/pc/pair', { stepup: id }).then(function (p) {
+              if (mine !== pcTry) return;
+              if (p.ok) pcPlay(mine); else pcSay('Не получилось привязать iPad', true);
+            });
+            return;
+          }
+          if (state !== 'waiting' || !left--) { byId('pcNumber').textContent = ''; pcSay('Не подтверждено', true); return; }
           pcTimer = setTimeout(poll, 2000);
         }).catch(function () { if (mine === pcTry) pcTimer = setTimeout(poll, 3000); });
       }
       poll();
-    }).catch(function () { if (mine === pcTry) say('Не удалось отправить запрос', true); });
-  }
-  function show(id, mine) {
-    var img = byId('pcImage');
-    byId('pcGate').hidden = true;
-    img.onerror = function () { if (mine === pcTry) stopPc('Камера дома сейчас занята или выключена'); };
-    img.hidden = false;
-    img.src = '/api/camera/pc/stream.mjpg?stepup=' + encodeURIComponent(id);
-    pcTimer = setTimeout(function () { if (mine === pcTry) stopPc('Просмотр 5 минут закончился'); }, 5 * 60 * 1000);
+    }).catch(function () { if (mine === pcTry) pcSay('Не удалось отправить запрос', true); });
   }
 
   // ----- RedHead: только вода и еда -----
   function rhShow(d) {
-    if (d.water) byId('rhWater').textContent = d.water.ml + ' / ' + d.water.goal;
+    if (d.water) byId('rhWater').textContent = d.water.ml + ' / ' + d.water.goal + ' мл';
     if (d.food) byId('rhFood').textContent = d.food.kcal + ' ккал';
   }
   function loadRh() {
@@ -481,13 +551,13 @@
       var rx = cw + g * 2, rw = W - rx - g;
       box('cardCamera', g, g, cw, ch);
       box('cardRh', g, ch + g * 2, cw, H - ch - g * 3);
-      var wh = 190, rh = 116;
+      var wh = 180, rh = 104;
       box('cardWeather', rx, g, rw, wh);
       box('cardRoom', rx, wh + g * 2, rw, rh);
       box('cardMon', rx, wh + rh + g * 3, rw, H - wh - rh - g * 4);
     } else {
-      var w = W - g * 2, h = Math.min(Math.round(w * camRatio), H - g * 4 - 340);
-      var half = Math.floor((w - g) / 2), y = h + g * 2, h1 = Math.round((H - y - g * 2) * 0.55), h2 = H - y - h1 - g * 2;
+      var w = W - g * 2, h = Math.min(Math.round(w * camRatio), H - g * 4 - 372);
+      var half = Math.floor((w - g) / 2), y = h + g * 2, h2 = 176, h1 = H - y - h2 - g * 2;
       box('cardCamera', g, g, w, h);
       box('cardWeather', g, y, half, h1);
       box('cardMon', g * 2 + half, y, half, h1);
@@ -506,26 +576,33 @@
       if (!r.ok || !r.data) throw new Error('bad');
       var d = r.data;
       function ping(s) { return s.ok ? (s.ms === null ? 'онлайн' : Number(s.ms) + ' мс') : 'нет связи'; }
+      var waysAll = d.ways || [], sitesAll = d.siteList || [];
+      function bad(list) { return list.filter(function (x) { return x.ok === false; }).map(function (x) { return x.name; }); }
+      var badWays = bad(waysAll), badSites = bad(sitesAll);
       byId('monList').innerHTML =
         monRow('Fornex', d.fornex.ok, ping(d.fornex)) +
         monRow('RU relay', d.relay.ok, ping(d.relay)) +
-        monRow('VPN', d.vpn.ok, Number(d.vpn.up) + ' из ' + Number(d.vpn.total)) +
-        monRow('Сайты', d.sites.up === d.sites.total, Number(d.sites.up) + ' из ' + Number(d.sites.total));
+        monRow('VPN', !badWays.length, badWays.length ? 'сбой' : 'работает') +
+        monRow('Сайты', !badSites.length, badSites.length ? 'сбой' : 'все отвечают') +
+        (badWays.concat(badSites).length ? '<div class="mbox__line">Не отвечает: ' + badWays.concat(badSites).join(', ') + '</div>' : '');
       byId('monNote').textContent = '';
-      function big(name, ok, state, lines) {
-        return '<div class="mbox' + (ok ? '' : ' is-bad') + '" style="' + big.pos.shift() + '"><div class="mbox__in"><h2 class="card__title">' + name +
-          '</h2><div class="mbox__state">' + state + '</div>' + lines.map(function (l) { return '<div class="mbox__line">' + l + '</div>'; }).join('') + '</div></div>';
+      function box(cls, name, ok, inner) {
+        return '<div class="mbox mbox--' + cls + (ok ? '' : ' is-bad') + '"><div class="mbox__in"><h2 class="card__title">' + name + '</h2>' + inner + '</div></div>';
       }
-      big.pos = ['left:0;top:0', 'left:50%;top:0', 'left:0;top:50%', 'left:50%;top:50%'];
-      function node(name, n) {
+      function node(cls, name, n) {
         var lines = ['Отклик: ' + ping(n)];
-        if (n.cpu !== null && n.cpu !== undefined) lines.push('Процессор: ' + Number(n.cpu) + '%', 'Память: ' + Math.round(n.mem) + '%', 'Диск: ' + Math.round(n.disk) + '%');
+        if (n.cpu !== null && n.cpu !== undefined) lines.push('Процессор ' + Number(n.cpu) + '% · память ' + Math.round(n.mem) + '%', 'Диск ' + Math.round(n.disk) + '%');
         if (n.uptime) lines.push('Без перезагрузки: ' + Math.floor(n.uptime / 86400) + ' дн.');
-        return big(name, n.ok, n.ok ? 'Работает' : 'Нет связи', lines);
+        return box(cls, name, n.ok, '<div class="mbox__state">' + (n.ok ? 'Работает' : 'Нет связи') + '</div>' +
+          lines.map(function (l) { return '<div class="mbox__line">' + l + '</div>'; }).join(''));
       }
-      byId('monBig').innerHTML = node('Fornex', d.fornex) + node('RU relay', d.relay) +
-        big('VPN', d.vpn.ok, Number(d.vpn.up) + ' из ' + Number(d.vpn.total), ['подключения работают']) +
-        big('Сайты', d.sites.up === d.sites.total, Number(d.sites.up) + ' из ' + Number(d.sites.total), ['сайтов отвечают']);
+      function row(x) {
+        if (x.ok === null) return '<div class="mon__row is-off"><span class="mon__dot"></span><span class="mon__name">' + x.name + '</span><span class="mon__val">UDP</span></div>';
+        return monRow(x.name, x.ok, x.ok ? (x.ms === null ? 'есть' : Number(x.ms) + ' мс') : 'нет связи');
+      }
+      byId('monBig').innerHTML = node('fornex', 'Fornex', d.fornex) + node('relay', 'RU relay', d.relay) +
+        box('vpn', 'VPN', !badWays.length, waysAll.map(row).join('') + '<div class="mbox__line">Серые (UDP) отсюда не проверяются.</div>') +
+        box('sites', 'Сайты', !badSites.length, sitesAll.map(row).join(''));
     }).catch(function () { byId('monNote').textContent = 'не обновилось'; });
   }
 
@@ -672,30 +749,46 @@
     var height = box.parentNode.clientHeight - 4;
     var col = null;
     function place(node) {
-      if (!col) { col = el('div', 'col'); box.appendChild(col); }
       col.appendChild(node);
-      if (col.offsetHeight > height && col.childNodes.length > 1) {
+      if (col.offsetHeight > height && col.childNodes.length > 2) {
         col.removeChild(node);
         col = el('div', 'col');
         box.appendChild(col);
+        col.appendChild(el('div', 'section', ' '));
         col.appendChild(node);
       }
     }
+    function section(title) {
+      col = el('div', 'col');
+      box.appendChild(col);
+      col.appendChild(el('div', 'section', title));
+    }
+    function scenarioTile(sc) {
+      var tile = el('div', 'tile');
+      var b = button('tile__top', '', function () { send('/api/smart/scenario', { id: sc.id }, 'Сценарий не запустился'); });
+      b.appendChild(el('span', 'tile__badge', 'Пуск'));
+      b.appendChild(el('span', 'tile__name', sc.name || 'Сценарий'));
+      tile.appendChild(b);
+      return tile;
+    }
+    // «Север» — не этот дом: отдельным разделом в конце. Часть сценариев скрыта только на этой странице.
+    var HIDDEN = { 'авария': 1, 'баланс влажности': 1, 'очистка': 1 };
+    var NORTH = { 'световой будильник': 1 };
     var i, j;
     var list = data.scenarios || [];
+    var homeSc = [], northSc = [];
     for (i = 0; i < list.length; i++) {
-      (function (sc) {
-        var tile = el('div', 'tile');
-        var b = button('tile__top', '', function () { send('/api/smart/scenario', { id: sc.id }, 'Сценарий не запустился'); });
-        b.appendChild(el('span', 'tile__badge', 'Пуск'));
-        b.appendChild(el('span', 'tile__name', sc.name || 'Сценарий'));
-        b.appendChild(el('span', 'tile__state', sc.off ? 'сценарий · автозапуск выключен' : 'сценарий'));
-        tile.appendChild(b);
-        place(tile);
-      })(list[i]);
+      var key = String(list[i].name || '').toLowerCase().replace(/ё/g, 'е');
+      if (HIDDEN[key]) continue;
+      (NORTH[key] ? northSc : homeSc).push(list[i]);
+    }
+    if (homeSc.length) {
+      section('Сценарии');
+      for (i = 0; i < homeSc.length; i++) place(scenarioTile(homeSc[i]));
     }
     var devs = data.devices || [];
     var used = {};
+    var rooms = {}, order = [];
     var mains = [];
     for (i = 0; i < devs.length; i++) {
       if (used[devs[i].id]) continue;
@@ -706,7 +799,23 @@
       }
       mains.push([devs[i], extras]);
     }
-    for (i = 0; i < mains.length; i++) if (!used[mains[i][0].id]) place(deviceTile(mains[i][0], mains[i][1]));
+    for (i = 0; i < mains.length; i++) {
+      if (used[mains[i][0].id]) continue;
+      var room = mains[i][0].place || (mains[i][0].tv ? 'Телевизоры' : 'Другое');
+      if (!rooms[room]) { rooms[room] = []; order.push(room); }
+      rooms[room].push(mains[i]);
+    }
+    order.sort(function (a, b) {
+      function rank(r) { return r === 'Комната' ? 0 : r === 'Кухня' ? 1 : r === 'Север' ? 9 : 5; }
+      return rank(a) - rank(b) || (a < b ? -1 : 1);
+    });
+    if (northSc.length && !rooms['Север']) { rooms['Север'] = []; order.push('Север'); }
+    for (i = 0; i < order.length; i++) {
+      var name = order[i];
+      section(name === 'Север' ? 'Север (другой дом)' : 'Устройства · ' + name);
+      for (j = 0; j < rooms[name].length; j++) place(deviceTile(rooms[name][j][0], rooms[name][j][1]));
+      if (name === 'Север') for (j = 0; j < northSc.length; j++) place(scenarioTile(northSc[j]));
+    }
     box.parentNode.scrollLeft = left;
   }
 
@@ -754,7 +863,51 @@
     document.documentElement.setAttribute('data-theme', theme);
   }
 
+  function bindSwipe() {
+    var ORDER = ['main', 'smart', 'mon'];
+    var x = 0, y = 0, dir = '', scroller = null, atStart = false, atEnd = false, skip = false;
+    function inside(node, cls) {
+      while (node && node !== document.body) {
+        if (node.className && String(node.className).indexOf(cls) !== -1) return node;
+        node = node.parentNode;
+      }
+      return null;
+    }
+    document.addEventListener('touchstart', function (e) {
+      var t = e.touches[0];
+      x = t.clientX; y = t.clientY; dir = '';
+      skip = !byId('menu').hidden || e.touches.length > 1 || /^(SELECT|INPUT|VIDEO)$/.test(e.target.tagName);
+      scroller = inside(e.target, 'smart-scroll');
+      if (scroller) {
+        atStart = scroller.scrollLeft <= 2;
+        atEnd = scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 2;
+      }
+    });
+    document.addEventListener('touchmove', function (e) {
+      var t = e.touches[0];
+      var dx = t.clientX - x, dy = t.clientY - y;
+      if (!dir) dir = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      // страница не тянется вверх-вниз; вбок можно листать только список умного дома
+      if (dir === 'y' || !scroller) e.preventDefault();
+    }, { passive: false });
+    document.addEventListener('touchend', function (e) {
+      var t = e.changedTouches[0];
+      var dx = t.clientX - x, dy = t.clientY - y;
+      if (skip || Math.abs(dx) < 90 || Math.abs(dx) < Math.abs(dy) * 2) return;
+      if (scroller && (dx > 0 ? !atStart : !atEnd)) return;
+      var now = 0;
+      for (var i = 0; i < ORDER.length; i++) if (byId(TABS[ORDER[i]][0]).className.indexOf('is-active') !== -1) now = i;
+      var next = now + (dx < 0 ? 1 : -1);
+      if (next >= 0 && next < ORDER.length) showPanel(ORDER[next]);
+    });
+  }
+
   function init() {
+    bindSwipe();
+    bindMenu();
+    byId('placeHome').onclick = function () { setPlace('home'); };
+    byId('placeNorth').onclick = function () { setPlace('north'); };
+    try { setPlace(localStorage.getItem('rl.home.place') === 'north' ? 'north' : 'home'); } catch (e) {}
     var theme = 'dark', panel = 'main';
     try { theme = localStorage.getItem('theme') || 'dark'; panel = localStorage.getItem('home-tab') || 'main'; } catch (e) {}
     setTheme(theme);
@@ -767,6 +920,7 @@
     byId('tabSmart').onclick = function () { showPanel('smart'); };
     byId('tabMon').onclick = function () { showPanel('mon'); };
     byId('pcRetry').onclick = startPc;
+    byId('rhW100').onclick = function () { rhSend('/api/redhead/quick/water', { ml: 100 }); };
     byId('rhW250').onclick = function () { rhSend('/api/redhead/quick/water', { ml: 250 }); };
     byId('rhW500').onclick = function () { rhSend('/api/redhead/quick/water', { ml: 500 }); };
     byId('rhForm').onsubmit = function () {

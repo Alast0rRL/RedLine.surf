@@ -8,11 +8,11 @@
   <meta name="apple-mobile-web-app-title" content="Home">
   <title>Redline Home</title>
   <link rel="apple-touch-icon" href="/auth/lite/icon.png">
-  <link rel="stylesheet" href="/lite/lite.css?v=5">
+  <link rel="stylesheet" href="/lite/lite.css?v=7">
 </head>
 <body>
   <header class="top">
-    <div class="brand">REDLINE <span>HOME</span></div>
+    <button type="button" class="brand" id="brand" aria-label="Сервисы Redline">REDLINE <span>HOME</span></button>
     <div class="tabs">
       <button type="button" class="tab is-active" id="tabMain">Главная</button><button type="button" class="tab" id="tabSmart">Умный дом</button><button type="button" class="tab" id="tabMon">Мониторинг</button>
     </div>
@@ -22,6 +22,12 @@
       <div class="clock__date" id="clockDate"></div>
     </div>
   </header>
+
+  <div class="menu" id="menu" hidden>
+    <div class="menu__item is-off"><span class="menu__logo"><b>REDLINE</b> CHAT</span><span class="menu__hint">на этом iPad пока не открывается</span></div>
+    <div class="menu__item is-current"><span class="menu__logo"><b>REDLINE</b> HOME</span></div>
+    <button type="button" class="menu__item menu__out" id="menuLogout">Выйти</button>
+  </div>
 
   <div class="panel is-active" id="panelMain">
     <section class="card card--camera" id="cardCamera">
@@ -85,10 +91,12 @@
 
     <section class="card card--room" id="cardRoom">
       <h2 class="card__title" id="roomTitle">Комната</h2>
+      <div class="places"><button type="button" class="place is-active" id="placeHome">Дом</button><button type="button" class="place" id="placeNorth">Север</button></div>
       <div class="room">
         <div class="room__metric"><div class="room__value" id="roomTemp">—</div><div class="room__label">температура</div></div>
         <div class="room__metric"><div class="room__value" id="roomHum">—</div><div class="room__label">влажность</div></div>
       </div>
+      <div class="room__none" id="roomNone" hidden>Датчик влажности ещё не подключён</div>
     </section>
 
     <section class="card card--mon" id="cardMon">
@@ -100,13 +108,12 @@
     <section class="card card--rh" id="cardRh">
       <h2 class="card__title">RedHead</h2>
       <div class="card__note" id="rhNote"></div>
-      <div class="rh__line">
-        <span class="rh__num">Вода <b id="rhWater">—</b></span>
-        <span class="rh__btns"><button type="button" class="pill" id="rhW250">+250</button><button type="button" class="pill" id="rhW500">+500</button></span>
+      <div class="rh__total">Вода <b id="rhWater">—</b><span class="rh__food">Еда <b id="rhFood">—</b></span></div>
+      <div class="rh__row">
+        <button type="button" class="pill" id="rhW100">+100 мл</button><button type="button" class="pill" id="rhW250">+250 мл</button><button type="button" class="pill" id="rhW500">+500 мл</button>
       </div>
-      <form class="rh__line" id="rhForm" autocomplete="off">
-        <span class="rh__num">Еда <b id="rhFood">—</b></span>
-        <span class="rh__field"><input class="rh__input" id="rhInput" maxlength="80" placeholder="что съел?"><button type="submit" class="pill is-on">+</button></span>
+      <form class="rh__row rh__form" id="rhForm" autocomplete="off">
+        <input class="rh__input" id="rhInput" maxlength="80" placeholder="что съел?"><button type="submit" class="pill is-on">Добавить</button>
       </form>
     </section>
   </div>
@@ -122,6 +129,6 @@
     </div>
     <div class="smart-scroll"><div id="smartCols"></div></div>
   </div>
-  <script src="/lite/lite.js?v=5"></script>
+  <script src="/lite/lite.js?v=7"></script>
 </body>
 </html>
