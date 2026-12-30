@@ -1169,7 +1169,7 @@
 
   // ----- Вкладки, тема, запуск -----
   function onMain() { return byId('panelMain').className.indexOf('is-active') !== -1; }
-  var TABS = { main: ['panelMain', 'tabMain'], smart: ['panelSmart', 'tabSmart'], mon: ['panelMon', 'tabMon'] };
+  var TABS = { main: ['panelMain', 'tabMain'], smart: ['panelSmart', 'tabSmart'], mon: ['panelMon', 'tabMon'], proj: ['panelProj', 'tabProj'] };
   function showPanel(name) {
     if (!TABS[name]) name = 'main';
     for (var k in TABS) {
@@ -1201,7 +1201,7 @@
   }
 
   function bindSwipe() {
-    var ORDER = ['main', 'smart', 'mon'];
+    var ORDER = ['main', 'smart', 'mon', 'proj'];
     var x = 0, y = 0, dir = '', scroller = null, skip = false;
     function inside(node, cls) {
       while (node && node !== document.body) {
@@ -1250,6 +1250,9 @@
       try { localStorage.setItem('theme', next); } catch (e) {}
       setTheme(next);
     };
+    byId('tabProj').onclick = function () { showPanel('proj'); };
+    // DvAI, как в обычном Home, только владельцу
+    getJson('/api/me').then(function (r) { byId('appDvai').hidden = !(r.data && r.data.user === 'admin'); }).catch(function () {});
     byId('tabMain').onclick = function () { showPanel('main'); };
     byId('tabSmart').onclick = function () { showPanel('smart'); };
     byId('tabMon').onclick = function () { showPanel('mon'); };
