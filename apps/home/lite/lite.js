@@ -864,6 +864,45 @@
     }
   }
 
+  // ----- Экран домашнего компьютера на телевизоре -----
+  var castState = {};
+  var castTimer = null;
+  function tvKey(dev) { return /кухн/i.test(dev.name) ? 'kitchen' : /спальн/i.test(dev.name) ? 'bedroom' : ''; }
+  function castBusy() {
+    for (var k in castState) if (castState[k] && castState[k].state !== 'off') return true;
+    return false;
+  }
+  function loadCast() {
+    clearTimeout(castTimer);
+    getJson('/api/homescreen').then(function (r) {
+      if (!r.ok || !r.data) return;
+      castState = r.data;
+      layoutSmart();
+      // опрашиваем только пока идёт запуск или трансляция
+      if (castBusy() && !document.hidden && byId('panelSmart').className.indexOf('is-active') !== -1) castTimer = setTimeout(loadCast, 2500);
+    }).catch(function () {});
+  }
+  function cast(tv, stop) {
+    castState[tv] = { state: stop ? 'off' : 'starting', error: '' };
+    layoutSmart();
+    postJson('/api/homescreen/' + (stop ? 'stop' : 'start'), { tv: tv }).then(function (r) {
+      if (!r.ok) throw new Error((r.data && r.data.error) || '');
+      clearTimeout(castTimer);
+      castTimer = setTimeout(loadCast, stop ? 500 : 2000);
+    }).catch(function (e) {
+      castState[tv] = { state: 'off', error: e && e.message && e.message !== 'network' ? e.message : 'Служба трансляции не отвечает' };
+      layoutSmart();
+    });
+  }
+  function castAct(dev) {
+    var tv = tvKey(dev);
+    var s = castState[tv] || { state: 'off', error: '' };
+    var label = s.state === 'on' ? 'Остановить трансляцию' : s.state === 'starting' ? 'Запускаю… (отменить)' : 'Транслировать экран';
+    var out = [act([button(s.state === 'off' ? '' : 'is-sel', label, function () { cast(tv, s.state !== 'off'); })])];
+    if (s.error) out.push(el('div', 'cast__error', s.error));
+    return out;
+  }
+
   var COFFEE = { cappuccino: 'Капучино', espresso: 'Эспрессо', double_espresso: 'Двойной эспрессо', americano: 'Американо', latte: 'Латте' };
   function isCoffee(dev) { return /кофе/i.test(dev.name); }
   function coffeeSelect(extras) {
@@ -907,9 +946,7 @@
     var out = [];
     if (dev.domain === 'media_player') {
       if (!off && c.volume !== undefined) out.push(nudge(dev, 'volume', c.volume, 5, 0, 100));
-      var cast = button('', 'Транслировать экран · скоро', function () {});
-      cast.disabled = true;
-      out.push(act([cast]));
+      if (tvKey(dev)) out = out.concat(castAct(dev));
       return out;
     }
     if (isServer(dev)) { out.push(serverStats()); return out; }
@@ -967,7 +1004,7 @@
 
   function deviceTile(dev, extras) {
     var off = dev.state === 'unavailable';
-    var tile = el('div', 'dtile' + (dev.on && !off ? ' is-on' : '') + (off ? ' is-off' : ''));
+    var tile = el('div', 'dtile' + (dev.on && !off ? ' is-on' : '') + (off && !tvKey(dev) ? ' is-off' : ''));
     var top = el('div', 'dtile__top');
     var pic = el('span', 'dtile__icon');
     pic.innerHTML = icon(dev);
@@ -1146,7 +1183,7 @@
     // камера играет только на открытой вкладке: бережём память и батарею
     if (name === 'main') { layoutMain(); loadCameras(); }
     else { stopVideo(); videoStartedAt = 0; leavePc(); }
-    if (name === 'smart') { layoutSmart(); loadSmart(); loadServer(); }
+    if (name === 'smart') { layoutSmart(); loadSmart(); loadServer(); loadCast(); }
     if (name === 'mon') loadMonitor();
   }
   function leavePc() {

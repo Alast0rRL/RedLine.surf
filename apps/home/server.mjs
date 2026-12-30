@@ -1131,6 +1131,31 @@ function buildSmart(states, { whiteOnly, places } = { whiteOnly: new Set(), plac
   return { configured: true, devices, climate: { ...climate, north } };
 }
 
+const HOMESCREEN_PORT = Number(process.env.HOMESCREEN_PORT || 8799);
+async function handleHomeScreen(req, res, pathname) {
+  if (!['admin', 'home'].includes(String(req.headers['remote-user'] || '').trim())) { sendJson(res, 403, { error: 'нет доступа' }); return; }
+  let body = '';
+  if (pathname !== '/api/homescreen') {
+    const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (req.method !== 'POST' || req.headers['x-home'] !== '1' || ct !== 'application/json') { sendJson(res, 403, { error: 'запрещено' }); return; }
+    let tv = '';
+    try { tv = JSON.parse(await readBody(req, 1024)).tv; } catch {}
+    if (tv !== 'kitchen' && tv !== 'bedroom') { sendJson(res, 400, { error: 'неизвестный телевизор' }); return; }
+    body = JSON.stringify({ tv });
+  } else if (req.method !== 'GET') { sendJson(res, 405, { error: 'только чтение' }); return; }
+  const fail = () => { if (!res.headersSent) sendJson(res, 502, { error: 'Служба трансляции не отвечает' }); };
+  const out = http.request({
+    host: '127.0.0.1', port: HOMESCREEN_PORT, method: body ? 'POST' : 'GET', path: body ? pathname.slice('/api/homescreen'.length) : '/state',
+    headers: body ? { 'x-home': '1', 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } : {},
+  }, (r) => {
+    res.writeHead(r.statusCode, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    r.pipe(res);
+  });
+  out.setTimeout(8000, () => out.destroy(new Error('timeout')));
+  out.on('error', fail);
+  out.end(body);
+}
+
 // Розетка сервера мощность не отдаёт, поэтому ватт здесь нет
 let cpuPrev = null;
 function serverStats() {
@@ -1380,6 +1405,11 @@ const server = http.createServer((req, res) => {
   }
   if (pathname === '/api/power/shutdown') {
     handlePowerShutdown(req, res);
+    return;
+  }
+  // Экран домашнего компьютера на телевизоре: служба redline-tvscreen на этом же хосте, только 127.0.0.1
+  if (pathname === '/api/homescreen' || pathname === '/api/homescreen/start' || pathname === '/api/homescreen/stop') {
+    handleHomeScreen(req, res, pathname);
     return;
   }
   if (pathname === '/api/tvscreen/start' || pathname === '/api/tvscreen/session' || pathname === '/api/tvscreen/stop') {
