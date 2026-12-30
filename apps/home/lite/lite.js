@@ -738,85 +738,142 @@
     }
   }
 
+  // Расположение по макету: климат и сценарии сверху, ниже устройства по комнатам; всё на один экран
+  function svg(d) {
+    return '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
+  }
+  var ICONS = {
+    humidifier: svg('<path d="M12 3s6 6.6 6 11a6 6 0 0 1-12 0c0-4.4 6-11 6-11z"/>'),
+    fan: svg('<circle cx="12" cy="12" r="2"/><path d="M12 10c-1-4 1-7 4-6s1 5-2.5 7M14 12c4-1 7 1 6 4s-5 1-7-2.5M12 14c1 4-1 7-4 6s-1-5 2.5-7M10 12c-4 1-7-1-6-4s5-1 7 2.5"/>'),
+    light: svg('<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 11c.8.7 1 1.4 1 2h5c0-.6.2-1.3 1-2A6 6 0 0 0 12 3z"/>'),
+    server: svg('<rect x="4" y="4" width="16" height="7" rx="1.5"/><rect x="4" y="13" width="16" height="7" rx="1.5"/><path d="M8 7.5h.01M8 16.5h.01"/>'),
+    coffee: svg('<path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10h1.5a2.5 2.5 0 0 1 0 5H16M8 3v3M12 3v3"/>'),
+    media_player: svg('<rect x="3" y="5" width="18" height="12" rx="1.5"/><path d="M8 21h8M12 17v4"/>'),
+    alarm: svg('<circle cx="12" cy="13" r="7"/><path d="M12 9.5V13l2.5 1.5M5 4L2.5 6.5M19 4l2.5 2.5"/>'),
+    switch: svg('<path d="M12 3v8M7 6a8 8 0 1 0 10 0"/>')
+  };
+  function isServer(dev) { return /server$/.test(dev.id) || dev.name === 'Сервер'; }
+  function icon(dev) {
+    if (isServer(dev)) return ICONS.server;
+    if (/кофе/i.test(dev.name)) return ICONS.coffee;
+    if (/будильник/i.test(dev.name)) return ICONS.alarm;
+    return ICONS[dev.domain] || ICONS.switch;
+  }
+  function hasSettings(dev, extras) {
+    if (dev.state === 'unavailable') return false;
+    var c = dev.controls || {};
+    for (var k in c) if (c.hasOwnProperty(k)) return true;
+    return !!dev.remote || extras.length > 0;
+  }
+
+  var sheetId = '';
+  var mainsById = {};
+  function fillSheet() {
+    var item = mainsById[sheetId];
+    if (!item || item[0].state === 'unavailable') { closeSheet(); return; }
+    var dev = item[0], extras = item[1];
+    var body = byId('sheetBody');
+    byId('sheetTitle').textContent = dev.name;
+    body.innerHTML = '';
+    body.appendChild(onOff('Питание', dev.on, function () { toggle(dev); }));
+    controls(body, dev);
+    for (var i = 0; i < extras.length; i++) {
+      (function (x) {
+        var label = String(x.name).slice(dev.name.length + 1) || x.name;
+        if (x.domain === 'select' && x.options) body.appendChild(choice(label, x.options, x.state, function (v) { set(x.id, 'option', v); }));
+        else if (x.domain === 'number' && x.controls) body.appendChild(stepper(label, { value: Number(x.state), step: x.controls.step || 1, min: x.controls.min, max: x.controls.max, unit: ' ' + (x.controls.unit || '') }, function (v) { set(x.id, 'value', v); }));
+        else if (x.state !== 'unavailable') body.appendChild(onOff(label, x.on, function () { send('/api/smart/toggle', { id: x.id }, 'Не ответил'); }));
+      })(extras[i]);
+    }
+  }
+  function openSheet(id) { sheetId = id; byId('sheet').hidden = false; fillSheet(); }
+  function closeSheet() { sheetId = ''; byId('sheet').hidden = true; }
+
+  var confirmDev = null;
+  function closeConfirm() { confirmDev = null; byId('confirm').hidden = true; }
+  function doToggle(dev) {
+    dev.on = !dev.on;
+    layoutSmart();
+    send('/api/smart/toggle', { id: dev.id }, 'Не ответил');
+  }
+  function toggle(dev) {
+    if (isServer(dev) && dev.on) { confirmDev = dev; byId('confirm').hidden = false; return; }
+    doToggle(dev);
+  }
+
   function deviceTile(dev, extras) {
     var off = dev.state === 'unavailable';
-    var tile = el('div', 'tile' + (dev.on ? ' is-on' : ''));
-    var top = button('tile__top', '', function () {
-      if (off || dev.domain === 'select' || dev.domain === 'number') return;
-      dev.on = !dev.on;
-      tile.className = 'tile' + (dev.on ? ' is-on' : '');
-      send('/api/smart/toggle', { id: dev.id }, 'Не ответил');
-    });
-    top.appendChild(el('span', 'tile__badge', off ? '—' : (dev.on ? 'Вкл' : 'Выкл')));
-    top.appendChild(el('span', 'tile__name', dev.name || dev.id));
-    top.appendChild(el('span', 'tile__state', (dev.place ? dev.place + ' · ' : '') +
-      (off ? (dev.tv ? 'выключен, включите пультом' : 'не в сети') : (dev.on ? 'включено' : 'выключено'))));
-    tile.appendChild(top);
-    if (!off) {
-      controls(tile, dev);
-      for (var i = 0; i < extras.length; i++) {
-        (function (x) {
-          var label = String(x.name).slice(dev.name.length + 1) || x.name;
-          if (x.domain === 'select' && x.options) tile.appendChild(choice(label, x.options, x.state, function (v) { set(x.id, 'option', v); }));
-          else if (x.domain === 'number' && x.controls) tile.appendChild(stepper(label, { value: Number(x.state), step: x.controls.step || 1, min: x.controls.min, max: x.controls.max, unit: ' ' + (x.controls.unit || '') }, function (v) { set(x.id, 'value', v); }));
-          else if (x.state !== 'unavailable') tile.appendChild(onOff(label, x.on, function () { send('/api/smart/toggle', { id: x.id }, 'Не ответил'); }));
-        })(extras[i]);
-      }
+    var tile = el('div', 'dtile' + (dev.on && !off ? ' is-on' : '') + (off ? ' is-off' : ''));
+    var top = el('div', 'dtile__top');
+    var pic = el('span', '');
+    pic.innerHTML = icon(dev);
+    top.appendChild(pic);
+    if (hasSettings(dev, extras)) {
+      top.appendChild(button('dtile__set', 'Настроить', function (e) { e.stopPropagation(); openSheet(dev.id); }));
     }
+    tile.appendChild(top);
+    var text = el('div', '');
+    var a = /а$/i.test(String(dev.name).split(' ')[0]) ? 'а' : '';
+    text.appendChild(el('b', '', dev.name || dev.id));
+    text.appendChild(el('small', '', off ? 'не в сети' : (dev.on ? 'включ' + (a ? 'ена' : 'ён') : 'выключен' + a)));
+    tile.appendChild(text);
+    tile.onclick = function () { if (!off) toggle(dev); };
     return tile;
   }
 
-  // Плитки раскладываются по колонкам высотой в экран, колонки листаются вбок
+  function climate(title, c) {
+    var box = el('div', 'sbox sbox--clim');
+    box.appendChild(el('h4', '', title));
+    function value(v, fmt, low, high, lowText, highText) {
+      var has = v !== null && v !== undefined && isFinite(Number(v));
+      var wrap = el('div', 'sval');
+      wrap.appendChild(el('b', '', has ? fmt(v) : '—'));
+      var bad = has && (Number(v) < low || Number(v) > high);
+      wrap.appendChild(el('span', 'tag' + (has ? (bad ? ' tag--warn' : ' tag--ok') : ''),
+        !has ? 'нет датчика' : Number(v) < low ? lowText : Number(v) > high ? highText : 'норма'));
+      box.appendChild(wrap);
+    }
+    value(c.temp, fmtRoomTemp, 20, 25, 'холодно', 'жарко');
+    value(c.hum, fmtRoomHum, 40, 60, 'сухо', 'влажно');
+    return box;
+  }
+
   function layoutSmart() {
-    var box = byId('smartCols');
+    var box = byId('smartBox');
     var data = smartData;
     if (!data || byId('panelSmart').className.indexOf('is-active') === -1) return;
-    var left = box.parentNode.scrollLeft;
+    var portrait = window.innerHeight > window.innerWidth;
     box.innerHTML = '';
-    var height = box.parentNode.clientHeight - 4;
-    var col = null;
-    function place(node) {
-      col.appendChild(node);
-      if (col.offsetHeight > height && col.childNodes.length > 2) {
-        col.removeChild(node);
-        col = el('div', 'col');
-        box.appendChild(col);
-        col.appendChild(el('div', 'section', ' '));
-        col.appendChild(node);
-      }
-    }
-    function section(title) {
-      col = el('div', 'col');
-      box.appendChild(col);
-      col.appendChild(el('div', 'section', title));
-    }
-    function scenarioTile(sc) {
-      var tile = el('div', 'tile');
-      var b = button('tile__top', '', function () { send('/api/smart/scenario', { id: sc.id }, 'Сценарий не запустился'); });
-      b.appendChild(el('span', 'tile__badge', 'Пуск'));
-      b.appendChild(el('span', 'tile__name', sc.name || 'Сценарий'));
-      tile.appendChild(b);
-      return tile;
-    }
-    // «Север» — не этот дом: отдельным разделом в конце. Часть сценариев скрыта только на этой странице.
-    var HIDDEN = { 'авария': 1, 'баланс влажности': 1, 'очистка': 1 };
-    var NORTH = { 'световой будильник': 1 };
     var i, j;
+
+    // «Север» — другой дом. Часть сценариев скрыта только на этой странице.
+    var HIDDEN = { 'авария': 1, 'баланс влажности': 1, 'очистка': 1 };
+    var top = el('div', 'stop');
+    var c = data.climate || {};
+    var room = climate('Комната', c), north = climate('Север', c.north || {});
+    if (portrait) { room.style.width = north.style.width = '0'; room.style.flex = north.style.flex = '1 1 0'; north.style.marginRight = '0'; }
+    top.appendChild(room);
+    top.appendChild(north);
+    var sc = el('div', 'sbox sbox--sc');
+    if (portrait) { sc.style.flex = 'none'; sc.style.width = '100%'; sc.style.marginRight = '0'; }
+    sc.appendChild(el('h4', '', 'Сценарии'));
+    var scRow = el('div', 'screen');
     var list = data.scenarios || [];
-    var homeSc = [], northSc = [];
     for (i = 0; i < list.length; i++) {
       var key = String(list[i].name || '').toLowerCase().replace(/ё/g, 'е');
       if (HIDDEN[key]) continue;
-      (NORTH[key] ? northSc : homeSc).push(list[i]);
+      (function (s, name) {
+        scRow.appendChild(button('pill', '▶ ' + name, function () { send('/api/smart/scenario', { id: s.id }, 'Сценарий не запустился'); }));
+      })(list[i], key === 'световой будильник' ? 'Будильник' : list[i].name || 'Сценарий');
     }
-    if (homeSc.length) {
-      section('Сценарии');
-      for (i = 0; i < homeSc.length; i++) place(scenarioTile(homeSc[i]));
-    }
+    sc.appendChild(scRow);
+    top.appendChild(sc);
+    box.appendChild(top);
+
     var devs = data.devices || [];
     var used = {};
     var rooms = {}, order = [];
-    var mains = [];
+    mainsById = {};
     for (i = 0; i < devs.length; i++) {
       if (used[devs[i].id]) continue;
       var extras = [];
@@ -824,26 +881,69 @@
         if (i !== j && devs[j].place === devs[i].place && String(devs[j].name).indexOf(devs[i].name + ' ') === 0 &&
             /^(switch|select|number)$/.test(devs[j].domain)) { extras.push(devs[j]); used[devs[j].id] = true; }
       }
-      mains.push([devs[i], extras]);
+      mainsById[devs[i].id] = [devs[i], extras];
     }
-    for (i = 0; i < mains.length; i++) {
-      if (used[mains[i][0].id]) continue;
-      var room = mains[i][0].place || (mains[i][0].tv ? 'Телевизоры' : 'Другое');
-      if (!rooms[room]) { rooms[room] = []; order.push(room); }
-      rooms[room].push(mains[i]);
+    for (i = 0; i < devs.length; i++) {
+      var d = devs[i];
+      if (used[d.id] || !mainsById[d.id]) continue;
+      // телевизоры в Яндексе без комнаты — берём из названия
+      var place = d.place || (/кухн/i.test(d.name) ? 'Кухня' : /спальн/i.test(d.name) ? 'Спальня' : 'Другое');
+      if (!rooms[place]) { rooms[place] = []; order.push(place); }
+      rooms[place].push(mainsById[d.id]);
     }
+    var RANK = { 'Комната': 0, 'Кухня': 1, 'Спальня': 2, 'Север': 9 };
     order.sort(function (a, b) {
-      function rank(r) { return r === 'Комната' ? 0 : r === 'Кухня' ? 1 : r === 'Север' ? 9 : 5; }
-      return rank(a) - rank(b) || (a < b ? -1 : 1);
+      var x = RANK[a] === undefined ? 5 : RANK[a], y = RANK[b] === undefined ? 5 : RANK[b];
+      return x - y || (a < b ? -1 : 1);
     });
-    if (northSc.length && !rooms['Север']) { rooms['Север'] = []; order.push('Север'); }
-    for (i = 0; i < order.length; i++) {
-      var name = order[i];
-      section(name === 'Север' ? 'Север (другой дом)' : 'Устройства · ' + name);
-      for (j = 0; j < rooms[name].length; j++) place(deviceTile(rooms[name][j][0], rooms[name][j][1]));
-      if (name === 'Север') for (j = 0; j < northSc.length; j++) place(scenarioTile(northSc[j]));
+    // порядок как на макете: увлажнитель, вентилятор, лампочка, сервер
+    function weight(item) { var d = item[0]; return isServer(d) ? 3 : d.domain === 'humidifier' ? 0 : d.domain === 'fan' ? 1 : d.domain === 'media_player' ? 4 : 2; }
+    for (var r in rooms) rooms[r].sort(function (a, b) { return weight(a) - weight(b); });
+    function group(name, items, grow, titled) {
+      var g = el('div', 'sroom');
+      g.style.flex = grow + ' ' + grow + ' 0';
+      if (titled) g.appendChild(el('h4', '', name));
+      var tiles = el('div', 'dtiles');
+      for (var n = 0; n < items.length; n++) tiles.appendChild(deviceTile(items[n][0], items[n][1]));
+      g.appendChild(tiles);
+      return g;
     }
-    box.parentNode.scrollLeft = left;
+    function line(groups) {
+      var r = el('div', 'srow');
+      for (var n = 0; n < groups.length; n++) r.appendChild(groups[n]);
+      box.appendChild(r);
+    }
+    if (!order.length) return;
+    if (!portrait) {
+      line([group(order[0], rooms[order[0]], rooms[order[0]].length, true)]);
+      var rest = [];
+      for (i = 1; i < order.length; i++) rest.push(group(order[i], rooms[order[i]], rooms[order[i]].length, true));
+      if (rest.length) line(rest);
+    } else {
+      var single = [];
+      var flush = function () { if (single.length) { line(single); single = []; } };
+      for (i = 0; i < order.length; i++) {
+        var items = rooms[order[i]];
+        if (items.length === 1) {
+          single.push(group(order[i], items, 1, true));
+          if (single.length === 2) flush();
+          continue;
+        }
+        flush();
+        var g = group(order[i], items.slice(0, 2), 1, true);
+        var rows = 1;
+        for (j = 2; j < items.length; j += 2) {
+          var more = group(order[i], items.slice(j, j + 2), 1, false).firstChild;
+          more.style.marginTop = '8px';
+          g.appendChild(more);
+          rows++;
+        }
+        line([g]);
+        box.lastChild.style.flex = rows + ' ' + rows + ' 0';
+      }
+      flush();
+    }
+    if (sheetId) fillSheet();
   }
 
   function loadSmart(keepNote) {
@@ -853,7 +953,7 @@
       renderRoom(data.configured ? data.climate : null);
       if (!data.configured) { note('Умный дом не настроен'); return; }
       smartData = data;
-      var sig = JSON.stringify([data.devices, data.scenarios]);
+      var sig = JSON.stringify([data.devices, data.scenarios, data.climate]);
       if (sig !== smartSig && Date.now() > smartBusyUntil) { smartSig = sig; layoutSmart(); }
       if (!keepNote) note('');
     }).catch(function () { note('Нет связи с умным домом'); });
@@ -869,6 +969,8 @@
       byId(TABS[k][1]).className = 'tab' + (k === name ? ' is-active' : '');
     }
     try { localStorage.setItem('home-tab', name); } catch (e) {}
+    closeSheet();
+    closeConfirm();
     // камера играет только на открытой вкладке: бережём память и батарею
     if (name === 'main') { layoutMain(); loadCameras(); }
     else { stopVideo(); videoStartedAt = 0; leavePc(); }
@@ -892,7 +994,7 @@
 
   function bindSwipe() {
     var ORDER = ['main', 'smart', 'mon'];
-    var x = 0, y = 0, dir = '', scroller = null, atStart = false, atEnd = false, skip = false;
+    var x = 0, y = 0, dir = '', scroller = null, skip = false;
     function inside(node, cls) {
       while (node && node !== document.body) {
         if (node.className && String(node.className).indexOf(cls) !== -1) return node;
@@ -903,25 +1005,21 @@
     document.addEventListener('touchstart', function (e) {
       var t = e.touches[0];
       x = t.clientX; y = t.clientY; dir = '';
-      skip = !byId('menu').hidden || e.touches.length > 1 || /^(SELECT|INPUT|VIDEO)$/.test(e.target.tagName);
-      scroller = inside(e.target, 'smart-scroll');
-      if (scroller) {
-        atStart = scroller.scrollLeft <= 2;
-        atEnd = scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 2;
-      }
+      skip = !byId('menu').hidden || !byId('sheet').hidden || !byId('confirm').hidden || e.touches.length > 1 || /^(SELECT|INPUT|VIDEO)$/.test(e.target.tagName);
+      scroller = inside(e.target, 'sheet');
+      if (scroller && scroller.scrollHeight <= scroller.clientHeight) scroller = null;
     });
     document.addEventListener('touchmove', function (e) {
       var t = e.touches[0];
       var dx = t.clientX - x, dy = t.clientY - y;
       if (!dir) dir = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
-      // страница не тянется вверх-вниз; вбок можно листать только список умного дома
-      if (dir === 'y' || !scroller) e.preventDefault();
+      // страница не тянется вверх-вниз; листается только длинная панель настроек
+      if (!(scroller && dir === 'y')) e.preventDefault();
     }, { passive: false });
     document.addEventListener('touchend', function (e) {
       var t = e.changedTouches[0];
       var dx = t.clientX - x, dy = t.clientY - y;
       if (skip || Math.abs(dx) < 90 || Math.abs(dx) < Math.abs(dy) * 2) return;
-      if (scroller && (dx > 0 ? !atStart : !atEnd)) return;
       var now = 0;
       for (var i = 0; i < ORDER.length; i++) if (byId(TABS[ORDER[i]][0]).className.indexOf('is-active') !== -1) now = i;
       var next = now + (dx < 0 ? 1 : -1);
@@ -931,6 +1029,10 @@
 
   function init() {
     bindSwipe();
+    byId('sheetClose').onclick = closeSheet;
+    byId('sheet').onclick = function (e) { if (e.target === byId('sheet')) closeSheet(); };
+    byId('confirmNo').onclick = closeConfirm;
+    byId('confirmYes').onclick = function () { var dev = confirmDev; closeConfirm(); if (dev) doToggle(dev); };
     bindMenu();
     var theme = 'dark', panel = 'main';
     try { theme = localStorage.getItem('theme') || 'dark'; panel = localStorage.getItem('home-tab') || 'main'; } catch (e) {}
@@ -958,14 +1060,6 @@
       var v = byId('cameraVideo');
       if (v.videoWidth && v.videoHeight) { camRatio = v.videoHeight / v.videoWidth; layoutMain(); }
     });
-    byId('smartRefresh').onclick = function () {
-      note('Обновляю список…');
-      postJson('/api/smart/refresh', {}).then(function (r) {
-        if (!r.ok) throw new Error('bad');
-        smartSig = '';
-        setTimeout(loadSmart, 2000);
-      }).catch(function () { note('Не удалось обновить'); });
-    };
     bindCameraControls();
     updateClock();
     loadWeather();

@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-title" content="Home">
   <title>Redline Home</title>
   <link rel="apple-touch-icon" href="/auth/lite/icon.png">
-  <link rel="stylesheet" href="/lite/lite.css?v=9">
+  <link rel="stylesheet" href="/lite/lite.css?v=10">
 </head>
 <body>
   <header class="top">
@@ -131,12 +131,23 @@
   </div>
 
   <div class="panel" id="panelSmart">
-    <div class="smart-bar">
-      <button type="button" class="pill" id="smartRefresh">Обновить</button>
-      <span class="smart-bar__note" id="smartNote"></span>
-    </div>
-    <div class="smart-scroll"><div id="smartCols"></div></div>
+    <div class="smart" id="smartBox"></div>
+    <div class="smart__note" id="smartNote"></div>
   </div>
-  <script src="/lite/lite.js?v=9"></script>
+
+  <div class="shade" id="sheet" hidden>
+    <div class="sheet">
+      <div class="sheet__head"><h2 class="card__title" id="sheetTitle"></h2><button type="button" class="pill" id="sheetClose">Закрыть ✕</button></div>
+      <div id="sheetBody"></div>
+    </div>
+  </div>
+  <div class="shade" id="confirm" hidden>
+    <div class="ask">
+      <h2 class="card__title">Выключить сервер?</h2>
+      <p>Эта страница и камера дома могут перестать работать, пока сервер не включат снова.</p>
+      <div class="ask__row"><button type="button" class="pill" id="confirmNo">Отмена</button><button type="button" class="pill is-on" id="confirmYes">Выключить</button></div>
+    </div>
+  </div>
+  <script src="/lite/lite.js?v=10"></script>
 </body>
 </html>
