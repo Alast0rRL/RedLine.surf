@@ -465,14 +465,83 @@ async function handleTvScreen(req, res, pathname) {
   }
 }
 
+const AUTH_URL = (process.env.AUTH_URL || 'http://127.0.0.1:9093').replace(/\/+$/, '');
+const PC_VIEW_MS = 5 * 60 * 1000;
+// Одноразовое подтверждение Redline ID (число на телефоне владельца), то же, что у звонка домой
+async function consumeStepup(req, id) {
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(id)) return false;
+  try {
+    const r = await fetch(AUTH_URL + '/auth/api/stepup/consume', {
+      method: 'POST',
+      headers: { Cookie: req.headers.cookie || '', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id }),
+      redirect: 'manual',
+      signal: AbortSignal.timeout(5000),
+    });
+    return r.status === 200 && (await r.json()).ok === true;
+  } catch {
+    return false;
+  }
+}
+
+// Виджет RedHead на старом iPad: семье — только добавить воду и еду и видеть итог за сегодня
+async function redheadQuick(req, res, pathname) {
+  const user = String(req.headers['remote-user'] || '').trim();
+  if (user !== 'admin' && user !== 'home') { sendJson(res, 403, { error: 'нет доступа' }); return; }
+  const kind = pathname.slice('/api/redhead/quick'.length);
+  if (req.method !== (kind ? 'POST' : 'GET')) { res.writeHead(405); res.end(); return; }
+  let body;
+  if (kind) {
+    const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (req.headers['x-home'] !== '1' || ct !== 'application/json') { sendJson(res, 403, { error: 'запрещено' }); return; }
+    let parsed;
+    try { parsed = JSON.parse(await readBody(req, 2048)); } catch { sendJson(res, 400, { error: 'неверный запрос' }); return; }
+    if (kind === '/water') {
+      const ml = parsed && parsed.ml;
+      if (ml !== 250 && ml !== 500) { sendJson(res, 400, { error: 'ml: 250 или 500' }); return; }
+      body = JSON.stringify({ ml });
+    } else {
+      const t = String((parsed && parsed.text) || '').replace(/\s+/g, ' ').trim();
+      if (t.length < 2 || t.length > 80) { sendJson(res, 400, { error: 'от 2 до 80 букв' }); return; }
+      body = JSON.stringify({ text: 'съел ' + t.replace(/^(съел|съела)\s+/i, '') });
+    }
+  }
+  try {
+    const r = await fetch(REDHEAD_URL + '/api/v1/redline/' + (kind === '/water' ? 'water' : kind ? 'message' : 'dashboard'), {
+      method: kind ? 'POST' : 'GET',
+      headers: { [REDHEAD_USER_HEADER]: OWNER_USER, ...(kind ? { 'Content-Type': 'application/json' } : {}) },
+      body,
+      signal: AbortSignal.timeout(kind === '/food' ? 30000 : 8000),
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const d = await r.json();
+    // Наружу отдаём только цифры за сегодня: ни ленту, ни ответы RedHead
+    if (kind === '/food') { sendJson(res, 200, { ok: true }); return; }
+    const water = { ml: Number(d.water?.ml) || 0, goal: Number(d.water?.goal_ml) || 0 };
+    if (kind) { sendJson(res, 200, { water }); return; }
+    sendJson(res, 200, { water, food: { kcal: Number(d.food?.kcal) || 0, goal: Number(d.food?.kcal_goal) || 0 } });
+  } catch {
+    sendJson(res, 502, { error: 'RedHead не отвечает' });
+  }
+}
+
 async function handleCamera(req, res, pathname) {
   // Веб-камера домашнего ПК (та, что для видеозвонков): только владелец, MJPEG через redline-pc-cam (127.0.0.1:8791)
   if (pathname === '/api/camera/pc/stream.mjpg' || pathname === '/api/camera/pc/status') {
-    if (String(req.headers['remote-user'] || '').trim() !== 'admin') { sendJson(res, 403, { error: 'только для владельца' }); return; }
+    const who = String(req.headers['remote-user'] || '').trim();
+    // Семейному аккаунту (старый iPad) — только сам поток и только после подтверждения на телефоне, каждый раз
+    const family = who === 'home' && pathname.endsWith('stream.mjpg');
+    if (who !== 'admin' && !family) { sendJson(res, 403, { error: 'только для владельца' }); return; }
+    if (family) {
+      const id = new URL(req.url, 'http://x').searchParams.get('stepup') || '';
+      if (!await consumeStepup(req, id)) { sendJson(res, 403, { error: 'нужно подтверждение на телефоне' }); return; }
+      console.log('pc-cam: view by', who);
+    }
     const up = http.get({ host: '127.0.0.1', port: PC_CAM_PORT, path: pathname.endsWith('status') ? '/status' : '/stream.mjpg' }, (r) => {
       if (r.statusCode !== 200) { r.resume(); sendJson(res, r.statusCode === 409 ? 409 : 502, { error: r.statusCode === 409 ? 'камера занята звонком' : 'камера ПК недоступна' }); return; }
       res.writeHead(200, { 'Content-Type': r.headers['content-type'] || 'text/plain', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
       r.pipe(res);
+      if (family) { const t = setTimeout(() => res.end(), PC_VIEW_MS); res.on('close', () => clearTimeout(t)); }
     });
     up.on('error', () => { if (!res.headersSent) sendJson(res, 502, { error: 'камера ПК недоступна' }); else res.end(); });
     res.on('close', () => up.destroy());
@@ -1162,6 +1231,10 @@ const server = http.createServer((req, res) => {
   if (req.method === 'GET' && (pathname === '/lite/' || ((pathname === '/' || pathname === '/index.html') && isOldIos(req.headers['user-agent'])))) {
     serveFile(res, STATIC_DIR, 'lite/index.html'); return;
   }
+  if (pathname === '/api/redhead/quick' || pathname === '/api/redhead/quick/water' || pathname === '/api/redhead/quick/food') {
+    redheadQuick(req, res, pathname);
+    return;
+  }
   if (pathname === '/api/redhead/dashboard' || pathname === '/api/redhead/water' || pathname === '/api/redhead/food' || pathname === '/api/redhead/action') {
     proxyRedhead(req, res, pathname);
     return;
@@ -1197,7 +1270,8 @@ const server = http.createServer((req, res) => {
   if (pathname === '/api/monitor/summary') {
     if (!String(req.headers['remote-user'] || '').trim()) { sendJson(res, 401, { error: 'нет входа' }); return; }
     const { fornex, relay, vpn, sites } = buildMonitor().summary;
-    sendJson(res, 200, { fornex: { ok: fornex.ok, ms: fornex.ms }, relay: { ok: relay.ok, ms: relay.ms }, vpn, sites });
+    const node = (n) => ({ ok: n.ok, ms: n.ms, cpu: n.stats?.cpu ?? null, mem: n.stats?.mem ?? null, disk: n.stats?.disk ?? null, uptime: n.stats?.uptime ?? null });
+    sendJson(res, 200, { fornex: node(fornex), relay: node(relay), vpn, sites });
     return;
   }
   if (pathname === '/api/monitor') {

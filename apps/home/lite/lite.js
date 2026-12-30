@@ -353,11 +353,14 @@
       opt.textContent = cameraLabel(cameras[j], j);
       sel.appendChild(opt);
     }
-    if (wrap) wrap.style.display = cameras.length > 1 ? '' : 'none';
+    var home = document.createElement('option');
+    home.value = 'pc';
+    home.textContent = 'Камера дома';
+    sel.appendChild(home);
   }
 
   function loadCameras() {
-    if (cameraBusy) return;
+    if (cameraBusy || byId('cameraSelect').value === 'pc') return;
     cameraBusy = true;
     getJson('/api/camera').then(function (r) {
       if (r.status === 401) { goAuth(); return; }
@@ -366,8 +369,6 @@
       if (r.status === 503 || data.error === 'not logged in') {
         stopVideo();
         setCameraStatus('Камера не подключена', true);
-        var title = byId('cameraTitle');
-        if (title) title.textContent = 'Камера';
         return;
       }
       if (!r.ok || !data.cameras || !data.cameras.length) {
@@ -375,18 +376,124 @@
         return;
       }
       var cameras = data.cameras;
-      if (byId('panelMain').className.indexOf('is-active') === -1) return;
+      if (byId('panelMain').className.indexOf('is-active') === -1 || byId('cameraSelect').value === 'pc') return;
       fillCameraSelect(cameras);
       var cam = selectedCamera(cameras);
       if (!cam) return;
       var sel = byId('cameraSelect');
       if (sel && sel.value !== String(cam.id)) sel.value = String(cam.id);
-      var titleEl = byId('cameraTitle');
-      if (titleEl) titleEl.textContent = 'Камера · ' + cameraLabel(cam, 0);
       startCameraVideo(String(cam.id));
     }).catch(function () {
       if (!videoOk) setCameraStatus('Нет связи с сервером', true);
     }).then(function () { cameraBusy = false; });
+  }
+
+  // ----- Камера дома: каждый просмотр подтверждается числом на телефоне -----
+  var pcTry = 0;
+  var pcTimer = null;
+  function stopPc(text) {
+    pcTry++;
+    clearTimeout(pcTimer);
+    var img = byId('pcImage');
+    img.onerror = null;
+    img.hidden = true;
+    img.removeAttribute('src');
+    byId('pcNumber').textContent = '';
+    byId('pcText').textContent = text || '';
+    byId('pcRetry').hidden = !text;
+    byId('pcGate').hidden = !text;
+  }
+  function startPc() {
+    stopVideo();
+    stopPc('');
+    var mine = pcTry;
+    function say(text, again) {
+      byId('pcText').textContent = text;
+      byId('pcRetry').hidden = !again;
+      byId('pcGate').hidden = false;
+      byId('cameraStatus').textContent = '';
+      byId('cameraMsg').textContent = '';
+    }
+    say('Отправляю запрос на телефон…');
+    postJson('/auth/api/stepup/start', { purpose: 'camera' }).then(function (r) {
+      if (mine !== pcTry) return;
+      if (!r.ok || !r.data || !r.data.id) throw new Error('start');
+      var id = r.data.id, left = 60;
+      say('Нажмите это число в Redline или RedHead на телефоне');
+      byId('pcNumber').textContent = r.data.number;
+      function poll() {
+        if (mine !== pcTry) return;
+        getJson('/auth/api/stepup/status?id=' + encodeURIComponent(id)).then(function (s) {
+          if (mine !== pcTry) return;
+          var state = s.data && s.data.status;
+          if (state === 'approved') { show(id, mine); return; }
+          if (state !== 'waiting' || !left--) { byId('pcNumber').textContent = ''; say('Не подтверждено', true); return; }
+          pcTimer = setTimeout(poll, 2000);
+        }).catch(function () { if (mine === pcTry) pcTimer = setTimeout(poll, 3000); });
+      }
+      poll();
+    }).catch(function () { if (mine === pcTry) say('Не удалось отправить запрос', true); });
+  }
+  function show(id, mine) {
+    var img = byId('pcImage');
+    byId('pcGate').hidden = true;
+    img.onerror = function () { if (mine === pcTry) stopPc('Камера дома сейчас занята или выключена'); };
+    img.hidden = false;
+    img.src = '/api/camera/pc/stream.mjpg?stepup=' + encodeURIComponent(id);
+    pcTimer = setTimeout(function () { if (mine === pcTry) stopPc('Просмотр 5 минут закончился'); }, 5 * 60 * 1000);
+  }
+
+  // ----- RedHead: только вода и еда -----
+  function rhShow(d) {
+    if (d.water) byId('rhWater').textContent = d.water.ml + ' / ' + d.water.goal;
+    if (d.food) byId('rhFood').textContent = d.food.kcal + ' ккал';
+  }
+  function loadRh() {
+    getJson('/api/redhead/quick').then(function (r) {
+      if (r.status === 403) { byId('cardRh').style.display = 'none'; return; }
+      if (!r.ok || !r.data) throw new Error('bad');
+      rhShow(r.data);
+    }).catch(function () { byId('rhNote').textContent = 'не отвечает'; });
+  }
+  function rhSend(url, body, done) {
+    byId('rhNote').textContent = 'Отправляю…';
+    postJson(url, body).then(function (r) {
+      if (!r.ok || !r.data) throw new Error('bad');
+      byId('rhNote').textContent = 'Записано';
+      rhShow(r.data);
+      if (done) done();
+      setTimeout(function () { byId('rhNote').textContent = ''; loadRh(); }, 3000);
+    }).catch(function () { byId('rhNote').textContent = 'Не записалось'; });
+  }
+
+  // ----- Расстановка «Главной» -----
+  var camRatio = 0.75;
+  function box(id, x, y, w, h) {
+    var s = byId(id).style;
+    s.left = x + 'px'; s.top = y + 'px'; s.width = w + 'px'; s.height = h + 'px';
+  }
+  function layoutMain() {
+    var p = byId('panelMain');
+    if (p.className.indexOf('is-active') === -1) return;
+    var W = p.clientWidth, H = p.clientHeight, g = 12;
+    if (W > H) {
+      var cw = Math.round(W * 0.6), ch = Math.min(Math.round(cw * camRatio), H - g * 3 - 120);
+      var rx = cw + g * 2, rw = W - rx - g;
+      box('cardCamera', g, g, cw, ch);
+      box('cardRh', g, ch + g * 2, cw, H - ch - g * 3);
+      var wh = 190, rh = 116;
+      box('cardWeather', rx, g, rw, wh);
+      box('cardRoom', rx, wh + g * 2, rw, rh);
+      box('cardMon', rx, wh + rh + g * 3, rw, H - wh - rh - g * 4);
+    } else {
+      var w = W - g * 2, h = Math.min(Math.round(w * camRatio), H - g * 4 - 340);
+      var half = Math.floor((w - g) / 2), y = h + g * 2, h1 = Math.round((H - y - g * 2) * 0.55), h2 = H - y - h1 - g * 2;
+      box('cardCamera', g, g, w, h);
+      box('cardWeather', g, y, half, h1);
+      box('cardMon', g * 2 + half, y, half, h1);
+      box('cardRoom', g, y + h1 + g, half, h2);
+      box('cardRh', g * 2 + half, y + h1 + g, half, h2);
+    }
   }
 
   // ----- Мониторинг: только состояние -----
@@ -405,6 +512,20 @@
         monRow('VPN', d.vpn.ok, Number(d.vpn.up) + ' из ' + Number(d.vpn.total)) +
         monRow('Сайты', d.sites.up === d.sites.total, Number(d.sites.up) + ' из ' + Number(d.sites.total));
       byId('monNote').textContent = '';
+      function big(name, ok, state, lines) {
+        return '<div class="mbox' + (ok ? '' : ' is-bad') + '" style="' + big.pos.shift() + '"><div class="mbox__in"><h2 class="card__title">' + name +
+          '</h2><div class="mbox__state">' + state + '</div>' + lines.map(function (l) { return '<div class="mbox__line">' + l + '</div>'; }).join('') + '</div></div>';
+      }
+      big.pos = ['left:0;top:0', 'left:50%;top:0', 'left:0;top:50%', 'left:50%;top:50%'];
+      function node(name, n) {
+        var lines = ['Отклик: ' + ping(n)];
+        if (n.cpu !== null && n.cpu !== undefined) lines.push('Процессор: ' + Number(n.cpu) + '%', 'Память: ' + Math.round(n.mem) + '%', 'Диск: ' + Math.round(n.disk) + '%');
+        if (n.uptime) lines.push('Без перезагрузки: ' + Math.floor(n.uptime / 86400) + ' дн.');
+        return big(name, n.ok, n.ok ? 'Работает' : 'Нет связи', lines);
+      }
+      byId('monBig').innerHTML = node('Fornex', d.fornex) + node('RU relay', d.relay) +
+        big('VPN', d.vpn.ok, Number(d.vpn.up) + ' из ' + Number(d.vpn.total), ['подключения работают']) +
+        big('Сайты', d.sites.up === d.sites.total, Number(d.sites.up) + ' из ' + Number(d.sites.total), ['сайтов отвечают']);
     }).catch(function () { byId('monNote').textContent = 'не обновилось'; });
   }
 
@@ -604,22 +725,33 @@
 
   // ----- Вкладки, тема, запуск -----
   function onMain() { return byId('panelMain').className.indexOf('is-active') !== -1; }
+  var TABS = { main: ['panelMain', 'tabMain'], smart: ['panelSmart', 'tabSmart'], mon: ['panelMon', 'tabMon'] };
   function showPanel(name) {
-    var names = ['main', 'smart'];
-    for (var i = 0; i < names.length; i++) {
-      var on = names[i] === name;
-      byId(names[i] === 'main' ? 'panelMain' : 'panelSmart').className = 'panel' + (on ? ' is-active' : '');
-      byId(names[i] === 'main' ? 'tabMain' : 'tabSmart').className = 'tab' + (on ? ' is-active' : '');
+    if (!TABS[name]) name = 'main';
+    for (var k in TABS) {
+      byId(TABS[k][0]).className = 'panel' + (k === name ? ' is-active' : '');
+      byId(TABS[k][1]).className = 'tab' + (k === name ? ' is-active' : '');
     }
     try { localStorage.setItem('home-tab', name); } catch (e) {}
     // камера играет только на открытой вкладке: бережём память и батарею
-    if (onMain()) { loadCameras(); } else { stopVideo(); videoStartedAt = 0; }
+    if (name === 'main') { layoutMain(); loadCameras(); }
+    else { stopVideo(); videoStartedAt = 0; leavePc(); }
     if (name === 'smart') { layoutSmart(); loadSmart(); }
+    if (name === 'mon') loadMonitor();
+  }
+  function leavePc() {
+    if (byId('cameraSelect').value !== 'pc') return;
+    stopPc('');
+    byId('cameraSelect').selectedIndex = 0;
+    byId('archiveSelect').style.display = '';
+    byId('cameraFull').style.display = '';
+    byId('cameraSound').style.display = '';
+    cameraListSig = '';
+    byId('cameraSelect').innerHTML = '';
   }
 
   function setTheme(theme) {
     document.documentElement.setAttribute('data-theme', theme);
-    byId('themeBtn').textContent = theme === 'dark' ? '☀' : '☾';
   }
 
   function init() {
@@ -633,6 +765,21 @@
     };
     byId('tabMain').onclick = function () { showPanel('main'); };
     byId('tabSmart').onclick = function () { showPanel('smart'); };
+    byId('tabMon').onclick = function () { showPanel('mon'); };
+    byId('pcRetry').onclick = startPc;
+    byId('rhW250').onclick = function () { rhSend('/api/redhead/quick/water', { ml: 250 }); };
+    byId('rhW500').onclick = function () { rhSend('/api/redhead/quick/water', { ml: 500 }); };
+    byId('rhForm').onsubmit = function () {
+      var input = byId('rhInput'), text = input.value.replace(/^\s+|\s+$/g, '');
+      if (text.length > 1) rhSend('/api/redhead/quick/food', { text: text }, function () { input.value = ''; });
+      input.blur();
+      return false;
+    };
+    byId('rhInput').onblur = function () { window.scrollTo(0, 0); };
+    byId('cameraVideo').addEventListener('loadedmetadata', function () {
+      var v = byId('cameraVideo');
+      if (v.videoWidth && v.videoHeight) { camRatio = v.videoHeight / v.videoWidth; layoutMain(); }
+    });
     byId('smartRefresh').onclick = function () {
       note('Обновляю список…');
       postJson('/api/smart/refresh', {}).then(function (r) {
@@ -646,17 +793,19 @@
     loadWeather();
     loadMonitor();
     loadSmart();
-    showPanel(panel === 'smart' ? 'smart' : 'main');
+    loadRh();
+    showPanel(panel);
 
     setInterval(updateClock, 10000);
     setInterval(loadWeather, 15 * 60 * 1000);
     setInterval(function () { if (!document.hidden) loadSmart(); }, 60000);
-    setInterval(function () { if (!document.hidden && onMain()) loadMonitor(); }, 120000);
+    setInterval(function () { if (!document.hidden && !byId('panelSmart').className.match('is-active')) loadMonitor(); }, 120000);
+    setInterval(function () { if (!document.hidden && onMain()) loadRh(); }, 300000);
     setInterval(function () { if (!videoOk && !document.hidden && onMain()) loadCameras(); }, 10000);
-    window.addEventListener('resize', layoutSmart);
+    window.addEventListener('resize', function () { layoutMain(); layoutSmart(); });
     document.addEventListener('visibilitychange', function () {
       var v = byId('cameraVideo');
-      if (document.hidden) { v.pause(); return; }
+      if (document.hidden) { v.pause(); leavePc(); return; }
       if (videoOk && !archiveFrom) { videoOk = false; videoWantedId = ''; }
       if (onMain()) loadCameras();
       loadSmart();
@@ -669,6 +818,12 @@
     var video = byId('cameraVideo');
     function restart() { stopVideo(); cameraBusy = false; loadCameras(); }
     sel.onchange = function () {
+      var pc = sel.value === 'pc';
+      arc.style.display = pc ? 'none' : '';
+      byId('cameraFull').style.display = pc ? 'none' : '';
+      byId('cameraSound').style.display = pc ? 'none' : '';
+      if (pc) { startPc(); return; }
+      stopPc('');
       try { localStorage.setItem('rl.home.camera', sel.value); } catch (e) {}
       restart();
     };

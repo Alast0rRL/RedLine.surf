@@ -18,10 +18,13 @@ h2 { margin: 0; }
 .top { position: absolute; top: 0; left: 0; right: 0; height: 68px; border-bottom: 1px solid var(--border); }
 .brand { position: absolute; left: 16px; top: 20px; font: 900 22px/28px Montserrat, "Helvetica Neue", Arial, sans-serif; color: var(--red); }
 .brand span { color: var(--text); }
-.tabs { position: absolute; left: 50%; top: 12px; width: 300px; margin-left: -150px; padding: 3px; border: 1px solid var(--card-border); border-radius: 24px; white-space: nowrap; font-size: 0; }
-.tab { width: 146px; height: 38px; border: 0; border-radius: 20px; background: transparent; color: var(--muted); font-size: 15px; font-weight: 700; }
+.tabs { position: absolute; left: 50%; top: 12px; width: 422px; margin-left: -211px; padding: 3px; border: 1px solid var(--card-border); border-radius: 24px; white-space: nowrap; font-size: 0; }
+.tab { width: 138px; height: 38px; border: 0; border-radius: 20px; background: transparent; color: var(--muted); font-size: 15px; font-weight: 700; }
 .tab.is-active { background: var(--red); color: #fff; }
-.theme { position: absolute; right: 16px; top: 13px; width: 42px; height: 42px; border: 1px solid var(--card-border); border-radius: 12px; background: var(--surface); font-size: 20px; }
+.theme { position: absolute; right: 16px; top: 13px; width: 42px; height: 42px; padding: 0; border: 1px solid var(--card-border); border-radius: 12px; background: var(--surface); }
+.theme svg { position: absolute; left: 9px; top: 9px; }
+.theme .i-moon, [data-theme="dark"] .theme .i-sun { display: block; }
+.theme .i-sun, [data-theme="dark"] .theme .i-moon { display: none; }
 .clock { position: absolute; right: 70px; top: 14px; text-align: right; }
 .clock__time { font: 700 22px/22px Montserrat, Arial, sans-serif; }
 .clock__date { color: var(--muted); font-size: 11px; margin-top: 3px; }
@@ -31,18 +34,20 @@ h2 { margin: 0; }
 .card { position: absolute; overflow: hidden; padding: 14px; border: 1px solid var(--card-border); border-radius: 16px; background: var(--surface); }
 .card__title { font: 700 17px/24px Montserrat, Arial, sans-serif; }
 .card__note { position: absolute; right: 14px; top: 16px; font-size: 12px; color: var(--muted); }
-.card--camera { left: 12px; top: 12px; bottom: 12px; width: 61%; }
-.card--weather { right: 12px; left: 61%; margin-left: 24px; top: 12px; height: 196px; }
-.card--room { right: 12px; left: 61%; margin-left: 24px; top: 220px; height: 120px; }
-.card--mon { right: 12px; left: 61%; margin-left: 24px; top: 352px; bottom: 12px; }
+/* места карточек на «Главной» считает lite.js (layoutMain): камера — по форме кадра, без чёрных полос */
+.card--camera { padding: 0; background: #000; }
 
-.card__head { position: relative; height: 40px; }
-.card__tools { position: absolute; right: 0; top: -2px; white-space: nowrap; }
 .select { height: 36px; margin-left: 6px; padding: 0 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--fill); font-size: 14px; -webkit-appearance: none; }
-.camera__frame { position: absolute; left: 14px; right: 14px; top: 58px; bottom: 14px; background: #000; border-radius: 12px; overflow: hidden; }
+.camera__frame { position: absolute; left: 0; right: 0; top: 0; bottom: 0; background: #000; }
+.camera__pick { position: absolute; right: 8px; top: 8px; z-index: 3; white-space: nowrap; }
+.camera__pick .select { background: rgba(0,0,0,0.65); border-color: rgba(255,255,255,0.3); color: #fff; }
+.camera__pc { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; }
+.camera__gate { position: absolute; left: 0; right: 0; top: 0; bottom: 0; padding-top: 22%; text-align: center; background: #000; color: #d1d5db; z-index: 2; }
+.camera__gate-num { font: 900 72px/96px Montserrat, Arial, sans-serif; color: #fff; }
+[hidden] { display: none !important; }
 .camera__video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
 .camera__msg { position: absolute; left: 0; right: 0; top: 50%; margin-top: -12px; text-align: center; color: #d1d5db; }
-.camera__status { position: absolute; left: 10px; top: 10px; padding: 3px 10px; border-radius: 10px; background: rgba(0,0,0,0.6); color: #f3f4f6; font-size: 12px; }
+.camera__status { position: absolute; left: 10px; bottom: 14px; padding: 3px 10px; border-radius: 10px; background: rgba(0,0,0,0.6); color: #f3f4f6; font-size: 12px; }
 .camera__status:empty { display: none; }
 .camera__tools { position: absolute; right: 10px; bottom: 10px; white-space: nowrap; }
 .camera__tool { height: 40px; margin-left: 8px; padding: 0 14px; border: 1px solid rgba(255,255,255,0.3); border-radius: 20px; background: rgba(0,0,0,0.6); color: #fff; font-size: 14px; }
@@ -62,13 +67,27 @@ h2 { margin: 0; }
 .room__value { font: 700 30px/36px Montserrat, Arial, sans-serif; }
 .room__label { color: var(--muted); }
 .mon { margin-top: 8px; }
-.mon__row { position: relative; padding: 6px 0 6px 18px; border-bottom: 1px solid var(--border); }
+.mon__row { position: relative; padding: 5px 0 5px 18px; border-bottom: 1px solid var(--border); }
 .mon__row:last-child { border-bottom: 0; }
-.mon__dot { position: absolute; left: 0; top: 11px; width: 9px; height: 9px; border-radius: 5px; background: #22c55e; }
+.mon__dot { position: absolute; left: 0; top: 10px; width: 9px; height: 9px; border-radius: 5px; background: #22c55e; }
 .mon__row.is-bad .mon__dot { background: #ef4444; }
-.mon__val { position: absolute; right: 0; top: 6px; color: var(--muted); }
+.mon__val { position: absolute; right: 0; top: 5px; color: var(--muted); }
 .mon__row.is-bad .mon__val { color: #ef4444; }
 
+.rh__line { position: relative; height: 40px; margin-top: 8px; }
+.rh__num { position: absolute; left: 0; top: 8px; color: var(--muted); font-size: 13px; white-space: nowrap; }
+.rh__num b { color: var(--text); font-size: 15px; }
+.rh__btns { position: absolute; right: 0; top: 0; }
+.rh__btns .pill { margin-left: 8px; }
+.rh__field { position: absolute; right: 0; top: 0; left: 150px; }
+.rh__input { position: absolute; left: 0; right: 60px; width: 75%; height: 36px; padding: 0 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--fill); color: var(--text); font: 15px Arial, sans-serif; -webkit-appearance: none; }
+.rh__field .pill { position: absolute; right: 0; top: 0; width: 48px; min-width: 48px; font-size: 20px; }
+#monBig { position: absolute; left: 6px; right: 6px; top: 6px; bottom: 6px; }
+.mbox { position: absolute; width: 50%; height: 50%; padding: 6px; }
+.mbox__in { height: 100%; overflow: hidden; padding: 16px; border: 1px solid var(--card-border); border-radius: 16px; background: var(--surface); }
+.mbox__state { font: 700 34px/44px Montserrat, Arial, sans-serif; margin: 10px 0 8px; color: #22c55e; }
+.mbox.is-bad .mbox__state { color: #ef4444; }
+.mbox__line { color: var(--muted); padding: 3px 0; }
 .smart-bar { position: absolute; left: 12px; right: 12px; top: 8px; height: 36px; line-height: 36px; }
 .smart-bar__note { margin-left: 12px; color: var(--muted); font-size: 13px; }
 .smart-scroll { position: absolute; left: 0; right: 0; top: 52px; bottom: 8px; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; }
@@ -93,13 +112,10 @@ h2 { margin: 0; }
 .remote .pill { margin: 0 4px 6px 0; min-width: 48px; padding: 0 10px; }
 
 @media (orientation: portrait) {
-  .tabs { left: 224px; margin-left: 0; width: 260px; }
-  .tab { width: 126px; }
+  .brand { font-size: 18px; }
+  .tabs { left: 178px; margin-left: 0; width: 368px; }
+  .tab { width: 120px; font-size: 14px; }
   .clock__date { display: none; }
   .clock { top: 22px; }
-  .card--camera { left: 12px; right: 12px; top: 12px; bottom: auto; width: auto; height: 52%; }
-  .card--weather, .card--room, .card--mon { margin-left: 0; top: 52%; margin-top: 24px; }
-  .card--weather { left: 12px; right: 50%; margin-right: 6px; height: auto; bottom: 150px; }
-  .card--mon { left: 50%; margin-left: 6px; right: 12px; bottom: 150px; }
-  .card--room { left: 12px; right: 12px; top: auto; bottom: 12px; height: 126px; margin-top: 0; }
+  .rh__field { left: 120px; }
 }

@@ -8,15 +8,15 @@
   <meta name="apple-mobile-web-app-title" content="Home">
   <title>Redline Home</title>
   <link rel="apple-touch-icon" href="/auth/lite/icon.png">
-  <link rel="stylesheet" href="/lite/lite.css?v=4">
+  <link rel="stylesheet" href="/lite/lite.css?v=5">
 </head>
 <body>
   <header class="top">
     <div class="brand">REDLINE <span>HOME</span></div>
     <div class="tabs">
-      <button type="button" class="tab is-active" id="tabMain">Главная</button><button type="button" class="tab" id="tabSmart">Умный дом</button>
+      <button type="button" class="tab is-active" id="tabMain">Главная</button><button type="button" class="tab" id="tabSmart">Умный дом</button><button type="button" class="tab" id="tabMon">Мониторинг</button>
     </div>
-    <button type="button" class="theme" id="themeBtn" aria-label="Сменить тему">☀</button>
+    <button type="button" class="theme" id="themeBtn" aria-label="Сменить тему"><svg class="i-sun" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
     <div class="clock">
       <div class="clock__time" id="clockTime">--:--</div>
       <div class="clock__date" id="clockDate"></div>
@@ -24,13 +24,22 @@
   </header>
 
   <div class="panel is-active" id="panelMain">
-    <section class="card card--camera">
-      <div class="card__head">
-        <h2 class="card__title" id="cameraTitle">Камера</h2>
-        <div class="card__tools">
+    <section class="card card--camera" id="cardCamera">
+      <div class="camera__frame" id="cameraFrame">
+        <video class="camera__video" id="cameraVideo" muted autoplay playsinline webkit-playsinline></video>
+        <button class="camera__play" id="cameraPlay" type="button">Смотреть</button>
+        <div class="camera__msg" id="cameraMsg">Подключаем камеру…</div>
+        <div class="camera__status" id="cameraStatus"></div>
+        <img class="camera__pc" id="pcImage" alt="" hidden>
+        <div class="camera__gate" id="pcGate" hidden>
+          <div class="camera__gate-text" id="pcText"></div>
+          <div class="camera__gate-num" id="pcNumber"></div>
+          <button type="button" class="pill" id="pcRetry" hidden>Ещё раз</button>
+        </div>
+        <div class="camera__pick">
           <span id="cameraSelectWrap"><select class="select" id="cameraSelect"></select></span>
           <select class="select" id="archiveSelect">
-            <option value="0">Прямой эфир</option>
+            <option value="0">Архив</option>
             <option value="1">1 час назад</option>
             <option value="2">2 часа назад</option>
             <option value="3">3 часа назад</option>
@@ -39,12 +48,6 @@
             <option value="24">сутки назад</option>
           </select>
         </div>
-      </div>
-      <div class="camera__frame" id="cameraFrame">
-        <video class="camera__video" id="cameraVideo" muted autoplay playsinline webkit-playsinline></video>
-        <button class="camera__play" id="cameraPlay" type="button">Смотреть</button>
-        <div class="camera__msg" id="cameraMsg">Подключаем камеру…</div>
-        <div class="camera__status" id="cameraStatus"></div>
         <div class="camera__tools">
           <button class="camera__tool" id="cameraSound" type="button">Звук выкл</button>
           <button class="camera__tool" id="cameraFull" type="button">На весь экран</button>
@@ -52,7 +55,7 @@
       </div>
     </section>
 
-    <section class="card card--weather">
+    <section class="card card--weather" id="cardWeather">
       <h2 class="card__title">Погода</h2>
       <div class="card__note" id="weatherNote"></div>
       <div class="weather">
@@ -80,7 +83,7 @@
       </div>
     </section>
 
-    <section class="card card--room">
+    <section class="card card--room" id="cardRoom">
       <h2 class="card__title" id="roomTitle">Комната</h2>
       <div class="room">
         <div class="room__metric"><div class="room__value" id="roomTemp">—</div><div class="room__label">температура</div></div>
@@ -88,11 +91,28 @@
       </div>
     </section>
 
-    <section class="card card--mon">
+    <section class="card card--mon" id="cardMon">
       <h2 class="card__title">Мониторинг</h2>
       <div class="card__note" id="monNote"></div>
       <div class="mon" id="monList">загрузка…</div>
     </section>
+
+    <section class="card card--rh" id="cardRh">
+      <h2 class="card__title">RedHead</h2>
+      <div class="card__note" id="rhNote"></div>
+      <div class="rh__line">
+        <span class="rh__num">Вода <b id="rhWater">—</b></span>
+        <span class="rh__btns"><button type="button" class="pill" id="rhW250">+250</button><button type="button" class="pill" id="rhW500">+500</button></span>
+      </div>
+      <form class="rh__line" id="rhForm" autocomplete="off">
+        <span class="rh__num">Еда <b id="rhFood">—</b></span>
+        <span class="rh__field"><input class="rh__input" id="rhInput" maxlength="80" placeholder="что съел?"><button type="submit" class="pill is-on">+</button></span>
+      </form>
+    </section>
+  </div>
+
+  <div class="panel" id="panelMon">
+    <div id="monBig"></div>
   </div>
 
   <div class="panel" id="panelSmart">
@@ -102,6 +122,6 @@
     </div>
     <div class="smart-scroll"><div id="smartCols"></div></div>
   </div>
-  <script src="/lite/lite.js?v=4"></script>
+  <script src="/lite/lite.js?v=5"></script>
 </body>
 </html>

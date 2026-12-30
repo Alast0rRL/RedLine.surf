@@ -1075,7 +1075,7 @@ async function handleStepupStart(req, res) {
   }
   const challenge = crypto.randomBytes(32).toString('base64url');
   const { id, rec } = createPending({
-    user, ip: clientIp(req), ua: parsed.body?.purpose === 'passkey' ? 'Добавление ключа входа' : 'Звонок домой', mode: 'stepup',
+    user, ip: clientIp(req), ua: parsed.body?.purpose === 'passkey' ? 'Добавление ключа входа' : parsed.body?.purpose === 'camera' ? 'Просмотр камеры дома' : 'Звонок домой', mode: 'stepup',
     sessionHash: sess.data.hash, ttlMs: STEPUP_TTL_MS, challenge,
   });
   pushConfirm(rec, id);
