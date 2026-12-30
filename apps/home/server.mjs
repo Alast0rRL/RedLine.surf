@@ -489,10 +489,13 @@ async function consumeStepup(req, id) {
 // Привязка — один раз подтвердить число на телефоне; дальше этот браузер узнаётся по своей куке (другие устройства аккаунта home — нет).
 // Отвязать всё: удалить файл ключа рядом со STATE_FILE.
 const PC_KEY_FILE = path.join(path.dirname(process.env.STATE_FILE || '/data/home-state.json'), 'pc-cam.key');
+let pcKeyTemp = null;
 function pcKey() {
   try { return fs.readFileSync(PC_KEY_FILE); } catch {}
+  if (pcKeyTemp) return pcKeyTemp;
   const k = crypto.randomBytes(32);
-  fs.writeFileSync(PC_KEY_FILE, k, { mode: 0o600 });
+  try { fs.writeFileSync(PC_KEY_FILE, k, { mode: 0o600 }); }
+  catch (e) { console.error('pc-cam: ключ не сохранён, привязка до перезапуска:', e.code); pcKeyTemp = k; }
   return k;
 }
 const pcSign = (exp) => crypto.createHmac('sha256', pcKey()).update('pc-cam:home:' + exp).digest('hex');
