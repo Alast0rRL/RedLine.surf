@@ -96,6 +96,22 @@ h2 { margin: 0; }
 .mbox .mon__dot { top: 13px; }
 .mbox .mon__val { top: 8px; }
 .mon__name { display: block; padding-right: 62px; }
+.card--mon { padding: 10px 12px; }
+.mon__head { white-space: nowrap; overflow: hidden; }
+.mon__head .card__title { display: inline-block; vertical-align: top; }
+.mon__nodes { float: right; font-size: 12px; line-height: 24px; color: var(--muted); }
+.mon__nodes i { display: inline-block; width: 8px; height: 8px; margin: 0 4px 0 10px; border-radius: 4px; background: #22c55e; }
+.mon__nodes i.is-bad { background: #ef4444; }
+.card--mon .card__note:empty { display: none; }
+.mon__col { position: absolute; top: 0; bottom: 0; width: 50%; overflow: hidden; }
+.mon__col--sites { left: 0; padding-right: 8px; }
+.mon__col--vpn { left: 50%; padding-left: 8px; border-left: 1px solid var(--border); }
+.mon__cap { font-size: 11px; line-height: 16px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.card--mon .mon__row { padding: 0 0 0 13px; font-size: 12px; white-space: nowrap; border-bottom: 0; }
+.card--mon .mon__name { padding-right: 46px; overflow: hidden; text-overflow: ellipsis; }
+.card--mon .mon__dot { top: 50%; margin-top: -3px; width: 7px; height: 7px; }
+.card--mon .mon__val { top: 0; }
+.mon__more { font-size: 11px; color: var(--muted); padding-left: 13px; }
 .mon__row.is-off .mon__dot { background: #6b7280; }
 .section { margin: 0 0 10px; padding: 0 2px; font: 700 15px/22px Montserrat, Arial, sans-serif; color: var(--red); }
 .menu { position: absolute; left: 8px; top: 62px; z-index: 20; width: 280px; padding: 6px; border: 1px solid var(--card-border); border-radius: 14px; background: var(--surface); }
@@ -140,9 +156,6 @@ h2 { margin: 0; }
   .tab { width: 120px; font-size: 14px; }
   .clock__date { display: none; }
   .clock { top: 22px; }
-  .card--mon .mon__row { padding-top: 3px; padding-bottom: 3px; }
-  .card--mon .mon__dot { top: 8px; }
-  .card--mon .mon__val { top: 3px; }
   .mbox--fornex { left: 0; top: 0; width: 50%; height: 30%; }
   .mbox--relay { left: 50%; top: 0; width: 50%; height: 30%; }
   .mbox--vpn { left: 0; top: 30%; width: 50%; height: 70%; }

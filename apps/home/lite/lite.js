@@ -553,12 +553,54 @@
       box('cardRoom', g, y + h1 + g, half, h2);
       box('cardRh', g * 2 + half, y + h1 + g, half, h2);
     }
+    renderMonCard();
   }
 
   // ----- Мониторинг: только состояние -----
   function monRow(name, ok, text) {
     return '<div class="mon__row' + (ok ? '' : ' is-bad') + '"><span class="mon__dot"></span><span class="mon__name">' + name +
       '</span><span class="mon__val">' + text + '</span></div>';
+  }
+  // Карточка на главной: слева сайты, справа VPN; проблемные первыми, что не влезло — «ещё N»
+  var monData = null;
+  var SHORT = {
+    'Сайт Minecraft': 'Minecraft', 'Obsidian LiveSync': 'Obsidian',
+    'Выход в интернет через VPN': 'Выход VPN', 'Через CDN Яндекса': 'CDN Яндекса', 'Через СПб (REALITY)': 'СПб REALITY',
+    'Германия напрямую :443': 'Германия 443', 'Германия напрямую :4443': 'Германия 4443',
+    'Через СПб (Hysteria2)': 'СПб Hysteria', 'Германия напрямую (Hysteria2)': 'DE Hysteria'
+  };
+  function renderMonCard() {
+    var d = monData;
+    if (!d) return;
+    function node(name, n) {
+      return '<i' + (n.ok ? '' : ' class="is-bad"') + '></i>' + name + ' ' + (n.ok ? (n.ms === null ? '' : Number(n.ms) + ' мс') : 'нет связи');
+    }
+    byId('monNodes').innerHTML = node('Fornex', d.fornex) + node('Relay', d.relay);
+    var list = byId('monList');
+    list.innerHTML = '';
+    var head = list.previousElementSibling.previousElementSibling;
+    var h = byId('cardMon').clientHeight - head.offsetHeight - 24;
+    if (h < 60) h = 60;
+    list.style.position = 'relative';
+    list.style.height = h + 'px';
+    function rank(x) { return x.ok === false ? 0 : x.ok === null ? 2 : 1; }
+    function column(cls, title, items) {
+      var sorted = items.map(function (x, i) { return [rank(x), i, x]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+      var rowH = Math.max(17, Math.min(30, Math.floor((h - 16) / (sorted.length || 1))));
+      var fit = Math.floor((h - 16) / rowH);
+      var shown = sorted.length > fit ? fit - 1 : sorted.length;
+      var html = '<div class="mon__col mon__col--' + cls + '"><div class="mon__cap">' + title + '</div>';
+      for (var i = 0; i < shown; i++) {
+        var x = sorted[i][2];
+        var state = x.ok === null ? ' is-off' : x.ok ? '' : ' is-bad';
+        var val = x.ok === null ? 'UDP' : !x.ok ? 'сбой' : x.ms === null ? 'есть' : Number(x.ms) + ' мс';
+        html += '<div class="mon__row' + state + '" style="height:' + rowH + 'px;line-height:' + rowH + 'px"><span class="mon__dot"></span><span class="mon__name">' +
+          (SHORT[x.name] || x.name) + '</span><span class="mon__val">' + val + '</span></div>';
+      }
+      if (shown < sorted.length) html += '<div class="mon__more">ещё ' + (sorted.length - shown) + '</div>';
+      return html + '</div>';
+    }
+    list.innerHTML = column('sites', 'Сайты', d.siteList || []) + column('vpn', 'VPN', d.ways || []);
   }
   function loadMonitor() {
     getJson('/api/monitor/summary').then(function (r) {
@@ -568,12 +610,8 @@
       var waysAll = d.ways || [], sitesAll = d.siteList || [];
       function bad(list) { return list.filter(function (x) { return x.ok === false; }).map(function (x) { return x.name; }); }
       var badWays = bad(waysAll), badSites = bad(sitesAll);
-      byId('monList').innerHTML =
-        monRow('Fornex', d.fornex.ok, ping(d.fornex)) +
-        monRow('RU relay', d.relay.ok, ping(d.relay)) +
-        monRow('VPN', !badWays.length, badWays.length ? 'сбой' : 'работает') +
-        monRow('Сайты', !badSites.length, badSites.length ? 'сбой' : 'все отвечают') +
-        (badWays.concat(badSites).length ? '<div class="mbox__line">Не отвечает: ' + badWays.concat(badSites).join(', ') + '</div>' : '');
+      monData = d;
+      renderMonCard();
       byId('monNote').textContent = '';
       function box(cls, name, ok, inner) {
         return '<div class="mbox mbox--' + cls + (ok ? '' : ' is-bad') + '"><div class="mbox__in"><h2 class="card__title">' + name + '</h2>' + inner + '</div></div>';
