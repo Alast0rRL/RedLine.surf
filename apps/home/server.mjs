@@ -1155,14 +1155,12 @@ const server = http.createServer((req, res) => {
     req.on('end', () => { console.log('client-error', JSON.stringify(body.slice(0, 600))); res.writeHead(204); res.end(); });
     return;
   }
-  if (req.method === 'GET' && (pathname === '/lite' || pathname === '/lite/')) {
-    res.writeHead(302, { Location: '/', 'Cache-Control': 'no-store' }); res.end(); return;
+  if (req.method === 'GET' && pathname === '/lite') {
+    res.writeHead(302, { Location: '/lite/', 'Cache-Control': 'no-store' }); res.end(); return;
   }
-  if (pathname.startsWith('/legacy/')) {
-    serveFile(res, STATIC_DIR, pathname.slice(1)); return;
-  }
-  if (req.method === 'GET' && (pathname === '/' || pathname === '/index.html') && isOldIos(req.headers['user-agent'])) {
-    serveFile(res, STATIC_DIR, 'legacy/index.html'); return;
+  // Старому iPad (iOS < 13.4) обычная страница не по силам — отдаём лёгкую
+  if (req.method === 'GET' && (pathname === '/lite/' || ((pathname === '/' || pathname === '/index.html') && isOldIos(req.headers['user-agent'])))) {
+    serveFile(res, STATIC_DIR, 'lite/index.html'); return;
   }
   if (pathname === '/api/redhead/dashboard' || pathname === '/api/redhead/water' || pathname === '/api/redhead/food' || pathname === '/api/redhead/action') {
     proxyRedhead(req, res, pathname);
