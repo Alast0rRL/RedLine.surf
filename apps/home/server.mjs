@@ -1148,6 +1148,13 @@ function isOldIos(ua) {
 
 const server = http.createServer((req, res) => {
   const pathname = new URL(req.url, 'http://x').pathname;
+  // Ошибки страницы со старого iPad — в журнал контейнера (консоли там не открыть)
+  if (req.method === 'POST' && pathname === '/api/client-error') {
+    let body = '';
+    req.on('data', (d) => { if (body.length < 2000) body += d; });
+    req.on('end', () => { console.log('client-error', JSON.stringify(body.slice(0, 600))); res.writeHead(204); res.end(); });
+    return;
+  }
   if (req.method === 'GET' && (pathname === '/lite' || pathname === '/lite/')) {
     res.writeHead(302, { Location: '/', 'Cache-Control': 'no-store' }); res.end(); return;
   }

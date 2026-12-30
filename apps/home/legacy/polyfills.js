@@ -55,16 +55,18 @@
     };
   }
 
+  // Safari до 14: у MediaQueryList есть только addListener. Правим сам результат matchMedia:
+  // правка MediaQueryList.prototype на iPad не сработала.
   if (win.matchMedia) {
-    var mqlProto = win.MediaQueryList && win.MediaQueryList.prototype;
-    if (mqlProto && !mqlProto.addEventListener) {
-      mqlProto.addEventListener = function (type, fn) {
-        if (type === 'change') this.addListener(fn);
-      };
-      mqlProto.removeEventListener = function (type, fn) {
-        if (type === 'change') this.removeListener(fn);
-      };
-    }
+    var nativeMM = win.matchMedia;
+    win.matchMedia = function (query) {
+      var m = nativeMM.call(win, query);
+      if (!m.addEventListener) {
+        m.addEventListener = function (type, fn) { if (type === 'change') m.addListener(fn); };
+        m.removeEventListener = function (type, fn) { if (type === 'change') m.removeListener(fn); };
+      }
+      return m;
+    };
   }
 
   function AbortError() {

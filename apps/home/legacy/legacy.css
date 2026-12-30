@@ -34,7 +34,7 @@ dialog[open] {
   html, body { height: 100% !important; overflow: hidden !important; }
   .home-panel { height: calc(100vh - 118px) !important; }
   .home-family .home-panel[data-panel="main"] > .home-card--room { grid-column: 8 / 13 !important; grid-row: 2 !important; }
-  .home-panel[data-panel="main"] > .home-card--media .home-camera { height: 100% !important; max-height: none !important; }
+  .home-panel[data-panel="main"] > .home-card--media .home-camera { -webkit-flex: 1 1 0px !important; flex: 1 1 0px !important; height: auto !important; max-height: none !important; }
   .home-panel[data-panel="smart"] { overflow: auto !important; -webkit-overflow-scrolling: touch; }
 }
 
@@ -44,7 +44,7 @@ dialog[open] {
   .home-panel { height: calc(100vh - 150px) !important; overflow: hidden !important; }
   .home-panel[data-panel="smart"] { overflow: auto !important; -webkit-overflow-scrolling: touch; }
   .home-panel[data-panel="main"] > .home-card--media { -webkit-flex: none !important; flex: none !important; height: calc(100vh - 540px) !important; min-height: 260px !important; }
-  .home-panel[data-panel="main"] > .home-card--media .home-camera { height: 100% !important; min-height: 0 !important; max-height: none !important; padding-bottom: 0 !important; }
+  .home-panel[data-panel="main"] > .home-card--media .home-camera { -webkit-flex: 1 1 0px !important; flex: 1 1 0px !important; height: auto !important; min-height: 0 !important; max-height: none !important; padding-bottom: 0 !important; }
 }
 
 /* Умный дом: вместо прокрутки вниз — колонки, которые листаются вбок */

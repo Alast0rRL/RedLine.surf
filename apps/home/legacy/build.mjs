@@ -88,7 +88,8 @@ function rewriteInline(body) {
     return '';
   });
   if (/\bawait\b/.test(code)) code = '(async function () {\n' + code + '\n})();\n';
-  return imports.join('\n') + '\n' + code;
+  // Ошибка в одном блоке не должна останавливать остальные (в бандле они идут подряд)
+  return imports.join('\n') + '\ntry {\n' + code + '\n} catch (e) { window.onerror(String(e), "", 0, 0, e); }\n';
 }
 
 const entryImports = ['import "' + configKey + '";', 'import ' + JSON.stringify(path.join(legacyDir, 'polyfills.js')) + ';'];
@@ -403,7 +404,7 @@ outHtml = outHtml.replace(/<div class="splash-overlay" id="splashBoot"[^>]*><div
 outHtml = outHtml.replace(/<script\b[^>]*type=["']module["'][^>]*>[\s\S]*?<\/script>/gi, '');
 outHtml = outHtml.replace(/<\/body>/i, '  <script src="/legacy/legacy.js"></script>\n</body>');
 // Ошибка на старом Safari не должна выглядеть как пустой экран: показываем её текст
-outHtml = outHtml.replace('<head>', '<head><script>window.onerror=function(m,u,l,c){var d=document.createElement("div");d.textContent="Ошибка: "+m+" ("+l+":"+c+")";d.style.cssText="position:fixed;left:8px;right:8px;top:8px;z-index:99999;padding:12px;background:#C4001D;color:#fff;font:14px sans-serif";d.onclick=function(){d.parentNode.removeChild(d)};(document.body||document.documentElement).appendChild(d)};</script>');
+outHtml = outHtml.replace('<head>', '<head><script>window.onerror=function(m,u,l,c){var d=document.createElement("div");d.textContent="Ошибка: "+m+" ("+l+":"+c+")";d.style.cssText="position:fixed;left:8px;right:8px;top:8px;z-index:99999;padding:12px;background:#C4001D;color:#fff;font:14px sans-serif";try{var x=new XMLHttpRequest();x.open(\"POST\",\"/api/client-error\");x.setRequestHeader(\"Content-Type\",\"text/plain\");x.send(String(m)+\" @\"+l+\":\"+c+\" \"+navigator.userAgent)}catch(e){}d.onclick=function(){d.parentNode.removeChild(d)};(document.body||document.documentElement).appendChild(d)};</script>');
 fs.writeFileSync(path.join(outDir, 'index.html'), outHtml);
 
 console.log('legacy build: ' + outDir + ' (' + hasRules.length + ' :has rules)');

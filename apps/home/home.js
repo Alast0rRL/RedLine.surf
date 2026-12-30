@@ -1775,7 +1775,7 @@ function initCamera() {
           hls.loadSource(src);
           hls.attachMedia(v);
         } else if (v.canPlayType('application/vnd.apple.mpegurl')) {
-          v.addEventListener('error', videoFailed);
+          v.addEventListener('error', () => videoFailed());
           v.src = src;
         } else { videoFailed(); return; }
         v.play().catch(() => {});
