@@ -566,8 +566,7 @@
   var SHORT = {
     'Сайт Minecraft': 'Minecraft', 'Obsidian LiveSync': 'Obsidian',
     'Выход в интернет через VPN': 'Выход VPN', 'Через CDN Яндекса': 'CDN Яндекса', 'Через СПб (REALITY)': 'СПб REALITY',
-    'Германия напрямую :443': 'Германия 443', 'Германия напрямую :4443': 'Германия 4443',
-    'Через СПб (Hysteria2)': 'СПб Hysteria', 'Германия напрямую (Hysteria2)': 'DE Hysteria'
+    'Через СПб (Hysteria2)': 'СПб Hysteria'
   };
   function renderMonCard() {
     var d = monData;

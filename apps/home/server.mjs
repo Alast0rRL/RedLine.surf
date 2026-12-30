@@ -59,8 +59,6 @@ const HTTP_CHECKS = [
 
 const TCP_CHECKS = [
   { key: 'relay443', title: 'RU relay :443', host: RELAY_IP, port: 443, group: 'relay' },
-  { key: 'direct443', title: 'Прямой Германия :443', host: '130.17.12.42', port: 443, group: 'vpn' },
-  { key: 'direct4443', title: 'Прямой Германия :4443', host: '130.17.12.42', port: 4443, group: 'vpn' },
   { key: 'relay8443', title: 'Через RU relay (вход VPN :8443)', host: RELAY_IP, port: 8443, group: 'vpn' },
   { key: 'fornex22', title: 'Fornex', host: '130.17.12.42', port: 22, group: 'fornex' },
 ];
@@ -1436,10 +1434,7 @@ const server = http.createServer((req, res) => {
       way('Выход в интернет через VPN', 'vpnexit'),
       way('Через CDN Яндекса', 'cdn'),
       way('Через СПб (REALITY)', 'relay8443'),
-      way('Германия напрямую :443', 'direct443'),
-      way('Германия напрямую :4443', 'direct4443'),
       { name: 'Через СПб (Hysteria2)', ok: null, ms: null },
-      { name: 'Германия напрямую (Hysteria2)', ok: null, ms: null },
     ];
     const siteList = latest.checks.filter((c) => c.group === 'sites').map((c) => ({ name: c.title, ok: c.ok, ms: c.ms ?? null }));
     sendJson(res, 200, { fornex: node(fornex), relay: node(relay), vpn, sites, ways, siteList });
