@@ -1148,14 +1148,14 @@ function isOldIos(ua) {
 
 const server = http.createServer((req, res) => {
   const pathname = new URL(req.url, 'http://x').pathname;
-  if (req.method === 'GET' && pathname === '/lite') {
-    res.writeHead(302, { Location: '/lite/', 'Cache-Control': 'no-store' }); res.end(); return;
+  if (req.method === 'GET' && (pathname === '/lite' || pathname === '/lite/')) {
+    res.writeHead(302, { Location: '/', 'Cache-Control': 'no-store' }); res.end(); return;
   }
-  if (req.method === 'GET' && pathname === '/lite/') {
-    serveFile(res, STATIC_DIR, 'lite/index.html'); return;
+  if (pathname.startsWith('/legacy/')) {
+    serveFile(res, STATIC_DIR, pathname.slice(1)); return;
   }
-  if (req.method === 'GET' && pathname === '/' && isOldIos(req.headers['user-agent'])) {
-    res.writeHead(302, { Location: '/lite/', 'Cache-Control': 'no-store' }); res.end(); return;
+  if (req.method === 'GET' && (pathname === '/' || pathname === '/index.html') && isOldIos(req.headers['user-agent'])) {
+    serveFile(res, STATIC_DIR, 'legacy/index.html'); return;
   }
   if (pathname === '/api/redhead/dashboard' || pathname === '/api/redhead/water' || pathname === '/api/redhead/food' || pathname === '/api/redhead/action') {
     proxyRedhead(req, res, pathname);

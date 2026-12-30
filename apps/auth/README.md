@@ -88,7 +88,8 @@ RedHead: `REDLINE_ID_HOOK_TOKEN` (тот же токен) и `REDLINE_ID_URL` в
 - Ключи входа (passkey) — только у владельца. Вход семьи подтверждает владелец числом в RedHead.
 - Home сам закрывает семье `/api/redhead/*`, `/api/monitor` и вход в Уфанет; камера подъезда, погода и комната открыты.
 
-## Лёгкая Home-страница (iPad 4)
+## Redline Home на старом Safari (iPad 4, iOS 10.3.4)
 
-`apps/home/lite/` — лёгкая версия Redline Home (часы/дата, погода, температура/влажность комнаты, камера, сценарии и выключатели умного дома) для старого Safari.
-Сервер Home отдаёт `/lite/` и редиректит на неё старый iOS User-Agent (< 13.4) с `/`. Dockerfile Home копирует `apps/home/lite/` в образ.
+`apps/home/legacy/build.mjs` собирает обычную Home-страницу из тех же исходников (`apps/home/index.html`, `home.js`, `home.css`, `packages/redline-ui/src`) в совместимый с iOS 10 бандл `legacy/index.html`, `legacy.js`, `legacy.css` (полифиллы, даунгрейд CSS, заглушки тяжёлых анимаций на этапе сборки). Modern-версия не меняется.
+Сервер Home отдаёт `legacy/index.html` на `/` и `/index.html` для старого iOS User-Agent (< 13.4) и раздаёт ассеты `/legacy/*`; `/lite` и `/lite/` редиректят на `/`. Dockerfile Home собирает legacy-бандл в отдельном этапе и копирует его в `/app/legacy/`.
+Команда сборки: `cd apps/home/legacy && npm install && node build.mjs <repoRoot> <outDir>`.

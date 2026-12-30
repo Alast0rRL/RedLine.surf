@@ -1,0 +1,9 @@
+{
+  "name": "redline-home-legacy-build",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "esbuild": "0.25.0",
+    "postcss": "8.5.3"
+  }
+}
