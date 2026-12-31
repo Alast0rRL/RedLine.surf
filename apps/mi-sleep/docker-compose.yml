@@ -1,0 +1,17 @@
+# Сон из облака Xiaomi → RedHead. Дома: /opt/mi-sleep. Вход: docker compose run --rm mi-sleep python mi_sleep.py login
+name: mi-sleep
+services:
+  mi-sleep:
+    build: .
+    restart: unless-stopped
+    network_mode: host   # RedHead слушает 127.0.0.1:8765
+    env_file: /etc/redhead/mi-sleep.env   # только DELIVERY_TOKEN
+    environment:
+      TZ: Asia/Yekaterinburg
+    volumes:
+      - state:/state
+    logging:
+      driver: json-file
+      options: { max-size: 1m, max-file: "2" }
+volumes:
+  state:
