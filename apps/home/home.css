@@ -1200,7 +1200,11 @@ rl-red-lines {
 #monServer-fornex { grid-column: 1 / 5; grid-row: 2; }
 #monServer-relay { grid-column: 5 / 9; grid-row: 2; }
 .home-mon--vpn { grid-column: 9 / 13; grid-row: 2; }
-.home-mon--sites { grid-column: 1 / 9; grid-row: 3; }
+.home-mon--disks { grid-column: 6 / 9; grid-row: 3; overflow-y: auto; }
+/* диск: при узкой карточке значения уходят под название, а не обрезаются */
+.home-mon--disks .home-mon-row__top { flex-wrap: wrap; row-gap: 2px; }
+.home-mon--disks .home-mon-row__title { flex: 1 1 10em; }
+.home-mon--sites { grid-column: 1 / 6; grid-row: 3; }
 .home-mon--events { grid-column: 9 / 13; grid-row: 3; }
 
 .home-mon__head { margin-bottom: 12px; }
@@ -1397,6 +1401,7 @@ rl-red-lines {
   .home-mon--summary,
   #monServer-fornex,
   #monServer-relay,
+  .home-mon--disks,
   .home-mon--vpn,
   .home-mon--sites,
   .home-mon--events { grid-column: 1 / -1; grid-row: auto; }
