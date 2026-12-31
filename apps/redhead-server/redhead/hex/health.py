@@ -34,7 +34,7 @@ VIGOROUS_WORDS = ("RUNNING", "HIGH_INTENSITY", "HIIT", "SWIMMING", "ROWING", "JU
 VIGOROUS_IDS = {"56", "36", "74", "75"}
 MODERATE_WORDS = ("WALKING", "HIKING", "BIKING", "CYCLING", "ELLIPTICAL", "DANCING", "AEROBICS")
 MODERATE_IDS = {"79", "8"}
-KEEP_DAYS = 70         # сырые записи старше хранить незачем (шестиугольник — 7 дней, приём — до 60)
+KEEP_DAYS = 70         # сырые записи старше, кроме сна, хранить незачем (шестиугольник — 7 дней, приём — до 60)
 
 
 @dataclass(frozen=True)

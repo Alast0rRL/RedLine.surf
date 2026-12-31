@@ -56,6 +56,21 @@ async def test_sleep_minutes_without_gaps(db, food_env):
     assert (night["start"], night["end"], night["minutes"]) == (30, 510, 360)
 
 
+async def test_old_sleep_is_kept(db, food_env):
+    """Сон старше 60 дней принимается и не вычищается; шаги за такой день не пересчитываются."""
+    _, settings, clock = food_env
+    hexes = HexService(db, settings, clock=clock)
+    old = DAY - timedelta(days=150)
+    end = datetime.combine(old, time(8), ZoneInfo(await settings.tz()))
+    night = {"sleep": [{"metadata": {"id": "mi-1"}, "session_end_time": end.isoformat(), "duration_seconds": 8 * 3600}],
+             "steps": [{"start_time": end.isoformat(), "end_time": end.isoformat(), "count": 5}]}
+    assert await hexes.ingest_health(night) == {old.isoformat(): ["sleep_start", "sleep_end"]}
+    await hexes.ingest_health({})
+    cur = await db.execute("SELECT kind FROM hc_samples")
+    assert [r["kind"] for r in await cur.fetchall()] == ["sleep"]
+    assert (await hexes.sleep_days(old, old))[old]["minutes"] == 480
+
+
 async def test_api_sleep_without_service(redline_client):
     r = await redline_client.get("/api/v1/redline/dashboard", headers=MATRIX_H)
     assert r.status == 200 and (await r.json())["sleep"] is None

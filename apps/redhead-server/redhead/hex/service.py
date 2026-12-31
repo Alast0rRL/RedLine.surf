@@ -130,7 +130,10 @@ class HexService:
             days.add(health.local_day(s.end_ts if s.kind == "sleep" else s.start_ts, tz))
         if deleted:  # у удалённой записи времени нет — пересчитываем последние дни
             days.update(today - timedelta(days=n) for n in range(3))
-        days = {d for d in days if today - timedelta(days=MAX_PAST_DAYS) <= d <= today}
+        oldest = today - timedelta(days=MAX_PAST_DAYS)
+        # старые дни — только ради сна (история хранится вся): остальные сырые записи за них уже вычищены
+        sleep_days = {health.local_day(s.end_ts, tz) for s in samples if s.kind == "sleep"}
+        days = {d for d in days if d <= today and (d >= oldest or d in sleep_days)}
         saved: dict[str, list[str]] = {}
         now = to_iso(self.clock())
         async with self.lock:
@@ -144,7 +147,7 @@ class HexService:
                     "value = excluded.value, label = excluded.label",
                     (s.kind, s.rec_id, s.start_ts, s.end_ts, s.value, s.label))
             cutoff = int(self.clock().timestamp()) - health.KEEP_DAYS * 86400
-            await self.db.execute("DELETE FROM hc_samples WHERE end_ts < ?", (cutoff,))
+            await self.db.execute("DELETE FROM hc_samples WHERE kind != 'sleep' AND end_ts < ?", (cutoff,))
             for day in sorted(days):
                 lo = int(datetime.combine(day, datetime.min.time(), tz).timestamp())
                 hi = int(datetime.combine(day + timedelta(days=1), datetime.min.time(), tz).timestamp())
@@ -155,6 +158,8 @@ class HexService:
                 by_kind: dict[str, list[health.Sample]] = {}
                 for r in await cur.fetchall():
                     by_kind.setdefault(r["kind"], []).append(health.Sample(*tuple(r)))
+                if day < oldest:
+                    by_kind = {"sleep": by_kind.get("sleep", [])}
                 metrics = health.day_metrics(by_kind, tz, self.hr_max, sleep_from=lo)
                 cur = await self.db.execute("SELECT key, source FROM hex_metrics WHERE local_date = ?", (day.isoformat(),))
                 own = {r["key"] for r in await cur.fetchall() if r["source"] != "watch"}  # чужое не затираем
