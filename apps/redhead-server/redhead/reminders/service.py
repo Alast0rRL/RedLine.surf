@@ -6,7 +6,8 @@
 2. наступивший слот, для которого ещё нет записи, превращается в срабатывание (`reminder_events`).
    Ключ записи — (напоминание, день, время): перезапуск бота не теряет и не задваивает;
 3. срабатывания, у которых подошло `next_at`, отдаются циклу: отправить (первый раз, повтор,
-   после «отложить») или закрыть как `missed` (повторы кончились, день кончился).
+   после «отложить») или закрыть как `missed` (пришло следующее такое же, наступила ночь).
+Повторы идут без предела, пока владелец не ответит или не внесёт еду/воду (его решение 31.12.2026).
 Цикл отправляет сообщение и сообщает об этом `mark_sent()`; ответы кнопками — `answer()`.
 
 Сервис ничего не знает о Telegram: так логику времени легко проверять тестами с подменёнными часами.
@@ -33,8 +34,8 @@ KINDS: dict[str, tuple[str, str]] = {
     "custom": ("🔔", ""),
 }
 
-# Повторы по умолчанию — решение владельца 01.11.2026 (SPEC 0.9): проигнорировал — через 30 минут снова,
-# не больше 3 раз, потом «пропущено автоматически»
+# Повторы: проигнорировал — через 30 минут снова (SPEC 0.9). Предел в 3 раза владелец отменил 31.12.2026:
+# повторяем до ответа. repeat_max осталось в базе как признак: 0 — без повторов, больше нуля — до ответа.
 DEFAULT_REPEAT_EVERY_MIN = 30
 DEFAULT_REPEAT_MAX = 3
 DEFAULT_SNOOZE_MIN = 15
@@ -47,6 +48,15 @@ SKIP_IF_WATER_CHOICES = (0, 30, 60, 90, 120)  # 0 — правило выклю�
 # не отправляем, а пишем missed (иначе после включения пришла бы пачка старых напоминаний).
 # Идея — REMINDER_GRACE_MINUTES из v1 (app/notifications.py).
 GRACE = timedelta(hours=2)
+
+# Ночью не повторяем (31.12.2026): в 23:00 неотвеченное закрывается, утром всё начинается заново.
+# Первое сообщение в самим владельцем заданное время («напомни 23:30 …») приходит и ночью.
+NIGHT_FROM, NIGHT_TO = time(23, 0), time(5, 0)
+
+
+def is_night(local: datetime) -> bool:
+    return local.time() >= NIGHT_FROM or local.time() < NIGHT_TO
+
 
 # Пределы ввода (данные приходят от пользователя и с кнопок, которые можно подделать)
 MAX_TIMES = 10
@@ -115,9 +125,9 @@ class Reminder:
         return KINDS.get(self.kind, KINDS["custom"])[0]
 
     @property
-    def allowed_sends(self) -> int:
-        """Сколько сообщений за срабатывание: первое + повторы (если включены)."""
-        return 1 + (self.repeat_max if self.repeat_every_min > 0 else 0)
+    def repeats(self) -> bool:
+        """Повторять ли до ответа."""
+        return self.repeat_every_min > 0 and self.repeat_max > 0
 
 
 @dataclass(frozen=True)
@@ -376,27 +386,55 @@ class ReminderService:
             "SELECT * FROM reminder_events WHERE status IN ('pending', 'snoozed') AND next_at IS NOT NULL "
             "AND next_at <= ? ORDER BY next_at, id", (to_iso(now),))
         out = []
+        night = is_night(now.astimezone(tz))
         for r in await cur.fetchall():
             ev = _event(r)
             rem = await self._reminder_any(ev.reminder_id)
             if rem is None:
+                continue
+            if await self._recorded_since(rem, ev):
+                await self._close(ev.id, "done")
                 continue
             # Слот всё ещё в расписании: время сменили с 9:00 на 9:15 — старое 9:00 больше не повторяем
             active = rem.enabled and ev.slot in rem.times and await self.get(rem.id) is not None
             # Окно опоздания и при отправке: Telegram или бот были недоступны дольше 2 часов —
             # старое напоминание не присылаем, а закрываем «без ответа»
             fresh = now - ev.next_at <= GRACE
-            if active and fresh and (ev.status == "snoozed" or ev.sends < rem.allowed_sends):
+            first = ev.status == "snoozed" or ev.sends == 0  # этого момента владелец просил сам
+            again = rem.repeats and not night
+            if active and fresh and (first or again) and not await self._superseded(rem, ev):
                 out.append(Outgoing("send", ev, rem))
             else:
-                # Повторы кончились, день кончился, напоминание выключили/удалили или сменили время
+                # Пришло следующее такое же, наступила ночь или день кончился, напоминание выключили/удалили или сменили время
                 out.append(Outgoing("expire", ev, rem))
         return out
+
+    async def _recorded_since(self, rem: Reminder, ev: Event) -> bool:
+        """Еду или воду внесли после срабатывания (в том числе из очереди без интернета) — напоминать не о чем."""
+        source = {"food": ("food_meals", "status NOT IN ('cancelled', 'deleted')"),
+                  "water": ("water_entries", "status = 'ok'")}.get(rem.kind)
+        if source is None:
+            return False
+        cur = await self.db.execute(
+            f"SELECT 1 FROM {source[0]} WHERE {source[1]} AND created_at >= "
+            "(SELECT created_at FROM reminder_events WHERE id = ?) LIMIT 1", (ev.id,))
+        return await cur.fetchone() is not None
+
+    async def _superseded(self, rem: Reminder, ev: Event) -> bool:
+        """Есть более новое ждущее напоминание о том же (о воде и еде — из любого списка, своё — из того же).
+        Повторяем только его: без предела повторов к вечеру копилось бы по десятку напоминаний о воде сразу."""
+        cur = await self.db.execute(
+            "SELECT 1 FROM reminder_events e JOIN reminders r ON r.id = e.reminder_id "
+            "WHERE e.status IN ('pending', 'snoozed') AND r.enabled = 1 AND r.deleted_at IS NULL "
+            "AND (r.id = ? OR (r.kind = ? AND r.kind IN ('water', 'food'))) "
+            "AND (e.local_date || e.slot > ? OR (e.local_date || e.slot = ? AND e.id > ?)) LIMIT 1",
+            (rem.id, rem.kind, ev.local_date + ev.slot, ev.local_date + ev.slot, ev.id))
+        return await cur.fetchone() is not None
 
     async def mark_sent(self, event_id: int, message_id: int | None) -> Event | None:
         """Сообщение отправлено: считаем его и назначаем следующее действие.
 
-        Повторы включены — следующее действие через интервал (повтор или, после последнего, missed).
+        Повторы включены — следующее действие через интервал.
         Повторов нет — ждём ответа до конца дня срабатывания, потом missed.
         """
         ev = await self.get_event(event_id)
@@ -404,7 +442,7 @@ class ReminderService:
             return None
         rem = await self._reminder_any(ev.reminder_id)
         now = self.clock()
-        if rem is not None and rem.repeat_every_min > 0:
+        if rem is not None and rem.repeats:
             nxt = now + timedelta(minutes=rem.repeat_every_min)
         else:
             tz = await self._tz()
@@ -440,7 +478,7 @@ class ReminderService:
         """Ответ кнопкой: done | skip | snooze. None — срабатывание уже закрыто (повторное нажатие,
         старое сообщение) или не найдено.
 
-        «Отложить» снова открывает счёт повторов: через snooze_min придёт новое сообщение, и если на
+        «Отложить» прячет напоминание: через snooze_min придёт новое сообщение, и если на
         него не ответить, повторы пойдут как у обычного срабатывания.
         """
         ev = await self.get_event(event_id)

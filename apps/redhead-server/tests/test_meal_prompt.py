@@ -122,3 +122,35 @@ async def test_api_dashboard_and_buttons(redline_client):  # noqa: F811
     assert r.status == 400
     r = await c.post("/api/v1/redline/meal/skip", json=body)  # без токена Matrix
     assert r.status == 401
+
+
+async def test_push_repeats_until_answer(db, food_env):  # noqa: F811
+    """Дома еда напоминает каждые 30 минут до записи, «Не ел» или конца приёма (владелец, 31.12.2026)."""
+    food, settings, clock = food_env
+    p = await _prompt(db, food, settings, clock)
+    assert await p.push_due() is not None
+    clock.t += timedelta(minutes=29)
+    assert await p.push_due() is None
+    clock.t += timedelta(minutes=1)
+    assert await p.push_due() is not None
+    await food.create_meal(111, "съел гречку 150 г", after_meal=True)
+    clock.t += timedelta(minutes=30)
+    assert await p.push_due() is None
+
+
+async def test_push_skip_and_night_stop_repeats(db, food_env):  # noqa: F811
+    from zoneinfo import ZoneInfo
+    food, settings, clock = food_env
+    p = await _prompt(db, food, settings, clock)
+    assert await p.push_due() is not None
+    await p.skip("h_breakfast", "2026-11-01")
+    clock.t += timedelta(minutes=31)
+    assert await p.push_due() is None
+    tz = ZoneInfo(await settings.tz())
+    seen = []
+    clock.t = clock.t.astimezone(tz).replace(hour=19, minute=0)
+    for _ in range(12 * 6):  # ужин и вся ночь до 7:00
+        if await p.push_due() is not None:
+            seen.append(clock.t.astimezone(tz).strftime("%H:%M"))
+        clock.t += timedelta(minutes=10)
+    assert seen[0] == "19:00" and seen[-1] == "22:30" and len(seen) == 8

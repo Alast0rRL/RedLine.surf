@@ -14,8 +14,8 @@
 удалённые не считаются. Ответы «Позже» и «Не ел» — в settings (ключ KEY_STATE, JSON), отдельной
 таблицы не нужно: записей максимум несколько в день, старые чистятся.
 
-Push, когда приложение закрыто: дома — один раз при появлении приёма и после каждого «Позже»
-(цикл meal_prompt_loop). На вахте push не шлём: там уже напоминает цикл вахты.
+Push, когда приложение закрыто: дома — при появлении приёма, после «Позже» и дальше каждые PUSH_EVERY,
+пока еду не внесли, не нажали «Не ел» или приём не кончился; ночью не повторяем (31.12.2026). На вахте push не шлём: там уже напоминает цикл вахты.
 """
 from __future__ import annotations
 
@@ -29,6 +29,7 @@ from zoneinfo import ZoneInfo
 
 from redhead.food.service import FoodService
 from redhead.mute import is_muted
+from redhead.reminders.service import is_night
 from redhead.settings_repo import Settings
 from redhead.timeutil import from_iso, to_iso
 from redhead.vahta.service import DAY, NIGHT, VahtaService
@@ -40,6 +41,7 @@ log = logging.getLogger(__name__)
 
 KEY_STATE = "meal_prompt_state"   # {"<день>:<ключ>": {"status": "skipped"} | {"snooze_until": iso, "pushed": n}}
 SNOOZE = timedelta(minutes=15)    # «Позже» — через 15 минут (владелец, 09.12.2026)
+PUSH_EVERY = timedelta(minutes=30)  # повтор push без ответа — как у напоминаний о воде
 KEEP_DAYS = 3                     # сколько дней хранить ответы в KEY_STATE
 LOOP_SEC = 60                     # как часто цикл push проверяет, не пора ли
 
@@ -211,8 +213,8 @@ class MealPrompt:
 
     # ------------------------------------------------------------------ push (дома)
     async def push_due(self) -> Due | None:
-        """Нужен ли push прямо сейчас: дома, окно на экране висит, а push за этот показ ещё не было.
-        Показ — первое появление и каждое после «Позже». Отмечает push как отправленный."""
+        """Нужен ли push прямо сейчас: дома, окно на экране висит, а push за этот показ не было
+        или с последнего прошло PUSH_EVERY. Показ — первое появление и каждое после «Позже». Отмечает push как отправленный."""
         if self.vahta is not None and await self.vahta.is_on():
             return None  # на вахте напоминает свой цикл
         # Мут: push окна еды не отправляем и не отмечаем.
@@ -224,9 +226,15 @@ class MealPrompt:
         state = await self._state()
         entry = state.setdefault(due.state_key, {})
         mark = entry.get("snooze_until") or "first"
+        now = self.food.clock()
         if entry.get("pushed_for") == mark:
-            return None
+            last = entry.get("pushed_at")
+            if last and now - from_iso(last) < PUSH_EVERY:
+                return None
+            if is_night(now.astimezone(ZoneInfo(await self.settings.tz()))):
+                return None
         entry["pushed_for"] = mark
+        entry["pushed_at"] = to_iso(now)
         await self._save(state, due.day)
         return due
 

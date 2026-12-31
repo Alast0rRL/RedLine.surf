@@ -66,10 +66,10 @@ def test_days():
 async def test_create_defaults_and_limits(env):
     svc, *_ = env
     r = await svc.create("water", "", ["9:00", "13:00"], "1234567")
-    # Решение владельца (SPEC 0.9): повторы по умолчанию — каждые 30 минут, до 3 раз
+    # Решение владельца (SPEC 0.9): повторы по умолчанию — каждые 30 минут; с 31.12.2026 — до ответа
     assert (r.text, r.times, r.repeat_every_min, r.repeat_max, r.snooze_min, r.water_ml) == (
         "Выпей воды", ("09:00", "13:00"), 30, 3, 15, 250)
-    assert r.allowed_sends == 4
+    assert r.repeats
     with pytest.raises(ValueError):
         await svc.create("custom", "   ", ["9:00"], "1")     # у своего — текст обязателен
     with pytest.raises(ValueError):
@@ -94,13 +94,13 @@ async def test_fires_on_time_once(env):
     assert await sends(svc) == []                      # повторный тик — без дубля
 
 
-async def test_repeats_then_missed(env):
-    """Игнорирует — через 30 минут снова, 3 повтора, ещё через 30 минут — «пропущено автоматически»."""
+async def test_repeats_until_night(env):
+    """Игнорирует — каждые 30 минут снова, без предела (владелец, 31.12.2026); в 23:00 — «пропущено», ночью тихо."""
     svc, clock, _ = env
     await svc.create("food", "Обед", ["9:00"], "1234567")
     clock.t = T0
     assert [a for a, *_ in await sends(svc)] == ["send"]
-    for _ in range(3):
+    for _ in range(27):                                # до 22:30
         clock.go(minutes=29)
         assert await sends(svc) == []
         clock.go(minutes=1)
@@ -108,9 +108,83 @@ async def test_repeats_then_missed(env):
     clock.go(minutes=30)
     assert [a for a, *_ in await sends(svc)] == ["expire"]
     (ev, _), = await svc.day_events(SUNDAY)
-    assert (ev.status, ev.sends, ev.next_at) == ("missed", 4, None)
-    clock.go(hours=3)
-    assert await sends(svc) == []
+    assert (ev.status, ev.sends, ev.next_at) == ("missed", 28, None)
+    for _ in range(19):                                # ночь до 8:30
+        clock.go(minutes=30)
+        assert await sends(svc) == []
+    clock.go(minutes=30)                               # утром — новое напоминание
+    assert [a for a, *_ in await sends(svc)] == ["send"]
+
+
+async def test_only_newest_water_reminder_repeats(env):
+    """Как у владельца: вода двумя списками каждые 75 минут — одновременно повторяется только последнее."""
+    svc, clock, _ = env
+    await svc.create("water", "", ["9:00", "10:15"], "1234567")
+    await svc.create("water", "", ["11:30"], "1234567")
+    await svc.create("custom", "Таблетка", ["9:00"], "1234567")
+    clock.t = T0
+    log = []
+    for _ in range(8 * 60 // 5):
+        log += [(s, clock.t) for a, text, s in await sends(svc) if a == "send" and text == "Выпей воды"]
+        clock.go(minutes=5)
+    assert [s for s, _ in log[:7]] == ["09:00"] * 3 + ["10:15"] * 3 + ["11:30"]
+    assert {s for s, _ in log[6:]} == {"11:30"}
+    assert all(b - a >= timedelta(minutes=15) for (_, a), (_, b) in zip(log, log[1:]))
+    open_kinds = [r.kind for e, r in await svc.day_events(SUNDAY) if e.status == "pending"]
+    assert sorted(open_kinds) == ["custom", "water"]    # своё напоминание вода не вытесняет
+
+
+@pytest.mark.parametrize("kind,sql", [
+    ("water", "INSERT INTO water_entries(ml, local_date, local_time, created_at) VALUES (250, '2026-11-01', '09:10', ?)"),
+    ("food", "INSERT INTO food_meals(chat_id, meal_name, local_date, local_time, status, created_at) "
+             "VALUES (1, 'Завтрак', '2026-11-01', '09:10', 'confirmed', ?)")])
+async def test_record_stops_repeats(env, kind, sql):
+    """Запись мимо кнопок (Home, очередь без интернета) сразу прекращает повторы."""
+    from redhead.timeutil import to_iso
+    svc, clock, _ = env
+    await svc.create(kind, "", ["9:00"], "1234567")
+    clock.t = T0
+    assert len(await sends(svc)) == 1
+    clock.go(minutes=10)
+    await svc.db.execute(sql, (to_iso(clock.t),))
+    await svc.db.commit()
+    for _ in range(6):
+        clock.go(minutes=30)
+        assert await sends(svc) == []
+    (ev, _), = await svc.day_events(SUNDAY)
+    assert ev.status == "done"
+
+
+async def test_answers_and_mute_stop_repeats(env):
+    from redhead.bot.reminder_loop import reminder_tick
+    from redhead.mute import mute_forever
+    svc, clock, settings = env
+
+    class Out:
+        n = 0
+
+        async def redline(self, *a, **kw):
+            self.n += 1
+            return True
+
+    out = Out()
+    await svc.create("custom", "Таблетка", ["9:00", "12:00"], "1234567")
+    clock.t = T0
+    await reminder_tick(svc, out)
+    (ev, _), = await svc.day_events(SUNDAY)
+    await svc.answer(ev.id, "skip")
+    clock.go(hours=1)
+    await reminder_tick(svc, out)
+    assert out.n == 1
+    clock.go(hours=2)
+    await reminder_tick(svc, out)
+    assert out.n == 2
+    await mute_forever(settings)
+    clock.go(minutes=30)
+    await reminder_tick(svc, out)
+    clock.go(minutes=30)
+    await reminder_tick(svc, out)
+    assert out.n == 2
 
 
 async def test_without_repeats_waits_till_end_of_day(env):

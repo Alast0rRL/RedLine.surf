@@ -21,11 +21,11 @@ def title(rem: Reminder) -> str:
 
 
 def event_text(rem: Reminder, ev: Event) -> str:
-    """Текст сообщения-напоминания. Повтор помечен номером: «повтор 2 из 3»."""
+    """Текст сообщения-напоминания. Повтор помечен номером: «повтор 2»."""
     text = title(rem)
     repeat_no = ev.sends  # сколько уже было отправлено до этого сообщения
-    if ev.status != "snoozed" and 0 < repeat_no < rem.allowed_sends:
-        text += f"\n(повтор {repeat_no} из {rem.allowed_sends - 1})"
+    if ev.status != "snoozed" and repeat_no > 0:
+        text += f"\n(повтор {repeat_no})"
     return text
 
 
@@ -42,7 +42,7 @@ def days_text(days: str) -> str:
 def repeat_text(every: int, count: int) -> str:
     if not every or not count:
         return "без повторов"
-    return f"каждые {every} мин, до {count} раз"
+    return f"каждые {every} мин, пока не ответите (ночью молчу)"
 
 
 def list_text(items: list[Reminder], paused: bool = False) -> str:
