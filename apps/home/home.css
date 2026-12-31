@@ -1189,7 +1189,7 @@ rl-red-lines {
 .home-panel[data-panel="monitor"] {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: max-content minmax(240px, 1fr) minmax(240px, 1fr) max-content;
   gap: 16px;
   align-content: stretch;
 }
@@ -1200,11 +1200,24 @@ rl-red-lines {
 #monServer-fornex { grid-column: 1 / 5; grid-row: 2; }
 #monServer-relay { grid-column: 5 / 9; grid-row: 2; }
 .home-mon--vpn { grid-column: 9 / 13; grid-row: 2; }
-.home-mon--disks { grid-column: 6 / 9; grid-row: 3; overflow-y: auto; }
-/* диск: при узкой карточке значения уходят под название, а не обрезаются */
-.home-mon--disks .home-mon-row__top { flex-wrap: wrap; row-gap: 2px; }
-.home-mon--disks .home-mon-row__title { flex: 1 1 10em; }
-.home-mon--sites { grid-column: 1 / 6; grid-row: 3; }
+.home-mon--disks { grid-column: 1 / -1; grid-row: 4; }
+/* Диски хоума: по диску — вывод (здоров / следить / менять), причина и понятные показатели */
+.home-disks { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+.home-disk { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--rl-color-border, rgb(0 0 0 / .08)); border-left: 4px solid #22c55e; }
+.home-disk.is-watch { border-left-color: var(--rl-yellow-500, #eab308); }
+.home-disk.is-bad { border-left-color: #ef4444; }
+.home-disk.is-spare { opacity: .8; }
+.home-disk__head { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+.home-disk__name { font-weight: 700; font-size: 15px; color: var(--rl-color-text); }
+.home-disk__verdict { padding: 3px 12px; border-radius: 999px; font-weight: 800; font-size: 14px; color: #fff; background: #22c55e; white-space: nowrap; }
+.home-disk.is-watch .home-disk__verdict { background: var(--rl-yellow-500, #eab308); color: #1a1a1a; }
+.home-disk.is-bad .home-disk__verdict { background: #ef4444; }
+.home-disk__reason { margin: 6px 0 8px; font-size: 14px; color: var(--rl-color-text); line-height: 1.35; }
+.home-disk__facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 14px; margin: 0; font-size: 13px; }
+.home-disk__facts dt { color: var(--rl-color-text-muted); }
+.home-disk__facts dd { margin: 0; color: var(--rl-color-text); font-variant-numeric: tabular-nums; }
+.home-mon-badge.is-warn { background: var(--rl-yellow-500, #eab308); }
+.home-mon--sites { grid-column: 1 / 9; grid-row: 3; }
 .home-mon--events { grid-column: 9 / 13; grid-row: 3; }
 
 .home-mon__head { margin-bottom: 12px; }

@@ -3,9 +3,58 @@
 # Запускает redline-disks.timer (root): smartctl по каждому диску + место по разделам,
 # пишет /var/lib/redline-stats/disks.json (Home читает его только на чтение).
 # В списке только диски, которые сейчас стоят в машине: вынутый диск просто пропадает, аварией не считается.
-import json, os, subprocess, tempfile
+import json, os, subprocess, tempfile, time
 
 OUT = os.environ.get('DISKS_OUT', '/var/lib/redline-stats/disks.json')
+TEST = '/var/lib/redline-stats/disks-test.json'  # итоги еженедельной проверки (redline-disks-test.py)
+
+
+def written_bytes(a, sm):
+    nv = sm.get('nvme_smart_health_information_log')
+    if nv and nv.get('data_units_written') is not None:
+        return int(nv['data_units_written']) * 512000
+    for i in (241, 225, 246):
+        x = a.get(i)
+        if not x:
+            continue
+        name, v = x.get('name', ''), (x.get('raw') or {}).get('value')
+        if not isinstance(v, int):
+            continue
+        if '32MiB' in name:
+            return v * 32 * 2**20
+        if 'GiB' in name:
+            return v * 2**30
+        if 'LBA' in name:
+            return v * 512
+    return None
+
+
+def verdict(d):
+    # Вывод по диску: (уровень, причина). Уровни: ok — здоров, watch — следить, bad — менять.
+    bad, watch = [], []
+    if d['passed'] is False:
+        bad.append('SMART сообщает о неисправности')
+    if d['pending'] or d['uncorrect']:
+        bad.append('есть нечитаемые сектора — данные могут теряться')
+    if d['selftest'] and d['selftest'].get('passed') is False:
+        bad.append('самопроверка SMART не пройдена')
+    if d['life'] is not None and d['life'] < 10:
+        bad.append('ресурс записи исчерпан (%d%%)' % d['life'])
+    if d['reallocated'] > 50:
+        bad.append('много переназначенных секторов (%d)' % d['reallocated'])
+    elif d['reallocated'] > 0:
+        watch.append('есть переназначенные сектора (%d)' % d['reallocated'])
+    if d['life'] is not None and 10 <= d['life'] < 30:
+        watch.append('ресурс записи заканчивается (%d%%)' % d['life'])
+    if d['crc'] > 0:
+        watch.append('были ошибки связи с платой (%d) — кабель или разъём' % d['crc'])
+    if d['temp'] is not None and d['temp'] >= 60:
+        watch.append('горячий: %d°' % d['temp'])
+    if bad:
+        return 'bad', '; '.join(bad + watch)
+    if watch:
+        return 'watch', '; '.join(watch)
+    return 'ok', 'ошибок нет, ресурс в норме'
 
 
 def run_json(cmd):
@@ -54,6 +103,10 @@ def mounts(dev):
 
 def main():
     disks = []
+    try:
+        tests = json.load(open(TEST))
+    except Exception:
+        tests = {}
     for d in run_json(['lsblk', '-J', '-d', '-b', '-o', 'NAME,TYPE,SIZE,MODEL,ROTA,TRAN']).get('blockdevices', []):
         if d.get('type') != 'disk' or d['name'].startswith(('loop', 'zram', 'sr')):
             continue
@@ -61,11 +114,15 @@ def main():
         a = attrs(sm)
         temp = (sm.get('temperature') or {}).get('current')
         passed = (sm.get('smart_status') or {}).get('passed')
-        errors = raw(a, 5) + raw(a, 187) + raw(a, 197) + raw(a, 198)
         nv = sm.get('nvme_smart_health_information_log') or {}
-        errors += int(nv.get('media_errors') or 0)
         parts = mounts(d['name'])
-        disks.append({
+        st = (sm.get('ata_smart_data') or {}).get('self_test', {}).get('status') or {}
+        t = tests.get(d['name'], {})
+        selftest = None
+        if st.get('string') and t.get('selftest_started'):
+            # смарт помнит только итог последней проверки; дату берём из нашего запуска
+            selftest = {'passed': st.get('passed'), 'text': st['string'], 'at': t['selftest_started']}
+        disk = {
             'dev': d['name'],
             'model': (sm.get('model_name') or d.get('model') or d['name']).strip(),
             'size': int(d.get('size') or 0),
@@ -74,10 +131,17 @@ def main():
             'life': life_left(sm, a),
             'temp': temp,
             'hours': (sm.get('power_on_time') or {}).get('hours'),
-            'errors': errors,
+            'written': written_bytes(a, sm),
+            'reallocated': raw(a, 5) + raw(a, 196),
+            'pending': raw(a, 197),
+            'uncorrect': raw(a, 187) + raw(a, 198) + int(nv.get('media_errors') or 0),
             'crc': raw(a, 199),
+            'selftest': selftest,
+            'bench': {k: t.get(k) for k in ('tested_at', 'read_mbs', 'write_mbs', 'write_skip') if t.get(k) is not None} or None,
             'parts': parts,
-        })
+        }
+        disk['verdict'], disk['reason'] = verdict(disk)
+        disks.append(disk)
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(OUT), prefix='.disks.')
     with os.fdopen(fd, 'w') as f:
         json.dump({'disks': disks}, f, ensure_ascii=False)

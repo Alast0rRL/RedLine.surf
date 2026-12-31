@@ -310,7 +310,10 @@ function diskName(model) {
   return model;
 }
 const gb = (b) => Math.round(b / 1e9);
-// Возвращает плохие диски для сводки ({ title, detail }); неподключённый диск (без разделов) аварией не считается
+const VERDICT = { ok: 'здоров', watch: 'следить', bad: 'менять' };
+const fmtBytes = (b) => (b >= 1e12 ? (b / 1e12).toFixed(1).replace('.', ',') + ' ТБ' : Math.round(b / 1e9) + ' ГБ');
+const fmtDay = (t) => new Date(t * 1000).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' });
+// Возвращает плохие подключённые диски для сводки ({ title, detail }); диск без разделов («можно вынимать») аварией не считается
 function renderDisks(data) {
   const list = document.getElementById('disksList');
   const badge = document.getElementById('monDisksBadge');
@@ -325,38 +328,43 @@ function renderDisks(data) {
   }
   let okCount = 0, used = 0;
   renderList(list, disks.map((d) => {
-    const name = diskName(d.model || d.dev) + ' · ' + gb(d.size) + ' ГБ';
     const inUse = Array.isArray(d.parts) && d.parts.length > 0;
-    const problems = [];
-    if (d.passed === false) problems.push('SMART: неисправен');
-    if (d.errors > 0) problems.push('ошибок чтения: ' + d.errors);
-    if (d.life != null && d.life < 10) problems.push('ресурс почти исчерпан');
-    if (d.temp != null && d.temp >= 65) problems.push('перегрев ' + d.temp + '°');
-    const isBad = inUse && problems.length > 0;
-    if (inUse) { used++; if (!isBad) okCount++; }
-    if (isBad) bad.push({ title: 'Диск ' + diskName(d.model || d.dev), detail: problems.join(', ') });
+    const v = VERDICT[d.verdict] ? d.verdict : 'ok';
+    if (inUse) { used++; if (v === 'ok') okCount++; if (v === 'bad') bad.push({ title: 'Диск ' + diskName(d.model || d.dev), detail: d.reason || 'менять' }); }
 
-    const li = mkEl('li', null, 'home-mon-row' + (isBad ? ' is-bad' : ''));
-    const top = mkEl('div', null, 'home-mon-row__top');
-    top.append(mkEl('span', null, 'home-mon-dot ' + (isBad ? 'is-bad' : (inUse ? 'is-ok' : ''))), mkEl('span', name, 'home-mon-row__title'));
-    const meta = [];
-    if (d.life != null) meta.push('ресурс ' + d.life + '%');
-    if (d.temp != null) meta.push(d.temp + '°');
-    top.append(mkEl('span', meta.join(' · ') || '—', 'home-mon-row__meta'));
-    li.append(top);
-    const sub = [];
-    if (inUse) {
-      d.parts.forEach((p) => sub.push((p.mount === '/' ? 'система' : p.mount) + ': свободно ' + gb(p.size - p.used) + ' из ' + gb(p.size) + ' ГБ'));
-    } else {
-      sub.push('не используется, можно вынимать');
+    const li = mkEl('li', null, 'home-disk is-' + v + (inUse ? '' : ' is-spare'));
+    const head = mkEl('div', null, 'home-disk__head');
+    head.append(mkEl('span', diskName(d.model || d.dev) + ' · ' + gb(d.size) + ' ГБ', 'home-disk__name'), mkEl('span', VERDICT[v], 'home-disk__verdict'));
+    li.append(head, mkEl('div', d.reason || '', 'home-disk__reason'));
+
+    const rows = [];
+    if (d.life != null) rows.push(['Ресурс записи', 'осталось ' + d.life + '%']);
+    if (d.written != null) rows.push(['Всего записано', fmtBytes(d.written)]);
+    rows.push(['Переназначенные сектора', String(d.reallocated ?? '—')]);
+    rows.push(['Нечитаемые сектора', String((d.pending ?? 0) + (d.uncorrect ?? 0))]);
+    rows.push(['Ошибки связи', String(d.crc ?? '—')]);
+    const st = d.selftest;
+    rows.push(['Самопроверка SMART', st ? (st.passed === false ? 'не пройдена' : (/progress/i.test(st.text) ? 'идёт' : 'пройдена')) + ', ' + fmtDay(st.at) : 'ещё не было']);
+    const bn = d.bench;
+    if (bn && (bn.read_mbs || bn.write_mbs)) {
+      const parts = [];
+      if (bn.read_mbs) parts.push('чтение ' + bn.read_mbs);
+      if (bn.write_mbs) parts.push('запись ' + bn.write_mbs);
+      rows.push(['Скорость, МБ/с', parts.join(' · ') + (bn.write_skip ? ' (запись не проверяем: ' + bn.write_skip + ')' : '') + ', ' + fmtDay(bn.tested_at)]);
     }
-    if (problems.length) sub.push(problems.join(', '));
-    li.append(mkEl('div', sub.join(' · '), 'home-mon-row__detail'));
+    if (d.temp != null && d.temp >= 55) rows.push(['Температура', d.temp + '°']);
+    if (inUse) d.parts.forEach((p) => rows.push([p.mount === '/' ? 'Место (система)' : 'Место ' + p.mount, 'свободно ' + gb(p.size - p.used) + ' из ' + gb(p.size) + ' ГБ']));
+    else rows.push(['Место', 'не используется, можно вынимать']);
+    if (d.hours != null) rows.push(['Наработка', Math.round(d.hours / 24) + ' дн']);
+
+    const dl = mkEl('dl', null, 'home-disk__facts');
+    rows.forEach(([k, val]) => dl.append(mkEl('dt', k), mkEl('dd', val)));
+    li.append(dl);
     return li;
   }));
   if (badge) {
     badge.textContent = stale ? 'устарело' : (okCount + '/' + used);
-    badge.className = 'home-mon-badge' + (stale ? ' home-mon-badge--muted' : (bad.length ? ' is-bad' : ' is-ok'));
+    badge.className = 'home-mon-badge' + (stale ? ' home-mon-badge--muted' : (bad.length ? ' is-bad' : (okCount < used ? ' is-warn' : ' is-ok')));
   }
   return stale ? [] : bad;
 }

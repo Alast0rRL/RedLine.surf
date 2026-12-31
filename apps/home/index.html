@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="/ui/fonts/logo.css">
   <link rel="stylesheet" href="/ui/waves.css?v=20261226">
   <link rel="stylesheet" href="/ui/splash.css?v=20261226">
-  <link rel="stylesheet" href="./home.css?v=20261231disks">
+  <link rel="stylesheet" href="./home.css?v=20261231disks22">
   <script type="module">
     import { initTheme } from '/ui/theme.js';
     initTheme();
@@ -281,7 +281,7 @@
             <h2 class="home-mon__title">Диски хоума</h2>
             <span class="home-mon-badge home-mon-badge--muted" id="monDisksBadge">—</span>
           </header>
-          <ul class="home-mon-list" id="disksList"></ul>
+          <ul class="home-disks" id="disksList"></ul>
         </article>
 
         <article class="rl-card home-card home-mon home-mon--vpn">
@@ -338,7 +338,7 @@
       ],
     });
   </script>
-  <script type="module" src="./home.js?v=20261231disks"></script>
+  <script type="module" src="./home.js?v=20261231disks22"></script>
   <!-- Выключение домашнего сервера: только владелец (вкладка «Мониторинг»), сервер проверяет ещё раз -->
   <dialog class="rl-modal home-power" id="powerDialog" aria-labelledby="powerTitle">
     <h2 class="rl-modal__title" id="powerTitle">Выключить сервер?</h2>

@@ -1,0 +1,9 @@
+[Unit]
+Description=Redline Home: самопроверка SMART и замер скорости дисков
+
+[Service]
+Type=oneshot
+Nice=10
+IOSchedulingClass=idle
+ExecStart=/usr/bin/python3 /usr/local/sbin/redline-disks-test.py
+ExecStartPost=/usr/bin/python3 /usr/local/sbin/redline-disks.py
