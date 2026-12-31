@@ -7,7 +7,7 @@ import { payloadKey, useFoodSubmit } from './useFoodSubmit';
 import { QUEUED_TEXT, sendOrQueue } from '../outbox';
 
 /*
- * История еды или воды: нажатие на модуль «Еда» / «Вода» на главном экране RedHead
+ * История еды, воды или сна: нажатие на модуль «Еда» / «Вода» / «Сон» на главном экране RedHead
  * (SPEC 3.3: «Еда — нажатие — подробно (БЖУ, приёмы)»). Сверху — полоски за 7 дней (нажатие
  * на полоску открывает тот день), стрелки листают по дню, ниже — записи выбранного дня.
  */
@@ -35,6 +35,9 @@ function dayTitle(day: string, today: string): string {
 }
 
 const liters = (ml: number) => `${(ml / 1000).toFixed(ml % 1000 === 0 ? 0 : 1).replace('.', ',')} л`;
+/** «24 ноября» — без дня недели. */
+export const dayMonth = (s: string) => `${parseDay(s).getDate()} ${MONTH[parseDay(s).getMonth()]}`;
+const duration = (min: number) => `${Math.floor(min / 60)} ч ${String(min % 60).padStart(2, '0')} мин`;
 const fmt1 = (n: number) => String(Math.round(n));
 const firstLine = (items: RedHeadItem[]) => {
   const out = items.find((it) => it.direction !== 'in');
@@ -159,7 +162,7 @@ export function HistoryModal({
     }
   };
 
-  const goal = data ? (data.kind === 'food' ? data.goal_kcal : data.goal_ml) : null;
+  const goal = data ? (data.kind === 'food' ? data.goal_kcal : data.kind === 'water' ? data.goal_ml : data.goal_min) : null;
   const max = data ? Math.max(goal ?? 0, ...data.days.map((d) => d.value), 1) : 1;
   // выбранный день: стрелки считают от него, а не от уже загруженного — иначе быстрые нажатия теряются
   const selected = data ? (day ?? data.today) : '';
@@ -226,7 +229,7 @@ export function HistoryModal({
     <Modal
       open
       onClose={onClose}
-      title={kind === 'food' ? 'Еда — история' : 'Вода — история'}
+      title={kind === 'food' ? 'Еда — история' : kind === 'water' ? 'Вода — история' : 'Сон — история'}
       className="rh3-hist"
       backCloses
       actions={
@@ -253,7 +256,7 @@ export function HistoryModal({
                   role="listitem"
                   className={`rh3-hist__bar${d.day === selected ? ' is-current' : ''}${goal && d.value >= goal ? ' is-done' : ''}`}
                   onClick={() => pick(d.day)}
-                  aria-label={`${dayTitle(d.day, data.today)}: ${kind === 'food' ? `${d.value} ккал` : `${d.value} мл`}`}
+                  aria-label={`${dayTitle(d.day, data.today)}: ${kind === 'food' ? `${d.value} ккал` : kind === 'water' ? `${d.value} мл` : duration(d.value)}`}
                 >
                   <span className="rh3-hist__col">
                     <span className="rh3-hist__fill" style={{ height: `${Math.round((d.value / max) * 100)}%` }} />
@@ -276,7 +279,9 @@ export function HistoryModal({
                   ? error ? '—' : <span className="rl-spinner" role="status" aria-label="Загружаю день" />
                   : data.kind === 'food'
                     ? `${data.total.kcal}${data.goal_kcal ? ` из ${data.goal_kcal}` : ''} ккал`
-                    : `${liters(data.days[data.days.length - 1].value)} из ${liters(data.goal_ml)}`}
+                    : data.kind === 'water'
+                      ? `${liters(data.days[data.days.length - 1].value)} из ${liters(data.goal_ml)}`
+                      : data.night ? duration(data.night.minutes) : '—'}
               </span>
             </div>
             <Button
@@ -329,6 +334,25 @@ export function HistoryModal({
                 </ul>
               )}
               {isToday && foodForm}
+            </>
+          ) : data.kind === 'sleep' ? (
+            <>
+              {data.night ? (
+                <ul className="rh3-hist__list">
+                  <li>
+                    <div className="rh3-hist__row">
+                      <span className="rh3-hist__time">{data.night.start}</span>
+                      <span className="rh3-hist__name">уснул · проснулся {data.night.end}</span>
+                      <span className="rh3-hist__val">{data.night.source === 'manual' ? 'вручную' : 'с часов'}</span>
+                    </div>
+                  </li>
+                </ul>
+              ) : (
+                <p className="rh3-hist__empty">Сна за эту ночь нет</p>
+              )}
+              {data.last_day && data.last_day <= shiftDay(data.today, -2) && (
+                <p className="rh3-hist__empty">Последний сон пришёл {dayMonth(data.last_day)}</p>
+              )}
             </>
           ) : data.items.length === 0 ? (
             <p className="rh3-hist__empty">Записей нет</p>

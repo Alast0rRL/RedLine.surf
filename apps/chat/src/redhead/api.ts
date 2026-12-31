@@ -192,6 +192,11 @@ export type RedHeadMute = { state: 'on' | 'day' | 'forever'; label: string };
 /** Одна задача на сегодня или просроченная (Google Tasks, только чтение). */
 export type RedHeadTask = { title: string; due: string | null; overdue: boolean; days_overdue: number };
 
+/** Одна ночь: времена «ЧЧ:ММ», длительность в минутах; kaizen — тоже данные часов. */
+export type RedHeadNight = { start: string; end: string; minutes: number; source: 'watch' | 'manual' | 'kaizen' };
+/** today — сон, кончившийся сегодня; days_missing — дней с last_day (null — сна не было ни разу). */
+export type RedHeadSleep = { today: RedHeadNight | null; last_day: string | null; days_missing: number | null };
+
 /** Всё для главного экрана одним запросом: GET /mari/dashboard. Любая часть может прийти пустой. */
 export type RedHeadDashboard = {
   mode: Exclude<RedHeadMode, 'session'>;
@@ -202,6 +207,8 @@ export type RedHeadDashboard = {
   session: { state: 'none' | 'upcoming' | 'active'; days: number | null; first: string | null; last: string | null } | null;
   food: { kcal: number; kcal_goal: number | null; protein: number | null; fat: number | null; carbs: number | null; drafts_kcal: number };
   water: RedHeadWater;
+  /** Нет у старого сервера; null — не собралось. */
+  sleep?: RedHeadSleep | null;
   monitor: {
     level: 'ok' | 'warn' | 'down';
     down: MonitorDown[];
@@ -346,9 +353,9 @@ export function apiError(raw: string, status?: number): string {
 
 // ---------- История еды и воды (нажатие на модуль «Еда» / «Вода») ----------
 
-export type RedHeadHistoryKind = 'food' | 'water';
+export type RedHeadHistoryKind = 'food' | 'water' | 'sleep';
 
-/** Итог одного дня для полосок недели: ккал или мл. */
+/** Итог одного дня для полосок недели: ккал, мл или минуты сна. */
 export type RedHeadHistoryDay = { day: string; value: number };
 
 export type RedHeadMealItem = { name: string; grams: number | null; qty: string; kcal: number | null };
@@ -371,6 +378,16 @@ export type RedHeadHistory =
       days: RedHeadHistoryDay[];
       goal_ml: number;
       items: { id: number; time: string; ml: number }[];
+    }
+  | {
+      kind: 'sleep';
+      day: string;
+      today: string;
+      days: RedHeadHistoryDay[];
+      goal_min: number;
+      goal_max: number;
+      night: RedHeadNight | null;
+      last_day: string | null;
     };
 
 /** История за день (по умолчанию — сегодня) и итоги 7 дней по этот день включительно. */

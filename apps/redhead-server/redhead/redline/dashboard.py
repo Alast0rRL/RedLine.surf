@@ -1,7 +1,7 @@
 """Главный экран Redline (SPEC 0.36): один ответ для «дашборда» и чистые помощники к нему.
 
 Здесь живёт сборка большого JSON `GET /dashboard` (режим, счётчик до дома/вахты, еда, вода,
-мониторинг, задачи, приветственная фраза) и служебные функции, которые удобно проверять тестами
+сон, мониторинг, задачи, приветственная фраза) и служебные функции, которые удобно проверять тестами
 без HTTP и без сети:
 
 * `next_water_at` — когда ждать следующий слот воды (вахта — по расписанию смены, иначе — по
@@ -26,7 +26,9 @@ from redhead import monitor as monitor_mod
 from redhead.food.service import DaySummary, FoodService
 from redhead.gcal import HOME, VAHTA, GoogleCalendarClient, Where
 from redhead.gtasks import GoogleTasksClient, Task
+from redhead.hex.service import HexService
 from redhead.mute import mute_block
+from redhead.plans.morning import SLEEP_MAX_H, SLEEP_MIN_H
 from redhead.redline.feed import RedlineFeed
 from redhead.reminders.service import ReminderService
 from redhead.settings_repo import Settings
@@ -206,6 +208,35 @@ async def history_block(food: FoodService, kind: str, day: date, days: int = 7) 
     return out
 
 
+def sleep_night(rec: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Одна ночь для экрана: времена «ЧЧ:ММ», длительность в минутах и источник."""
+    if rec is None:
+        return None
+    hhmm = {k: f"{rec[k] // 60:02d}:{rec[k] % 60:02d}" for k in ("start", "end")}
+    return {**hhmm, "minutes": rec["minutes"], "source": rec["source"]}
+
+
+async def sleep_block(hexes: HexService, today: date) -> dict[str, Any]:
+    """Сон для главного экрана: ночь, кончившаяся сегодня, и сколько дней данных нет."""
+    night = (await hexes.sleep_days(today, today)).get(today)
+    last = await hexes.last_sleep_day()
+    return {"today": sleep_night(night), "last_day": last.isoformat() if last is not None else None,
+            "days_missing": max((today - last).days, 0) if last is not None else None}
+
+
+async def sleep_history_block(hexes: HexService, day: date, today: date, days: int = 7) -> dict[str, Any]:
+    """История сна: ночь дня `day` и длительности за `days` дней по него (0 — данных нет)."""
+    start = day - timedelta(days=days - 1)
+    week = await hexes.sleep_days(start, day)
+    last = await hexes.last_sleep_day()
+    return {"kind": "sleep", "day": day.isoformat(), "today": today.isoformat(),
+            "goal_min": SLEEP_MIN_H * 60, "goal_max": SLEEP_MAX_H * 60,
+            "days": [{"day": d.isoformat(), "value": week[d]["minutes"] if d in week else 0}
+                     for d in (start + timedelta(days=n) for n in range(days))],
+            "night": sleep_night(week.get(day)),
+            "last_day": last.isoformat() if last is not None else None}
+
+
 async def monitor_block(feed: RedlineFeed, monitor_state: Path | None, notify: bool,
                         now_utc: datetime) -> dict[str, Any]:
     """Мониторинг: текущие падения, уровень (ok/warn/down), последняя тревога и «когда шёл опрос».
@@ -326,7 +357,8 @@ def _default_monitor() -> dict[str, Any]:
 async def build_dashboard(*, food: FoodService, settings: Settings, vahta: VahtaService | None,
                           reminders: ReminderService | None, calendar: GoogleCalendarClient | None,
                           tasks: GoogleTasksClient | None, tasks_cache: TasksCache, feed: RedlineFeed,
-                          monitor_state: Path | None, trips: TripService | None = None) -> dict[str, Any]:
+                          monitor_state: Path | None, trips: TripService | None = None,
+                          hexes: HexService | None = None) -> dict[str, Any]:
     """Собрать ответ `GET /dashboard`. Каждая часть в своём try/except — экран не падает целиком."""
     now = food.clock()
     tz = ZoneInfo(await settings.tz())
@@ -356,6 +388,14 @@ async def build_dashboard(*, food: FoodService, settings: Settings, vahta: Vahta
     except Exception:  # noqa: BLE001
         log.exception("Dashboard: не удалось собрать воду")
         water_part = _default_water()
+
+    # Сон за эту ночь: без сервиса показателей или при сбое — null.
+    sleep_part = None
+    if hexes is not None:
+        try:
+            sleep_part = await sleep_block(hexes, await food.today())
+        except Exception:  # noqa: BLE001
+            log.exception("Dashboard: не удалось собрать сон")
 
     # Счётчик до дома/вахты — по календарю (сеть), может быть недоступен.
     try:
@@ -412,6 +452,7 @@ async def build_dashboard(*, food: FoodService, settings: Settings, vahta: Vahta
         "session": session_part,
         "food": food_part,
         "water": water_part,
+        "sleep": sleep_part,
         "monitor": monitor_part,
         "tasks": tasks_part,
         "phrase": phrase_part,

@@ -227,6 +227,31 @@ class HexService:
                 metrics.pop("kcal", None)
         return {d: m for d, m in out.items() if m}
 
+    async def sleep_days(self, start: date, end: date) -> dict[date, dict[str, Any]]:
+        """Сон по дням подъёма за start..end: {start, end — минуты от полуночи, minutes, source}.
+        Только дни, где есть и отбой, и подъём; если хоть одно из двух введено вручную — source manual."""
+        cur = await self.db.execute(
+            "SELECT local_date, key, value, source FROM hex_metrics WHERE key IN ('sleep_start', 'sleep_end') "
+            "AND local_date BETWEEN ? AND ?", (start.isoformat(), end.isoformat()))
+        rows: dict[str, dict[str, Any]] = {}
+        for r in await cur.fetchall():
+            rows.setdefault(r["local_date"], {})[r["key"]] = (int(r["value"]), r["source"])
+        out: dict[date, dict[str, Any]] = {}
+        for day, pair in rows.items():
+            if len(pair) == 2:
+                (lo, src_lo), (hi, src_hi) = pair["sleep_start"], pair["sleep_end"]
+                out[date.fromisoformat(day)] = {"start": lo, "end": hi, "minutes": (hi - lo) % 1440,
+                                                "source": "manual" if "manual" in (src_lo, src_hi) else src_hi}
+        return out
+
+    async def last_sleep_day(self) -> date | None:
+        """Последний день, за который есть и отбой, и подъём; None — сна не было ни разу."""
+        cur = await self.db.execute(
+            "SELECT local_date FROM hex_metrics WHERE key IN ('sleep_start', 'sleep_end') "
+            "GROUP BY local_date HAVING COUNT(*) = 2 ORDER BY local_date DESC LIMIT 1")
+        row = await cur.fetchone()
+        return date.fromisoformat(row["local_date"]) if row is not None else None
+
     async def report(self, end: date | None = None) -> HexReport:
         """Шестиугольник за 7 дней по end (по умолчанию — сегодня) включительно."""
         end = end or await self.today()

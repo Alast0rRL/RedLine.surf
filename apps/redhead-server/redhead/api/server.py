@@ -673,6 +673,7 @@ def create_app(
             feed=redline.feed,  # type: ignore[union-attr]
             monitor_state=monitor_state,
             trips=redline.trips,  # type: ignore[union-attr]
+            hexes=hexes,
         )
         try:  # окно «пора внести еду»: сбой не должен ронять экран
             due = await meal_prompt.current()  # type: ignore[union-attr]
@@ -735,10 +736,12 @@ def create_app(
         return dashboard.water_block(summary, next_at)
 
     async def redline_history(request: web.Request) -> web.Response:
-        """История еды или воды: ?kind=food|water&day=YYYY-MM-DD (по умолчанию — сегодня)."""
+        """История еды, воды или сна: ?kind=food|water|sleep&day=YYYY-MM-DD (по умолчанию — сегодня)."""
         kind = request.query.get("kind", "")
-        if kind not in ("food", "water"):
-            return web.json_response({"error": "kind: food или water"}, status=400)
+        if kind not in ("food", "water", "sleep"):
+            return web.json_response({"error": "kind: food, water или sleep"}, status=400)
+        if kind == "sleep" and hexes is None:
+            return web.json_response({"error": "Сон не подключён"}, status=404)
         food = redline.dialog.food  # type: ignore[union-attr]
         raw = request.query.get("day")
         try:
@@ -747,6 +750,8 @@ def create_app(
             return web.json_response({"error": "day: дата YYYY-MM-DD"}, status=400)
         if day > await food.today():
             return web.json_response({"error": "Будущее ещё не наступило"}, status=400)
+        if kind == "sleep":
+            return web.json_response(await dashboard.sleep_history_block(hexes, day, await food.today()))
         return web.json_response(await dashboard.history_block(food, kind, day))
 
     async def redline_water(request: web.Request) -> web.Response:

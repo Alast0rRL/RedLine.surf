@@ -342,7 +342,7 @@ body:has(.rh3-dock) > .rl-toaster { bottom: calc(172px + var(--chat-safe-bottom,
 .rh3-meal .rl-modal__actions > .rl-btn { flex: 1 1 0; }
 
 /* ---------- история еды и воды (HistoryModal) ---------- */
-.rh3-thought--food, .rh3-thought--water { cursor: pointer; }
+.rh3-thought--food, .rh3-thought--water, .rh3-thought--sleep { cursor: pointer; }
 .rh3-hist { width: min(100% - 2 * var(--rl-space-4), 30rem); }
 .rh3-hist .rl-btn--sm { --_h: 2.75rem; }
 .rh3-hist .rl-modal__body { max-height: min(70vh, 34rem); overflow-y: auto; }

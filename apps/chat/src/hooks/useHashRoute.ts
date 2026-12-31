@@ -23,7 +23,7 @@ export type Route =
   | { name: 'tg' }
   | { name: 'tg-connect' }
   | { name: 'tg-chat'; peerId: number }
-  | { name: 'redhead'; open?: 'food' | 'water' }
+  | { name: 'redhead'; open?: 'food' | 'water' | 'sleep' }
   | { name: 'redhead-chat' }
   | { name: 'redhead-monitor' }
   | { name: 'call'; userId: string };
@@ -67,9 +67,9 @@ function parse(rawHash: string): Route {
   const tg = hash.match(/^#\/tg\/(-?\d+)$/);
   if (tg) return { name: 'tg-chat', peerId: Number(tg[1]) };
   if (hash === '#/redhead' || hash === '#/mari') return { name: 'redhead' };
-  // из уведомления: сразу открыть историю воды или еды (#/redhead/water, #/redhead/food)
-  const rhOpen = hash.match(/^#\/(?:redhead|mari)\/(food|water)$/);
-  if (rhOpen) return { name: 'redhead', open: rhOpen[1] as 'food' | 'water' };
+  // из уведомления: сразу открыть историю воды, еды или сна (#/redhead/water|food|sleep)
+  const rhOpen = hash.match(/^#\/(?:redhead|mari)\/(food|water|sleep)$/);
+  if (rhOpen) return { name: 'redhead', open: rhOpen[1] as 'food' | 'water' | 'sleep' };
   if (hash === '#/redhead/monitor' || hash === '#/mari/monitor') return { name: 'redhead-monitor' };
   if (hash === '#/redhead/chat' || hash === '#/mari/chat') return { name: 'redhead-chat' };
   if (hash === '#/settings') return { name: 'settings' };

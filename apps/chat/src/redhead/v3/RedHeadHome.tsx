@@ -29,7 +29,7 @@ import { saveTrips } from '../trips';
 import { MealPromptModal } from './MealPromptModal';
 import { VahtaPromptModal } from './VahtaPromptModal';
 import { LoginConfirmModal } from './LoginConfirmModal';
-import { HistoryModal } from './HistoryModal';
+import { HistoryModal, dayMonth } from './HistoryModal';
 import { QUEUED_TEXT, cancelWater, sendOrQueue } from '../outbox';
 import { OutboxBlock } from '../OutboxBlock';
 import { OPEN_SIDE_MENU } from '../../lib/sideMenu';
@@ -50,12 +50,13 @@ type Slot = (typeof SLOTS)[number];
 /** Широкие места: туда помещается подробный список задач; узкие — у плеч RedHead. */
 const WIDE: ReadonlySet<Slot> = new Set(['top', 'w1', 'w2']);
 
-/** Модули первой версии (SPEC 3.3). Новые (сон, здоровье, умный дом) добавятся сюда же. */
+/** Модули первой версии (SPEC 3.3) и сон. Новые (здоровье, умный дом) добавятся сюда же. */
 const MODULES = {
   phrase: 'Фраза RedHead',
   food: 'Еда',
   water: 'Вода',
   water250: '+250 мл',
+  sleep: 'Сон',
   monitor: 'Мониторинг',
   tasks: 'Задачи',
 } as const;
@@ -66,6 +67,7 @@ const DEFAULT_LAYOUT: Record<ModuleId, Slot | null> = {
   food: 'tl',
   water: 'tr',
   water250: 'mr',
+  sleep: 'bl',
   monitor: 'ml', // выше, слева от RedHead — просьба владельца 08.12.2026
   tasks: 'w1',
 };
@@ -100,6 +102,23 @@ function toServer(p: Placement): RedHeadLayout {
       .filter(([, s]) => s !== null)
       .map(([id, slot]) => ({ id, slot: slot as Slot })),
   };
+}
+
+/** В сохранённых раскладках модуля «Сон» нет: один раз на устройстве ставим его сами, дальше скрытие уважаем. */
+const SLEEP_PLACED_KEY = 'rh.sleepPlaced';
+function sleepPlaced(): boolean {
+  try {
+    return localStorage.getItem(SLEEP_PLACED_KEY) === '1';
+  } catch {
+    return true; // без localStorage «один раз» не запомнить — раскладку не трогаем
+  }
+}
+function markSleepPlaced(): void {
+  try {
+    localStorage.setItem(SLEEP_PLACED_KEY, '1');
+  } catch {
+    /* нет места — поставим ещё раз */
+  }
 }
 
 const plural = (n: number, one: string, few: string, many: string): string => {
@@ -188,6 +207,8 @@ function Typed({ text }: { text: string }) {
 }
 
 const liters = (ml: number): string => `${(ml / 1000).toFixed(ml % 1000 === 0 ? 0 : 1).replace('.', ',')} л`;
+
+const clock = (min: number): string => `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}`;
 
 /** Кольцо прогресса: доля value/goal, цвет — через CSS-класс модуля. */
 function Ring({ value, goal, children }: { value: number; goal: number | null; children?: ReactNode }) {
@@ -290,7 +311,7 @@ if (typeof document !== 'undefined') {
 }
 
 /** route — маршрут экрана: route.open из уведомления сразу открывает историю воды или еды. */
-export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food' | 'water' } } = {}) {
+export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food' | 'water' | 'sleep' } } = {}) {
   const client = useRedHeadClient();
   const standalone = useRedHeadStandalone();
   const embedded = useRedHeadEmbedded();
@@ -328,9 +349,9 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
     }
     setVahtaOff(next);
   };
-  // история еды или воды — по нажатию на модуль
-  const [history, setHistory] = useState<'food' | 'water' | null>(null);
-  // Нажали на уведомление (#/redhead/water, #/redhead/food): открыть нужный раздел. Зависим от объекта
+  // история еды, воды или сна — по нажатию на модуль
+  const [history, setHistory] = useState<'food' | 'water' | 'sleep' | null>(null);
+  // Нажали на уведомление (#/redhead/water, food, sleep): открыть нужный раздел. Зависим от объекта
   // маршрута — повторное нажатие на такое же уведомление даёт новый объект и снова открывает окно.
   // Адрес сразу возвращаем на #/redhead, чтобы перезагрузка не открывала окно ещё раз.
   // «Пора внести еду»: если ждёт окно приёма — оно и откроется само, историю поверх не кладём.
@@ -366,8 +387,20 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
     layoutAsked.current = true;
     getLayout(client).then(
       (r) => {
-        writeLayoutCache(r.layout);
-        setPlace(fromServer(r.layout));
+        let layout = r.layout;
+        const placed = fromServer(layout);
+        if (!sleepPlaced()) {
+          const used = new Set(Object.values(placed));
+          const slot = placed.sleep ? undefined : (['bl', ...SLOTS] as Slot[]).find((s) => !WIDE.has(s) && !used.has(s));
+          if (slot) {
+            placed.sleep = slot;
+            layout = toServer(placed);
+            // флаг — только после сохранения: иначе при сбое модуль пропал бы со следующим открытием
+            putLayout(client, layout).then(markSleepPlaced, () => {});
+          } else markSleepPlaced();
+        }
+        writeLayoutCache(layout);
+        setPlace(placed);
       },
       () => {
         layoutAsked.current = false;
@@ -634,6 +667,30 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
             <span className="rh3-thought__text">
               <span className="rh3-thought__label">Вода</span>
               <span className="rh3-thought__sub">{until ? `пить ${until}` : `цель ${liters(data.water.goal_ml)}`}</span>
+            </span>
+          </div>
+        );
+      }
+      case 'sleep': {
+        const sleep = data.sleep;
+        const night = sleep?.today;
+        const sub = night
+          ? `${night.start}–${night.end}`
+          : sleep?.last_day && (sleep.days_missing ?? 0) >= 2
+            ? `нет данных с ${dayMonth(sleep.last_day)}`
+            : 'за сегодня нет';
+        return (
+          <div
+            className="rh3-thought rh3-thought--sleep"
+            role={editing ? undefined : 'button'}
+            tabIndex={editing ? undefined : 0}
+            onClick={() => !editing && setHistory('sleep')}
+            onKeyDown={(e) => !editing && e.key === 'Enter' && setHistory('sleep')}
+          >
+            <Ring value={night?.minutes ?? 0} goal={420}>{night ? clock(night.minutes) : '—'}</Ring>
+            <span className="rh3-thought__text">
+              <span className="rh3-thought__label">Сон</span>
+              <span className="rh3-thought__sub">{sub}</span>
             </span>
           </div>
         );
