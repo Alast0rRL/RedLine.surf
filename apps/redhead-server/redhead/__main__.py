@@ -51,7 +51,6 @@ from redhead.redline.meal_prompt import MealPrompt, meal_prompt_loop
 from redhead.redline.push import RedlinePusher
 from redhead.redline.service import RedlineService
 from redhead.settings_repo import Settings
-from redhead.sheets.sync import GspreadSheet, SheetSync
 from redhead.timeutil import fmt_date, parse_date_ru
 from redhead.trips.service import TripService
 from redhead.vahta.service import VahtaService
@@ -77,7 +76,6 @@ async def run(cfg: Config) -> int:
     plan_task = None
     vahta_task = None
     meal_task = None
-    sheet_task = None
     monitor_task = None
     trip_task = None
     redline: RedlineService | None = None
@@ -201,12 +199,6 @@ async def run(cfg: Config) -> int:
         if cfg.monitor_enabled:
             # Состояние — рядом с БД: после перезапуска RedHead помнит, что лежало
             monitor_task = asyncio.create_task(monitor_loop(cfg.data_dir / "monitor.json", outbox=outbox))
-        if cfg.sheets_enabled:
-            sheet = GspreadSheet(cfg.google_sa_key_path, cfg.google_sheet_id, cfg.google_sheet_name)
-            sheet_task = asyncio.create_task(SheetSync(db, settings.lock, sheet).run(food.changed))
-            log.info("Выгрузка в Google Таблицу включена (лист «%s»)", cfg.google_sheet_name)
-        else:
-            log.info("Выгрузка в Google Таблицу выключена: не заданы GOOGLE_SA_KEY_PATH и GOOGLE_SHEET_ID или нет файла ключа")
         log.info("Сервер RedHead запущен")
 
         stop = asyncio.Event()
@@ -221,7 +213,7 @@ async def run(cfg: Config) -> int:
         except (KeyboardInterrupt, asyncio.CancelledError):
             pass
     finally:
-        for task in (maint_task, food_task, reminder_task, plan_task, vahta_task, meal_task, sheet_task, monitor_task, trip_task):
+        for task in (maint_task, food_task, reminder_task, plan_task, vahta_task, meal_task, monitor_task, trip_task):
             if task:
                 task.cancel()
         if runner:

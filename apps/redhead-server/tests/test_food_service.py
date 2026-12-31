@@ -273,7 +273,7 @@ async def test_sync_version_bumps_on_change(env):
     v1 = (await (await svc.db.execute("SELECT sync_version FROM food_entries WHERE id=?", (eid,))).fetchone())[0]
     await svc.set_grams(eid, 100)
     v2 = (await (await svc.db.execute("SELECT sync_version FROM food_entries WHERE id=?", (eid,))).fetchone())[0]
-    assert v2 > v1 and svc.changed.is_set()
+    assert v2 > v1
 
 
 async def test_garbage_estimate_not_retried_for_a_day(env):

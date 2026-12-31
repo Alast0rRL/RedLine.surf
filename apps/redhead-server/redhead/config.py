@@ -11,10 +11,6 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# Листы таблицы, куда Mari v2 не пишет никогда (SPEC 9): их ведут add_food.py / Big Pickle и владелец
-FORBIDDEN_SHEETS = frozenset({"дневник", "итоги по дням", "открытые задачи"})
-
-
 def _private_or_https(url: str) -> bool:
     """Адрес модели безопасен для открытого http: этот же сервер, локальная сеть или Tailscale
     (100.64.0.0/10 — диапазон адресов Tailscale). Иначе нужен https."""
@@ -100,13 +96,7 @@ class Config(BaseSettings):
     # Ключ бесплатного плана (1000 кредитов/мес) — https://app.tavily.com
     tavily_api_key: SecretStr = SecretStr("")
 
-    # --- Google Таблица (SPEC 9): зеркало еды ---
-    # Ключ сервисного аккаунта (JSON) вне репозитория, права 600. Пусто — выгрузка выключена.
-    google_sa_key_path: Path | None = None
-    google_sheet_id: str = ""
-    # Лист, в который пишет Mari v2. Только свой лист: в «Дневник», «Итоги по дням»,
-    # «Открытые задачи» бот не пишет никогда (SPEC 9, CLAUDE.md)
-    google_sheet_name: str = "Дневник_v2"
+    # --- Google Tasks и Календарь ---
     # OAuth-токен пользователя для чтения личных задач Google Tasks (authorized_user JSON).
     # Пусто — в утреннем сообщении будет «Задачи: нет доступа к Google Tasks».
     # Файл выдаёт tools/google_tasks_auth.py, хранить вне репозитория, права 600.
@@ -126,19 +116,6 @@ class Config(BaseSettings):
     def _norm_rel(cls, value: str) -> str:
         # В ссылках Obsidian всегда прямой слэш и без слэшей по краям
         return value.replace("\\", "/").strip("/")
-
-    @field_validator("google_sheet_name")
-    @classmethod
-    def _own_sheet_only(cls, value: str) -> str:
-        if value.strip().casefold() in FORBIDDEN_SHEETS:
-            raise ValueError(f"Лист «{value}» принадлежит другим инструментам — Mari v2 в него не пишет")
-        return value.strip()
-
-    @property
-    def sheets_enabled(self) -> bool:
-        """Выгрузка в таблицу настроена полностью: ключ есть на диске, ID таблицы задан.
-        Настройки модели на неё не влияют."""
-        return bool(self.google_sa_key_path and self.google_sheet_id and self.google_sa_key_path.is_file())
 
     @property
     def redline_enabled(self) -> bool:
@@ -177,13 +154,9 @@ class Config(BaseSettings):
         return out
 
     def warnings(self) -> list[str]:
-        """Проблемы, с которыми бот работает, но без части функций (модель, таблица).
+        """Проблемы, с которыми бот работает, но без части функций (модель, задачи).
         Не мешают запуску: пересылка в Obsidian и учёт по базе продуктов работают и так."""
         out: list[str] = []
-        if self.google_sa_key_path and not self.google_sa_key_path.is_file():
-            out.append(f"GOOGLE_SA_KEY_PATH: файл не найден ({self.google_sa_key_path})")
-        if bool(self.google_sa_key_path) != bool(self.google_sheet_id):
-            out.append("Для выгрузки в таблицу нужны оба параметра: GOOGLE_SA_KEY_PATH и GOOGLE_SHEET_ID")
         if self.google_tasks_token_path and not self.google_tasks_token_path.is_file():
             out.append(f"GOOGLE_TASKS_TOKEN_PATH: файл не найден ({self.google_tasks_token_path})")
         # С OpenCode LLM_BASE_URL может быть задан только для фото (LLM_VISION_MODEL) — это нормально

@@ -3,8 +3,7 @@
 Каждое изменение:
 * делается под общей блокировкой БД (settings.lock — та же, что у Inbox и API);
 * помечает дату «грязной» — блок «# Мари» в ежедневной заметке перерисуется (SPEC 7.7);
-* у позиций еды увеличивает sync_version — фоновая выгрузка обновит строку в Google Таблице (SPEC 9);
-* будит выгрузку событием `changed`.
+* у позиций еды увеличивает sync_version (номер правки; раньше по нему шла выгрузка в Google Таблицу).
 
 Статусы позиции (SPEC 8): draft → confirmed | auto_confirmed; cancelled — отменённый черновик;
 deleted — мягкое удаление подтверждённой записи. В итоги дня входят только confirmed и
@@ -12,7 +11,6 @@ auto_confirmed; черновик показывается отдельно («ж
 """
 from __future__ import annotations
 
-import asyncio
 import logging
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
@@ -142,8 +140,6 @@ class FoodService:
         self.estimator = estimator
         self.lock = settings.lock
         self.clock = clock
-        # Будит фоновую выгрузку в Google Таблицу после любого изменения еды
-        self.changed = asyncio.Event()
 
     # ------------------------------------------------------------------ время
     def now(self) -> datetime:
@@ -162,7 +158,6 @@ class FoodService:
         """Пометить даты для ежедневной заметки. Вызывается под блокировкой; mark_dirty коммитит."""
         for d in sorted(set(days)):
             await mark_dirty(self.db, date.fromisoformat(d))
-        self.changed.set()
 
     # ------------------------------------------------------------------ чтение
     async def get_meal(self, meal_id: int) -> Meal | None:

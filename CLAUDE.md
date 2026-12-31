@@ -30,7 +30,7 @@ Telegram-бот Ginger (@telegobsidibot) — `apps/ginger`: функции бы�
 
 ## RedHead: как связан с сервером
 - Сервер — `apps/redhead-server` (пакет `redhead`, Python, без Telegram): еда, вода, напоминания, вахта, планы, здоровье,
-  мониторинг, таблица Google, заметки Obsidian (очередь для забиралки на ПК). Запуск `python -m redhead run`, тесты `pytest -q`.
+  мониторинг, заметки Obsidian (очередь для забиралки на ПК). Запуск `python -m redhead run`, тесты `pytest -q`.
 - Клиент ходит на `/mari/<name>` (`apps/chat/src/redhead/api.ts`) → Caddy (`deploy/proxy/Caddyfile.snippet`) →
   `127.0.0.1:8765` (контейнер `redhead`, сеть хоста) `/api/v1/redline/<name>`. Доступ — по токену Matrix (`whoami` + `REDLINE_OWNER_MXID`).
 - Всё общение — в чате RedHead: команды текстом («помощь» — список), кнопки под сообщениями (`POST /mari/action`), пуши через `apps/push-gateway`

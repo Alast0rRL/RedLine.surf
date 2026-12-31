@@ -1,7 +1,4 @@
-"""Зеркала данных Мари: блок «# Мари» ежедневной заметки и Google Таблица (SPEC 7.7, 9, 13).
-
-Таблица — заглушка в памяти: настоящую таблицу тесты не трогают (CLAUDE.md).
-"""
+"""Блок «# Мари» ежедневной заметки и предупреждения конфигурации (SPEC 7.7, 13)."""
 from datetime import date, datetime, timezone
 
 import pytest
@@ -14,7 +11,6 @@ from redhead.food.base import FoodBase, seed_foods
 from redhead.food.estimate import FoodEstimator
 from redhead.food.service import FoodService
 from redhead.settings_repo import Settings
-from redhead.sheets.sync import HEADER, GspreadSheet, SheetSync
 
 T0 = datetime(2026, 11, 1, 3, 30, tzinfo=timezone.utc)  # 08:30 по Екатеринбургу
 DAY = date(2026, 11, 1)
@@ -103,114 +99,6 @@ async def test_every_change_marks_day(food):
     assert v1 < v2 < v3
 
 
-# ------------------------------------------------------------------ Google Таблица
-
-class FakeSheet:
-    """Лист в памяти: rows[0] — заголовок, как строка 1 в Google."""
-
-    def __init__(self):
-        self.rows: list[list] = []
-        self.calls = 0
-        self.fail = False
-
-    def ensure(self):
-        if self.fail:
-            raise ConnectionError("нет сети")
-        if not self.rows:
-            self.rows.append(list(HEADER))
-
-    def ids_column(self):
-        return [str(r[8]) if len(r) > 8 else "" for r in self.rows]
-
-    def update_rows(self, rows):
-        for n, v in rows.items():
-            self.rows[n - 1] = v
-
-    def append_rows(self, rows):
-        self.rows.extend(rows)
-
-    def delete_row(self, n):
-        del self.rows[n - 1]
-
-
-@pytest.fixture
-def sheet():
-    return FakeSheet()
-
-
-async def test_sync_append_update_delete_without_duplicates(food, sheet):
-    sync = SheetSync(food.db, food.lock, sheet)
-    draft = await food.create_meal(111, "хочу 2 яйца", after_meal=False)
-    assert await sync.sync_once() == 0 and sheet.rows == [HEADER]  # лист создан, черновики не выгружаются
-
-    meal = await food.create_meal(111, "съел 2 яйца и гречку 150 г", after_meal=True)
-    assert await sync.sync_once() == 2
-    eggs_id, buck_id = (e.id for e in meal.entries)
-    assert sheet.rows[1] == ["01.11.2026", "Завтрак", "Яйцо", "2 шт (110 г)", 171, 14.3, 12.1, 1.1, str(eggs_id)]
-    assert await sync.sync_once() == 0  # повтор — ничего нового, дублей нет
-    assert len(sheet.rows) == 3
-
-    await food.set_grams(buck_id, 200)
-    await sync.sync_once()
-    assert len(sheet.rows) == 3 and sheet.rows[2][3] == "200 г" and sheet.rows[2][4] == 220
-
-    await food.remove_entry(eggs_id)  # мягкое удаление → строка уходит из листа
-    await food.confirm(draft.id)
-    await sync.sync_once()
-    ids = [r[8] for r in sheet.rows[1:]]
-    assert str(eggs_id) not in ids and str(buck_id) in ids and len(ids) == 2
-    # Итоги в листе совпадают с ботом
-    assert sum(r[4] for r in sheet.rows[1:]) == (await food.summary(DAY)).eaten.kcal
-
-
-async def test_sync_survives_google_outage(food, sheet):
-    sync = SheetSync(food.db, food.lock, sheet)
-    await food.create_meal(111, "съел гречку 150 г", after_meal=True)
-    sheet.fail = True
-    with pytest.raises(ConnectionError):
-        await sync.sync_once()
-    await sync.log_error(ConnectionError())
-    sheet.fail = False
-    assert await sync.sync_once() == 1 and len(sheet.rows) == 2  # догнали после восстановления
-    log = await food.db.execute_fetchall("SELECT ok FROM sync_log ORDER BY id")
-    assert [r[0] for r in log] == [0, 1]
-
-
-async def test_sync_removes_manual_duplicate(food, sheet):
-    sync = SheetSync(food.db, food.lock, sheet)
-    meal = await food.create_meal(111, "съел гречку 150 г", after_meal=True)
-    await sync.sync_once()
-    sheet.rows.append(list(sheet.rows[1]))  # строку скопировали руками
-    await food.set_grams(meal.entries[0].id, 100)
-    await sync.sync_once()
-    assert len(sheet.rows) == 2 and sheet.rows[1][3] == "100 г"
-
-
-async def test_change_during_sync_is_not_lost(food, sheet):
-    """Запись изменили, пока выгружалась старая версия: пометка остаётся до следующего прохода."""
-    sync = SheetSync(food.db, food.lock, sheet)
-    meal = await food.create_meal(111, "съел гречку 150 г", after_meal=True)
-    stale = await sync.pending()          # выгрузка «прочитала» версию 1 …
-    await food.set_grams(meal.entries[0].id, 100)  # … а запись тем временем изменили
-
-    async def stale_pending():
-        return stale
-    sync.pending = stale_pending
-    await sync.sync_once()                # выгрузили старую версию
-    del sync.pending
-    assert len(await sync.pending()) == 1  # новая версия ждёт следующего прохода
-    await sync.sync_once()
-    assert sheet.rows[1][3] == "100 г"
-
-
-@pytest.mark.parametrize("name", ["Дневник", "дневник", "Итоги по дням", "Открытые задачи"])
-def test_forbidden_sheets(name):
-    with pytest.raises(ValueError):
-        Config(_env_file=None, google_sheet_name=name)
-    with pytest.raises(ValueError):
-        GspreadSheet(None, "id", name)
-
-
 @pytest.mark.parametrize("url,ok", [
     ("http://127.0.0.1:11434/v1", True), ("http://localhost:8000/v1", True), ("http://192.168.1.5/v1", True),
     ("http://100.101.102.103/v1", True), ("https://llm.example.com/v1", True), ("http://llm.example.com/v1", False),
@@ -220,18 +108,9 @@ def test_llm_url_warning(url, ok):
     assert (not any("https" in w for w in cfg.warnings())) == ok
 
 
-def test_sheets_enabled_ignores_llm(tmp_path):
-    key = tmp_path / "k.json"
-    key.write_text("{}")
-    cfg = Config(_env_file=None, google_sa_key_path=key, google_sheet_id="id", llm_base_url="http://x/v1")
-    assert cfg.warnings() and cfg.sheets_enabled  # модель настроена наполовину — таблица всё равно работает
-    assert not Config(_env_file=None, google_sa_key_path=tmp_path / "нет.json", google_sheet_id="id").sheets_enabled
-
-
 def test_config_warnings_do_not_block_start(tmp_path):
     cfg = Config(_env_file=None, delivery_token="x" * 30,
-                 google_sa_key_path=tmp_path / "нет.json", google_sheet_id="id", llm_base_url="http://x/v1")
+                 google_tasks_token_path=tmp_path / "нет.json", llm_base_url="http://x/v1")
     assert cfg.problems() == []
     w = cfg.warnings()
-    assert any("GOOGLE_SA_KEY_PATH" in x for x in w) and any("LLM_TEXT_MODEL" in x for x in w)
-    assert Config(_env_file=None).google_sheet_name == "Дневник_v2"
+    assert any("GOOGLE_TASKS_TOKEN_PATH" in x for x in w) and any("LLM_TEXT_MODEL" in x for x in w)
