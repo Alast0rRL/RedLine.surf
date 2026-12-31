@@ -394,3 +394,32 @@ def test_meal_name_night_shift():
     assert meal_name_for("00:14", night=True) == "Обед"
     assert meal_name_for("06:58", night=True) == "Ужин"
     assert meal_name_for("14:00", night=True) == "Перекус"
+
+
+async def test_qualified_dish_is_not_generic(env):
+    """«салат крабовый» — не просто «Салат» (90 ккал): считает модель. Модели нет — остаётся похожий из базы."""
+    svc, llm, _, _ = env
+    llm.answers = {("LLMEstimate", "салат крабовый"): LLMEstimate(kcal=145, p=8.5, f=8.2, c=4.5)}
+    onigiri, salad = await svc.estimator.estimate("съел 2 онегири, салат крабовый")
+    assert (onigiri.product, onigiri.source, onigiri.grams, onigiri.nutrients.kcal) == ("Онигири", "base", 220, 396)
+    assert (salad.product, salad.source, salad.grams) == ("Салат крабовый", "llm", 150)  # порция — как у салата базы
+    llm.down = True
+    fallback = (await svc.estimator.estimate("салат с тунцом"))[0]
+    assert (fallback.product, fallback.source) == ("Салат", "base")
+
+
+async def test_typo_needs_one_letter_and_one_candidate(env):
+    base = env[0].base
+    assert (await base.lookup("онегири")).food.name == "Онигири"
+    assert (await base.lookup("пильмени")).food.name == "Пельмени"
+    assert await base.lookup("шаверма с говядиной и сыром") is None or not (
+        await base.lookup("шаверма с говядиной и сыром")).how == "typo"
+    assert await base.lookup("онегиры большие") is None
+
+
+async def test_stated_kcal(env):
+    svc, llm, _, _ = env
+    pos = (await svc.estimator.estimate("шаурма 700 ккал"))[0]
+    assert (pos.product, round(pos.nutrients.kcal), pos.grams) == ("Шаурма", 700, 280)
+    assert await svc.estimator.estimate("4000 ккал") == []  # не еда, а число
+    assert not llm.calls

@@ -40,7 +40,7 @@ class Food:
 @dataclass(frozen=True)
 class Match:
     food: Food
-    how: str  # exact | partial | synonym — для отладки и тестов
+    how: str  # exact | partial | synonym | typo — для отладки и тестов
     # Слова синонима, по которому нашёлся продукт: нужны оценщику, чтобы отличить полное
     # совпадение от слабого («тушёнку» → «Мясо тушеное» — совпадение прочное, а лишний бренд — нет)
     phrase: str = ""
@@ -95,6 +95,19 @@ async def apply_typical_weights(db: aiosqlite.Connection, path: Path = WEIGHTS_F
         changed += cur.rowcount
     await db.commit()
     return changed
+
+
+MIN_TYPO_LEN = 5  # короче — одна буква меняет само слово: «сок»/«сыр», «каша»/«чаша»
+
+
+def _one_typo(a: str, b: str) -> bool:
+    """Основы отличаются одной буквой (заменена, лишняя или пропущена), первая буква та же: «онегир» — «онигир»."""
+    if min(len(a), len(b)) < MIN_TYPO_LEN or a[0] != b[0] or abs(len(a) - len(b)) > 1:
+        return False
+    i = 0
+    while i < min(len(a), len(b)) and a[i] == b[i]:
+        i += 1
+    return a[i + (len(a) >= len(b)):] == b[i + (len(b) >= len(a)):]
 
 
 class FoodBase:
@@ -185,6 +198,13 @@ class FoodBase:
             covered = len(set(stems(any_best[1].name)) & q)
             if covered * 2 >= len(q):
                 return Match(any_best[1], "partial")
+
+        # 5. Опечатка: те же слова, но в каждом не больше одной неверной буквы (31.12.2026: «онегири» шли мимо
+        # базы к модели). Число слов должно совпасть, а подходящий продукт — быть единственным.
+        close = [f for f in foods if len(fs := stems(f.name)) == len(q_list)
+                 and all(a == b or _one_typo(a, b) for a, b in zip(q_list, fs))]
+        if len(close) == 1:
+            return Match(close[0], "typo")
         return None
 
     async def remember(self, name: str, kcal: float, p: float, f: float, c: float,

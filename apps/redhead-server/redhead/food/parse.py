@@ -39,6 +39,8 @@ _UNITS = {
     "кусок": ("pcs", 1), "куска": ("pcs", 1), "кусков": ("pcs", 1), "кусочек": ("pcs", 1),
     "кусочка": ("pcs", 1), "кусочков": ("pcs", 1), "ломтик": ("pcs", 1), "ломтика": ("pcs", 1),
     "ломтиков": ("pcs", 1),
+    # «шаурма 700 ккал» — калории с упаковки: владелец знает их точнее любой оценки
+    "ккал": ("kcal", 1), "калорий": ("kcal", 1), "калории": ("kcal", 1),
 }
 _NUM = r"\d+(?:[.,]\d+)?"
 _UNIT = "|".join(sorted((re.escape(u) for u in _UNITS), key=len, reverse=True))
@@ -72,7 +74,7 @@ _SPLIT_RE = re.compile(
 class ParsedItem:
     name: str
     amount: float | None   # число из текста (в единицах unit, кг и литры уже переведены в г/мл)
-    unit: str | None       # g | ml | pcs | None (не указано)
+    unit: str | None       # g | ml | pcs | kcal (калории названы сразу) | None (не указано)
 
 
 def strip_trigger(text: str) -> tuple[str, str | None]:

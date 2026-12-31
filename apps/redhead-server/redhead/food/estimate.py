@@ -12,7 +12,8 @@
    падеже, количество, единица) — это её главная роль по SPEC 5.3. Бренд в названии сохраняем:
    без поиска модель хотя бы знает, что это за марка. Если модель ответила мусором — остаётся
    результат простого разбора.
-4. Продукт, которого нет ни в базе, ни в интернете, оценивает модель (КБЖУ на 100 г) — пометка
+4. Продукт, которого нет ни в базе, ни в интернете или который нашёлся в базе неточно («салат крабовый» —
+   как просто «Салат»), оценивает модель (КБЖУ на 100 г) — пометка
    «оценка модели». Оценки кэшируются (llm_cache): один и тот же продукт второй раз не спрашиваем.
 5. Модель недоступна — позиция получает source='pending' («досчитать позже», SPEC 5.3):
    она видна владельцу, но не входит в итоги, пока фоновый пересчёт не получит цифры.
@@ -21,14 +22,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from typing import ClassVar, Literal
 
 import aiosqlite
 from pydantic import BaseModel, Field, model_validator
 
-from redhead.food.base import FoodBase, Match
+from redhead.food.base import Food, FoodBase, Match
 from redhead.food.calc import Nutrients, fmt_num, for_grams
 from redhead.food.parse import ParsedItem, is_order_list, parse_items
 from redhead.food.websearch import WebEvidence, WebSearchClient, domain_of
@@ -61,7 +62,7 @@ def is_weak_match(name: str, match: Match) -> bool:
     не бывает (сохраняем мгновенный путь без сети). Цифры («1,3 %») и служебные слова не считаем,
     а слова синонима добавляем к названию: «тушёнку» → «Мясо тушеное» — прочное совпадение.
     """
-    if match.how == "exact":
+    if match.how in ("exact", "typo"):
         return False
     query = [w for w in stems(name) if not w.isdigit()]
     if not query:
@@ -113,7 +114,7 @@ class LLMEstimate(BaseModel):
 PARSE_PROMPT = (
     "Ты помощник по учёту питания. Пользователь пишет по-русски, что собирается съесть или съел. "
     "Раздели текст на отдельные продукты или блюда. Для каждого укажи: name — название в именительном "
-    "падеже единственного числа (например «яйцо», «гречка варёная»); amount — число из текста или null; "
+    "падеже единственного числа (например «яйцо», «гречка варёная»), уточнения из текста сохраняй: «салат крабовый», «пюре с маслом»; amount — число из текста или null; "
     "unit — g (граммы, килограммы переведи в граммы), ml (миллилитры, литры переведи), pcs (штуки) "
     "или null, если единица не указана. Ничего не выдумывай: если количества нет — amount = null. "
     "Если в тексте нет еды и напитков (например, «хочу в отпуск»), верни пустой список items. "
@@ -325,8 +326,16 @@ class FoodEstimator:
         out: list[Position] = []
         for it in items:
             pos = await self._from_base(it)
-            out.append(pos if pos is not None else await self._unknown(it))
+            out.append(self._at_kcal(it, pos if pos is not None else await self._unknown(it)))
         return out
+
+    @staticmethod
+    def _at_kcal(it: ParsedItem, pos: Position) -> Position:
+        """Калории названы сразу («шаурма 700 ккал») — берём их, а граммы и БЖУ подгоняем под них."""
+        if it.unit != "kcal" or not it.amount or pos.per100 is None or pos.per100.kcal <= 0:
+            return pos
+        grams = it.amount / pos.per100.kcal * 100
+        return replace(with_grams(pos, grams), qty_text=f"≈{fmt_num(round(grams))} г")
 
     async def _ask_json(self, llm: LLMClient, *args, **kwargs):
         """Вызов модели с жёстким таймаутом: подвисший сервер не блокирует HTTP-ответ."""
@@ -351,16 +360,17 @@ class FoodEstimator:
     async def estimate(self, text: str) -> list[Position]:
         """Текст → позиции. Пустой список — в тексте не нашлось ни одного продукта."""
         items = parse_items(text)
-        positions = [await self._from_base(it) for it in items]
         # Быстрый путь — только если каждая позиция нашлась в базе прочно. Слабое совпадение — признак
         # того, что в «позиции» несколько блюд без запятых: «рис котлета салат» находился как «Рис
         # варёный», и котлета с салатом терялись (баг из бота, 14.12.2026) — такое разбирает модель.
-        if (items and all(p is not None and p.grams for p in positions)
-                and all([await self._strong(it) for it in items])):
-            return positions  # быстрый путь: всё из базы
+        if items and all([await self._strong(it) for it in items]):
+            positions = [self._at_kcal(it, await self._from_base(it)) for it in items]
+            if all(p.grams for p in positions):
+                return positions  # быстрый путь: всё из базы
         # Список заказа (строка = продукт с весом) разобран надёжно — модель его не переразбирает:
         # иначе «Комплексный обед: плов, салат, хлеб, 495 г» превращался в три позиции по 495 г
-        if self.llm is not None and not is_order_list(text):
+        # Названные калории модель тоже не разбирает: такой единицы в её ответе нет
+        if self.llm is not None and items and not is_order_list(text) and all(it.unit != "kcal" for it in items):
             try:
                 parsed = await self._ask_json(self.llm, PARSE_PROMPT, text, LLMParse)
             except LLMUnavailable as exc:
@@ -368,11 +378,7 @@ class FoodEstimator:
                 parsed = None
             if parsed is not None and parsed.items:
                 items = [ParsedItem(i.name, i.amount, i.unit) for i in parsed.items]
-                positions = [await self._from_base(it) for it in items]
-        out: list[Position] = []
-        for it, pos in zip(items, positions):
-            out.append(pos if pos is not None else await self._unknown(it))
-        return out
+        return await self.estimate_items(items)
 
     async def _strong(self, it: ParsedItem) -> bool:
         """Продукт нашёлся в базе прочно: каждое значащее слово запроса есть в найденном."""
@@ -396,6 +402,12 @@ class FoodEstimator:
         if match is None:
             return None
         f = match.food
+        # Неточное совпадение без интернета: «салат крабовый» нашёлся как «Салат» (90 ккал), «отбивная с сыром» — как
+        # отбивная. Уточнение меняет калории, поэтому спрашиваем модель; база остаётся на случай, если её нет.
+        if is_weak_match(it.name, match):
+            pos = await self._unknown(it, f)
+            if pos.source == "llm":
+                return pos
         return build_position(f.name, it.amount, it.unit, Per100(f.kcal, f.p, f.f, f.c), f.piece_g,
                               f.serving_g, "base", f.id)
 
@@ -415,7 +427,8 @@ class FoodEstimator:
             return None
         return validate_web_kbju(answer) if answer is not None else None
 
-    async def _unknown(self, it: ParsedItem) -> Position:
+    async def _unknown(self, it: ParsedItem, similar: Food | None = None) -> Position:
+        """Оценка модели. similar — похожий продукт базы: его вес порции берём, если модель веса не знает."""
         name = it.name[:1].upper() + it.name[1:]
         try:
             est = await self.estimate_product(it.name)
@@ -426,8 +439,11 @@ class FoodEstimator:
             source = "llm" if est is not None else "pending"
         if est is None:
             return build_position(name, it.amount, it.unit, None, None, None, source, None)
+        piece, serving = est.piece_g, est.serving_g
+        if similar is not None and piece is None and serving is None:
+            piece, serving = similar.piece_g, similar.serving_g
         return build_position(name, it.amount, it.unit, Per100(est.kcal, est.p, est.f, est.c),
-                              est.piece_g, est.serving_g, "llm", None)
+                              piece, serving, "llm", None)
 
     async def estimate_product(self, name: str) -> LLMEstimate | None:
         """Оценка неизвестного продукта моделью, с кэшем. LLMUnavailable — модели нет."""
