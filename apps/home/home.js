@@ -1264,7 +1264,7 @@ async function loadSmart(force) {
     renderSmartClimate(data.climate || null);
     // название комнаты с датчиком — из Яндекса
     if (data.climate && data.climate.room) {
-      for (const el of document.querySelectorAll('#smartClimate .home-smart-climate__title, .home-card--room .home-card__title')) el.textContent = data.climate.room;
+      for (const el of document.querySelectorAll('#smartClimate .home-smart-climate__title, #roomWhere')) el.textContent = data.climate.room;
     }
     renderSmartScenarios(data.scenarios || []);
     const srv = await fetch('/api/server-stats', { cache: 'no-store' }).catch(() => null);
@@ -1347,6 +1347,10 @@ function renderRoomClimate(climate) {
     const pct = hasHum ? Math.max(0, Math.min(100, Math.round(Number(climate.hum)))) : 0;
     barEl.style.setProperty('--fill', pct + '%');
   }
+  const north = (climate && climate.north) || {};
+  const nT = document.getElementById('roomNorthTemp'), nH = document.getElementById('roomNorthHum');
+  if (nT) nT.textContent = Number.isFinite(Number(north.temp)) ? fmtRoomTemp(north.temp) : '—';
+  if (nH) nH.textContent = Number.isFinite(Number(north.hum)) ? fmtRoomHum(north.hum) : '—';
   if (noteEl) {
     if (!hasTemp && !hasHum) {
       noteEl.textContent = 'нет датчика';
@@ -1369,7 +1373,7 @@ async function updateRoomClimate() {
     }
     renderRoomClimate(data.climate);
     // название комнаты с датчиком — из Яндекса (карточка на главной)
-    const title = document.querySelector('.home-card--room .home-card__title');
+    const title = document.getElementById('roomWhere');
     if (title && data.climate && data.climate.room) title.textContent = data.climate.room;
   } catch (e) {
     // Если датчика/связи нет — показываем прочерки, не ломая остальное

@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="/ui/fonts/logo.css">
   <link rel="stylesheet" href="/ui/waves.css?v=20261226">
   <link rel="stylesheet" href="/ui/splash.css?v=20261226">
-  <link rel="stylesheet" href="./home.css?v=20261231smart3">
+  <link rel="stylesheet" href="./home.css?v=20261231main1">
   <script type="module">
     import { initTheme } from '/ui/theme.js';
     initTheme();
@@ -98,11 +98,12 @@
           </div>
         </article>
 
-        <article class="rl-card home-card home-card--room home-card--interactive" data-switch-tab="smart" role="link" tabindex="0" aria-label="В комнате — открыть «Умный дом»" style="grid-column: 11 / 13; grid-row: 2;">
+        <article class="rl-card home-card home-card--room home-card--interactive" data-switch-tab="smart" role="link" tabindex="0" aria-label="Климат — открыть «Умный дом»" style="grid-column: 11 / 13; grid-row: 2;">
           <header class="home-card__head">
-            <h2 class="home-card__title">В комнате</h2>
+            <h2 class="home-card__title">Климат</h2>
           </header>
           <div class="home-room">
+            <div class="home-room__where" id="roomWhere">Комната</div>
             <div class="home-room__metrics">
               <div class="home-room__metric">
                 <div class="home-room__value" id="roomTemp">—</div>
@@ -117,6 +118,17 @@
               <div class="home-room__bar" id="roomHumBar" style="--fill: 0%"></div>
             </div>
             <p class="home-room__note" id="roomNote">нет датчика</p>
+            <div class="home-room__where">Север</div>
+            <div class="home-room__metrics home-room__metrics--north">
+              <div class="home-room__metric">
+                <div class="home-room__value" id="roomNorthTemp">—</div>
+                <div class="home-room__label">температура</div>
+              </div>
+              <div class="home-room__metric">
+                <div class="home-room__value" id="roomNorthHum">—</div>
+                <div class="home-room__label">влажность</div>
+              </div>
+            </div>
           </div>
         </article>
 
@@ -355,7 +367,7 @@
       ],
     });
   </script>
-  <script type="module" src="./home.js?v=20261231smart3"></script>
+  <script type="module" src="./home.js?v=20261231main1"></script>
   <!-- Выключение домашнего сервера: только владелец (вкладка «Мониторинг»), сервер проверяет ещё раз -->
   <dialog class="rl-modal home-power" id="powerDialog" aria-labelledby="powerTitle">
     <h2 class="rl-modal__title" id="powerTitle">Выключить сервер?</h2>

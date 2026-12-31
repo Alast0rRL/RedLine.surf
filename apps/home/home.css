@@ -1932,3 +1932,40 @@ rl-red-lines {
 .home-panel[data-panel="smart"] .home-smart-tile--server .home-smart-tile__main { padding-right: 90px; }
 .home-panel[data-panel="smart"] .home-smart-tile button.home-smart-tile__icon, .home-panel[data-panel="smart"] span.home-smart-tile__icon { width: 42px; height: 42px; }
 .home-panel[data-panel="smart"] .home-smart-tile__name { font-size: 15px; }
+
+/* ============ Главная v3: макет как на iPad ============
+   Камера слева крупно, под ней RedHead; справа погода, климат (Комната и Север в одной карточке), мониторинг и проекты. */
+.home-room__where { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--rl-color-text-muted); }
+.home-room__metrics--north .home-room__value { color: var(--rl-color-text); }
+@media (min-width: 1100px) {
+  .home-panel[data-panel="main"] { grid-template-rows: max-content max-content minmax(0, 1fr) max-content !important; }
+  .home-panel[data-panel="main"] > .home-card--media { grid-column: 1 / 8 !important; grid-row: 1 / 4 !important; }
+  .home-panel[data-panel="main"] > .home-card--span { grid-column: 1 / 8 !important; grid-row: 4 !important; overflow: visible; }
+  .home-panel[data-panel="main"] > .home-card--weather { grid-column: 8 / 13 !important; grid-row: 1 !important; }
+  .home-panel[data-panel="main"] > .home-card--room { grid-column: 8 / 13 !important; grid-row: 2 !important; }
+  .home-panel[data-panel="main"] > .home-card--status { grid-column: 8 / 13 !important; grid-row: 3 !important; }
+  .home-panel[data-panel="main"] > .home-card--apps { grid-column: 8 / 13 !important; grid-row: 4 !important; }
+  .home-card--room .home-room { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); align-items: center; gap: 4px 14px; }
+  .home-card--room .home-room__bar-wrap, .home-card--room .home-room__note { display: none; }
+  .home-card--room .home-room__metrics { gap: 14px; }
+  .home-card--status .home-status { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 6px 18px; }
+  .home-card--span .home-rh__body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
+  .home-card--apps .home-apps { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 8px; align-content: center; }
+  .home-card--apps .home-app { height: 64px; padding: 4px 2px; gap: 3px; }
+}
+@media (min-width: 1100px) {
+  .home-panel[data-panel="main"] .home-card--status .home-status--table { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 18px; }
+  .home-panel[data-panel="main"] .home-card--status .home-status--table li { min-width: 0; }
+}
+@media (min-width: 1100px) and (max-height: 900px) {
+  .home-panel[data-panel="main"] .home-card--status .home-status__state:not(.is-bad) { display: none; }
+  .home-panel[data-panel="main"] .home-card--weather .home-weather__hour, .home-panel[data-panel="main"] .home-card--weather [class*="__part"] { padding-top: 3px; padding-bottom: 3px; }
+}
+@media (min-width: 1100px) {
+  .home-panel[data-panel="main"] { grid-template-rows: max-content max-content max-content minmax(0, 1fr) !important; }
+}
+@media (min-width: 1100px) and (max-height: 900px) {
+  .home-panel[data-panel="main"] .home-card--weather .home-weather__hourly { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .home-panel[data-panel="main"] .home-card--weather .home-weather__hour { flex-direction: column; align-items: flex-start; gap: 1px; padding: 4px 6px; min-width: 0; }
+  .home-panel[data-panel="main"] > .home-card--weather, .home-panel[data-panel="main"] > .home-card--room, .home-panel[data-panel="main"] > .home-card--status { padding-top: 12px; padding-bottom: 12px; }
+}
