@@ -87,6 +87,7 @@ class Dish(BaseModel):
     high_g: float | None = None
     source: str = "llm"   # ref — по справочнику, llm — заметная часть калорий названа моделью
     note: str = ""
+    refs: tuple[str, ...] = ()   # что уже входит в готовый состав: «оливье с майонезом» — майонез не прибавляем дважды
 
 
 def count_dish(dish: LLMDish) -> Dish | None:
@@ -136,7 +137,8 @@ def _dishes() -> dict[frozenset[str], Dish]:
         for name in (d["name"], *d["also"]):
             key = _key(name)
             if key and dish is not None:
-                out.setdefault(key, dish.model_copy(update={"name": name[:1].upper() + name[1:]}))
+                out.setdefault(key, dish.model_copy(update={"name": name[:1].upper() + name[1:],
+                                                            "refs": tuple(n for n, _ in d["parts"])}))
     return out
 
 
@@ -228,9 +230,10 @@ def recipe(name: str) -> Dish | None:
     addons, sides = _tables()
     base_key = frozenset(stem(w) for w in chunks[0])
     parts: list[tuple[str, tuple[float, float, float, float], float]] = []
+    inside: tuple[str, ...] = ()
     if (hit := _close(base_key, _dishes())) is not None:
         base = _dishes()[hit]
-        title = base.name
+        title, inside = base.name, base.refs
         parts.append((title, (base.kcal, base.p, base.f, base.c), base.serving_g or 0))
     elif (hit := _close(base_key, sides)) is not None:
         title, ref, grams = sides[hit]
@@ -243,6 +246,8 @@ def recipe(name: str) -> Dish | None:
             ref, grams = addons[hit]
             # «сосисками» и «сосиской» дают одну основу — вес берём по самому слову
             ref, grams = ADDONS.get(" ".join(chunk), (ref, grams))
+            if ref in inside:  # «оливье с майонезом»: он уже в составе
+                continue
             parts.append((ref, reference()[norm(ref)][1:], grams))
         elif (hit := _close(part, _dishes())) is not None:  # «пюре с котлетой»
             dish = _dishes()[hit]
@@ -256,8 +261,58 @@ def recipe(name: str) -> Dish | None:
                 low_g=round(0.7 * total), high_g=round(1.4 * total), source="ref")
 
 
+# Заправки: в жирном блюде базы они уже посчитаны
+DRESSINGS = {"Майонез", "Сметана 15 %", "Масло сливочное", "Масло растительное", "Сливки 20 %"}
+DRESSED_FAT = 10  # г жира на 100 г
+
+
+def with_addons(name: str, base: Dish, base_name: str = "") -> Dish | None:
+    """Похожее блюдо плюс названные добавки: «салат с майонезом» — это «Салат» и ложка майонеза.
+    None — прибавлять нечего (добавки незнакомы или уже входят в блюдо)."""
+    words = norm(name).split()
+    if "без" in words:
+        return None
+    chunks: list[list[str]] = [[]]
+    for word in words:
+        if word in _SPLIT:
+            chunks.append([])
+        else:
+            chunks[-1].append(word)
+    addons, _ = _tables()
+    known = set(stems(base_name))
+    extra: list[tuple[tuple[float, float, float, float], float]] = []
+    for chunk in chunks[1:]:
+        part = frozenset(stem(w) for w in chunk)
+        hit = _close(part, addons) if part else None
+        if hit is None or hit <= known:
+            continue
+        ref, grams = ADDONS.get(" ".join(chunk), addons[hit])
+        if ref in DRESSINGS and base.f >= DRESSED_FAT:
+            continue
+        extra.append((reference()[norm(ref)][1:], grams))
+    if not extra:
+        return None
+    own = base.piece_g or base.serving_g or 200
+    add = sum(g for _, g in extra)
+    total = own + add
+    kcal, p, f, c = (round((v * own + sum(e[i] * g for e, g in extra)) / total, 1)
+                     for i, v in enumerate((base.kcal, base.p, base.f, base.c)))
+    return base.model_copy(update={
+        "kcal": kcal, "p": p, "f": f, "c": c,
+        "piece_g": base.piece_g + add if base.piece_g else None,
+        "serving_g": round((base.serving_g or (0 if base.piece_g else 200)) + add) or None,
+        "low_g": round(base.low_g + add) if base.low_g else None,
+        "high_g": round(base.high_g + add) if base.high_g else None})
+
+
 def guess(name: str) -> Dish:
-    """Прикидка, когда состава нет, а модель недоступна: середина среди блюд с тем же главным словом,
+    """Прикидка без состава и без модели; названные добавки («с майонезом») прибавляются."""
+    base = _guess(name)
+    return with_addons(name, base) or base
+
+
+def _guess(name: str) -> Dish:
+    """Состава нет, а модель недоступна: середина среди блюд с тем же главным словом,
     иначе — обычная домашняя еда. Точный подсчёт заменит её, как только модель ответит."""
     words = stems(name)
     same = [d for k, d in _dishes().items() if words and words[0] in k]

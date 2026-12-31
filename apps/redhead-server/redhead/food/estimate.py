@@ -37,7 +37,7 @@ from redhead.food.base import Food, FoodBase, Match
 from redhead.food.calc import Nutrients, fmt_num, for_grams
 from redhead.food.parse import ParsedItem, is_order_list, parse_items
 from redhead.food.websearch import WebEvidence, WebSearchClient, domain_of
-from redhead.food.reference import Dish, LLMDish, count_dish, dish_prompt, guess, ingredient, known_dish, recipe
+from redhead.food.reference import Dish, LLMDish, count_dish, dish_prompt, guess, ingredient, known_dish, recipe, with_addons
 from redhead.food.textnorm import norm, stems
 from redhead.llm.client import LLMClient, LLMUnavailable
 from redhead.timeutil import from_iso, to_iso, utcnow
@@ -514,8 +514,10 @@ class FoodEstimator:
             if pos.source in ("ref", "llm"):
                 return pos
             if pos.source == "guess":  # прикидка по похожему продукту базы — лучше, чем по всей кухне
-                return build_position(pos.product, it.amount, it.unit, Per100(f.kcal, f.p, f.f, f.c), f.piece_g,
-                                      f.serving_g, "guess", None)
+                near = Dish(kcal=f.kcal, p=f.p, f=f.f, c=f.c, piece_g=f.piece_g, serving_g=f.serving_g)
+                near = with_addons(it.name, near, f.name) or near  # «салат с майонезом» — «Салат» плюс майонез
+                return build_position(pos.product, it.amount, it.unit, Per100(near.kcal, near.p, near.f, near.c),
+                                      near.piece_g, near.serving_g, "guess", None)
         return build_position(f.name, it.amount, it.unit, Per100(f.kcal, f.p, f.f, f.c), f.piece_g,
                               f.serving_g, "base", f.id)
 

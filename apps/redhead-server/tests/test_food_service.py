@@ -9,7 +9,7 @@ from redhead.bot import food_texts
 from redhead.daily.dirty import list_dirty
 from redhead.food.base import FoodBase, seed_foods
 from redhead.food.estimate import FoodEstimator, LLMEstimate, LLMParse, LLMItem
-from redhead.food.reference import DISHES_FILE, DishPart, LLMDish, count_dish, known_dish, reference
+from redhead.food.reference import DISHES_FILE, Dish, DishPart, LLMDish, count_dish, known_dish, recipe, reference, with_addons
 from redhead.food.textnorm import norm
 from redhead.food.service import FoodService, meal_name_for
 from redhead.llm.client import LLMUnavailable
@@ -411,6 +411,32 @@ async def test_qualified_dish_is_not_generic(env):
     llm.down = True
     fallback = (await svc.estimator.estimate("салат с тунцом острый"))[0]
     assert (fallback.product, fallback.source, fallback.per100.kcal) == ("Салат с тунцом острый", "guess", 90)
+
+
+async def test_named_addons_count_without_model(env):
+    """«2 салата с майонезом» без модели считались как голый «Салат», 270 ккал (31.12.2026)."""
+    svc, llm, _, _ = env
+    llm.down = True
+
+    async def one(text):
+        return (await svc.estimator.estimate(text))[0]
+    plain = (await one("салат")).per100.kcal
+    mayo = await one("2 салата с майонезом")
+    assert (mayo.product, mayo.source, mayo.grams) == ("Салата с майонезом", "guess", 340)  # 2 × (150 + 20)
+    assert 500 < mayo.nutrients.kcal < 580  # по 270 на порцию, как у «Крабового салата»
+    assert (await one("салат с майонезом 300 г")).nutrients.kcal > 400  # вес назван — добавка всё равно учтена
+    assert plain < (await one("салат со сметаной")).per100.kcal < mayo.per100.kcal
+    assert (await one("салат с сыром")).per100.kcal > plain
+    assert (await one("салат без майонеза")).per100.kcal == plain
+    assert (await one("кебаб с майонезом")).per100.kcal > (await one("кебаб")).per100.kcal
+
+
+def test_addon_is_not_counted_twice():
+    plain, mayo = recipe("оливье"), recipe("оливье с майонезом")
+    assert (mayo.kcal, mayo.serving_g) == (plain.kcal, plain.serving_g)
+    dressed = Dish(kcal=135, p=4, f=11, c=5, serving_g=150)
+    assert with_addons("салат белоснежка с майонезом", dressed, "Салат «Белоснежка»") is None
+    assert with_addons("салат с сыром", dressed, "Салат с сыром") is None
 
 
 async def test_typo_needs_one_letter_and_one_candidate(env):
