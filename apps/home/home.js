@@ -648,7 +648,8 @@ async function toggleSmartDevice(dev, control, onDone) {
       try { const data = await res.json(); if (data && data.error) msg = data.error; } catch {}
       throw new Error(msg);
     }
-    await loadSmart(true);
+    // Яндекс подтверждает новое состояние через 2–3 с: до этого не перерисовываем, чтобы плитка не прыгала назад
+    holdSmart();
   } catch (e) {
     dev.on = prevOn;
     dev.state = prevState;
@@ -678,7 +679,7 @@ async function setSmart(id, action, value, tileId = id) {
     }
     smartErrors.delete(tileId);
     // Яндекс подтверждает новое значение не сразу
-    if (action !== 'key') setTimeout(() => loadSmart(true), 2500);
+    if (action !== 'key') holdSmart();
   } catch {
     failSmart(tileId);
     loadSmart(true);
@@ -1059,7 +1060,16 @@ function renderSmartScenarios(list) {
   }));
 }
 
+// После команды 3,5 с не перерисовываем умный дом по таймеру, потом перечитываем настоящее состояние
+let smartHoldUntil = 0, smartHoldTimer = 0;
+function holdSmart(ms = 3500) {
+  smartHoldUntil = Date.now() + ms;
+  clearTimeout(smartHoldTimer);
+  smartHoldTimer = setTimeout(() => loadSmart(true), ms + 100);
+}
+
 async function loadSmart(force) {
+  if (!force && Date.now() < smartHoldUntil) return;
   if (smartLoading) return;
   smartLoading = true;
   try {

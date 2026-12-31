@@ -1014,6 +1014,19 @@ function readHaToken() {
   }
 }
 
+// Команда устройству: Яндекс выполняет её примерно за секунду, но интеграция HA потом ещё ждёт 1 с и перечитывает
+// прибор (всего 2,5–3 с). Ждём ответ HA не дольше SMART_ACK_MS: если ошибки к этому времени нет — отвечаем сразу,
+// команда доходит в фоне, а настоящее состояние браузер перечитает через пару секунд (и увидит, если не вышло).
+const SMART_ACK_MS = Number(process.env.SMART_ACK_MS || 1200);
+async function haCommand(token, p, init) {
+  const call = haFetch(token, p, init);
+  const late = await Promise.race([call, new Promise((r) => setTimeout(() => r(null), SMART_ACK_MS))]);
+  if (late) return late;
+  call.then((r) => { if (r.status >= 300) console.log(`${new Date().toISOString()} [smart] команда не прошла: ${p} ${r.status}`); })
+    .catch((e) => console.log(`${new Date().toISOString()} [smart] команда не прошла: ${p} ${e?.message}`));
+  return { status: 202, text: '' };
+}
+
 async function haFetch(token, p, init = {}) {
   const headers = { Authorization: `Bearer ${token}`, ...(init.headers || {}) };
   const res = await fetch(HA_URL + p, { ...init, headers, signal: AbortSignal.timeout(8000) });
@@ -1229,7 +1242,7 @@ async function handleSmart(req, res, pathname) {
     if (!SMART_ID_RE.test(id)) { sendJson(res, 400, { error: 'неверный id устройства' }); return; }
     if (!token) { sendJson(res, 503, { error: 'Home Assistant не подключён' }); return; }
     try {
-      const r = await haFetch(token, '/api/services/homeassistant/toggle', {
+      const r = await haCommand(token, '/api/services/homeassistant/toggle', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ entity_id: id }),
@@ -1297,7 +1310,7 @@ async function handleSmart(req, res, pathname) {
         call = smartAction(current, action, body.value, white);
       }
       if (!call) { sendJson(res, 400, { error: 'это устройство так не регулируется' }); return; }
-      const r = await haFetch(token, '/api/services/' + call.service, {
+      const r = await haCommand(token, '/api/services/' + call.service, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(call.data),
       });
       if (r.status >= 200 && r.status < 300) sendJson(res, 200, { ok: true });

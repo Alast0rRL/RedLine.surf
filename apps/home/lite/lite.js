@@ -802,12 +802,14 @@
   function note(text) { byId('smartNote').textContent = text || ''; }
 
   function send(url, body, failText) {
+    // Плитка уже переключена у нас; Яндекс подтверждает новое состояние через 2–3 с — до этого не перерисовываем
     note('Отправляю…');
-    smartBusyUntil = Date.now() + 1500;
+    var started = Date.now();
+    smartBusyUntil = started + 3500;
     postJson(url, body).then(function (r) {
       if (!r.ok) throw new Error((r.data && r.data.error) || failText);
       note('Готово');
-      setTimeout(function () { smartSig = ''; loadSmart(); }, 1500);
+      setTimeout(function () { smartSig = ''; loadSmart(); }, Math.max(200, started + 3600 - Date.now()));
     }).catch(function (e) {
       note(e && e.message && e.message !== 'network' ? e.message : 'Нет связи');
       smartSig = '';
@@ -948,7 +950,7 @@
         var label = String(x.name).slice(dev.name.length + 1) || x.name;
         if (x.domain === 'select' && x.options) body.appendChild(choice(label, x.options, x.state, function (v) { set(x.id, 'option', v); }));
         else if (x.domain === 'number' && x.controls) body.appendChild(stepper(label, { value: Number(x.state), step: x.controls.step || 1, min: x.controls.min, max: x.controls.max, unit: ' ' + (x.controls.unit || '') }, function (v) { set(x.id, 'value', v); }));
-        else if (x.state !== 'unavailable') body.appendChild(onOff(label, x.on, function () { send('/api/smart/toggle', { id: x.id }, 'Не ответил'); }));
+        else if (x.state !== 'unavailable') body.appendChild(onOff(label, x.on, function () { x.on = !x.on; fillSheet(); send('/api/smart/toggle', { id: x.id }, 'Не ответил'); }));
       })(extras[i]);
     }
   }
