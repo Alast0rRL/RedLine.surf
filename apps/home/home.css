@@ -2111,22 +2111,9 @@ rl-red-lines {
   .home-panel[data-panel="main"] > .home-main2 > .home-card--span { order: 4; }
   .home-panel[data-panel="main"] > .home-side2 > * { order: 5; }
 }
-/* «Заполнить»: видео без полос, края обрезаются */
-.home-camera.is-fill .home-camera__img, .home-camera.is-fill .home-camera__video { object-fit: cover; }
-.home-camera.is-fs.is-fill .home-camera__img, .home-camera.is-fs.is-fill .home-camera__video { object-fit: contain; }
 /* кнопки под видео на узкой камере переносятся, а не обрезаются */
 .home-card--media .home-card__actions { flex-wrap: wrap; row-gap: 8px; }
 
-/* Масштаб страницы */
-.home-zoom { position: relative; }
-.home-zoom__pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 50; width: 220px; padding: 14px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 12px 32px rgb(0 0 0 / .35); }
-.home-zoom__pop[hidden] { display: none; }
-.home-zoom__title { font-weight: 800; font-size: 14px; color: var(--rl-color-text); }
-.home-zoom__row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.home-zoom__row .rl-btn { width: 44px; font-size: 18px; }
-.home-zoom__val { font-weight: 800; font-variant-numeric: tabular-nums; color: var(--rl-color-text); }
-.home-zoom__note { font-size: 11px; color: var(--rl-color-text-muted); }
-@media (max-width: 599px) { .home-zoom { display: none; } }
 @media (min-width: 1100px) {
   .home-main2 > .home-card--media { min-height: 200px !important; }
   .home-main2 > .home-card--media .home-camera { flex: 1 1 0; height: auto; min-height: 160px; }
@@ -2137,5 +2124,3 @@ rl-red-lines {
   .home-main2 > .home-card--span { flex: 0 0 auto; }
   .home-main2 > .home-card--span.is-grow { flex: 1 0 auto; }
 }
-/* при масштабе страницы высота экрана в CSS-пикселях меньше в zoom раз */
-@media (min-width: 1100px) { .home { height: calc(100vh / var(--zoom, 1) - var(--home-nav-h)); } }

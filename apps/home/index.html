@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="/ui/fonts/logo.css">
   <link rel="stylesheet" href="/ui/waves.css?v=20261226">
   <link rel="stylesheet" href="/ui/splash.css?v=20261226">
-  <link rel="stylesheet" href="./home.css?v=20261231fit4">
+  <link rel="stylesheet" href="./home.css?v=20261231fit5">
   <script type="module">
     import { initTheme } from '/ui/theme.js';
     initTheme();
@@ -44,21 +44,6 @@
         <div class="home-clock" aria-live="polite">
           <div class="home-clock__time" id="clockTime">--:--</div>
           <div class="home-clock__date" id="clockDate">--</div>
-        </div>
-        <div class="home-zoom">
-          <button class="rl-nav__icon-btn home-zoom__btn" type="button" id="zoomBtn" aria-label="Масштаб страницы" title="Масштаб страницы" aria-expanded="false">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20 10 4h1l6 16M6.5 14h8"/><path d="M18 8v6M15 11h6"/></svg>
-          </button>
-          <div class="home-zoom__pop rl-card rl-card--solid" id="zoomPop" hidden>
-            <div class="home-zoom__title">Масштаб страницы</div>
-            <div class="home-zoom__row">
-              <button type="button" class="rl-btn rl-btn--sm rl-btn--secondary" data-zoom="-1" aria-label="Мельче">−</button>
-              <span class="home-zoom__val" id="zoomVal">100%</span>
-              <button type="button" class="rl-btn rl-btn--sm rl-btn--secondary" data-zoom="1" aria-label="Крупнее">+</button>
-            </div>
-            <button type="button" class="rl-btn rl-btn--sm rl-btn--ghost home-zoom__reset" data-zoom="0">Как было</button>
-            <div class="home-zoom__note">Запоминается на этом устройстве</div>
-          </div>
         </div>
         <button class="rl-nav__icon-btn" data-rl-theme-toggle aria-label="Сменить тему">
           <svg class="rl-nav__icon-sun" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
@@ -370,7 +355,7 @@
       ],
     });
   </script>
-  <script type="module" src="./home.js?v=20261231fit4"></script>
+  <script type="module" src="./home.js?v=20261231fit5"></script>
   <!-- Выключение домашнего сервера: только владелец (вкладка «Мониторинг»), сервер проверяет ещё раз -->
   <dialog class="rl-modal home-power" id="powerDialog" aria-labelledby="powerTitle">
     <h2 class="rl-modal__title" id="powerTitle">Выключить сервер?</h2>

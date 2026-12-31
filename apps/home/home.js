@@ -1946,20 +1946,7 @@ function initCamera() {
       const onFs = () => { const on = (document.fullscreenElement || document.webkitFullscreenElement) === box; box.classList.toggle('is-fs', on); full.title = on ? 'Свернуть' : 'На весь экран'; full.setAttribute('aria-label', full.title); };
       document.addEventListener('fullscreenchange', onFs);
       document.addEventListener('webkitfullscreenchange', onFs);
-      // «Вписать / Заполнить»: заполнить — без чёрных полос, края кадра обрезаются; выбор запоминается на устройстве
-      const fit = document.createElement('button');
-      fit.type = 'button';
-      fit.className = 'home-camera__btn home-camera__fit';
-      const setFit = () => {
-        const fill = localStorage.getItem('home.camFill') === '1';
-        box.classList.toggle('is-fill', fill);
-        fit.innerHTML = fill ? icon('<path d="M9 3H3v6M15 3h6v6M9 21H3v-6M15 21h6v-6"/><rect x="7" y="7" width="10" height="10" rx="1"/>') : icon('<path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6"/>');
-        fit.title = fill ? 'Вписать: весь кадр, могут быть полосы' : 'Заполнить: без полос, края обрежутся';
-        fit.setAttribute('aria-label', fit.title);
-      };
-      fit.addEventListener('click', () => { localStorage.setItem('home.camFill', localStorage.getItem('home.camFill') === '1' ? '0' : '1'); setFit(); });
-      setFit();
-      ctl.append(fit, snd, full);
+      ctl.append(snd, full);
       ctl.setSnd = setSnd;
       box.append(ctl);
       setSnd();
@@ -2514,31 +2501,3 @@ initPower();
   later();
 })();
 
-// ===== Масштаб страницы 90–110% (кнопка «Аа+» рядом с темой), запоминается на устройстве =====
-(function initZoom() {
-  const btn = document.getElementById('zoomBtn');
-  const pop = document.getElementById('zoomPop');
-  const val = document.getElementById('zoomVal');
-  if (!btn || !pop) return;
-  const STEPS = [80, 90, 100, 110, 120];
-  const get = () => { const v = Number(localStorage.getItem('home.zoom')) || 100; return STEPS.includes(v) ? v : 100; };
-  const apply = (v) => {
-    document.documentElement.style.zoom = v === 100 ? '' : String(v / 100);
-    document.documentElement.style.setProperty('--zoom', String(v / 100)); // высоту экрана в CSS делим на масштаб
-    if (val) val.textContent = v + '%';
-    window.dispatchEvent(new Event('resize'));
-  };
-  apply(get());
-  btn.addEventListener('click', (e) => { e.stopPropagation(); pop.hidden = !pop.hidden; btn.setAttribute('aria-expanded', String(!pop.hidden)); });
-  pop.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const b = e.target.closest('[data-zoom]');
-    if (!b) return;
-    const d = Number(b.dataset.zoom);
-    const i = STEPS.indexOf(get());
-    const v = d === 0 ? 100 : STEPS[Math.max(0, Math.min(STEPS.length - 1, i + d))];
-    localStorage.setItem('home.zoom', String(v));
-    apply(v);
-  });
-  document.addEventListener('click', () => { if (!pop.hidden) { pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); } });
-})();
