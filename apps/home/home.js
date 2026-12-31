@@ -1946,7 +1946,20 @@ function initCamera() {
       const onFs = () => { const on = (document.fullscreenElement || document.webkitFullscreenElement) === box; box.classList.toggle('is-fs', on); full.title = on ? 'Свернуть' : 'На весь экран'; full.setAttribute('aria-label', full.title); };
       document.addEventListener('fullscreenchange', onFs);
       document.addEventListener('webkitfullscreenchange', onFs);
-      ctl.append(snd, full);
+      // «Вписать / Заполнить»: заполнить — без чёрных полос, края кадра обрезаются; выбор запоминается на устройстве
+      const fit = document.createElement('button');
+      fit.type = 'button';
+      fit.className = 'home-camera__btn home-camera__fit';
+      const setFit = () => {
+        const fill = localStorage.getItem('home.camFill') === '1';
+        box.classList.toggle('is-fill', fill);
+        fit.innerHTML = fill ? icon('<path d="M9 3H3v6M15 3h6v6M9 21H3v-6M15 21h6v-6"/><rect x="7" y="7" width="10" height="10" rx="1"/>') : icon('<path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6"/>');
+        fit.title = fill ? 'Вписать: весь кадр, могут быть полосы' : 'Заполнить: без полос, края обрежутся';
+        fit.setAttribute('aria-label', fit.title);
+      };
+      fit.addEventListener('click', () => { localStorage.setItem('home.camFill', localStorage.getItem('home.camFill') === '1' ? '0' : '1'); setFit(); });
+      setFit();
+      ctl.append(fit, snd, full);
       ctl.setSnd = setSnd;
       box.append(ctl);
       setSnd();
@@ -2447,3 +2460,85 @@ function initPower() {
   });
 }
 initPower();
+
+
+// ===== Подгонка главной под экран =====
+// Ширина левой колонки считается из высоты камеры и пропорций видео (--cam-hw), чтобы у видео не было чёрных полос.
+// Правой колонке остаётся не меньше 380 px; на высоком экране камера становится ниже, а остаток высоты забирает RedHead.
+(function initMainFit() {
+  const panel = document.querySelector('.home-panel[data-panel="main"]');
+  const left = document.getElementById('homeMainLeft');
+  const card = left && left.querySelector('.home-card--media');
+  const cam = card && card.querySelector('.home-camera');
+  const rh = left && left.querySelector('.home-card--span');
+  if (!panel || !cam || !rh) return;
+  const RIGHT_MIN = 380;
+  let busy = false, last = '';
+  const fit = () => {
+    if (busy || panel.hidden || !matchMedia('(min-width: 1100px)').matches) {
+      panel.style.removeProperty('--main-left'); card.style.removeProperty('flex'); card.style.removeProperty('height'); return;
+    }
+    busy = true;
+    const ps = getComputedStyle(panel);
+    const total = panel.clientWidth - parseFloat(ps.paddingLeft) - parseFloat(ps.paddingRight) - (parseFloat(ps.columnGap) || 20);
+    const gap = parseFloat(getComputedStyle(left).rowGap) || 20;
+    const hw = parseFloat(getComputedStyle(cam).getPropertyValue('--cam-hw')) || 0.75;
+    const extraW = card.offsetWidth - cam.offsetWidth;
+    const extraH = card.offsetHeight - cam.offsetHeight;
+    // RedHead по содержимому (не по растянутой высоте), камере — остальное
+    const rs = getComputedStyle(rh);
+    const kids = rh.children;
+    const rhH = kids.length ? kids[kids.length - 1].getBoundingClientRect().bottom - kids[0].getBoundingClientRect().top
+      + parseFloat(rs.paddingTop) + parseFloat(rs.paddingBottom) + parseFloat(rs.borderTopWidth) + parseFloat(rs.borderBottomWidth) : rh.offsetHeight;
+    const camH = left.clientHeight - rhH - gap - extraH;
+    let want = camH / hw + extraW;
+    const max = total - RIGHT_MIN, min = total * 0.35;
+    let width = Math.round(Math.max(min, Math.min(max, want)));
+    let height = '';
+    if (want > max) height = Math.round((width - extraW) * hw + extraH) + 'px'; // высокий экран: камеру ниже, без полос сверху и снизу
+    const key = width + '|' + height;
+    if (key !== last) {
+      last = key;
+      panel.style.setProperty('--main-left', width + 'px');
+      if (height) { card.style.flex = '0 0 auto'; card.style.height = height; } else { card.style.removeProperty('flex'); card.style.removeProperty('height'); }
+      rh.classList.toggle('is-grow', !!height);
+    }
+    busy = false;
+  };
+  let raf = 0;
+  const later = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(fit); };
+  if (window.ResizeObserver) { const ro = new ResizeObserver(later); ro.observe(panel); ro.observe(rh); }
+  window.addEventListener('resize', later);
+  new MutationObserver(later).observe(cam, { attributes: true, attributeFilter: ['style', 'class'] });
+  document.addEventListener('click', (e) => { if (e.target.closest('.home-tab')) setTimeout(later, 60); });
+  later();
+})();
+
+// ===== Масштаб страницы 90–110% (кнопка «Аа+» рядом с темой), запоминается на устройстве =====
+(function initZoom() {
+  const btn = document.getElementById('zoomBtn');
+  const pop = document.getElementById('zoomPop');
+  const val = document.getElementById('zoomVal');
+  if (!btn || !pop) return;
+  const STEPS = [80, 90, 100, 110, 120];
+  const get = () => { const v = Number(localStorage.getItem('home.zoom')) || 100; return STEPS.includes(v) ? v : 100; };
+  const apply = (v) => {
+    document.documentElement.style.zoom = v === 100 ? '' : String(v / 100);
+    document.documentElement.style.setProperty('--zoom', String(v / 100)); // высоту экрана в CSS делим на масштаб
+    if (val) val.textContent = v + '%';
+    window.dispatchEvent(new Event('resize'));
+  };
+  apply(get());
+  btn.addEventListener('click', (e) => { e.stopPropagation(); pop.hidden = !pop.hidden; btn.setAttribute('aria-expanded', String(!pop.hidden)); });
+  pop.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const b = e.target.closest('[data-zoom]');
+    if (!b) return;
+    const d = Number(b.dataset.zoom);
+    const i = STEPS.indexOf(get());
+    const v = d === 0 ? 100 : STEPS[Math.max(0, Math.min(STEPS.length - 1, i + d))];
+    localStorage.setItem('home.zoom', String(v));
+    apply(v);
+  });
+  document.addEventListener('click', () => { if (!pop.hidden) { pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); } });
+})();
