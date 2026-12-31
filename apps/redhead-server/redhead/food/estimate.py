@@ -35,7 +35,7 @@ from redhead.food.base import Food, FoodBase, Match
 from redhead.food.calc import Nutrients, fmt_num, for_grams
 from redhead.food.parse import ParsedItem, is_order_list, parse_items
 from redhead.food.websearch import WebEvidence, WebSearchClient, domain_of
-from redhead.food.reference import Dish, LLMDish, count_dish, dish_prompt
+from redhead.food.reference import Dish, LLMDish, count_dish, dish_prompt, ingredient, known_dish
 from redhead.food.textnorm import norm, stems
 from redhead.llm.client import LLMClient, LLMUnavailable
 from redhead.timeutil import from_iso, to_iso, utcnow
@@ -339,7 +339,20 @@ def scaled(pos: Position, factor: float) -> Position:
 # ------------------------------------------------------------------ оценщик
 
 MAX_PHOTO_ITEMS = 10
+# Источники базы, цифры которых никто не сверял (заполнены старой Мари и по памяти)
+UNVERIFIED = ("v1",)
 PARALLEL = 3  # столько продуктов считаем у модели одновременно
+
+
+def _join_known(items: list[ParsedItem]) -> list[ParsedItem]:
+    """Разбор режет по «и»: «салат из помидоров и огурцов» — одно известное блюдо, а не два продукта."""
+    out: list[ParsedItem] = []
+    for it in items:
+        if out and it.amount is None and known_dish(f"{out[-1].name} и {it.name}") is not None:
+            out[-1] = replace(out[-1], name=f"{out[-1].name} и {it.name}")
+        else:
+            out.append(it)
+    return out
 
 
 class FoodEstimator:
@@ -416,7 +429,7 @@ class FoodEstimator:
 
     async def estimate(self, text: str) -> list[Position]:
         """Текст → позиции. Пустой список — в тексте не нашлось ни одного продукта."""
-        items = parse_items(text)
+        items = _join_known(parse_items(text))
         # Быстрый путь — только если каждая позиция нашлась в базе прочно. Слабое совпадение — признак
         # того, что в «позиции» несколько блюд без запятых: «рис котлета салат» находился как «Рис
         # варёный», и котлета с салатом терялись (баг из бота, 14.12.2026) — такое разбирает модель.
@@ -438,12 +451,23 @@ class FoodEstimator:
         return await self.estimate_items(items)
 
     async def _strong(self, it: ParsedItem) -> bool:
-        """Продукт нашёлся в базе прочно: каждое значащее слово запроса есть в найденном."""
+        """Модель не нужна: блюдо с готовым составом или прочная находка в базе (каждое слово запроса есть в ней)."""
+        if known_dish(it.name) is not None:
+            return True
         match = await self.base.lookup(it.name)
         return match is not None and not is_weak_match(it.name, match)
 
     async def _from_base(self, it: ParsedItem) -> Position | None:
         match = await self.base.lookup(it.name)
+        # Готовый состав главнее непроверенных цифр старой Мари; продукты самого владельца главнее состава
+        own = match is not None and match.how == "exact" and match.food.source not in UNVERIFIED
+        if not own and known_dish(it.name) is not None:
+            return await self._unknown(it)
+        if match is None and it.amount and it.unit in ("g", "ml"):
+            simple = ingredient(it.name)
+            if simple is not None:
+                return build_position(it.name[:1].upper() + it.name[1:], it.amount, it.unit,
+                                      Per100(simple.kcal, simple.p, simple.f, simple.c), None, None, "ref", None)
         # Интернет — только для незнакомого или неточно найденного продукта. У точного совпадения
         # сеть не трогаем: ответ остаётся мгновенным, как и раньше.
         if (self.web is not None and self.web.configured and norm(it.name)
@@ -496,6 +520,7 @@ class FoodEstimator:
             source = est.source if est is not None else "pending"
         if est is None:
             return build_position(name, it.amount, it.unit, None, None, None, source, None)
+        name = est.name or name
         piece, serving = est.piece_g, est.serving_g
         if similar is not None and piece is None and serving is None:
             piece, serving = similar.piece_g, similar.serving_g
@@ -505,6 +530,9 @@ class FoodEstimator:
 
     async def estimate_product(self, name: str) -> Dish | None:
         """Состав блюда от модели, калории из справочника; с кэшем. LLMUnavailable — модели нет."""
+        known = known_dish(name)
+        if known is not None:
+            return known
         # «est4» — подсчёт по составу; старые оценки модели «на память» (est3 и раньше) больше не читаются
         key = "est4:" + norm(name)
         fail_key = "fail4:" + norm(name)

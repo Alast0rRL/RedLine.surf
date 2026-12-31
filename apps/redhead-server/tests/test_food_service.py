@@ -1,5 +1,6 @@
 """Сервис еды и воды: черновик → подтверждение, автоподтверждение, правка, удаление,
 «досчитать позже», итоги, пометка дат для ежедневной заметки (SPEC 7.2, 7.3, 7.7, 13)."""
+import json
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
@@ -8,7 +9,7 @@ from redhead.bot import food_texts
 from redhead.daily.dirty import list_dirty
 from redhead.food.base import FoodBase, seed_foods
 from redhead.food.estimate import FoodEstimator, LLMEstimate, LLMParse, LLMItem
-from redhead.food.reference import DishPart, LLMDish, count_dish, reference
+from redhead.food.reference import DISHES_FILE, DishPart, LLMDish, count_dish, known_dish, reference
 from redhead.food.textnorm import norm
 from redhead.food.service import FoodService, meal_name_for
 from redhead.llm.client import LLMUnavailable
@@ -304,18 +305,18 @@ async def test_order_list_not_reparsed_by_model(env):
 
 
 async def test_pieces_without_piece_weight_use_serving(env):
-    """Завтрак владельца 02.11.2026: «Овощи свежие — 2 шт» и «Капучино — 2 шт» были без граммов.
-    Теперь у овощей вес штуки 100 г, а капучино без веса штуки считается обычными порциями."""
+    """Завтрак владельца 02.11.2026: «Овощи свежие — 2 шт» и «Раф — 2 шт» были без граммов.
+    Теперь у овощей вес штуки 100 г, а раф без веса штуки считается обычными порциями."""
     svc, llm, _, _ = env
-    text = "3 яйца, сосиска, 2 овощи, 2 капучино"
+    text = "3 яйца, сосиска, 2 овощи, 2 раф"
     llm.answers[("LLMParse", text)] = LLMParse(items=[
         LLMItem(name="яйцо", amount=3, unit="pcs"), LLMItem(name="сосиска", amount=1, unit="pcs"),
-        LLMItem(name="овощи свежие", amount=2, unit="pcs"), LLMItem(name="капучино", amount=2, unit="pcs")])
-    llm.answers[("LLMEstimate", "капучино")] = LLMEstimate(kcal=45, p=2.5, f=2.3, c=3.5, piece_g=None, serving_g=200)
+        LLMItem(name="овощи свежие", amount=2, unit="pcs"), LLMItem(name="раф", amount=2, unit="pcs")])
+    llm.answers[("LLMEstimate", "раф")] = LLMEstimate(kcal=45, p=2.5, f=2.3, c=3.5, piece_g=None, serving_g=200)
     meal = await svc.create_meal(111, text, after_meal=False)
     veg, cap = meal.entries[2], meal.entries[3]
     assert (veg.pos.product, veg.pos.qty_text, veg.pos.nutrients.kcal) == ("Овощи свежие", "2 шт (200 г)", 60)
-    assert (cap.pos.product, cap.pos.qty_text, cap.pos.nutrients.kcal) == ("Капучино", "2 шт (400 г)", 180)
+    assert (cap.pos.product, cap.pos.qty_text, cap.pos.nutrients.kcal) == ("Раф", "2 шт (400 г)", 180)
 
 
 # ------------------------------------------------------------------ фото (решение владельца 03.11.2026)
@@ -400,14 +401,14 @@ def test_meal_name_night_shift():
 
 
 async def test_qualified_dish_is_not_generic(env):
-    """«салат крабовый» — не просто «Салат» (90 ккал): считает модель. Модели нет — остаётся похожий из базы."""
+    """«салат крабовый острый» — не просто «Салат» (90 ккал): считает модель. Модели нет — остаётся похожий из базы."""
     svc, llm, _, _ = env
-    llm.answers = {("LLMEstimate", "салат крабовый"): LLMEstimate(kcal=145, p=8.5, f=8.2, c=4.5)}
-    onigiri, salad = await svc.estimator.estimate("съел 2 онегири, салат крабовый")
+    llm.answers = {("LLMEstimate", "салат крабовый острый"): LLMEstimate(kcal=145, p=8.5, f=8.2, c=4.5)}
+    onigiri, salad = await svc.estimator.estimate("съел 2 онегири, салат крабовый острый")
     assert (onigiri.product, onigiri.source, onigiri.grams, onigiri.nutrients.kcal) == ("Онигири", "base", 220, 396)
-    assert (salad.product, salad.source, salad.grams) == ("Салат крабовый", "llm", 150)  # порция — как у салата базы
+    assert (salad.product, salad.source, salad.grams) == ("Салат крабовый острый", "llm", 150)  # порция — как у салата базы
     llm.down = True
-    fallback = (await svc.estimator.estimate("салат с тунцом"))[0]
+    fallback = (await svc.estimator.estimate("салат с тунцом острый"))[0]
     assert (fallback.product, fallback.source) == ("Салат", "base")
 
 
@@ -423,7 +424,7 @@ async def test_typo_needs_one_letter_and_one_candidate(env):
 async def test_stated_kcal(env):
     svc, llm, _, _ = env
     pos = (await svc.estimator.estimate("шаурма 700 ккал"))[0]
-    assert (pos.product, round(pos.nutrients.kcal), pos.grams) == ("Шаурма", 700, 280)
+    assert (pos.product, round(pos.nutrients.kcal), round(pos.grams)) == ("Шаурма", 700, 355)
     assert await svc.estimator.estimate("4000 ккал") == []  # не еда, а число
     assert not llm.calls
 
@@ -450,8 +451,8 @@ def test_reference_is_sane():
 async def test_dish_counted_by_reference_with_range_and_sizes(env):
     """Калории складывает программа; вес не назван — вилка и размеры; «обычная» запоминается."""
     svc, llm, _, _ = env
-    llm.answers = {("LLMDish", "салат крабовый"): _crab()}
-    meal = await svc.create_meal(111, "съел салат крабовый", after_meal=True)
+    llm.answers = {("LLMDish", "салат крабовый острый"): _crab()}
+    meal = await svc.create_meal(111, "съел салат крабовый острый", after_meal=True)
     pos = meal.entries[0].pos
     rows = reference()
     want = sum(rows[norm(n)][1] * g / 100 for n, g in
@@ -465,7 +466,7 @@ async def test_dish_counted_by_reference_with_range_and_sizes(env):
     small = (await svc.set_size(meal.id, "s")).entries[0].pos
     assert small.grams == 100
     assert (await svc.set_size(meal.id, "n")).entries[0].pos.grams == 150
-    again = (await svc.create_meal(111, "съел салат крабовый", after_meal=True)).entries[0].pos
+    again = (await svc.create_meal(111, "съел салат крабовый острый", after_meal=True)).entries[0].pos
     assert again.grams == 150 and not again.rough and "твоя порция" in again.qty_text
 
 
@@ -493,9 +494,35 @@ def test_guessed_part_marks_dish_inexact():
 
 async def test_package_kcal_recounts_last_entry(env):
     svc, llm, _, _ = env
-    llm.answers = {("LLMDish", "лазанья"): LLMDish(parts=[DishPart(name="макароны", ref="Макароны варёные", grams=300)])}
-    await svc.create_meal(111, "съел лазанья", after_meal=True)
-    food, meal = await svc.package_kcal("Лазанья", 245)
+    llm.answers = {("LLMDish", "лазанья острая"): LLMDish(parts=[DishPart(name="макароны", ref="Макароны варёные", grams=300)])}
+    await svc.create_meal(111, "съел лазанья острая", after_meal=True)
+    food, meal = await svc.package_kcal("Лазанья острая", 245)
     assert food.kcal == 245 and meal.total.kcal == 735
     with pytest.raises(ValueError):
-        await svc.package_kcal("Лазанья", 5000)
+        await svc.package_kcal("Лазанья острая", 5000)
+
+
+async def test_known_dish_without_model(env):
+    """Частые блюда считаются сразу по готовому составу; непроверенные цифры старой базы им уступают."""
+    svc, llm, _, _ = env
+    pos = (await svc.create_meal(111, "съел сырники", after_meal=True)).entries[0].pos
+    assert (pos.source, pos.product) == ("ref", "Сырники") and pos.nutrients.kcal > 300 and pos.rough
+    pos = (await svc.create_meal(111, "съел 2 чебурека", after_meal=True)).entries[0].pos
+    assert (pos.source, pos.grams, pos.rough) == ("ref", 260, False)
+    meal = await svc.create_meal(111, "съел салат из помидоров и огурцов", after_meal=True)
+    assert [e.pos.source for e in meal.entries] == ["ref"]
+    assert not llm.calls
+    # Продукт, который запомнил владелец, главнее готового состава
+    await svc.remember_label("Сырники", 250, 15, 10, 20)
+    assert (await svc.create_meal(111, "съел сырники", after_meal=True)).entries[0].pos.source == "base"
+
+
+def test_known_dishes_are_sane():
+    """У каждого готового состава вилка вокруг обычной порции, продукты есть в справочнике, «без» не путаем."""
+    data = json.loads(DISHES_FILE.read_text(encoding="utf-8"))["dishes"]
+    names = {r[0] for r in reference().values()}
+    for d in data:
+        assert all(n in names for n, _ in d["parts"]), d["name"]
+        assert d["low_g"] < sum(g for _, g in d["parts"]) < d["high_g"], d["name"]
+    assert known_dish("чай с сахаром") and known_dish("чай без сахара") is None
+    assert known_dish("борщ постный") is None

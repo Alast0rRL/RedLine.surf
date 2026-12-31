@@ -14,9 +14,11 @@ from typing import ClassVar
 
 from pydantic import BaseModel, Field
 
-from redhead.food.textnorm import norm
+from redhead.food.textnorm import norm, stems
 
 REFERENCE_FILE = Path(__file__).with_name("reference.json")
+# Готовые составы частых блюд: считаются сразу, без модели
+DISHES_FILE = Path(__file__).with_name("dishes.json")
 # Доля калорий «на глаз» модели, с которой оценка блюда считается неточной
 GUESS_LIMIT = 0.25
 NOTE_MAX = 200
@@ -72,6 +74,7 @@ def dish_prompt() -> str:
 
 class Dish(BaseModel):
     """Посчитанное блюдо: КБЖУ на 100 г, веса и пометки для карточки."""
+    name: str = ""        # как называть в карточке (у готовых составов), иначе — словами владельца
     kcal: float
     p: float
     f: float
@@ -115,3 +118,38 @@ def count_dish(dish: LLMDish) -> Dish | None:
     return Dish(kcal=round(kcal * k, 1), p=round(p * k, 1), f=round(f * k, 1), c=round(c * k, 1),
                 piece_g=piece, serving_g=round(total), low_g=round(low), high_g=round(high),
                 source="llm" if guessed > GUESS_LIMIT * kcal else "ref", note="; ".join(swaps)[:NOTE_MAX])
+
+
+def _key(name: str) -> frozenset[str] | None:
+    # «без» меняет блюдо на противоположное («чай без сахара»), а в основах слов его не видно
+    return None if "без" in norm(name).split() else frozenset(stems(name)) or None
+
+
+@lru_cache(maxsize=1)
+def _dishes() -> dict[frozenset[str], Dish]:
+    out: dict[frozenset[str], Dish] = {}
+    for d in json.loads(DISHES_FILE.read_text(encoding="utf-8"))["dishes"]:
+        dish = count_dish(LLMDish(parts=[DishPart(name=n, ref=n, grams=g) for n, g in d["parts"]],
+                                  piece_g=d["piece_g"], low_g=d["low_g"], high_g=d["high_g"]))
+        for name in (d["name"], *d["also"]):
+            key = _key(name)
+            if key and dish is not None:
+                out.setdefault(key, dish.model_copy(update={"name": name[:1].upper() + name[1:]}))
+    return out
+
+
+def known_dish(name: str) -> Dish | None:
+    """Частое блюдо с готовым составом. Только полное совпадение слов: уточнение меняет калории."""
+    key = _key(name)
+    return _dishes().get(key) if key else None
+
+
+@lru_cache(maxsize=1)
+def _ingredients() -> dict[frozenset[str], Dish]:
+    return {frozenset(stems(n)): Dish(kcal=k, p=p, f=f, c=c, source="ref") for n, k, p, f, c in reference().values()}
+
+
+def ingredient(name: str) -> Dish | None:
+    """Простой продукт прямо из справочника («груша»). Веса порции в нём нет — нужен названный вес."""
+    key = _key(name)
+    return _ingredients().get(key) if key else None
