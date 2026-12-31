@@ -1216,7 +1216,8 @@ function serverStats() {
     diskTotal = Math.round(s.blocks * s.bsize / 1e9);
   } catch {}
   const uptime = Math.round(Number(read('/proc/uptime').split(' ')[0])) || null;
-  return { temp, cpu, mem, diskFree, diskTotal, uptime };
+  // потребление — оценка с хоста (deploy/home-energy), розетка сервера мощность не сообщает
+  return { temp, cpu, mem, diskFree, diskTotal, uptime, energy: readStats('energy') };
 }
 
 async function handleSmart(req, res, pathname) {

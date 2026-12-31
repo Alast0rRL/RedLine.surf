@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="/ui/fonts/logo.css">
   <link rel="stylesheet" href="/ui/waves.css?v=20261226">
   <link rel="stylesheet" href="/ui/splash.css?v=20261226">
-  <link rel="stylesheet" href="./home.css?v=20261231disks3">
+  <link rel="stylesheet" href="./home.css?v=20261231smart3">
   <script type="module">
     import { initTheme } from '/ui/theme.js';
     initTheme();
@@ -211,6 +211,23 @@
               </div>
             </div>
           </article>
+          <article class="rl-card rl-card--solid home-smart-block home-smart-climate home-smart-north" id="smartNorth" aria-label="Климат на Севере">
+            <header class="home-smart-block__head">
+              <h2 class="home-smart-block__title home-smart-climate__title">Север</h2>
+            </header>
+            <div class="home-smart-climate__body">
+              <div class="home-smart-climate__metric">
+                <div class="home-smart-climate__value is-muted" id="smartNorthTemp">—</div>
+                <div class="home-smart-climate__label">температура</div>
+                <div class="home-smart-climate__note" id="smartNorthTempNote" data-level="none">нет датчика</div>
+              </div>
+              <div class="home-smart-climate__metric">
+                <div class="home-smart-climate__value is-muted" id="smartNorthHum">—</div>
+                <div class="home-smart-climate__label">влажность</div>
+                <div class="home-smart-climate__note" id="smartNorthHumNote" data-level="none">нет датчика</div>
+              </div>
+            </div>
+          </article>
           <article class="rl-card rl-card--solid home-smart-block home-smart-scen" id="smartScenBlock" aria-label="Сценарии" hidden>
             <header class="home-smart-block__head">
               <h2 class="home-smart-block__title">Сценарии</h2>
@@ -338,7 +355,7 @@
       ],
     });
   </script>
-  <script type="module" src="./home.js?v=20261231disks3"></script>
+  <script type="module" src="./home.js?v=20261231smart3"></script>
   <!-- Выключение домашнего сервера: только владелец (вкладка «Мониторинг»), сервер проверяет ещё раз -->
   <dialog class="rl-modal home-power" id="powerDialog" aria-labelledby="powerTitle">
     <h2 class="rl-modal__title" id="powerTitle">Выключить сервер?</h2>

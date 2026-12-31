@@ -1865,3 +1865,70 @@ rl-red-lines {
 .home-apps, .home-card--apps .home-apps { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .home-family .home-app--owner { display: none; }
 .home-family .home-apps, .home-family .home-card--apps .home-apps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* ============ Умный дом v3: макет как на iPad ============
+   Сверху климат комнаты, Север и сценарии в один ряд; ниже комнаты: первая — во всю ширину, остальные рядом;
+   плитка — значок-кнопка, имя, состояние, «Ещё» и главные действия внизу. На ПК вкладка занимает ровно экран. */
+.home-panel[data-panel="smart"] .home-smart-top { grid-template-columns: minmax(0, 3fr) minmax(0, 3fr) minmax(0, 6fr); gap: 14px; }
+.home-panel[data-panel="smart"] .home-smart-block { padding: 14px 16px; gap: 10px; }
+.home-panel[data-panel="smart"] .home-smart-climate__metric { padding: 8px 12px; gap: 3px; }
+.home-panel[data-panel="smart"] .home-smart-climate__value { font-size: 32px; line-height: 1.05; }
+.home-panel[data-panel="smart"] .home-smart-climate__value.is-muted { font-size: 28px; color: var(--rl-color-text-muted); }
+.home-panel[data-panel="smart"] .home-smart-refresh span { display: none; }
+.home-panel[data-panel="smart"] .home-smart-block__hint { display: none; }
+.home-panel[data-panel="smart"] .home-smart-scenarios { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0; align-content: center; flex: 1; }
+.home-panel[data-panel="smart"] .home-scen { justify-content: center; }
+
+.home-smart-rooms { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+.home-smart-row { display: flex; gap: 14px; min-height: 0; }
+.home-panel[data-panel="smart"] .home-smart-room {
+  flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px;
+  border: 1px solid var(--rl-color-border-card); border-radius: var(--rl-radius-xl, 20px); background: var(--rl-color-surface, rgb(255 255 255 / .03));
+}
+.home-panel[data-panel="smart"] .home-smart-room__title { margin: 0 0 0 4px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--rl-color-text-muted); }
+.home-panel[data-panel="smart"] .home-smart-room__grid { display: grid; grid-template-columns: repeat(var(--tiles, 1), minmax(0, 1fr)); gap: 10px; flex: 1; align-items: stretch; }
+.home-panel[data-panel="smart"] .home-smart-tile { min-height: 0; padding: 12px; gap: 10px; justify-content: space-between; }
+.home-panel[data-panel="smart"] .home-smart-tile__main { position: relative; padding: 0; padding-right: 54px; min-height: 0; align-items: center; }
+.home-panel[data-panel="smart"] .home-smart-tile button.home-smart-tile__icon { width: 46px; height: 46px; }
+.home-panel[data-panel="smart"] span.home-smart-tile__icon { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--rl-red-500); color: #fff; }
+.home-panel[data-panel="smart"] .home-smart-tile__name { font-size: 16px; font-weight: 800; margin: 0; }
+.home-panel[data-panel="smart"] .home-smart-tile__state { margin: 0; font-size: 13px; }
+.home-smart-tile__more { position: absolute; top: 0; right: 0; padding: 5px 10px; font-size: 12px; }
+.home-smart-tile__quick { display: flex; flex-direction: column; gap: 8px; }
+.home-smart-acts { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.home-smart-acts > .home-smart-chip { flex: 1 1 0; min-width: 0; text-align: center; padding: 8px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-smart-acts > .home-smart-chip.is-on { background: var(--rl-red-500); border-color: var(--rl-red-500); color: #fff; }
+.home-smart-acts > .home-smart-chip--sq { flex: 0 0 40px; font-weight: 800; font-size: 16px; }
+.home-smart-acts__value { flex: 1; text-align: center; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--rl-color-text); }
+.home-smart-acts > .home-smart-range { flex: 1; }
+.home-smart-acts--wrap { flex-wrap: wrap; }
+.home-smart-acts--wrap > .home-smart-chip { flex: 1 1 40%; }
+.home-smart-tile__quick .home-smart-cast { margin: 0; }
+.home-smart-server { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; margin: 0; font-size: 13px; }
+.home-smart-server dt { color: var(--rl-color-text-muted); }
+.home-smart-server dd { margin: 0; color: var(--rl-color-text); font-weight: 700; font-variant-numeric: tabular-nums; }
+.home-smart-sheet .home-smart-tile__controls, .home-smart-sheet .home-smart-tile__chips { padding: 0; border: 0; }
+.home-smart-sheet__body { display: flex; flex-direction: column; gap: 14px; min-width: min(420px, 80vw); }
+.home-smart-sheet__text { margin: 0; }
+
+@media (min-width: 1100px) {
+  .home-panel[data-panel="smart"] { display: flex; flex-direction: column; gap: 14px; overflow: hidden; }
+  .home-panel[data-panel="smart"] .home-smart-rooms { flex: 1; }
+  .home-panel[data-panel="smart"] .home-smart-row { flex: 1 1 0; }
+}
+@media (max-width: 1099px) {
+  .home-panel[data-panel="smart"] .home-smart-top { grid-template-columns: 1fr 1fr; }
+  .home-panel[data-panel="smart"] .home-smart-scen { grid-column: 1 / -1; }
+  .home-smart-row { flex-direction: column; }
+  .home-panel[data-panel="smart"] .home-smart-room__grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); }
+}
+.home-panel[data-panel="smart"] .home-smart-tile__name { overflow-wrap: normal; word-break: normal; hyphens: auto; }
+.home-smart-acts { flex-wrap: wrap; }
+.home-smart-acts > .home-smart-chip { flex: 1 1 64px; }
+@media (min-width: 1100px) { .home-panel[data-panel="smart"] .home-smart-room__grid { grid-template-columns: repeat(var(--tiles, 1), minmax(auto, 1fr)); } }
+.home-panel[data-panel="smart"] .home-smart-tile__main { padding-right: 30px; column-gap: 10px; }
+.home-smart-tile__more:not(.home-smart-tile--server *) { width: 28px; height: 28px; padding: 0; font-size: 16px; line-height: 1; font-weight: 800; }
+.home-smart-tile--server .home-smart-tile__more { padding: 5px 10px; font-size: 12px; }
+.home-panel[data-panel="smart"] .home-smart-tile--server .home-smart-tile__main { padding-right: 90px; }
+.home-panel[data-panel="smart"] .home-smart-tile button.home-smart-tile__icon, .home-panel[data-panel="smart"] span.home-smart-tile__icon { width: 42px; height: 42px; }
+.home-panel[data-panel="smart"] .home-smart-tile__name { font-size: 15px; }

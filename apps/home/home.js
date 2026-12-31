@@ -600,6 +600,15 @@ function renderSmartClimate(climate) {
   };
   setNote(noteEl, hasHum, hasHum ? smartHumWord(climate.hum) : '');
   setNote(document.getElementById('smartTempNote'), hasTemp, hasTemp ? smartTempWord(climate.temp) : '');
+  // Север — второй дом: тот же вид, датчика пока может не быть
+  const n = (climate && climate.north) || {};
+  const nt = Number.isFinite(Number(n.temp)), nh = Number.isFinite(Number(n.hum));
+  const ntEl = document.getElementById('smartNorthTemp'), nhEl = document.getElementById('smartNorthHum');
+  if (ntEl) { ntEl.textContent = nt ? Math.round(Number(n.temp)) + '°' : '—'; ntEl.classList.toggle('is-muted', !nt); }
+  if (nhEl) { nhEl.textContent = nh ? Math.round(Number(n.hum)) + '%' : '—'; nhEl.classList.toggle('is-muted', !nh); }
+  setNote(document.getElementById('smartNorthTempNote'), nt, nt ? smartTempWord(n.temp) : '');
+  setNote(document.getElementById('smartNorthHumNote'), nh, nh ? smartHumWord(n.hum) : '');
+  for (const id of ['smartNorthTempNote', 'smartNorthHumNote']) { const el = document.getElementById(id); if (el && el.dataset.level === 'none') el.textContent = 'нет датчика'; }
 }
 
 function groupSmartDevices(devices) {
@@ -926,6 +935,219 @@ async function tvCastConnect(s) {
 
 window.addEventListener('pagehide', () => { tvCastStop('', true); });
 
+// ===== Умный дом: макет как на iPad — комнаты, крупные плитки, на плитке только главные действия, остальное в «Ещё» =====
+const SMART_ROOM_RANK = { 'Комната': 0, 'Кухня': 1, 'Спальня': 2, 'Север': 9 };
+let smartServer = null; // показатели хоума с /api/server-stats (только admin и home)
+let smartSheetFill = null; // открытое окно «Ещё»: перерисовать после опроса
+
+const smartIsCoffee = (dev) => /кофе/i.test(dev.name || '');
+const smartCoffeeSelect = (children) => children.find((x) => x.domain === 'select' && x.options && /кофе$/i.test(x.name || ''));
+const SMART_COFFEE = { cappuccino: 'Капучино', espresso: 'Эспрессо', double_espresso: 'Двойной эспрессо', americano: 'Американо', latte: 'Латте' };
+
+function smartBtn(text, cls, onClick) {
+  const b = mkEl('button', text, 'home-smart-chip' + (cls ? ' ' + cls : ''));
+  b.type = 'button';
+  b.addEventListener('click', (e) => { e.stopPropagation(); onClick(b); });
+  return b;
+}
+function smartActs(...nodes) { const r = mkEl('div', null, 'home-smart-acts'); r.append(...nodes); return r; }
+
+// −/+ с задержкой отправки: несколько нажатий подряд уходят одной командой
+function smartNudge(dev, action, current, step, min, max, unit = '%') {
+  let value = Number.isFinite(Number(current)) && current !== null ? Number(current) : null;
+  const out = mkEl('span', value === null ? '—' : value + unit, 'home-smart-acts__value');
+  let timer = 0;
+  const move = (dir) => {
+    value = Math.min(max, Math.max(min, value === null ? (dir > 0 ? 50 : min) : value + dir * step));
+    out.textContent = value + unit;
+    smartHoldUntil = Date.now() + 3000;
+    clearTimeout(timer);
+    timer = setTimeout(() => setSmart(dev.id, action, value), 700);
+  };
+  return smartActs(smartBtn('−', 'home-smart-chip--sq', () => move(-1)), out, smartBtn('+', 'home-smart-chip--sq', () => move(1)));
+}
+
+// Окно «Ещё» и подтверждения — общий rl-modal (с его анимацией)
+function smartSheet(title, fill) {
+  let dlg = document.getElementById('smartSheet');
+  if (!dlg) {
+    dlg = mkEl('dialog', null, 'rl-modal home-smart-sheet');
+    dlg.id = 'smartSheet';
+    dlg.innerHTML = '<h2 class="rl-modal__title"></h2><div class="rl-modal__body home-smart-sheet__body"></div>'
+      + '<div class="rl-modal__actions"><button type="button" class="rl-btn rl-btn--ghost" data-close>Закрыть</button></div>';
+    dlg.querySelector('[data-close]').addEventListener('click', () => dlg.close());
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+    dlg.addEventListener('close', () => { smartSheetFill = null; });
+    document.body.append(dlg);
+  }
+  dlg.querySelector('.rl-modal__title').textContent = title;
+  smartSheetFill = () => { const body = dlg.querySelector('.home-smart-sheet__body'); body.replaceChildren(); fill(body, () => dlg.close()); };
+  smartSheetFill();
+  if (!dlg.open) dlg.showModal();
+}
+
+function smartAsk(title, text, yes, action) {
+  smartSheet(title, (body, close) => {
+    body.append(mkEl('p', text, 'home-smart-sheet__text'));
+    const go = mkEl('button', yes, 'rl-btn rl-btn--primary');
+    go.type = 'button';
+    go.addEventListener('click', () => { close(); action(); });
+    body.append(go);
+  });
+}
+
+// кофе: сначала напиток, потом включение; уже включённую не трогаем
+function smartBrew(dev, sel, drink) {
+  smartAsk('Чашка стоит?', 'Кофеварка начнёт готовить: ' + (SMART_COFFEE[drink] || drink).toLowerCase() + '.', 'Сделать', async () => {
+    await setSmart(sel.id, 'option', drink, dev.id);
+    if (!dev.on) setTimeout(() => { const t = document.querySelector('[data-smart-id="' + CSS.escape(dev.id) + '"] .home-smart-tile__icon'); if (t) t.click(); }, 1200);
+  });
+}
+
+function smartMoreRows(dev, children, body) {
+  const rows = smartControlRows(dev, children);
+  const cast = tvCastRow(dev);
+  if (cast) rows.push(cast);
+  if (rows.length) { const ctls = mkEl('div', null, 'home-smart-tile__controls'); ctls.append(...rows); body.append(ctls); }
+  const sw = children.filter((x) => x.domain !== 'select' && x.domain !== 'number');
+  if (sw.length) {
+    const chips = mkEl('div', null, 'home-smart-tile__chips');
+    sw.forEach((child) => {
+      const label = String(child.name || '').startsWith((dev.name || '') + ' ') ? String(child.name).slice(String(dev.name).length + 1) : (child.name || child.id);
+      const chip = smartBtn(label, child.on ? 'is-on' : '', () => toggleSmartDevice(child, chip, () => chip.classList.toggle('is-on', !!child.on)));
+      if (child.state === 'unavailable') chip.disabled = true;
+      chips.append(chip);
+    });
+    body.append(chips);
+  }
+}
+
+function smartQuick(dev, children) {
+  const c = dev.controls || {};
+  const out = [];
+  if (dev.domain === 'media_player') {
+    if (dev.on && c.volume !== undefined) out.push(smartNudge(dev, 'volume', c.volume, 5, 0, 100));
+    const cast = tvCastRow(dev);
+    if (cast) out.push(cast);
+    return out;
+  }
+  if (dev.state === 'unavailable') return out;
+  if (smartIsCoffee(dev)) {
+    const sel = smartCoffeeSelect(children);
+    if (!sel) return out;
+    const row = [];
+    // двойного капучино кофеварка не умеет — закреплён обычный капучино
+    if (sel.options.includes('cappuccino')) row.push(smartBtn('Капучино', 'is-on', () => smartBrew(dev, sel, 'cappuccino')));
+    row.push(smartBtn('Выбрать', '', () => smartSheet('Выберите напиток', (body, close) => {
+      const list = mkEl('div', null, 'home-smart-acts home-smart-acts--wrap');
+      sel.options.forEach((o) => list.append(smartBtn(SMART_COFFEE[o] || smartWord(o), '', () => { close(); smartBrew(dev, sel, o); })));
+      body.append(list);
+    })));
+    out.push(smartActs(...row));
+  } else if (dev.domain === 'light') {
+    if (c.brightness !== undefined) out.push(smartNudge(dev, 'brightness', c.brightness, 10, 1, 100));
+    if (c.kelvin) {
+      const k = Number(c.kelvin.value) || 0;
+      const tone = (label, v, lo, hi) => smartBtn(label, dev.on && k >= lo && k < hi ? 'is-on' : '',
+        () => setSmart(dev.id, 'kelvin', Math.min(c.kelvin.max, Math.max(c.kelvin.min, v))));
+      out.push(smartActs(tone('Тёплый', 2700, 1, 3500), tone('Белый', 4500, 3500, 5500), tone('Холод', 6500, 5500, 1e9)));
+    }
+  } else if (dev.domain === 'fan') {
+    if (c.speed) {
+      const step = c.speed.step || 25;
+      const range = mkEl('input', null, 'home-smart-range');
+      range.type = 'range'; range.min = step; range.max = 100; range.step = step;
+      range.value = dev.on && c.speed.value ? c.speed.value : step;
+      const shown = mkEl('span', range.value + '%', 'home-smart-acts__value');
+      range.addEventListener('input', () => { shown.textContent = range.value + '%'; smartHoldUntil = Date.now() + 3000; });
+      range.addEventListener('change', () => { setSmart(dev.id, 'speed', Number(range.value)); range.blur(); });
+      out.push(smartActs(range, shown));
+    }
+    if (c.oscillating !== undefined) out.push(smartActs(smartBtn('Поворот', c.oscillating ? 'is-on' : '', () => setSmart(dev.id, 'oscillate', !c.oscillating))));
+  } else if (dev.domain === 'humidifier' && c.modes && c.modes.length) {
+    const names = { auto: 'Авто', low: 'Тихо', medium: 'Средне', high: 'Сильно' };
+    out.push(smartActs(...c.modes.map((m) => smartBtn(names[m] || smartWord(m), c.mode === m ? 'is-on' : '', () => setSmart(dev.id, 'mode', m)))));
+  }
+  return out;
+}
+
+function smartStateLine(dev) {
+  const base = smartStateText(dev);
+  const c = dev.controls || {};
+  if (dev.on && dev.domain === 'light' && c.brightness) return base + ' · ' + c.brightness + '%';
+  if (dev.domain === 'humidifier' && c.humidity && c.humidity.value) return base + ' · держит ' + c.humidity.value + '%';
+  return base;
+}
+
+function smartDeviceTile(dev, children) {
+  const off = dev.state === 'unavailable';
+  const tile = mkEl('article', null, 'home-smart-tile rl-card' + (dev.on ? ' is-on' : '') + (off ? ' is-unavailable' : ''));
+  tile.dataset.smartId = dev.id;
+  const main = mkEl('div', null, 'home-smart-tile__main');
+  const power = mkEl('button', null, 'home-smart-tile__icon');
+  power.type = 'button';
+  power.disabled = off;
+  power.innerHTML = smartDeviceIcon(dev);
+  const name = mkEl('div', String(dev.name || dev.id).replace('Телевизор', 'ТВ'), 'home-smart-tile__name');
+  const state = mkEl('div', smartStateLine(dev), 'home-smart-tile__state');
+  const sync = () => {
+    tile.classList.toggle('is-on', !!dev.on);
+    tile.classList.toggle('is-unavailable', dev.state === 'unavailable');
+    power.setAttribute('aria-pressed', dev.on ? 'true' : 'false');
+    power.title = off ? 'Нет связи' : (dev.on ? 'Выключить' : 'Включить');
+    power.setAttribute('aria-label', power.title + ': ' + (dev.name || dev.id));
+    state.textContent = smartStateLine(dev);
+    state.dataset.state = dev.state === 'unavailable' ? 'unavailable' : (dev.on ? 'on' : 'off');
+  };
+  sync();
+  // розетка с именем «Сервер…» обесточивает то, что в неё включено, — только с подтверждением
+  power.addEventListener('click', () => {
+    if (dev.on && /сервер|розетк/i.test(dev.name || '')) {
+      smartAsk('Выключить «' + dev.name + '»?', 'Это розетка: она просто отключит питание того, что в неё включено.', 'Выключить', () => toggleSmartDevice(dev, power, sync));
+      return;
+    }
+    toggleSmartDevice(dev, power, sync);
+  });
+  main.append(power, name, state);
+  const more = !off && (smartControlRows(dev, children).length || children.some((x) => x.domain !== 'select' && x.domain !== 'number'));
+  if (more) {
+    const b = smartBtn('⋯', 'home-smart-tile__more', () => smartSheet(dev.name || dev.id, (body) => smartMoreRows(dev, children, body)));
+    b.title = 'Ещё настройки'; b.setAttribute('aria-label', 'Ещё настройки: ' + (dev.name || dev.id));
+    main.append(b);
+  }
+  tile.append(main);
+  const acts = smartQuick(dev, children);
+  if (acts.length) { const area = mkEl('div', null, 'home-smart-tile__quick'); area.append(...acts); tile.append(area); }
+  return tile;
+}
+
+// Сам хоум: показатели, потребление (оценка) и штатное выключение через то же окно, что в «Мониторинге»
+function smartServerTile() {
+  const s = smartServer || {};
+  const show = (v, u) => (v === null || v === undefined ? '—' : v + u);
+  const tile = mkEl('article', null, 'home-smart-tile rl-card home-smart-tile--server is-on');
+  const main = mkEl('div', null, 'home-smart-tile__main');
+  const icon = mkEl('span', null, 'home-smart-tile__icon');
+  icon.innerHTML = smartDeviceIcon({ name: 'сервер' });
+  const e = s.energy || null;
+  main.append(icon, mkEl('div', 'Хоум', 'home-smart-tile__name'),
+    mkEl('div', e && e.w ? '≈ ' + e.w + ' Вт сейчас · оценка' : 'работает', 'home-smart-tile__state'));
+  const owner = document.getElementById('powerBtn');
+  if (owner && !owner.closest('[hidden]')) main.append(smartBtn('Выключить', 'home-smart-tile__more', () => owner.click()));
+  tile.append(main);
+  const stats = mkEl('dl', null, 'home-smart-server');
+  const add = (k, v) => stats.append(mkEl('dt', k), mkEl('dd', v));
+  add('Процессор', show(s.cpu, '%') + ' · ' + show(s.temp, '°'));
+  add('Память', show(s.mem, '%'));
+  add('Свободно', show(s.diskFree, ' ГБ'));
+  if (e) add('За сегодня', '≈ ' + String(e.today_kwh).replace('.', ',') + ' кВт·ч');
+  stats.title = e ? 'Оценка: процессор ' + e.cpu_w + ' Вт и видеокарта ' + e.gpu_w + ' Вт по датчикам, остальное ≈' + e.rest_w + ' Вт, КПД блока питания ' + Math.round(e.psu_eff * 100) + '%' : '';
+  const quick = mkEl('div', null, 'home-smart-tile__quick');
+  quick.append(stats);
+  tile.append(quick);
+  return tile;
+}
+
 function renderSmartDevices(devices) {
   const root = document.getElementById('smartRooms');
   if (!root) return;
@@ -938,85 +1160,25 @@ function renderSmartDevices(devices) {
     return;
   }
   clearSmartMessage();
-  const groups = groupSmartDevices(devices);
-  groups.forEach((group) => {
+  const groups = groupSmartDevices(devices).sort((a, b) => ((SMART_ROOM_RANK[a.name] ?? 5) - (SMART_ROOM_RANK[b.name] ?? 5)) || a.name.localeCompare(b.name));
+  const weight = ({ dev }) => (dev.domain === 'humidifier' ? 0 : dev.domain === 'fan' ? 1 : dev.domain === 'light' ? 2 : dev.domain === 'media_player' ? 5 : /сервер|розетк/i.test(dev.name || '') ? 4 : 3);
+  const rowFirst = mkEl('div', null, 'home-smart-row');
+  const rowRest = mkEl('div', null, 'home-smart-row');
+  groups.forEach((group, i) => {
     const section = mkEl('section', null, 'home-smart-room');
     section.append(mkEl('h3', group.name, 'home-smart-room__title'));
-    section.style.setProperty('--tiles', group.items.length);
     const grid = mkEl('div', null, 'home-smart-room__grid');
-    group.items.forEach(({ dev, children: all }) => {
-      let children = all;
-      const tile = mkEl('article', null, 'home-smart-tile rl-card' + (dev.on ? ' is-on' : '') + (dev.state === 'unavailable' ? ' is-unavailable' : ''));
-      const main = mkEl('div', null, 'home-smart-tile__main');
-      // включает и выключает только значок: он выглядит кнопкой
-      const power = mkEl('button', null, 'home-smart-tile__icon');
-      power.type = 'button';
-      if (dev.state === 'unavailable') power.disabled = true;
-
-      power.innerHTML = smartDeviceIcon(dev);
-      const name = mkEl('div', dev.name || dev.id, 'home-smart-tile__name');
-      const state = mkEl('div', smartStateText(dev), 'home-smart-tile__state');
-
-      const syncTile = () => {
-        tile.classList.toggle('is-on', !!dev.on);
-        tile.classList.toggle('is-unavailable', dev.state === 'unavailable');
-        power.setAttribute('aria-pressed', dev.on ? 'true' : 'false');
-        power.title = dev.state === 'unavailable' ? 'Нет связи' : (dev.on ? 'Выключить' : 'Включить');
-        power.setAttribute('aria-label', power.title + ': ' + (dev.name || dev.id));
-        state.textContent = smartStateText(dev);
-        state.dataset.state = dev.state === 'unavailable' ? 'unavailable' : (dev.on ? 'on' : 'off');
-      };
-      syncTile();
-
-      let armedAt = 0;
-      power.addEventListener('click', () => {
-        if (dev.on && /сервер/i.test(dev.name || '') && Date.now() - armedAt > 4000) {
-          armedAt = Date.now();
-          state.textContent = 'Точно выключить? Нажмите ещё раз';
-          setTimeout(syncTile, 4000);
-          return;
-        }
-        armedAt = 0;
-        toggleSmartDevice(dev, power, syncTile);
-      });
-      main.append(power, name, state);
-      tile.append(main);
-
-      const rows = dev.state === 'unavailable' ? [] : smartControlRows(dev, children);
-      const cast = tvCastRow(dev);
-      if (cast) rows.push(cast);
-      if (rows.length) {
-        const ctls = mkEl('div', null, 'home-smart-tile__controls');
-        ctls.append(...rows);
-        tile.append(ctls);
-      }
-      children = children.filter((x) => x.domain !== 'select' && x.domain !== 'number');
-
-      if (children.length) {
-        const chips = mkEl('div', null, 'home-smart-tile__chips');
-        children.forEach((child) => {
-          const label = (child.name || '').startsWith((dev.name || '') + ' ') ? (child.name || '').slice((dev.name || '').length + 1) : (child.name || child.id);
-          const chip = mkEl('button', label, 'home-smart-chip' + (child.on ? ' is-on' : '') + (child.state === 'unavailable' ? ' is-unavailable' : ''));
-          chip.type = 'button';
-          chip.title = child.name || child.id;
-          chip.setAttribute('aria-pressed', child.on ? 'true' : 'false');
-          if (child.state === 'unavailable') { chip.disabled = true; }
-          const syncChip = () => {
-            chip.classList.toggle('is-on', !!child.on);
-            chip.classList.toggle('is-unavailable', child.state === 'unavailable');
-            chip.setAttribute('aria-pressed', child.on ? 'true' : 'false');
-          };
-          chip.addEventListener('click', (e) => { e.stopPropagation(); toggleSmartDevice(child, chip, syncChip); });
-          chips.append(chip);
-        });
-        tile.append(chips);
-      }
-
-      grid.append(tile);
-    });
+    group.items.sort((a, b) => weight(a) - weight(b)).forEach(({ dev, children }) => grid.append(smartDeviceTile(dev, children)));
+    if (i === 0 && smartServer) grid.append(smartServerTile());
+    const count = grid.children.length;
+    section.style.setProperty('--tiles', count);
+    section.style.flexGrow = count;
     section.append(grid);
-    root.append(section);
+    (i === 0 ? rowFirst : rowRest).append(section);
   });
+  root.append(rowFirst);
+  if (rowRest.children.length) root.append(rowRest);
+  if (smartSheetFill) smartSheetFill();
 }
 
 // Сценарии Яндекса — отдельный блок с плитками-кнопками; пустой список — блока нет
@@ -1025,6 +1187,10 @@ function renderSmartScenarios(list) {
   const box = document.getElementById('smartScenarios');
   const block = document.getElementById('smartScenBlock');
   if (!box || box.querySelector('.is-busy')) return;
+  // как на iPad: аварийные и служебные сценарии здесь не показываем
+  const HIDDEN = new Set(['авария', 'баланс влажности', 'очистка']);
+  list = list.filter((sc) => !HIDDEN.has(String(sc.name || '').toLowerCase().replace(/ё/g, 'е').trim()))
+    .map((sc) => (/^световой будильник$/i.test(sc.name) ? { ...sc, name: 'Будильник' } : sc));
   if (block) block.hidden = !list.length;
   box.replaceChildren(...list.map((sc) => {
     const b = mkEl('button', null, 'home-scen');
@@ -1098,9 +1264,11 @@ async function loadSmart(force) {
     renderSmartClimate(data.climate || null);
     // название комнаты с датчиком — из Яндекса
     if (data.climate && data.climate.room) {
-      for (const el of document.querySelectorAll('.home-smart-climate__title, .home-card--room .home-card__title')) el.textContent = data.climate.room;
+      for (const el of document.querySelectorAll('#smartClimate .home-smart-climate__title, .home-card--room .home-card__title')) el.textContent = data.climate.room;
     }
     renderSmartScenarios(data.scenarios || []);
+    const srv = await fetch('/api/server-stats', { cache: 'no-store' }).catch(() => null);
+    smartServer = srv && srv.ok ? await srv.json().catch(() => null) : null;
     renderSmartDevices(data.devices || []);
   } catch (e) {
     if (!force) {

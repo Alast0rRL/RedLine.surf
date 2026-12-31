@@ -1,0 +1,6 @@
+[Unit]
+Description=Redline Home: оценка потребления сервера
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/sbin/redline-energy.py
