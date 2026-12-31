@@ -851,7 +851,7 @@ function tvCastRow(dev) {
   if (!tv) return null;
   const row = mkEl('div', null, 'home-smart-cast');
   row.dataset.tvcast = tv;
-  const btn = mkEl('button', null, 'rl-btn home-smart-cast__btn');
+  const btn = mkEl('button', null, 'rl-btn home-smart-chip home-smart-cast__btn');
   btn.type = 'button';
   btn.addEventListener('click', () => tvCastClick(tv));
   row.append(btn, mkEl('div', null, 'home-smart-cast__status'));
@@ -861,7 +861,7 @@ function tvCastRow(dev) {
 
 function tvCastPaint(row) {
   const tv = row.dataset.tvcast;
-  row.querySelector('button').textContent = tvCast && tvCast.tv === tv ? 'Остановить' : 'Транслировать';
+  row.querySelector('button').textContent = tvCast && tvCast.tv === tv ? 'Остановить' : 'Транслировать экран';
   row.querySelector('.home-smart-cast__status').textContent = tvCastStatus[tv];
 }
 
@@ -1176,39 +1176,65 @@ function smartDeviceTile(dev, children) {
   return tile;
 }
 
-// Сам хоум: показатели, потребление (оценка) и штатное выключение через то же окно, что в «Мониторинге»
-function smartServerTile() {
+// Сервер одной карточкой, как на iPad: розетка «Сервер» + показатели самого хоума.
+// Значок: работает — штатное выключение (окно как в «Мониторинге»), выключен — включить розетку.
+// Обесточить розетку на работающем сервере можно только из «⋯» и с подтверждением.
+function smartServerTile(sock) {
   const s = smartServer || {};
   const show = (v, u) => (v === null || v === undefined ? '—' : v + u);
-  const tile = mkEl('article', null, 'home-smart-tile rl-card home-smart-tile--server is-on');
-  const main = mkEl('div', null, 'home-smart-tile__main');
-  const icon = mkEl('span', null, 'home-smart-tile__icon');
-  icon.innerHTML = smartDeviceIcon({ name: 'сервер' });
   const e = s.energy || null;
-  main.append(icon, mkEl('div', 'Хоум', 'home-smart-tile__name'),
-    mkEl('div', e && e.w ? '≈ ' + e.w + ' Вт сейчас · оценка' : 'работает', 'home-smart-tile__state'));
+  const alive = !!smartServer;
   const owner = document.getElementById('powerBtn');
-  if (owner && !owner.closest('[hidden]')) main.append(smartBtn('Выключить', 'home-smart-tile__more', () => owner.click()));
+  const canStop = owner && !owner.closest('.home-family');
+  const tile = mkEl('article', null, 'home-smart-tile rl-card home-smart-tile--server' + (alive || (sock && sock.on) ? ' is-on' : ''));
+  if (sock) tile.dataset.smartId = sock.id;
+  const main = mkEl('div', null, 'home-smart-tile__main');
+  const icon = mkEl('button', null, 'home-smart-tile__icon');
+  icon.type = 'button';
+  icon.innerHTML = smartDeviceIcon({ name: 'сервер' });
+  const stateText = alive ? (e && e.w ? 'работает · ≈ ' + e.w + ' Вт' : 'работает') : (sock ? smartStateLine(sock) : 'нет связи');
+  const state = mkEl('div', stateText, 'home-smart-tile__state');
+  state.dataset.state = alive ? 'on' : 'off';
+  if (alive && canStop) {
+    icon.title = 'Выключить сервер'; icon.addEventListener('click', () => owner.click());
+  } else if (!alive && sock && !sock.on && sock.state !== 'unavailable') {
+    icon.title = 'Включить розетку сервера';
+    icon.addEventListener('click', () => toggleSmartDevice(sock, icon, () => { state.textContent = smartStateLine(sock); tile.classList.toggle('is-on', !!sock.on); }));
+  } else icon.disabled = true;
+  icon.setAttribute('aria-label', icon.title || 'Сервер');
+  main.append(icon, mkEl('div', 'Сервер', 'home-smart-tile__name'), state);
+  if (sock && sock.on && sock.state !== 'unavailable') {
+    const b = smartBtn('⋯', 'home-smart-tile__more', () => smartSheet('Сервер', (body) => {
+      body.append(mkEl('p', 'Безопасно выключить — кнопка «Выключить» на карточке. Здесь — отключить питание розетки: сервер погаснет сразу, как при выдернутой вилке.', 'home-smart-sheet__note'),
+        smartBtn('Обесточить розетку', 'home-smart-danger', () => smartAsk('Обесточить сервер?', 'Розетка просто отключит питание. Несохранённое на сервере пропадёт.', 'Обесточить',
+          () => toggleSmartDevice(sock, icon, () => renderSmartDevices(smartLastDevices)))));
+    }));
+    b.title = 'Ещё'; b.setAttribute('aria-label', 'Ещё: сервер');
+    main.append(b);
+  }
   tile.append(main);
+  const quick = mkEl('div', null, 'home-smart-tile__quick home-smart-tile__quick--server');
   const stats = mkEl('dl', null, 'home-smart-server');
   const add = (k, v) => stats.append(mkEl('dt', k), mkEl('dd', v));
   add('Процессор', show(s.cpu, '%') + ' · ' + show(s.temp, '°'));
   add('Память', show(s.mem, '%'));
   add('Свободно', show(s.diskFree, ' ГБ'));
   if (e) add('За сегодня', '≈ ' + String(e.today_kwh).replace('.', ',') + ' кВт·ч');
-  stats.title = e ? 'Оценка: процессор ' + e.cpu_w + ' Вт и видеокарта ' + e.gpu_w + ' Вт по датчикам, остальное ≈' + e.rest_w + ' Вт, КПД блока питания ' + Math.round(e.psu_eff * 100) + '%' : '';
-  const quick = mkEl('div', null, 'home-smart-tile__quick');
+  stats.title = e ? 'Потребление — оценка: процессор ' + e.cpu_w + ' Вт и видеокарта ' + e.gpu_w + ' Вт по датчикам, остальное ≈' + e.rest_w + ' Вт, КПД блока питания ' + Math.round(e.psu_eff * 100) + '%' : '';
   quick.append(stats);
+  if (alive && canStop) quick.append(smartBtn('Выключить', 'home-smart-server__off', () => owner.click()));
   tile.append(quick);
   return tile;
 }
 
+let smartLastDevices = [];
 function renderSmartDevices(devices) {
   const root = document.getElementById('smartRooms');
   if (!root) return;
   // пока человек двигает ползунок или открыл список, не перерисовываем под рукой
   const held = document.activeElement;
   if (held && root.contains(held) && held.matches('input, select')) return;
+  smartLastDevices = devices;
   root.replaceChildren();
   if (!devices || devices.length === 0) {
     setSmartMessage('Устройства не найдены.');
@@ -1223,8 +1249,10 @@ function renderSmartDevices(devices) {
     const section = mkEl('section', null, 'home-smart-room');
     section.append(mkEl('h3', group.name, 'home-smart-room__title'));
     const grid = mkEl('div', null, 'home-smart-room__grid');
-    group.items.sort((a, b) => weight(a) - weight(b)).forEach(({ dev, children }) => grid.append(smartDeviceTile(dev, children)));
-    if (i === 0 && smartServer) grid.append(smartServerTile());
+    const isSock = ({ dev }) => /сервер/i.test(dev.name || '') && !/^media_player|^light|^fan|^humidifier/.test(dev.domain || '');
+    const sock = group.items.find(isSock);
+    group.items.sort((a, b) => weight(a) - weight(b)).forEach((it) => grid.append(it === sock ? smartServerTile(it.dev) : smartDeviceTile(it.dev, it.children)));
+    if (i === 0 && smartServer && !devices.some((d) => /сервер/i.test(d.name || '') && !/^media_player|^light|^fan|^humidifier/.test(d.domain || ''))) grid.append(smartServerTile(null));
     const count = grid.children.length;
     section.style.setProperty('--tiles', count);
     section.style.flexGrow = count;

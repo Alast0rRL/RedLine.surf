@@ -2181,3 +2181,23 @@ rl-red-lines {
   .home-panel[data-panel="monitor"] .home-disk__facts { font-size: 12.5px; }
   .home-panel[data-panel="monitor"] .home-mon--vpn .home-mon-list { flex: 1 1 auto; overflow-y: auto; }
 }
+
+/* ============ Умный дом: доводка по iPad ============ */
+/* климат — просто цифры, без вложенных плашек */
+.home-panel[data-panel="smart"] .home-smart-climate__metric { background: none; border: 0; padding: 0; border-radius: 0; }
+.home-panel[data-panel="smart"] .home-smart-climate__body { align-items: start; }
+.home-panel[data-panel="smart"] .home-smart-refresh { padding: 0; width: 32px; height: 32px; min-height: 0; justify-content: center; border-radius: 50%; }
+/* увлажнитель: все режимы в один ряд */
+.home-panel[data-panel="smart"] .home-smart-acts--wrap { flex-wrap: nowrap; gap: 5px; }
+.home-panel[data-panel="smart"] .home-smart-acts--wrap > .home-smart-chip { flex: 1 1 0; padding-inline: 4px; font-size: 12.5px; }
+/* сценарии — кнопки-пилюли, как на iPad: значок и название, без второй строки */
+.home-panel[data-panel="smart"] .home-scen { min-height: 44px; padding: 8px 14px; border-radius: 999px; gap: 8px; }
+.home-panel[data-panel="smart"] .home-scen__state { display: none; }
+.home-panel[data-panel="smart"] .home-scen__icon { width: 22px; height: 22px; background: none; }
+/* сервер одной карточкой */
+.home-panel[data-panel="smart"] .home-smart-tile--server { border-color: var(--rl-color-border-card); background: var(--rl-color-surface-raised, var(--rl-color-surface)); }
+.home-panel[data-panel="smart"] .home-smart-tile__quick--server { flex-direction: row; align-items: flex-end; justify-content: space-between; gap: 10px; }
+.home-smart-server__off { flex: none; }
+.home-smart-danger { margin-top: 12px; background: #ef4444 !important; border-color: #ef4444 !important; color: #fff !important; }
+.home-smart-sheet__note { margin: 0; font-size: 14px; color: var(--rl-color-text-muted); line-height: 1.4; }
+.home-panel[data-panel="smart"] .home-smart-cast__btn { width: 100%; text-transform: none; letter-spacing: normal; font-family: inherit; }
