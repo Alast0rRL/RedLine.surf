@@ -5,10 +5,11 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 
 from redhead.bot.reminder_loop import reminder_tick
-from redhead.bot.vahta_loop import nag_text, vahta_tick
+from redhead.bot.vahta_loop import calendar_tick, nag_text, vahta_tick
 from redhead.food.base import FoodBase, seed_foods
 from redhead.food.estimate import FoodEstimator
 from redhead.food.service import FoodService
+from redhead.gcal import Stay, Where
 from redhead.reminders.service import ReminderService
 from redhead.settings_repo import Settings
 from redhead.timeutil import to_iso
@@ -458,3 +459,41 @@ async def test_push_section_by_check_kind(env):
     assert {("🍽", "food"), ("💧", "water"), ("💊", None)} <= set(sent)
     assert all(section == {"🍽": "food", "😠": "food", "😡": "food", "💊": None}.get(mark, "water")
                for mark, section in sent)
+
+
+async def test_phone_tz(env):
+    """Дома напоминания идут по поясу телефона; на вахте действует её пояс, а после неё — снова телефона."""
+    svc, clock, settings = env
+    assert await svc.set_phone_tz("Asia/Yekaterinburg") == "Asia/Yekaterinburg"
+    assert await settings.tz() == "Asia/Yekaterinburg"
+    assert await settings.get("vahta_ended_at") == to_iso(clock())  # сдвинутые слоты не догоняем
+
+    await svc.enable()
+    assert await svc.set_phone_tz("Europe/Moscow") == VAHTA_TZ
+    await svc.disable()
+    assert await settings.tz() == "Europe/Moscow"
+
+    assert await svc.set_phone_tz("Etc/GMT-3") == "Europe/Moscow"  # то же время — не дёргаем
+
+
+async def test_home_by_calendar(env):
+    """В календаре «ДОМ», а вахту забыли выключить — выключаем; включённую уже дома не трогаем."""
+    svc, clock, settings = env
+    today = date(2026, 11, 2)
+    home = Where(today, Stay("ДОМ", today, today + timedelta(days=10)))
+
+    class Calendar:
+        async def where(self, tz):
+            return home
+
+    await settings.set("vahta", "1")
+    await settings.set("vahta_since", to_iso(clock() - timedelta(days=20)))
+    assert not await svc.home_by_calendar(None)
+    assert not await svc.home_by_calendar(Where(today, ok=False))
+    assert not await svc.home_by_calendar(Where(today, Stay("ВАХТА", today, today + timedelta(days=3))))
+    assert await calendar_tick(svc, Calendar())
+    assert not await svc.is_on()
+
+    await svc.enable()  # сам включил, уже будучи дома
+    assert not await calendar_tick(svc, Calendar())
+    assert await svc.is_on()

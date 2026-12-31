@@ -194,7 +194,7 @@ async def run(cfg: Config) -> int:
         food_task = asyncio.create_task(food_loop(food, outbox=outbox))
         reminder_task = asyncio.create_task(reminder_loop(reminders, outbox=outbox))
         plan_task = asyncio.create_task(plan_loop(plans, outbox=outbox))
-        vahta_task = asyncio.create_task(vahta_loop(vahta, outbox=outbox))
+        vahta_task = asyncio.create_task(vahta_loop(vahta, outbox=outbox, calendar=google_calendar))
         if redline is not None:  # окно «пора внести еду»: push дома, когда приложение закрыто
             meal_task = asyncio.create_task(meal_prompt_loop(MealPrompt(food, settings, vahta), outbox))
             trip_task = asyncio.create_task(trip_loop(redline.trips, outbox))  # type: ignore[arg-type]

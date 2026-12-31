@@ -202,6 +202,8 @@ export type RedHeadDashboard = {
   mode: Exclude<RedHeadMode, 'session'>;
   /** Нет у старого сервера — считаем «включены». */
   mute?: RedHeadMute;
+  /** Пояс, который прислал телефон: null — ещё не присылал; поля нет у старого сервера. */
+  phone_tz?: string | null;
   counter: { label: string; days: number | null };
   /** Учебная сессия по календарю: null — календарь недоступен; none — события «Сессия» нет. */
   session: { state: 'none' | 'upcoming' | 'active'; days: number | null; first: string | null; last: string | null } | null;
@@ -291,6 +293,11 @@ export function mealSkip(client: MatrixClient, due: RedHeadMealDue): Promise<{ o
 
 export function setMode(client: MatrixClient, mode: RedHeadMode): Promise<{ mode: RedHeadDashboard['mode'] }> {
   return request(client, '/mari/mode', { method: 'POST', body: JSON.stringify({ mode }) });
+}
+
+/** Часовой пояс телефона: по нему идут напоминания. */
+export function setPhoneTz(client: MatrixClient, tz: string): Promise<{ tz: string }> {
+  return request(client, '/mari/tz', { method: 'POST', body: JSON.stringify({ tz }) });
 }
 
 /** Мут напоминаний: day — до конца дня (на ночной смене — до конца смены), forever — бессрочно, off — снять. */

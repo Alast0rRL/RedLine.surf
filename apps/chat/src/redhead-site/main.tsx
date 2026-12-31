@@ -72,7 +72,13 @@ if (!embedded) {
   };
   window.addEventListener('message', (e: MessageEvent) => {
     if (e.source !== window.parent || !isParentOrigin(e.origin)) return;
-    const d = e.data as { type?: string; token?: unknown } | null;
+    const d = e.data as { type?: string; token?: unknown; top?: unknown; bottom?: unknown } | null;
+    if (d?.type === 'rl:redhead-insets') {
+      for (const side of ['top', 'bottom'] as const) {
+        const v = d[side];
+        if (typeof v === 'number' && v >= 0 && v < 200) document.documentElement.style.setProperty(`--native-inset-${side}`, `${v}px`);
+      }
+    }
     if (d?.type === 'rl:redhead-token' && typeof d.token === 'string' && d.token) {
       embedToken = d.token;
       start();

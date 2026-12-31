@@ -250,25 +250,23 @@ class HexService:
                 (lo, src_lo), (hi, src_hi) = pair["sleep_start"], pair["sleep_end"]
                 out[date.fromisoformat(day)] = {"start": lo, "end": hi, "minutes": (hi - lo) % 1440,
                                                 "source": "manual" if "manual" in (src_lo, src_hi) else src_hi}
-        tz = ZoneInfo(await self.settings.tz())
         for day, night in out.items():
             if night["source"] == "watch":
-                night["minutes"] = await self._asleep_minutes(day, night, tz) or night["minutes"]
+                night["minutes"] = await self._asleep_minutes(day, night["minutes"])
         return out
 
-    async def _asleep_minutes(self, day: date, night: dict[str, Any], tz: ZoneInfo) -> int:
+    async def _asleep_minutes(self, day: date, span: int) -> int:
         """Чистый сон ночи по записям часов: ночь бывает из кусков, перерывы между ними — не сон.
-        Один и тот же кусок мог прийти и с телефона, и из облака — пересекающиеся берём один раз."""
-        end = int(datetime.combine(day, datetime.min.time(), tz).timestamp()) + night["end"] * 60
+        Ночь ищем по длине span от отбоя до подъёма, а не по часам: пояс мог смениться после записи."""
+        noon = int(datetime.combine(day, datetime.min.time(), ZoneInfo("UTC")).timestamp()) + 43200
         cur = await self.db.execute(
-            "SELECT start_ts, end_ts, value FROM hc_samples WHERE kind = 'sleep' AND start_ts >= ? AND end_ts < ? "
-            "ORDER BY start_ts, end_ts DESC", (end - night["minutes"] * 60, end + 60))  # время в показателях — без секунд
-        total, last_end = 0.0, 0
-        for r in await cur.fetchall():
-            if r["start_ts"] >= last_end:
-                total += r["value"]
-                last_end = r["end_ts"]
-        return round(total / 60)
+            "SELECT kind, rec_id, start_ts, end_ts, value, label FROM hc_samples WHERE kind = 'sleep' "
+            "AND end_ts BETWEEN ? AND ?", (noon - 2 * 86400, noon + 86400))
+        pieces = health.prefer_cloud([health.Sample(*tuple(r)) for r in await cur.fetchall()])
+        for night in health.merge_sleep(pieces):
+            if night.end_ts >= noon - 86400 and abs(night.end_ts // 60 - night.start_ts // 60 - span) <= 1:
+                return round(night.value / 60)
+        return span
 
     async def last_sleep_day(self) -> date | None:
         """Последний день, за который есть и отбой, и подъём; None — сна не было ни разу."""

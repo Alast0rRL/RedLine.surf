@@ -23,51 +23,38 @@
 /* Логотип RedHead: RED красным, HEAD цветом основного текста (чёрный в светлой теме, светлый в тёмной) */
 .rh3-logo { font-family: 'Montserrat', var(--rl-font-display); font-weight: 900; font-size: var(--rl-text-xl); letter-spacing: var(--rl-tracking-tighter); text-transform: uppercase; color: var(--rl-color-accent); }
 .rh3-logo b { color: var(--rl-color-text); font-weight: inherit; }
-/* режим — выпадающий список (системный select: на телефоне открывает родной список) */
-.rh3-mode {
-  position: relative;
-  align-self: center;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 12px 0 16px;
-  min-height: 44px;
-  border-radius: 999px;
-}
-.rh3-pills { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; align-self: center; }
-.rh3-mode.is-muted select, .rh3-mode.is-muted svg { color: var(--rl-color-text-muted); }
-.rh3-mode__hint { font-size: var(--rl-text-xs); color: var(--rl-color-text-muted); }
+/* шапка: меню, логотип, режим, колокольчик, настройка — всё в одну строку */
+.rh3-top { gap: 0; }
+.rh3-title { flex: none; min-width: 0; }
+.rh3-mode { display: flex; align-items: center; min-width: 0; margin-left: auto; }
+.rh3-mode select, .rh3-remind select { appearance: none; -webkit-appearance: none; border: 0; background: transparent; font: inherit; cursor: pointer; }
 .rh3-mode select {
-  appearance: none;
-  -webkit-appearance: none;
-  border: 0;
-  background: transparent;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 22px 0 8px;
+  margin-right: -20px;
   color: var(--rl-color-accent);
-  font: inherit;
   font-size: var(--rl-text-sm);
   font-weight: var(--rl-weight-semibold);
-  min-height: 44px;
-  padding: 7px 26px 7px 0;
-  margin-right: -26px;
-  cursor: pointer;
-  outline: none;
+  text-overflow: ellipsis;
 }
-.rh3-mode svg { width: 16px; height: 16px; color: var(--rl-color-accent); transform: rotate(180deg); pointer-events: none; }
+.rh3-mode svg { flex: none; width: 16px; height: 16px; color: var(--rl-color-accent); transform: rotate(180deg); pointer-events: none; }
+.rh3-remind { position: relative; flex: none; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; }
+.rh3-remind svg { width: 18px; height: 18px; }
+.rh3-remind.is-muted { color: var(--rl-color-text-muted); }
+.rh3-remind select { position: absolute; inset: 0; width: 100%; opacity: 0; }
+.rh3-mode:focus-within, .rh3-remind:focus-within { outline: 2px solid var(--rl-color-accent); outline-offset: -4px; border-radius: 999px; }
 /* «до дома 18 дней · сессии нет в календаре» — одна строка */
 .rh3-counter { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 6px; text-align: center; font-size: var(--rl-text-xs); color: var(--rl-color-text-subtle); min-height: 1.4em; margin-top: -4px; }
 .rh3-counter > span + span::before { content: '·'; margin-right: 6px; color: var(--rl-color-text-muted); }
 .rh3-counter .is-warn { color: var(--chat-accent-text); }
-/* название — по центру шапки, кнопки «назад» и «настройка» по краям */
-.rh3-top { position: relative; }
-.rh3-title { position: absolute; left: 50%; transform: translateX(-50%); pointer-events: none; }
-.rh3-top > :last-child { margin-left: auto; }
 /* в колонке со скроллом блоки не должны сжиматься — иначе вторая строка счётчика уезжает под фразу */
 .rh3-body > * { flex-shrink: 0; }
 .rh3-body { scrollbar-width: none; }
 .rh3-body::-webkit-scrollbar { display: none; }
 
 /* ---------- блоки — как карточки мессенджера (rl-card solid в настройках): поверхность темы и тонкая рамка ---------- */
-.rh3-mode, .rh3-thought, .rh3-water250, .rh3-chatbtn {
+.rh3-thought, .rh3-water250, .rh3-chatbtn {
   background: var(--rl-color-surface);
   -webkit-backdrop-filter: blur(var(--rl-blur-md));
   backdrop-filter: blur(var(--rl-blur-md));
@@ -109,24 +96,6 @@
 /* подпись — маленькими заглавными, как на концепте; значение — светлым */
 .rh3-thought__label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; font-size: 11px; letter-spacing: var(--rl-tracking-widest); text-transform: uppercase; color: var(--rl-color-text); font-weight: var(--rl-weight-semibold); }
 .rh3-thought__sub { color: var(--rl-color-text-subtle); font-size: var(--rl-text-xs); overflow-wrap: break-word; max-width: 100%; }
-/* фраза RedHead — последняя строка сетки, как сообщение бота в чате (.msg--bot .bubble), печатается */
-.rh3-thought--phrase {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  font-size: 0.9375rem;
-  line-height: 1.35;
-  padding: 8px 12px 9px;
-  min-height: 0;
-  background: linear-gradient(180deg, rgb(var(--rl-red-500-rgb) / 0.08), transparent 70%), var(--chat-bubble-bot);
-  box-shadow: inset 0 0 0 1px rgb(var(--rl-red-500-rgb) / 0.28), inset 3px 0 0 var(--rl-color-accent);
-  border-radius: 6px 16px 16px 6px;
-}
-.rh3-thought__who { font-size: var(--rl-text-xs); font-weight: var(--rl-weight-black); color: var(--chat-accent-text); }
-.rh3-caret { display: inline-block; width: 2px; height: 1.05em; margin-left: 2px; vertical-align: -0.15em; background: var(--rl-color-accent); animation: rh3-blink 1s steps(1) infinite; }
-.rh3-caret.is-done { animation-delay: 0.6s; }
-@keyframes rh3-blink { 50% { opacity: 0; } }
-
 /* кольца еды и воды */
 .rh3-ring { position: relative; width: 46px; height: 46px; flex: none; }
 .rh3-ring svg { width: 100%; height: 100%; display: block; }
@@ -156,14 +125,6 @@
 .rh3-water250:disabled { opacity: .6; cursor: default; }
 .rh3-water250__plus { font-family: 'Montserrat', var(--rl-font-display); font-size: var(--rl-text-lg); font-weight: 900; color: #4aa3df; }
 .rh3-water250__unit { font-size: var(--rl-text-xs); color: var(--rl-color-text-subtle); }
-
-/* мониторинг: точка-светофор */
-.rh3-thought--monitor { cursor: pointer; }
-.rh3-bell { width: 30px; height: 30px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--rl-green-500); background: rgb(34 197 94 / 0.14); }
-.rh3-bell svg { width: 18px; height: 18px; }
-.rh3-thought--monitor.is-warn .rh3-bell { color: var(--rl-yellow-500); background: rgb(234 179 8 / 0.16); }
-.rh3-thought--monitor.is-down .rh3-bell { color: var(--rl-red-500); background: rgb(var(--rl-red-500-rgb) / 0.16); animation: rh3-pulse 1.4s ease-in-out infinite; }
-@keyframes rh3-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgb(var(--rl-red-500-rgb) / 0.35); } 50% { box-shadow: 0 0 0 8px rgb(var(--rl-red-500-rgb) / 0); } }
 
 /* задачи — подробный список */
 .rh3-thought--tasks { flex-direction: column; align-items: stretch; gap: 6px; padding: 12px 14px; font-size: 14px; }

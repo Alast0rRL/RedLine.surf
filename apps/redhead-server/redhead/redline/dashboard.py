@@ -34,7 +34,7 @@ from redhead.reminders.service import ReminderService
 from redhead.settings_repo import Settings
 from redhead.timeutil import to_iso
 from redhead.trips.service import TripService
-from redhead.vahta.service import Shift, VahtaService
+from redhead.vahta.service import KEY_PHONE_TZ, Shift, VahtaService
 
 log = logging.getLogger(__name__)
 
@@ -444,10 +444,13 @@ async def build_dashboard(*, food: FoodService, settings: Settings, vahta: Vahta
         log.exception("Dashboard: не удалось прочитать поездки")
         trips_part = []
 
+    phone_tz = await settings.get(KEY_PHONE_TZ)
+
     return {
         "trips": trips_part,
         "mode": mode_value(vahta_on, shift),
         "mute": mute_part,
+        "phone_tz": phone_tz,
         "counter": counter_part,
         "session": session_part,
         "food": food_part,

@@ -54,6 +54,8 @@ async def test_sleep_minutes_without_gaps(db, food_env):
                                          piece("phone", "00:30:20", "04:30:20")]})
     night = (await hexes.sleep_days(DAY, DAY))[DAY]
     assert (night["start"], night["end"], night["minutes"]) == (30, 510, 360)
+    await settings.set("tz", "Asia/Vladivostok")  # уехал: старая ночь не меняется
+    assert (await hexes.sleep_days(DAY, DAY))[DAY]["minutes"] == 360
 
 
 async def test_cloud_wins_over_phone(db, food_env):

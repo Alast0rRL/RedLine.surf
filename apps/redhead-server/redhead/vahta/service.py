@@ -33,6 +33,7 @@ from zoneinfo import ZoneInfo
 
 import aiosqlite
 
+from redhead.gcal import HOME, Where
 from redhead.settings_repo import Settings
 from redhead.timeutil import from_iso, to_iso, utcnow
 
@@ -44,6 +45,7 @@ VAHTA_TZ = "Asia/Yekaterinburg"
 KEY_ON = "vahta"                 # "1" — вахта включена
 KEY_PREV_TZ = "vahta_prev_tz"    # пояс до включения вахты — вернём его при выключении
 KEY_SINCE = "vahta_since"        # когда включили или сменили смену (UTC ISO): дедлайны раньше не проверяем
+KEY_PHONE_TZ = "phone_tz"        # пояс телефона владельца (присылает экран RedHead)
 KEY_ENDED = "vahta_ended_at"     # когда выключили (UTC ISO): напоминания за время вахты не догоняем
 KEY_SHIFT = "vahta_shift"        # "day" | "night" — смена (по умолчанию дневная)
 
@@ -235,6 +237,27 @@ class VahtaService:
     async def prev_tz(self) -> str | None:
         return await self.settings.get(KEY_PREV_TZ)
 
+    async def set_phone_tz(self, name: str) -> str:
+        """Телефон сообщил свой пояс. Дома переходим на него (вахта живёт по VAHTA_TZ, вернёмся после неё).
+        Возвращает действующий пояс. Напоминания, чьё время при сдвиге оказалось в прошлом, не догоняем."""
+        await self.settings.set(KEY_PHONE_TZ, name)
+        current, now = await self.settings.tz(), self.clock()
+        if await self.is_on() or now.astimezone(ZoneInfo(name)).utcoffset() == now.astimezone(ZoneInfo(current)).utcoffset():
+            return current
+        await self.settings.set(KEY_ENDED, to_iso(now))
+        await self.settings.set("tz", name)
+        return name
+
+    async def home_by_calendar(self, where: Where | None) -> bool:
+        """В календаре уже «ДОМ», а вахту забыли выключить — выключаем. Включили её сами уже дома
+        (после начала «ДОМ») — не трогаем."""
+        if where is None or not where.ok or where.current is None or where.current.title.strip().upper() != HOME:
+            return False
+        since = await self.settings.get(KEY_SINCE)
+        if since and from_iso(since).astimezone(ZoneInfo(await self.settings.tz())).date() >= where.current.first:
+            return False
+        return await self.disable() is not None
+
     async def shift(self) -> Shift:
         return SHIFTS.get(await self.settings.get(KEY_SHIFT) or DAY.key, DAY)
 
@@ -255,7 +278,8 @@ class VahtaService:
             return None
         await self.settings.set(KEY_ON, "0")
         await self.settings.set(KEY_ENDED, to_iso(self.clock()))
-        await self.settings.set("tz", await self.prev_tz() or self.settings.default_tz)
+        await self.settings.set("tz", await self.settings.get(KEY_PHONE_TZ) or await self.prev_tz()
+                                or self.settings.default_tz)
         return await self._close_open()
 
     async def set_shift(self, key: str) -> list[Check] | None:

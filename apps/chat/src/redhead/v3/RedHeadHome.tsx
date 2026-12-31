@@ -13,6 +13,7 @@ import {
   getLayout,
   putLayout,
   setMode,
+  setPhoneTz,
   setMute,
   undoWater,
   type RedHeadDashboard,
@@ -37,9 +38,9 @@ import './rh3.css';
 
 /*
  * Главный экран помощницы RedHead — бывшая RedHead 3.0 (SPEC RedHead 3.0, раздел 3; имя сменил владелец
- * 08.12.2026). Сверху режим (выпадающий список) и счётчики «до дома / до вахты» и «до сессии»,
- * под ними — модули ровной сеткой в две колонки (фраза RedHead — последней строкой);
- * внизу — кнопка микрофона и кнопка чата. Фон и цвета — общие для мессенджера (линии и волны, светлая/тёмная тема).
+ * 08.12.2026). В шапке режим (выпадающий список) и колокольчик напоминаний, под ней счётчики «до дома / до вахты» и «до сессии»,
+ * под ними — модули ровной сеткой в две колонки;
+ * внизу — кнопка микрофона и кнопка чата (там и утреннее сообщение). Фон и цвета — общие для мессенджера (линии и волны, светлая/тёмная тема).
  * Модули можно переставлять и прятать (режим правки — кнопка с карандашом); раскладка хранится
  * на сервере RedHead (PUT /mari/layout) и одинакова на телефоне и в браузере.
  */
@@ -52,30 +53,26 @@ const WIDE: ReadonlySet<Slot> = new Set(['top', 'w1', 'w2']);
 
 /** Модули первой версии (SPEC 3.3) и сон. Новые (здоровье, умный дом) добавятся сюда же. */
 const MODULES = {
-  phrase: 'Фраза RedHead',
   food: 'Еда',
   water: 'Вода',
   water250: '+250 мл',
   sleep: 'Сон',
-  monitor: 'Мониторинг',
   tasks: 'Задачи',
 } as const;
 type ModuleId = keyof typeof MODULES;
 
 const DEFAULT_LAYOUT: Record<ModuleId, Slot | null> = {
-  phrase: 'top',
   food: 'tl',
   water: 'tr',
   water250: 'mr',
   sleep: 'bl',
-  monitor: 'ml', // выше, слева от RedHead — просьба владельца 08.12.2026
   tasks: 'w1',
 };
 
 /** Режимы дня — пункты выпадающего списка вверху (владелец: «выпадающий список, а не желейный переключатель»).
  *  «Сессии» тут нет: сервер вручную её не включает, она приходит из календаря. */
 const MODE_OPTIONS: { id: RedHeadMode; label: string }[] = [
-  { id: 'night', label: 'Ночная вахта' },
+  { id: 'night', label: 'Ночь' },
   { id: 'vahta', label: 'Вахта' },
   { id: 'home', label: 'Дом' },
 ];
@@ -141,69 +138,6 @@ function untilText(iso: string | null, now: number): string | null {
   const h = Math.floor(min / 60);
   const m = min % 60;
   return m ? `через ${h} ч ${m} мин` : `через ${h} ч`;
-}
-
-/** «3 ч назад» / «вчера» — давность последней аварии в мониторинге. */
-function agoText(iso: string | null, now: number): string {
-  if (!iso) return '';
-  const t = Date.parse(iso);
-  if (Number.isNaN(t)) return '';
-  const min = Math.max(1, Math.round((now - t) / 60_000));
-  if (min < 60) return `${min} мин назад`;
-  const h = Math.round(min / 60);
-  return h < 24 ? `${h} ч назад` : 'больше суток назад';
-}
-
-/** «Чат chat.redline.surf» → «Чат»: в маленьком облачке адреса не нужны (полные — в разделе мониторинга). */
-function shortTitle(title: string): string {
-  const short = title
-    .replace(/\(?\b[\w-]+(\.[\w-]+)+(:\d+)?\)?/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return short || title;
-}
-
-/**
- * Фраза над головой. Срочное экран говорит сам, по свежим данным, а не повтором старого напоминания
- * (раньше «😤 Вода! Сейчас.» висело часами рядом с «пить через 8 мин»): лежит сервер → пора воды →
- * ответ RedHead за последние полчаса или приветствие (их даёт сервер в data.phrase).
- */
-function phraseText(d: RedHeadDashboard, now: number): string {
-  if (d.monitor.level === 'down' && d.monitor.down.length) return `${shortTitle(d.monitor.down[0].title)} лежит — слежу`;
-  if (untilText(d.water.next_at, now) === 'сейчас') return 'Пора выпить воды';
-  return d.phrase;
-}
-
-/** Фраза, уже напечатанная целиком: при возврате на главный экран не печатаем её заново. */
-let typedText = '';
-
-/** Фраза «печатается», как будто RedHead её сейчас говорит; при «меньше движения» — сразу целиком. */
-function Typed({ text }: { text: string }) {
-  const [n, setN] = useState(() => (text === typedText ? text.length : 0));
-  useEffect(() => {
-    if (text === typedText || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
-      setN(text.length);
-      return;
-    }
-    setN(0);
-    const id = window.setInterval(() => {
-      setN((v) => {
-        if (v >= text.length) {
-          typedText = text;
-          window.clearInterval(id);
-          return v;
-        }
-        return v + 1;
-      });
-    }, 28);
-    return () => window.clearInterval(id);
-  }, [text]);
-  return (
-    <span className="rh3-typed" aria-label={text}>
-      <span aria-hidden="true">{text.slice(0, n)}</span>
-      <span className={`rh3-caret${n >= text.length ? ' is-done' : ''}`} aria-hidden="true" />
-    </span>
-  );
 }
 
 const liters = (ml: number): string => `${(ml / 1000).toFixed(ml % 1000 === 0 ? 0 : 1).replace('.', ',')} л`;
@@ -308,6 +242,14 @@ if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') mealAutoOff = false;
   });
+}
+
+/** Напоминания идут по часам телефона: пояс сменился (дорога, вахта) — говорим серверу. Только телефон: ноутбук
+ *  может стоять в другом поясе. undefined — старый сервер. */
+function syncPhoneTz(client: MatrixClient, known: string | null | undefined): void {
+  if (known === undefined || !/Android/.test(navigator.userAgent)) return;
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (tz && tz !== known) setPhoneTz(client, tz).catch(() => {}); // не вышло — повторим со следующей загрузкой
 }
 
 /** route — маршрут экрана: route.open из уведомления сразу открывает историю воды или еды. */
@@ -425,6 +367,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
       const d = await getDashboard(client);
       if (stale()) return;
       setData(d);
+      syncPhoneTz(client, d.phone_tz);
       if (Array.isArray(d.trips)) saveTrips(client, d.trips);
       if (!d.meal_due) setMealHidden(null);
       setModeState(d.mode);
@@ -630,13 +573,6 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
   const renderModule = (m: ModuleId): ReactNode => {
     if (!data) return <div className="rh3-thought rh3-thought--loading">{loadError ? '—' : '…'}</div>;
     switch (m) {
-      case 'phrase':
-        return (
-          <div className="rh3-thought rh3-thought--phrase">
-            <span className="rh3-thought__who">RedHead</span>
-            <Typed text={phraseText(data, now)} />
-          </div>
-        );
       case 'food':
         return (
           <div
@@ -711,35 +647,6 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
             <span className="rh3-water250__unit">мл воды</span>
           </button>
         );
-      case 'monitor': {
-        const mon = data.monitor;
-        // Пишем только когда есть что сказать: лежит сейчас или падало за сутки. Всё в порядке — один
-        // зелёный колокольчик. Перечёркнутый колокольчик — уведомления о падениях выключены.
-        const what = mon.last_incident_title ? `${shortTitle(mon.last_incident_title)} ` : '';
-        const text =
-          mon.level === 'down'
-            ? `${mon.down.length > 1 ? `Лежат ${mon.down.length}` : 'Лежит'}: ${mon.down.map((d) => shortTitle(d.title)).join(', ')}`
-            : mon.level === 'warn'
-              ? `Падал ${what}${agoText(mon.last_incident_at, now)}`
-              : null;
-        return (
-          <div
-            className={`rh3-thought rh3-thought--monitor is-${mon.level}`}
-            role={editing ? undefined : 'button'}
-            tabIndex={editing ? undefined : 0}
-            onClick={() => !editing && navigate.redheadMonitor()}
-            onKeyDown={(e) => !editing && e.key === 'Enter' && navigate.redheadMonitor()}
-          >
-            <span className="rh3-bell" aria-label={mon.notify ? 'Уведомления о падениях включены' : 'Уведомления о падениях выключены'}>
-              {mon.notify ? <Icon name="bell" /> : <ExtraIcon name="bellOff" size={20} />}
-            </span>
-            <span className="rh3-thought__text">
-              <span className="rh3-thought__label">Мониторинг</span>
-              {text && <span className="rh3-thought__sub">{text}</span>}
-            </span>
-          </div>
-        );
-      }
       case 'tasks':
         return (
           <div className="rh3-thought rh3-thought--tasks">
@@ -774,7 +681,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
   const bySlot = (slot: Slot): ModuleId | null => (Object.keys(place) as ModuleId[]).find((m) => place[m] === slot) ?? null;
   const hidden = (Object.keys(MODULES) as ModuleId[]).filter((m) => place[m] === null);
 
-  /** Порядок мест в сетке сверху вниз: пары по две колонки, потом широкие, фраза её — последней строкой. */
+  /** Порядок мест в сетке сверху вниз: пары по две колонки, потом широкие. */
   const GRID_ORDER: Slot[] = ['tl', 'tr', 'ml', 'mr', 'bl', 'br', 'w1', 'w2', 'top'];
   const visibleHalves = GRID_ORDER.filter((sl) => !WIDE.has(sl) && (editing || bySlot(sl)));
   // нечётное число половинок — последняя растягивается на всю строку, без дыры справа
@@ -809,13 +716,8 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
 
   // ---------- счётчик под режимом ----------
   const days = (n: number) => `${n} ${plural(n, 'день', 'дня', 'дней')}`;
-  // на вахте без вахт в календаре «до вахты: нет данных» ни о чём не говорит — не показываем
-  const noCounter = !!data && data.counter.days === null && data.counter.label === 'до вахты' && mode !== 'home';
-  const counter = data && !noCounter
-    ? data.counter.days === null
-      ? `${data.counter.label}: нет данных календаря`
-      : `${data.counter.label} ${days(data.counter.days)}`
-    : '';
+  // нет даты в календаре — строка «нет данных» ни о чём не говорит, не показываем
+  const counter = data && data.counter.days !== null ? `${data.counter.label} ${days(data.counter.days)}` : '';
   // «До сессии» — во всех режимах (SPEC 4.1); идёт сессия — «до конца сессии». Нет события — просим создать.
   const session = data?.session;
   const sessionText =
@@ -838,6 +740,29 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
             Red<b>Head</b>
           </span>
         </span>
+        {!authError && (
+          <>
+            <label className="rh3-mode">
+              <select value={mode ?? 'home'} onChange={(e) => void onMode(e.target.value as RedHeadMode)} aria-label="Режим дня">
+                {MODE_OPTIONS.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+              <Icon name="chevronUp" />
+            </label>
+            {/* колокольчик — тот же системный список: поверх иконки лежит прозрачный select */}
+            <label className={`rh3-remind${muteState !== 'on' ? ' is-muted' : ''}`}>
+              {muteState === 'on' ? <Icon name="bell" /> : <ExtraIcon name="bellOff" size={20} />}
+              <select value={muteState} onChange={(e) => void onMute(e.target.value as 'on' | 'day' | 'forever')} aria-label="Напоминания">
+                <option value="on">Напоминания включены</option>
+                <option value="day">{muteState === 'day' && data?.mute ? `Выключены ${data.mute.label}` : 'Выключить до конца дня'}</option>
+                <option value="forever">{muteState === 'forever' ? 'Напоминания выключены' : 'Выключить совсем'}</option>
+              </select>
+            </label>
+          </>
+        )}
         <Button
           variant="ghost"
           icon
@@ -856,28 +781,6 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
         <NoAccess className="rh3-state" />
       ) : (
         <div className="rh3-body">
-          <div className="rh3-pills">
-          <label className="rh3-mode">
-            <span className="rh3-mode__hint">Режим</span>
-            <select value={mode ?? 'home'} onChange={(e) => void onMode(e.target.value as RedHeadMode)} aria-label="Режим дня">
-              {MODE_OPTIONS.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-            <Icon name="chevronUp" />
-          </label>
-          <label className={`rh3-mode${muteState !== 'on' ? ' is-muted' : ''}`}>
-            <span className="rh3-mode__hint">Напоминания</span>
-            <select value={muteState} onChange={(e) => void onMute(e.target.value as 'on' | 'day' | 'forever')} aria-label="Напоминания">
-              <option value="on">Включены</option>
-              <option value="day">{muteState === 'day' && data?.mute ? data.mute.label : 'До конца дня'}</option>
-              <option value="forever">Выключены</option>
-            </select>
-            <Icon name="chevronUp" />
-          </label>
-          </div>
           <div className="rh3-counter">
             {loadError ? (
               <>
@@ -972,7 +875,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
           )}
           <MicButton />
           <button type="button" className="rh3-chatbtn" aria-label="Чат с RedHead: текст и фото" onClick={() => navigate.redheadChat()}>
-            <Icon name="send" />
+            <Icon name="chat" />
           </button>
         </footer>
       )}

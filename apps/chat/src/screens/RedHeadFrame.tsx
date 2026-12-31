@@ -35,12 +35,30 @@ export function RedHeadFrame({ route, client }: { route: Route; client: MatrixCl
     if (token) ref.current?.contentWindow?.postMessage({ type: 'rl:redhead-token', token }, REDHEAD_ORIGIN);
   };
 
+  // Отступы от строки состояния и навигации оболочка Android ставит только на страницу чата — передаём их фрейму
+  const sendInsets = () => {
+    const css = getComputedStyle(document.documentElement);
+    const px = (name: string) => parseFloat(css.getPropertyValue(name)) || 0;
+    ref.current?.contentWindow?.postMessage(
+      { type: 'rl:redhead-insets', top: px('--native-inset-top'), bottom: px('--native-inset-bottom') },
+      REDHEAD_ORIGIN,
+    );
+  };
+  useEffect(() => {
+    const watch = new MutationObserver(sendInsets);
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+    return () => watch.disconnect();
+  }, []);
+
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (e.origin !== REDHEAD_ORIGIN || e.source !== ref.current?.contentWindow) return;
       const d = e.data as { type?: string; action?: string; json?: unknown; id?: unknown; data?: unknown; count?: unknown } | null;
       if (!d || typeof d !== 'object') return;
-      if (d.type === 'rl:redhead-hello') sendToken();
+      if (d.type === 'rl:redhead-hello') {
+        sendInsets();
+        sendToken();
+      }
       else if (d.type === 'rl:redhead-outbox' && typeof d.count === 'number') writeOutboxCount(d.count);
       else if (d.type === 'rl:open-side-menu') window.dispatchEvent(new Event(OPEN_SIDE_MENU));
       else if (d.type === 'rl:native') {
@@ -62,7 +80,10 @@ export function RedHeadFrame({ route, client }: { route: Route; client: MatrixCl
         className="redhead-frame"
         title="RedHead"
         src={initialSrc.current}
-        onLoad={sendToken}
+        onLoad={() => {
+          sendInsets();
+          sendToken();
+        }}
         allow="clipboard-write"
         style={{ border: 0, width: '100%', height: '100%' }}
       />

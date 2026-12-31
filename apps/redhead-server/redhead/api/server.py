@@ -14,6 +14,7 @@ import time
 from collections.abc import Awaitable, Callable
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import aiosqlite
 from aiohttp import web
@@ -849,6 +850,18 @@ def create_app(
                 await vahta.set_shift(target)
         return web.json_response({"mode": dashboard.mode_value(await vahta.is_on(), await vahta.shift())})
 
+    async def redline_tz(request: web.Request) -> web.Response:
+        """Пояс телефона с экрана RedHead — напоминания идут по нему (на вахте — по поясу вахты)."""
+        name = (await _json(request)).get("tz")
+        try:
+            ZoneInfo(name)
+        except (TypeError, ValueError, OSError, KeyError):  # ZoneInfoNotFoundError — KeyError
+            return web.json_response({"error": "tz: имя пояса IANA"}, status=400)
+        vahta = redline.vahta  # type: ignore[union-attr]
+        if vahta is None:
+            return web.json_response({"error": "Режим вахты не подключён"}, status=400)
+        return web.json_response({"tz": await vahta.set_phone_tz(name)})
+
     async def redline_mute(request: web.Request) -> web.Response:
         """Мут напоминаний с экрана: day — до конца дня (ночная смена — до конца смены),
         forever — бессрочно, off — снять. Ответ — тот же блок, что в dashboard."""
@@ -1241,6 +1254,7 @@ def create_app(
         app.router.add_post("/api/v1/redline/meal/snooze", redline_meal_snooze)
         app.router.add_post("/api/v1/redline/meal/skip", redline_meal_skip)
         app.router.add_post("/api/v1/redline/mode", redline_mode)
+        app.router.add_post("/api/v1/redline/tz", redline_tz)
         app.router.add_post("/api/v1/redline/mute", redline_mute)
         app.router.add_get("/api/v1/redline/layout", redline_layout_get)
         app.router.add_put("/api/v1/redline/layout", redline_layout_put)

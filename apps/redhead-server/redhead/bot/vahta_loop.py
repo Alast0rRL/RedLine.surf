@@ -15,11 +15,13 @@ from redhead.mute import is_muted
 from redhead.vahta.service import CHECKS_BY_KEY, WATER_ML, Meal, VahtaService
 
 if TYPE_CHECKING:
+    from redhead.gcal import GoogleCalendarClient
     from redhead.redline.outbox import Outbox
 
 log = logging.getLogger(__name__)
 
 TICK_SEC = 30  # как у напоминаний
+CALENDAR_EVERY = 30  # раз в 15 минут
 
 
 def nag_text(meal: Meal, sends: int) -> str:
@@ -130,8 +132,29 @@ async def _handle(vahta: VahtaService, out, outbox: "Outbox | None") -> int:
     return 1
 
 
-async def vahta_loop(vahta: VahtaService, outbox: "Outbox | None" = None) -> None:
+async def calendar_tick(vahta: VahtaService, calendar: "GoogleCalendarClient", outbox: "Outbox | None" = None) -> bool:
+    """Приехал домой по календарю, а режим остался вахтовым — вернуть «Дом» (31.12.2026: пять дней дома
+    напоминания шли по ночной смене)."""
+    if not await vahta.is_on() or not await vahta.home_by_calendar(await calendar.where(await vahta.settings.tz())):
+        return False
+    log.info("Вахта: по календарю «ДОМ» — режим выключен")
+    if outbox is not None:
+        await outbox.redline("vahta", "🏠 По календарю ты дома — переключила режим на «Дом». Напоминания теперь по домашнему времени.")
+    return True
+
+
+async def vahta_loop(vahta: VahtaService, outbox: "Outbox | None" = None,
+                     calendar: "GoogleCalendarClient | None" = None) -> None:
+    tick = 0
     while True:
+        try:
+            if calendar is not None and tick % CALENDAR_EVERY == 0:
+                await calendar_tick(vahta, calendar, outbox)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 — без календаря проверки вахты идут как раньше
+            log.exception("Вахта: не удалось свериться с календарём")
+        tick += 1
         try:
             await vahta_tick(vahta, outbox)
         except asyncio.CancelledError:
