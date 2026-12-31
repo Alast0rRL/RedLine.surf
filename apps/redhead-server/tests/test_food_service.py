@@ -4,9 +4,12 @@ from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
+from redhead.bot import food_texts
 from redhead.daily.dirty import list_dirty
 from redhead.food.base import FoodBase, seed_foods
 from redhead.food.estimate import FoodEstimator, LLMEstimate, LLMParse, LLMItem
+from redhead.food.reference import DishPart, LLMDish, count_dish, reference
+from redhead.food.textnorm import norm
 from redhead.food.service import FoodService, meal_name_for
 from redhead.llm.client import LLMUnavailable
 from redhead.settings_repo import Settings
@@ -279,10 +282,10 @@ async def test_garbage_estimate_not_retried_for_a_day(env):
     n = len(llm.calls)
     assert await svc.recalc_pending() == [] and len(llm.calls) == n  # сутки не спрашиваем
     # Прошли сутки (метка неудачи в кэше состарилась)
-    await svc.db.execute("UPDATE llm_cache SET created_at = '2000-01-01T00:00:00+00:00' WHERE key LIKE 'fail3:%'")
+    await svc.db.execute("UPDATE llm_cache SET created_at = '2000-01-01T00:00:00+00:00' WHERE key LIKE 'fail4:%'")
     await svc.db.commit()
     await svc.recalc_pending()
-    assert len(llm.calls) == n + 1
+    assert len(llm.calls) == n + 2  # состав, затем оценка на память
 
 
 async def test_order_list_not_reparsed_by_model(env):
@@ -294,7 +297,7 @@ async def test_order_list_not_reparsed_by_model(env):
     meal = await svc.create_meal(111, "Комплексный обед: плов куриный, салат витаминный, хлеб, 495 г, "
                                       "Домашний очаг\n159 ₽\nСалат Сельдь под шубой 250 г, Creative Kitchen",
                                  after_meal=True)
-    assert [c[0] for c in llm.calls] == ["LLMEstimate"]          # без LLMParse
+    assert [c[0] for c in llm.calls] == ["LLMDish", "LLMEstimate"]          # без LLMParse
     lunch, salad = meal.entries
     assert (lunch.pos.grams, lunch.pos.nutrients.kcal, lunch.pos.source) == (495, 842, "llm")
     assert salad.pos.product == "Салат «Сельдь под шубой» (Creative Kitchen)" and salad.pos.grams == 250
@@ -423,3 +426,76 @@ async def test_stated_kcal(env):
     assert (pos.product, round(pos.nutrients.kcal), pos.grams) == ("Шаурма", 700, 280)
     assert await svc.estimator.estimate("4000 ккал") == []  # не еда, а число
     assert not llm.calls
+
+
+# ------------------------------------------------------------------ подсчёт по составу (31.12.2026)
+def _crab():
+    return LLMDish(parts=[
+        DishPart(name="крабовые палочки", ref="Крабовые палочки", grams=60),
+        DishPart(name="рис", ref="Рис белый варёный", grams=50),
+        DishPart(name="майонез «Слобода»", ref="Майонез", same=False, grams=20),
+        DishPart(name="огурец", ref="Огурец свежий", grams=20)], low_g=100, high_g=250)
+
+
+def test_reference_is_sane():
+    """В справочнике нет битых строк: калории сходятся с БЖУ (кроме спиртного, клетчатки и какао)."""
+    rows = reference()
+    assert len(rows) > 200
+    for name, kcal, p, f, c in rows.values():
+        assert 0 <= kcal <= 900 and p + f + c <= 101, name
+        if name not in ("Пиво", "Вино сухое", "Водка", "Какао-порошок"):
+            assert abs(4 * p + 9 * f + 4 * c - kcal) <= max(25, 0.2 * kcal), name
+
+
+async def test_dish_counted_by_reference_with_range_and_sizes(env):
+    """Калории складывает программа; вес не назван — вилка и размеры; «обычная» запоминается."""
+    svc, llm, _, _ = env
+    llm.answers = {("LLMDish", "салат крабовый"): _crab()}
+    meal = await svc.create_meal(111, "съел салат крабовый", after_meal=True)
+    pos = meal.entries[0].pos
+    rows = reference()
+    want = sum(rows[norm(n)][1] * g / 100 for n, g in
+               (("Крабовые палочки", 60), ("Рис белый варёный", 50), ("Майонез", 20), ("Огурец свежий", 20)))
+    assert pos.source == "ref" and pos.grams == 150 and abs(pos.nutrients.kcal - want) <= 1
+    assert "посчитано как «Майонез»" in pos.note and pos.rough
+    text = food_texts.meal_card(meal, await svc.summary(await svc.today()), "Asia/Yekaterinburg")
+    assert "Вес не назван" in text and "неточно" not in text
+    big = (await svc.set_size(meal.id, "l")).entries[0].pos
+    assert big.grams == 250 and big.note and not big.rough
+    small = (await svc.set_size(meal.id, "s")).entries[0].pos
+    assert small.grams == 100
+    assert (await svc.set_size(meal.id, "n")).entries[0].pos.grams == 150
+    again = (await svc.create_meal(111, "съел салат крабовый", after_meal=True)).entries[0].pos
+    assert again.grams == 150 and not again.rough and "твоя порция" in again.qty_text
+
+
+async def test_named_weight_becomes_usual_portion(env):
+    svc, _, _, _ = env
+    await svc.create_meal(111, "съел гречку 300 г", after_meal=True)
+    pos = (await svc.create_meal(111, "съел гречку", after_meal=True)).entries[0].pos
+    assert pos.grams == 300 and pos.low_g is None
+
+
+async def test_named_kcal_become_usual_portion(env):
+    svc, _, _, _ = env
+    await svc.create_meal(111, "шаурма 700 ккал", after_meal=True)
+    assert (await svc.create_meal(111, "шаурма", after_meal=True)).total.kcal == 700
+
+
+def test_guessed_part_marks_dish_inexact():
+    guess = DishPart(name="соус", ref=None, grams=50, kcal=500, p=1, f=50, c=5)
+    rice = DishPart(name="рис", ref="Рис белый варёный", grams=100)
+    assert count_dish(LLMDish(parts=[rice, guess])).source == "llm"
+    assert count_dish(LLMDish(parts=[rice])).source == "ref"
+    # Название не из справочника и цифр нет — считать нечем
+    assert count_dish(LLMDish(parts=[DishPart(name="x", ref="Нет такого", grams=10)])) is None
+
+
+async def test_package_kcal_recounts_last_entry(env):
+    svc, llm, _, _ = env
+    llm.answers = {("LLMDish", "лазанья"): LLMDish(parts=[DishPart(name="макароны", ref="Макароны варёные", grams=300)])}
+    await svc.create_meal(111, "съел лазанья", after_meal=True)
+    food, meal = await svc.package_kcal("Лазанья", 245)
+    assert food.kcal == 245 and meal.total.kcal == 735
+    with pytest.raises(ValueError):
+        await svc.package_kcal("Лазанья", 5000)

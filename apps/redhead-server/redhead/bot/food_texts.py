@@ -12,7 +12,8 @@ from redhead.food.calc import Nutrients, fmt_num
 from redhead.food.service import DaySummary, Entry, Meal, WaterEntry
 from redhead.timeutil import fmt_date
 
-SOURCE_RU = {"base": "из базы", "web": "🔎 из интернета", "llm": "оценка модели", "pending": "досчитаю позже"}
+SOURCE_RU = {"base": "из базы", "web": "🔎 из интернета", "ref": "по составу", "llm": "⚠️ неточно",
+             "pending": "досчитаю позже"}
 
 
 def macros(n: Nutrients) -> str:
@@ -26,10 +27,23 @@ def entry_line(e: Entry) -> str:
         source = SOURCE_RU.get(e.pos.source, e.pos.source)
         if e.pos.source == "web" and e.pos.source_url:
             source += f": {e.pos.source_url}"  # домен сайта, откуда взяты цифры
-        return f"{head}: {macros(e.pos.nutrients)} ({source})"
+        line = f"{head}: {macros(e.pos.nutrients)} ({source})"
+        return f"{line}\n   {e.pos.note}" if e.pos.note else line
     if e.pos.source == "pending":
         return f"{head}: ⏳ модель недоступна, досчитаю позже"
     return f"{head}: ⚠️ не поняла, сколько грамм — укажите в «✏️ Изменить порцию»"
+
+
+def kcal_range(meal: Meal) -> tuple[int, int]:
+    """Вилка калорий порции: у позиций без названного веса — по маленькой и большой порции. До десятков."""
+    low = high = 0.0
+    for e in meal.entries:
+        if e.pos.nutrients is None:
+            continue
+        per_g = e.pos.per100.kcal / 100 if e.pos.per100 else 0
+        low += per_g * e.pos.low_g if e.pos.rough else e.pos.nutrients.kcal
+        high += per_g * e.pos.high_g if e.pos.rough else e.pos.nutrients.kcal
+    return round(low / 10) * 10, round(high / 10) * 10
 
 
 def remaining_line(summary: DaySummary, extra: Nutrients | None = None) -> str:
@@ -53,6 +67,11 @@ def meal_card(meal: Meal, summary: DaySummary, tz: str) -> str:
     lines.append("")
     lines += [f"{i}. {entry_line(e)}" for i, e in enumerate(meal.entries, 1)]
     lines += ["", f"Итого: {macros(meal.total)}"]
+    if any(e.pos.rough for e in meal.entries):
+        low, high = kcal_range(meal)
+        lines.append(f"Вес не назван, поэтому примерно: от {low} до {high} ккал")
+    if any(e.pos.source == "llm" and e.pos.nutrients for e in meal.entries):
+        lines.append("Есть упаковка? Напиши «Название 245 ккал на 100 г», запомню и пересчитаю.")
     # Черновик ещё не в итогах — показываем остаток «если съесть»; подтверждённая уже учтена
     lines.append(remaining_line(summary, meal.total if meal.status == "draft" else None))
     if meal.status == "draft" and meal.auto_confirm_at is not None:
@@ -157,7 +176,7 @@ def entry_button_text(e: Entry) -> str:
     """«Яйцо 3 шт · 256 ккал». ⏳ — черновик (не в итогах), ≈ — цифры не из базы (могут ошибаться)."""
     name = e.pos.product if len(e.pos.product) <= BUTTON_NAME_LEN else e.pos.product[:BUTTON_NAME_LEN - 1] + "…"
     kcal = f"{e.pos.nutrients.kcal} ккал" if e.pos.nutrients else "⚠️ не посчитано"
-    if e.pos.nutrients and e.pos.source in ("web", "llm"):
+    if e.pos.nutrients and e.pos.source in ("web", "ref", "llm"):
         kcal = "≈" + kcal
     return f"{'⏳ ' if e.status == 'draft' else ''}{name} {short_qty(e)} · {kcal}"
 

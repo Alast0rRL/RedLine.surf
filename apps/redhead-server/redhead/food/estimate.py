@@ -13,8 +13,10 @@
    без поиска модель хотя бы знает, что это за марка. Если модель ответила мусором — остаётся
    результат простого разбора.
 4. Продукт, которого нет ни в базе, ни в интернете или который нашёлся в базе неточно («салат крабовый» —
-   как просто «Салат»), оценивает модель (КБЖУ на 100 г) — пометка
-   «оценка модели». Оценки кэшируются (llm_cache): один и тот же продукт второй раз не спрашиваем.
+   как просто «Салат»), модель раскладывает на части с граммами, а калории складывает программа по справочнику
+   (reference.py) — пометка «по составу». Не вышло — модель оценивает КБЖУ сама, пометка «неточно».
+   Ответы кэшируются (llm_cache): один и тот же продукт второй раз не спрашиваем.
+   Вес не назван — берётся обычная порция владельца (food_portions), её нет — типичная с вилкой.
 5. Модель недоступна — позиция получает source='pending' («досчитать позже», SPEC 5.3):
    она видна владельцу, но не входит в итоги, пока фоновый пересчёт не получит цифры.
 """
@@ -33,6 +35,7 @@ from redhead.food.base import Food, FoodBase, Match
 from redhead.food.calc import Nutrients, fmt_num, for_grams
 from redhead.food.parse import ParsedItem, is_order_list, parse_items
 from redhead.food.websearch import WebEvidence, WebSearchClient, domain_of
+from redhead.food.reference import Dish, LLMDish, count_dish, dish_prompt
 from redhead.food.textnorm import norm, stems
 from redhead.llm.client import LLMClient, LLMUnavailable
 from redhead.timeutil import from_iso, to_iso, utcnow
@@ -227,10 +230,18 @@ class Position:
     per100: Per100 | None
     piece_g: float | None
     serving_g: float | None
-    source: str              # base | web | llm | pending
+    source: str              # base | web | ref | llm | pending
     food_id: int | None
     nutrients: Nutrients | None
     source_url: str = ""     # домен источника из интернета (только для подписи в карточке)
+    low_g: float | None = None   # маленькая и большая порция: заполнены, если вес владелец не назвал
+    high_g: float | None = None
+    note: str = ""           # чем заменили продукт, которого нет в справочнике
+
+    @property
+    def rough(self) -> bool:
+        """Вес порции — наша догадка: показываем вилку калорий и кнопки «меньше / обычная / больше»."""
+        return self.amount is None and self.low_g is not None and self.high_g is not None
 
 
 def resolve_grams(amount: float | None, unit: str | None, piece_g: float | None,
@@ -285,8 +296,31 @@ def build_position(product: str, amount: float | None, unit: str | None, per100:
 def with_grams(pos: Position, grams: float) -> Position:
     """Владелец указал граммы вручную («✏️ граммы по позиции»). Напиток остаётся в мл."""
     unit = "ml" if pos.unit == "ml" else "g"
-    return build_position(pos.product, grams, unit, pos.per100, pos.piece_g, pos.serving_g,
-                          pos.source, pos.food_id, pos.source_url)
+    return replace(build_position(pos.product, grams, unit, pos.per100, pos.piece_g, pos.serving_g,
+                                  pos.source, pos.food_id, pos.source_url), note=pos.note)
+
+
+# Доля обычной порции для «меньше» и «больше», когда модель вилку не назвала
+LOW_SHARE, HIGH_SHARE = 0.7, 1.3
+
+
+def with_range(pos: Position, low_g: float | None = None, high_g: float | None = None) -> Position:
+    """Вес не назван и взята типичная порция — приложить вилку. Одну штуку («банан») не трогаем."""
+    if pos.amount is not None or not pos.serving_g or pos.nutrients is None or pos.grams != pos.serving_g:
+        return pos
+    return replace(pos, low_g=low_g or pos.grams * LOW_SHARE, high_g=high_g or pos.grams * HIGH_SHARE)
+
+
+SIZES = {"s": "маленькая порция", "n": "обычная порция", "l": "большая порция"}
+
+
+def with_size(pos: Position, size: str) -> Position:
+    """Кнопка «меньше / обычная / больше». Вилка остаётся, чтобы нажать можно было и другую кнопку."""
+    if pos.low_g is None or pos.high_g is None or not pos.serving_g:
+        return pos
+    grams = {"s": pos.low_g, "n": pos.serving_g, "l": pos.high_g}[size]
+    return replace(with_grams(pos, grams), qty_text=f"{SIZES[size]} ({fmt_num(grams)} г)",
+                   low_g=pos.low_g, high_g=pos.high_g)
 
 
 def scaled(pos: Position, factor: float) -> Position:
@@ -295,8 +329,8 @@ def scaled(pos: Position, factor: float) -> Position:
     Есть исходное количество — масштабируем его в тех же единицах (4 шт × 0,5 = 2 шт);
     нет (взята обычная порция) — масштабируем граммы."""
     if pos.amount:
-        return build_position(pos.product, pos.amount * factor, pos.unit, pos.per100, pos.piece_g,
-                              pos.serving_g, pos.source, pos.food_id)
+        return replace(build_position(pos.product, pos.amount * factor, pos.unit, pos.per100, pos.piece_g,
+                                      pos.serving_g, pos.source, pos.food_id, pos.source_url), note=pos.note)
     if pos.grams:
         return with_grams(pos, pos.grams * factor)
     return pos
@@ -305,6 +339,7 @@ def scaled(pos: Position, factor: float) -> Position:
 # ------------------------------------------------------------------ оценщик
 
 MAX_PHOTO_ITEMS = 10
+PARALLEL = 3  # столько продуктов считаем у модели одновременно
 
 
 class FoodEstimator:
@@ -323,11 +358,33 @@ class FoodEstimator:
     async def estimate_items(self, items: list[ParsedItem]) -> list[Position]:
         """Готовый список продуктов (со скриншота заказа или от модели по фото) → позиции:
         из базы, иначе оценка модели, иначе «досчитать позже». Текст заново не разбираем."""
-        out: list[Position] = []
-        for it in items:
-            pos = await self._from_base(it)
-            out.append(self._at_kcal(it, pos if pos is not None else await self._unknown(it)))
-        return out
+        limit = asyncio.Semaphore(PARALLEL)
+
+        async def one(it: ParsedItem) -> Position:
+            async with limit:
+                pos = await self._from_base(it)
+                return await self._finish(it, pos if pos is not None else await self._unknown(it))
+
+        return list(await asyncio.gather(*(one(it) for it in items)))
+
+    async def _finish(self, it: ParsedItem, pos: Position) -> Position:
+        """Вес порции: названные калории → обычная порция владельца → типичная с вилкой."""
+        if it.unit == "kcal":
+            return self._at_kcal(it, pos)
+        if it.amount is None and pos.per100 is not None:
+            grams = await self.portion(pos.product)
+            if grams:
+                own = replace(pos, serving_g=grams)
+                return replace(with_grams(own, grams), amount=None, unit=None,
+                               qty_text=f"твоя порция ({fmt_num(grams)} г)")
+            if pos.low_g is None:
+                return with_range(pos)
+        return pos
+
+    async def portion(self, product: str) -> float | None:
+        cur = await self.db.execute("SELECT grams FROM food_portions WHERE name_norm = ?", (norm(product),))
+        row = await cur.fetchone()
+        return row[0] if row else None
 
     @staticmethod
     def _at_kcal(it: ParsedItem, pos: Position) -> Position:
@@ -364,7 +421,7 @@ class FoodEstimator:
         # того, что в «позиции» несколько блюд без запятых: «рис котлета салат» находился как «Рис
         # варёный», и котлета с салатом терялись (баг из бота, 14.12.2026) — такое разбирает модель.
         if items and all([await self._strong(it) for it in items]):
-            positions = [self._at_kcal(it, await self._from_base(it)) for it in items]
+            positions = [await self._finish(it, await self._from_base(it)) for it in items]
             if all(p.grams for p in positions):
                 return positions  # быстрый путь: всё из базы
         # Список заказа (строка = продукт с весом) разобран надёжно — модель его не переразбирает:
@@ -406,7 +463,7 @@ class FoodEstimator:
         # отбивная. Уточнение меняет калории, поэтому спрашиваем модель; база остаётся на случай, если её нет.
         if is_weak_match(it.name, match):
             pos = await self._unknown(it, f)
-            if pos.source == "llm":
+            if pos.source in ("ref", "llm"):
                 return pos
         return build_position(f.name, it.amount, it.unit, Per100(f.kcal, f.p, f.f, f.c), f.piece_g,
                               f.serving_g, "base", f.id)
@@ -428,7 +485,7 @@ class FoodEstimator:
         return validate_web_kbju(answer) if answer is not None else None
 
     async def _unknown(self, it: ParsedItem, similar: Food | None = None) -> Position:
-        """Оценка модели. similar — похожий продукт базы: его вес порции берём, если модель веса не знает."""
+        """Блюдо по составу или оценка модели. similar — похожий продукт базы: его вес порции берём, если модель веса не знает."""
         name = it.name[:1].upper() + it.name[1:]
         try:
             est = await self.estimate_product(it.name)
@@ -436,33 +493,37 @@ class FoodEstimator:
             est = None
             source = "pending"
         else:
-            source = "llm" if est is not None else "pending"
+            source = est.source if est is not None else "pending"
         if est is None:
             return build_position(name, it.amount, it.unit, None, None, None, source, None)
         piece, serving = est.piece_g, est.serving_g
         if similar is not None and piece is None and serving is None:
             piece, serving = similar.piece_g, similar.serving_g
-        return build_position(name, it.amount, it.unit, Per100(est.kcal, est.p, est.f, est.c),
-                              piece, serving, "llm", None)
+        pos = build_position(name, it.amount, it.unit, Per100(est.kcal, est.p, est.f, est.c),
+                             piece, serving, source, None)
+        return replace(with_range(pos, est.low_g, est.high_g), note=est.note)
 
-    async def estimate_product(self, name: str) -> LLMEstimate | None:
-        """Оценка неизвестного продукта моделью, с кэшем. LLMUnavailable — модели нет."""
-        # «est3» — оценки по последней подсказке (по частям + вес одной штуки); старые «est:» и
-        # «est2:» больше не читаются, чтобы завышенные оценки не возвращались из кэша
-        key = "est3:" + norm(name)
-        fail_key = "fail3:" + norm(name)
+    async def estimate_product(self, name: str) -> Dish | None:
+        """Состав блюда от модели, калории из справочника; с кэшем. LLMUnavailable — модели нет."""
+        # «est4» — подсчёт по составу; старые оценки модели «на память» (est3 и раньше) больше не читаются
+        key = "est4:" + norm(name)
+        fail_key = "fail4:" + norm(name)
         cur = await self.db.execute("SELECT key, value, created_at FROM llm_cache WHERE key IN (?, ?)",
                                     (key, fail_key))
         rows = {r[0]: r for r in await cur.fetchall()}
         if key in rows:
-            return LLMEstimate.model_validate_json(rows[key][1])
+            return Dish.model_validate_json(rows[key][1])
         # Модель уже отвечала на этот продукт негодным — не спрашиваем снова сутки, иначе
         # «досчитать позже» дёргало бы её каждые 5 минут без толку
         if fail_key in rows and utcnow() - from_iso(rows[fail_key][2]) < FAIL_RETRY_AFTER:
             return None
         if self.llm is None:
             raise LLMUnavailable("модель не настроена")
-        est = await self._ask_json(self.llm, ESTIMATE_PROMPT, name, LLMEstimate)
+        dish = await self._ask_json(self.llm, dish_prompt(), name, LLMDish)
+        est = count_dish(dish) if dish is not None else None
+        if est is None:  # состав не получился — модель называет КБЖУ сама, в карточке «неточно»
+            guess = await self._ask_json(self.llm, ESTIMATE_PROMPT, name, LLMEstimate)
+            est = Dish(**guess.model_dump()) if guess is not None else None
         async with self.lock:
             await self.db.execute(
                 "INSERT OR REPLACE INTO llm_cache(key, value, created_at) VALUES (?, ?, ?)",

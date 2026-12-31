@@ -97,6 +97,10 @@ class Reply(str):
         return str(self)
 
 
+# «Лазанья 245 ккал на 100 г», «лазанья: 245 ккал/100г»
+PACKAGE_KCAL = re.compile(r"^\s*(.+?)[\s:—–-]+(\d+(?:[.,]\d+)?)\s*ккал\s*(?:на|/|в)\s*100\s*(?:г|гр|грамм\w*|мл)?\.?\s*$", re.I)
+
+
 class RedlineDialog:
     """Обрабатывает текстовое сообщение и действие кнопки из Redline."""
 
@@ -229,18 +233,21 @@ class RedlineDialog:
         return await self.meal_reply(meal)
 
     async def meal_reply(self, meal: Meal) -> Reply:
-        """Карточка порции с кнопками: удалить, ×0,5, ×1,5, +250 мл воды."""
+        """Карточка порции с кнопками: удалить, размер порции (или ×0,5, ×1,5), +250 мл воды."""
         summary = await self.food.summary(await self.food.today())
         tz = await self.food.settings.tz()
         text = food_texts.meal_card(meal, summary, tz)
         actions = None
         if meal.status in ("draft", "confirmed", "auto_confirmed"):
-            actions = [
-                {"label": "🗑 Удалить", "action": f"m:del:{meal.id}"},
-                {"label": "×0,5", "action": f"m:x:{meal.id}:0.5"},
-                {"label": "×1,5", "action": f"m:x:{meal.id}:1.5"},
-                {"label": "💧 +250 мл", "action": "w:add:250"},
-            ]
+            if any(e.pos.low_g for e in meal.entries):  # вес не назван — предлагаем размер порции
+                size = [{"label": "Меньше", "action": f"m:p:{meal.id}:s"},
+                        {"label": "Обычная", "action": f"m:p:{meal.id}:n"},
+                        {"label": "Больше", "action": f"m:p:{meal.id}:l"}]
+            else:
+                size = [{"label": "×0,5", "action": f"m:x:{meal.id}:0.5"},
+                        {"label": "×1,5", "action": f"m:x:{meal.id}:1.5"}]
+            actions = [{"label": "🗑 Удалить", "action": f"m:del:{meal.id}"}, *size,
+                       {"label": "💧 +250 мл", "action": "w:add:250"}]
         return Reply(text, actions)
 
     # ------------------------------------------------------------------ заметки
@@ -315,6 +322,10 @@ class RedlineDialog:
             return await self._city(raw.split(" ", 1)[1] if " " in raw else "")
         if cmd_low == "/addfood":
             return await self._addfood(rest)
+
+        package = PACKAGE_KCAL.match(raw)
+        if package is not None:
+            return await self._package_kcal(package[1], float(package[2].replace(",", ".")))
 
         if low in {"диагностика", "диагностика серверов", "статус серверов", "что с впн",
                     "что с серверами", "впн", "/диагностика"}:
@@ -605,6 +616,19 @@ class RedlineDialog:
         return Reply(f"✅ Запомнила: {saved.name} на 100 г: {fmt_num(kcal)} ккал, "
                      f"Б {fmt_num(p)} · Ж {fmt_num(f)} · У {fmt_num(c)}")
 
+    async def _package_kcal(self, name: str, kcal: float) -> Reply:
+        """«Лазанья 245 ккал на 100 г» — цифры с упаковки."""
+        name = name[:1].upper() + name[1:]
+        try:
+            saved, meal = await self.food.package_kcal(name, kcal)
+        except ValueError as exc:
+            return Reply(f"Не получилось: {exc}.", failed=True)
+        head = f"✅ Запомнила: {saved.name}, {fmt_num(kcal)} ккал на 100 г"
+        if meal is None:
+            return Reply(head)
+        card = await self.meal_reply(meal)
+        return Reply(f"{head}. Пересчитала.\n\n{card.text}", card.actions)
+
     async def _diagnostics(self) -> Reply:
         """Сводка состояния серверов и VPN."""
         try:
@@ -835,6 +859,9 @@ class RedlineDialog:
                 return None
             summary = await self.food.summary(await self.food.today())
             return Reply(food_texts.meal_card(meal, summary, await self.food.settings.tz()))
+        if parts[1] == "p" and len(parts) == 4:
+            meal = await self.food.set_size(meal_id, parts[3])
+            return None if meal is None else await self.meal_reply(meal)
         if parts[1] == "x" and len(parts) == 4:
             try:
                 factor = float(parts[3].replace(",", "."))

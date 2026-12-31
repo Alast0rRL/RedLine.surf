@@ -14,8 +14,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -24,8 +24,9 @@ import aiosqlite
 from redhead.daily.dirty import mark_dirty
 from redhead.food.base import Food, FoodBase
 from redhead.food.calc import ZERO, Norms, Nutrients
-from redhead.food.estimate import FoodEstimator, Per100, Position, build_position, scaled, with_grams
-from redhead.food.parse import ParsedItem
+from redhead.food.estimate import SIZES, FoodEstimator, Per100, Position, build_position, scaled, with_grams, with_range, with_size
+from redhead.food.parse import ParsedItem, is_order_list
+from redhead.food.textnorm import norm
 from redhead.llm.client import LLMUnavailable
 from redhead.settings_repo import Settings
 from redhead.timeutil import from_iso, record_now, to_iso, utcnow
@@ -127,7 +128,8 @@ def _entry_from_row(r: aiosqlite.Row) -> Entry:
     per100 = Per100(r["kcal100"], r["p100"], r["f100"], r["c100"]) if r["kcal100"] is not None else None
     nutrients = Nutrients(r["kcal"], r["p"], r["f"], r["c"]) if r["kcal"] is not None else None
     pos = Position(r["product"], r["amount"], r["unit"], r["grams"], r["qty_text"], per100, r["piece_g"],
-                   r["serving_g"], r["source"], r["food_id"], nutrients, r["source_url"])
+                   r["serving_g"], r["source"], r["food_id"], nutrients, r["source_url"],
+                   r["low_g"], r["high_g"], r["note"])
     return Entry(r["id"], r["meal_id"], r["position"], pos, r["status"], r["local_date"], r["local_time"])
 
 
@@ -226,7 +228,22 @@ class FoodService:
             return None
         if require_food and not any(p.source in ("base", "web", "llm") for p in positions):
             return None
-        return await self._store_meal(chat_id, positions, after_meal)
+        meal = await self._store_meal(chat_id, positions, after_meal)
+        if not is_order_list(text):  # вес упаковки из заказа — не порция владельца
+            await self._learn(p for p in positions if p.amount and p.grams == p.amount or p.qty_text.startswith("≈"))
+        return meal
+
+    async def _learn(self, positions: Iterable[Position]) -> None:
+        """Запомнить названный владельцем вес как его обычную порцию этого продукта."""
+        rows = [(norm(p.product), p.grams, to_iso(self.now())) for p in positions
+                if p.grams and p.per100 is not None and norm(p.product)
+                and (p.serving_g or p.qty_text.startswith("≈"))]  # штучное («яйцо») считаем штуками
+        if not rows:
+            return
+        async with self.lock:
+            await self.db.executemany("INSERT OR REPLACE INTO food_portions(name_norm, grams, updated_at) "
+                                      "VALUES (?, ?, ?)", rows)
+            await self.db.commit()
 
     async def create_meal_from_items(self, chat_id: int, items: list[ParsedItem],
                                      after_meal: bool) -> Meal | None:
@@ -263,12 +280,13 @@ class FoodService:
         await self.db.execute(
             "INSERT INTO food_entries(meal_id, position, product, amount, unit, qty_text, grams, kcal100, p100, f100, "
             "c100, piece_g, serving_g, kcal, p, f, c, source, food_id, status, local_date, local_time, created_at, "
-            "updated_at, source_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "updated_at, source_url, low_g, high_g, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
+            "?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (meal_id, position, pos.product, pos.amount, pos.unit, pos.qty_text, pos.grams,
              p100.kcal if p100 else None, p100.p if p100 else None, p100.f if p100 else None,
              p100.c if p100 else None, pos.piece_g, pos.serving_g,
              n.kcal if n else None, n.p if n else None, n.f if n else None, n.c if n else None,
-             pos.source, pos.food_id, status, day, hhmm, now, now, pos.source_url))
+             pos.source, pos.food_id, status, day, hhmm, now, now, pos.source_url, pos.low_g, pos.high_g, pos.note))
 
     async def _update_entry(self, entry_id: int, pos: Position) -> None:
         n = pos.nutrients
@@ -276,11 +294,11 @@ class FoodService:
         await self.db.execute(
             "UPDATE food_entries SET amount = ?, unit = ?, qty_text = ?, grams = ?, kcal100 = ?, p100 = ?, f100 = ?, "
             "c100 = ?, piece_g = ?, serving_g = ?, kcal = ?, p = ?, f = ?, c = ?, source = ?, updated_at = ?, "
-            "source_url = ?, sync_version = sync_version + 1 WHERE id = ?",
+            "source_url = ?, low_g = ?, high_g = ?, note = ?, sync_version = sync_version + 1 WHERE id = ?",
             (pos.amount, pos.unit, pos.qty_text, pos.grams, p100.kcal if p100 else None, p100.p if p100 else None,
              p100.f if p100 else None, p100.c if p100 else None, pos.piece_g, pos.serving_g,
              n.kcal if n else None, n.p if n else None, n.f if n else None, n.c if n else None,
-             pos.source, to_iso(self.now()), pos.source_url, entry_id))
+             pos.source, to_iso(self.now()), pos.source_url, pos.low_g, pos.high_g, pos.note, entry_id))
 
     async def set_card(self, meal_id: int, message_id: int) -> None:
         """Запомнить сообщение бота с карточкой порции: его обновит автоподтверждение."""
@@ -359,12 +377,23 @@ class FoodService:
             raise ValueError(f"позиция стала бы больше {MAX_GRAMS} г")
         return await self._edit_entries(meal_id, lambda p: scaled(p, factor))
 
+    async def set_size(self, meal_id: int, size: str) -> Meal | None:
+        """Кнопки «меньше / обычная / больше» для позиций, вес которых не был назван.
+        «Обычная» запоминает эту порцию: дальше продукт без веса считается ею без вилки."""
+        if size not in SIZES:
+            raise ValueError("неизвестный размер порции")
+        meal = await self._edit_entries(meal_id, lambda p: with_size(p, size))
+        if meal is not None and size == "n":
+            await self._learn(e.pos for e in meal.entries if e.pos.low_g is not None)
+        return meal
+
     async def set_grams(self, entry_id: int, grams: float) -> Meal | None:
         if not 0 < grams <= MAX_GRAMS:
             raise ValueError(f"граммы должны быть от 1 до {MAX_GRAMS}")
         entry = await self.get_entry(entry_id)
         if entry is None or entry.status not in VISIBLE:
             return None
+        await self._learn([with_grams(entry.pos, grams)])
         return await self._edit_entries(entry.meal_id, lambda p: with_grams(p, grams), entry_id)
 
     async def remove_entry(self, entry_id: int) -> Meal | None:
@@ -399,7 +428,7 @@ class FoodService:
         """
         entry = await self.get_entry(entry_id)
         # Только подтверждённая оценка (SPEC 7.3: «подтверждённые владельцем оценки модели»)
-        if (entry is None or entry.pos.per100 is None or entry.pos.source not in ("llm", "web")
+        if (entry is None or entry.pos.per100 is None or entry.pos.source not in ("ref", "llm", "web")
                 or entry.status not in EATEN):
             return None
         p = entry.pos.per100
@@ -425,6 +454,28 @@ class FoodService:
             await self._touched(entry.local_date)
         return food, await self.get_meal(entry.meal_id)
 
+    async def package_kcal(self, name: str, kcal: float) -> tuple[Food, Meal | None]:
+        """«Лазанья 245 ккал на 100 г» с упаковки: запомнить и пересчитать, если она только что записана.
+        БЖУ не названы — берём их пропорции из прежней оценки продукта."""
+        if not 0 < kcal <= 900:
+            raise ValueError("на 100 г бывает от 1 до 900 ккал")
+        day = await self.today()
+        last = next((e for e in reversed(await self.day_entries(day)) if norm(e.pos.product) == norm(name)), None)
+        old = last.pos.per100 if last is not None else None
+        if old is None:
+            try:
+                pos = (await self.estimator.estimate_items([ParsedItem(name, None, None)]))[0]
+            except LLMUnavailable:
+                pos = None
+            old = pos.per100 if pos is not None else None
+        k = kcal / old.kcal if old is not None and old.kcal > 0 else 0
+        values = [min(100.0, round(v * k, 1)) for v in (old.p, old.f, old.c)] if k else [0.0, 0.0, 0.0]
+        if last is not None:
+            result = await self.apply_label(last.id, kcal, *values)
+            if result is not None:
+                return result
+        return await self.remember_label(name, kcal, *values), None
+
     async def remember_label(self, name: str, kcal: float, p: float, f: float, c: float) -> Food:
         """Этикетка без позиции: просто запомнить продукт под названием владельца."""
         async with self.lock:
@@ -446,7 +497,8 @@ class FoodService:
             if est is None:
                 continue
             pos = build_position(e.pos.product, e.pos.amount, e.pos.unit, Per100(est.kcal, est.p, est.f, est.c),
-                                 est.piece_g, est.serving_g, "llm", None)
+                                 est.piece_g, est.serving_g, est.source, None)
+            pos = replace(with_range(pos, est.low_g, est.high_g), note=est.note)
             async with self.lock:
                 await self._update_entry(e.id, pos)
                 await self._touched(e.local_date)
