@@ -2213,3 +2213,10 @@ rl-red-lines {
     .home-side2 > .home-card--apps .home-apps { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px; }
   }
 }
+
+/* Строка ответа под полем еды: место зарезервировано всегда и ровно в одну строку — появление «Добавлено…» или ошибки
+   не меняет высоту RedHead, поэтому камера и вся главная не сдвигаются. Полный текст — во всплывающей подсказке. */
+.home-rh2 .home-food__msg, .home-rh2 .home-food__msg:empty {
+  display: block !important; height: 16px; min-height: 16px; margin: 0; line-height: 16px; font-size: 12px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-line-clamp: unset;
+}

@@ -408,12 +408,14 @@ async function proxyRedhead(req, res, pathname) {
       method: isDash ? 'GET' : 'POST',
       headers: isDash ? { [REDHEAD_USER_HEADER]: user } : { [REDHEAD_USER_HEADER]: user, 'Content-Type': 'application/json' },
       body,
-      signal: AbortSignal.timeout(isFood ? 30000 : 8000),
+      signal: AbortSignal.timeout(isFood ? 90000 : 8000),
     });
     const text = await r.text();
     res.writeHead(r.status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(text);
-  } catch {
+  } catch (e) {
+    // Еду RedHead могла уже принять и просто долго считает: не говорим «не записалось», чтобы не вносили второй раз
+    if (isFood && e && (e.name === 'TimeoutError' || e.name === 'AbortError')) { console.log('redhead food: slow answer, reported as pending'); sendJson(res, 202, { pending: true }); return; }
     sendJson(res, 502, { error: 'RedHead недоступна' });
   }
 }
@@ -612,7 +614,7 @@ async function redheadQuick(req, res, pathname) {
       method: kind ? 'POST' : 'GET',
       headers: { [REDHEAD_USER_HEADER]: OWNER_USER, ...(kind ? { 'Content-Type': 'application/json' } : {}) },
       body,
-      signal: AbortSignal.timeout(kind === '/food' ? 30000 : 8000),
+      signal: AbortSignal.timeout(kind === '/food' ? 90000 : 8000),
     });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const d = await r.json();
@@ -621,7 +623,9 @@ async function redheadQuick(req, res, pathname) {
     const water = { ml: Number(d.water?.ml) || 0, goal: Number(d.water?.goal_ml) || 0 };
     if (kind) { sendJson(res, 200, { water }); return; }
     sendJson(res, 200, { water, food: { kcal: Number(d.food?.kcal) || 0, goal: Number(d.food?.kcal_goal) || 0 } });
-  } catch {
+  } catch (e) {
+    // долго считает — скорее всего уже записала: не пугаем «не записалось»
+    if (kind === '/food' && e && (e.name === 'TimeoutError' || e.name === 'AbortError')) { sendJson(res, 202, { pending: true }); return; }
     sendJson(res, 502, { error: 'RedHead не отвечает' });
   }
 }

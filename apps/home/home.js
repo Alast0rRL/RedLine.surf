@@ -1324,6 +1324,19 @@ function holdSmart(ms = 3500) {
   smartHoldTimer = setTimeout(() => loadSmart(true), ms + 100);
 }
 
+let smartSeenAt = 0, smartRetryTimer = 0;
+// Нет связи или умный дом ещё запускается: показываем последние данные с пометкой, без ложного «не найдены»
+function smartNotReady() {
+  if (smartSeenAt) {
+    const t = new Date(smartSeenAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+    setSmartMessage('Нет связи с умным домом — показаны данные на ' + t + ', пробую снова…');
+  } else {
+    setSmartMessage('Загружаю умный дом…');
+  }
+  clearTimeout(smartRetryTimer);
+  smartRetryTimer = setTimeout(() => loadSmart(true), 5000);
+}
+
 async function loadSmart(force) {
   if (!force && Date.now() < smartHoldUntil) return;
   if (smartLoading) return;
@@ -1344,6 +1357,10 @@ async function loadSmart(force) {
       return;
     }
     if (climateCard) climateCard.hidden = false;
+    // Пустой список приборов = Home Assistant ещё поднимается (например, после перезагрузки хоума):
+    // не пишем «не найдены» и не затираем показанное — оставляем прежние данные и тихо пробуем снова
+    if (!(data.devices || []).length) { smartNotReady(); return; }
+    smartSeenAt = Date.now();
     renderSmartClimate(data.climate || null);
     // название комнаты с датчиком — из Яндекса
     if (data.climate && data.climate.room) {
@@ -1354,15 +1371,8 @@ async function loadSmart(force) {
     smartServer = srv && srv.ok ? await srv.json().catch(() => null) : null;
     renderSmartDevices(data.devices || []);
   } catch (e) {
-    if (!force) {
-      const root = document.getElementById('smartRooms');
-      if (root && root.children.length === 0) {
-        renderSmartClimate(null);
-        setSmartMessage('Home Assistant не отвечает', { error: true });
-      }
-    } else {
-      setSmartMessage('Home Assistant не отвечает', { error: true });
-    }
+    console.warn('Умный дом:', e);
+    smartNotReady();
   } finally {
     smartLoading = false;
   }
@@ -1631,7 +1641,7 @@ async function addFood(ev) {
   const text = input.value.trim();
   if (text.length < 2) { input.focus(); return; }
   btn.disabled = true; input.disabled = true;
-  msg.className = 'home-food__msg'; msg.textContent = 'Отправляю…';
+  msg.className = 'home-food__msg'; msg.textContent = 'Отправляю…'; msg.title = '';
   try {
     const res = await fetch('/api/redhead/food', {
       method: 'POST',
@@ -1640,16 +1650,23 @@ async function addFood(ev) {
     });
     if (res.status === 401) throw new Error('нет входа в RedHead');
     const data = await res.json().catch(() => ({}));
+    if (res.status === 202 && data.pending) {
+      // RedHead приняла и ещё считает калории — запись есть, повторять не нужно
+      msg.classList.add('is-ok'); msg.textContent = 'Отправила, RedHead ещё считает — итог скоро обновится';
+      msg.title = msg.textContent; input.value = '';
+      setTimeout(updateRedhead, 20000); setTimeout(updateRedhead, 60000);
+      return;
+    }
     if (!res.ok) throw new Error(data.error || 'ошибка ' + res.status);
     const items = data.items || [];
     const out = items[items.length - 1] || {};
     let reply = String(out.text || 'Записала').split('\n').filter(Boolean).slice(0, 2).join(' · ');
     if (out.actions && out.actions.length) reply += ' — уточни в RedHead';
-    msg.classList.add('is-ok'); msg.textContent = reply;
+    msg.classList.add('is-ok'); msg.textContent = reply; msg.title = reply;
     input.value = '';
     updateRedhead();
   } catch (e) {
-    msg.classList.add('is-err'); msg.textContent = 'Не записалось: ' + (e.message || 'RedHead недоступна');
+    msg.classList.add('is-err'); msg.textContent = 'Не записалось: ' + (e.message || 'RedHead недоступна'); msg.title = msg.textContent;
   } finally {
     btn.disabled = false; input.disabled = false;
   }

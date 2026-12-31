@@ -671,6 +671,12 @@
   function rhSend(url, body, done) {
     byId('rhNote').textContent = 'Отправляю…';
     postJson(url, body).then(function (r) {
+      if (r.status === 202 && r.data && r.data.pending) {
+        byId('rhNote').textContent = 'Отправила, RedHead ещё считает';
+        if (done) done();
+        setTimeout(loadRh, 20000); setTimeout(function () { byId('rhNote').textContent = ''; loadRh(); }, 60000);
+        return;
+      }
       if (!r.ok || !r.data) throw new Error('bad');
       byId('rhNote').textContent = 'Записано';
       rhShow(r.data);
