@@ -221,7 +221,7 @@ class FoodService:
         positions = await self.estimator.estimate(text)
         if not positions:
             return None
-        if require_food and not any(p.source in ("base", "web", "llm") for p in positions):
+        if require_food and not any(p.source in ("base", "web", "ref", "llm") for p in positions):
             return None
         meal = await self._store_meal(chat_id, positions, after_meal)
         if not is_order_list(text):  # вес упаковки из заказа — не порция владельца
@@ -287,10 +287,10 @@ class FoodService:
         n = pos.nutrients
         p100 = pos.per100
         await self.db.execute(
-            "UPDATE food_entries SET amount = ?, unit = ?, qty_text = ?, grams = ?, kcal100 = ?, p100 = ?, f100 = ?, "
+            "UPDATE food_entries SET product = ?, amount = ?, unit = ?, qty_text = ?, grams = ?, kcal100 = ?, p100 = ?, f100 = ?, "
             "c100 = ?, piece_g = ?, serving_g = ?, kcal = ?, p = ?, f = ?, c = ?, source = ?, updated_at = ?, "
             "source_url = ?, low_g = ?, high_g = ?, note = ?, sync_version = sync_version + 1 WHERE id = ?",
-            (pos.amount, pos.unit, pos.qty_text, pos.grams, p100.kcal if p100 else None, p100.p if p100 else None,
+            (pos.product, pos.amount, pos.unit, pos.qty_text, pos.grams, p100.kcal if p100 else None, p100.p if p100 else None,
              p100.f if p100 else None, p100.c if p100 else None, pos.piece_g, pos.serving_g,
              n.kcal if n else None, n.p if n else None, n.f if n else None, n.c if n else None,
              pos.source, to_iso(self.now()), pos.source_url, pos.low_g, pos.high_g, pos.note, entry_id))
@@ -478,10 +478,10 @@ class FoodService:
 
     # ------------------------------------------------------------------ досчитать позже
     async def recalc_pending(self) -> list[Entry]:
-        """Позиции, которые не удалось посчитать без модели (source='pending'), — спросить модель снова.
+        """Позиции без цифр ('pending') и прикидки ('guess') — посчитать заново, если модель ответит.
         Возвращает досчитанные. Модель всё ещё недоступна — тихо ждём следующего раза."""
         cur = await self.db.execute(
-            f"SELECT * FROM food_entries WHERE source = 'pending' AND status IN ({','.join('?' * len(VISIBLE))})",
+            f"SELECT * FROM food_entries WHERE source IN ('pending', 'guess') AND status IN ({','.join('?' * len(VISIBLE))})",
             VISIBLE)
         done: list[Entry] = []
         for e in [_entry_from_row(r) for r in await cur.fetchall()]:
@@ -491,9 +491,13 @@ class FoodService:
                 return done
             if est is None:
                 continue
-            pos = build_position(e.pos.product, e.pos.amount, e.pos.unit, Per100(est.kcal, est.p, est.f, est.c),
-                                 est.piece_g, est.serving_g, est.source, None)
+            pos = build_position(est.name or e.pos.product, e.pos.amount, e.pos.unit,
+                                 Per100(est.kcal, est.p, est.f, est.c), est.piece_g, est.serving_g, est.source, None)
             pos = replace(with_range(pos, est.low_g, est.high_g), note=est.note)
+            pos = await self.estimator.finish(ParsedItem(pos.product, pos.amount, pos.unit), pos)
+            if e.pos.qty_text.startswith(tuple(SIZES.values())):  # владелец уже выбрал размер порции — он остаётся
+                pos = replace(pos, qty_text=e.pos.qty_text, serving_g=e.pos.serving_g,
+                              low_g=e.pos.low_g, high_g=e.pos.high_g)
             async with self.lock:
                 await self._update_entry(e.id, pos)
                 await self._touched(e.local_date)

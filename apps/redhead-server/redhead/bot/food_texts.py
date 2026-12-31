@@ -12,7 +12,7 @@ from redhead.food.calc import Nutrients, fmt_num
 from redhead.food.service import DaySummary, Entry, Meal, WaterEntry
 from redhead.timeutil import fmt_date
 
-SOURCE_RU = {"base": "из базы", "web": "🔎 из интернета", "ref": "по составу", "llm": "⚠️ неточно",
+SOURCE_RU = {"base": "из базы", "web": "🔎 из интернета", "ref": "по составу", "llm": "⚠️ неточно", "guess": "≈ на глаз, уточню позже",
              "pending": "досчитаю позже"}
 
 
@@ -70,7 +70,7 @@ def meal_card(meal: Meal, summary: DaySummary, tz: str) -> str:
     if any(e.pos.rough for e in meal.entries):
         low, high = kcal_range(meal)
         lines.append(f"Вес не назван, поэтому примерно: от {low} до {high} ккал")
-    if any(e.pos.source == "llm" and e.pos.nutrients for e in meal.entries):
+    if any(e.pos.source in ("llm", "guess") and e.pos.nutrients for e in meal.entries):
         lines.append("Есть упаковка? Напиши «Название 245 ккал на 100 г», запомню и пересчитаю.")
     # Черновик ещё не в итогах — показываем остаток «если съесть»; подтверждённая уже учтена
     lines.append(remaining_line(summary, meal.total if meal.status == "draft" else None))
@@ -176,7 +176,7 @@ def entry_button_text(e: Entry) -> str:
     """«Яйцо 3 шт · 256 ккал». ⏳ — черновик (не в итогах), ≈ — цифры не из базы (могут ошибаться)."""
     name = e.pos.product if len(e.pos.product) <= BUTTON_NAME_LEN else e.pos.product[:BUTTON_NAME_LEN - 1] + "…"
     kcal = f"{e.pos.nutrients.kcal} ккал" if e.pos.nutrients else "⚠️ не посчитано"
-    if e.pos.nutrients and e.pos.source in ("web", "ref", "llm"):
+    if e.pos.nutrients and e.pos.source in ("web", "ref", "llm", "guess"):
         kcal = "≈" + kcal
     return f"{'⏳ ' if e.status == 'draft' else ''}{name} {short_qty(e)} · {kcal}"
 

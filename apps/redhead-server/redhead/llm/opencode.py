@@ -28,6 +28,7 @@ import asyncio
 import base64
 import json
 import logging
+import time
 from typing import Any, TypeVar
 
 import aiohttp
@@ -42,6 +43,8 @@ T = TypeVar("T", bound=BaseModel)
 ASK_ALL = [{"permission": "*", "pattern": "*", "action": "ask"}]
 PERMISSION_POLL_SEC = 0.5  # как часто проверять, не просит ли модель разрешения
 REJECT_MESSAGE = "Действия запрещены. Ответь только текстом."
+LIMIT_POLL_SEC = 1.0       # как часто смотреть, не упёрлась ли сессия в бесплатный лимит
+LIMIT_RETRY_SEC = 15 * 60  # после лимита столько не спрашиваем модель вовсе (или до срока от OpenCode, если он ближе)
 CANCEL_CLEANUP_SEC = 3     # предел на abort+delete после внешней отмены (shield)
 
 
@@ -60,6 +63,7 @@ class OpenCodeClient:
         self._headers = ({"Authorization": "Basic " + base64.b64encode(
             f"{username}:{password}".encode()).decode("ascii")} if password else {})
         self._session: aiohttp.ClientSession | None = None
+        self._limited_until = 0.0  # time.time(): до этого времени лимит исчерпан
 
     @property
     def configured(self) -> bool:
@@ -113,21 +117,48 @@ class OpenCodeClient:
         except asyncio.CancelledError:
             return rejected
 
+    async def _limit_hit(self, session_id: str) -> str:
+        """Дождаться, пока OpenCode упрётся в лимит. При лимите он молча повторяет запрос часами, а причина видна
+        только в GET /session/status: {id: {type: "retry", message, action: {reason}, next (мс)}} (31.12.2026)."""
+        while True:
+            await asyncio.sleep(LIMIT_POLL_SEC)
+            try:
+                state = (await self._call("GET", "/session/status", timeout=5) or {}).get(session_id) or {}
+                action = state.get("action") or {}
+                message = str(state.get("message") or "")
+                if state.get("type") == "retry" and (action.get("reason") == "free_tier_limit"
+                                                     or "free usage" in message.casefold()):
+                    until = time.time() + LIMIT_RETRY_SEC
+                    if isinstance(state.get("next"), (int, float)):
+                        until = min(until, max(state["next"] / 1000, time.time() + 5))
+                    self._limited_until = until
+                    return message
+            except (LLMUnavailable, ValueError, AttributeError, TypeError) as exc:
+                log.debug("OpenCode: состояние сессии не прочитано: %s", exc)
+
     # ------------------------------------------------------------------ один запрос
     async def _ask_once(self, system: str, parts: list[dict]) -> str:
         """Новая сессия → сообщение → текст ответа. Сессия удаляется в любом случае."""
+        if time.time() < self._limited_until:
+            raise LLMUnavailable("OpenCode: бесплатный лимит исчерпан")
         created = await self._call("POST", "/session", {"title": "mari", "permission": ASK_ALL})
         try:
             session_id = created["id"]
         except (KeyError, TypeError) as exc:
             raise ValueError("OpenCode не создал сессию") from exc
         guard = asyncio.create_task(self._reject_permissions(session_id))
+        watch = asyncio.create_task(self._limit_hit(session_id))
+        ask: asyncio.Task | None = None
         cancelled = False
         try:
             body = {"model": self._model_ref, "system": system, "parts": parts}
             try:
-                reply = await self._call("POST", f"/session/{session_id}/message", body,
-                                         timeout=self.timeout_sec)
+                ask = asyncio.create_task(self._call("POST", f"/session/{session_id}/message", body,
+                                                     timeout=self.timeout_sec))
+                await asyncio.wait({ask, watch}, return_when=asyncio.FIRST_COMPLETED)
+                if not ask.done():
+                    raise LLMUnavailable(f"OpenCode: лимит исчерпан: {watch.result()[:100]}")
+                reply = ask.result()
             except LLMUnavailable:
                 # Таймаут: OpenCode мог застрять в повторах (так он ведёт себя на «Free usage limit»)
                 await self._safe("POST", f"/session/{session_id}/abort")
@@ -136,8 +167,10 @@ class OpenCodeClient:
             cancelled = True  # внешний wait_for из greeting.ask_greeting отменил запрос
             raise
         finally:
-            guard.cancel()
-            await asyncio.gather(guard, return_exceptions=True)
+            extra = [t for t in (guard, watch, ask) if t is not None]
+            for t in extra:
+                t.cancel()
+            await asyncio.gather(*extra, return_exceptions=True)
             if cancelled:
                 await self._cleanup_after_cancel(session_id)
             else:

@@ -598,6 +598,33 @@ def create_app(
         # shield: обрыв соединения клиентом не должен отменять запись на полпути
         return await asyncio.shield(task)
 
+    # Повтор без request_id (так пишет Redline Home): если на прошлую такую же запись клиент ответа не дождался и
+    # отключился, повтор получает её результат, а не создаёт вторую. Дошедший ответ не запоминаем: второе
+    # «капучино» через минуту — это второе капучино. Ключ → (задача, её запрос, когда забыть).
+    unheard: dict[str, tuple[asyncio.Task, web.Request, float | None]] = {}
+
+    async def _once_unheard(request: web.Request, key: str, action: Callable[[], Awaitable[dict]]) -> dict:
+        now = time.monotonic()
+        for k, (_, _, expires) in list(unheard.items()):
+            if expires is not None and expires <= now:
+                del unheard[k]
+        entry = unheard.get(key)
+        if entry is not None and entry[1].transport is None:
+            task = entry[0]
+        else:
+            task = asyncio.ensure_future(_run_action(None, action, None))
+        unheard[key] = (task, request, None)
+        try:
+            return await asyncio.shield(task)
+        finally:
+            current = unheard.get(key)
+            if current is not None and current[1] is request:
+                failed = task.done() and (task.cancelled() or task.exception() is not None)
+                if request.transport is None and not failed:
+                    unheard[key] = (task, request, time.monotonic() + REQUEST_TTL)
+                else:
+                    del unheard[key]
+
     async def redline_message(request: web.Request) -> web.Response:
         """Сообщение владельца из Redline → записать в ленту, ответить, вернуть обе записи."""
         data = await _json(request)
@@ -622,6 +649,8 @@ def create_app(
                 _push_trips(out_item)
             return {"items": [in_item, out_item]}
 
+        if data.get("request_id") is None and at is None and not queued:
+            return web.json_response(await _once_unheard(request, text.casefold(), add))
         return await _once(data.get("request_id"), add, at)
 
     async def redline_device_save(request: web.Request) -> web.Response:

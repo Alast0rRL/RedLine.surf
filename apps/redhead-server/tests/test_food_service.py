@@ -80,10 +80,11 @@ async def test_phrase_without_separators_keeps_every_item(env):
     meal = await svc.create_meal(111, "2 жареных яйца 4 сосиски 2 кусочка омлета с сыром в лаваше",
                                  after_meal=False)
     eggs, sausages, omelet = meal.entries
-    assert (eggs.pos.product, eggs.pos.qty_text) == ("Яйцо", "2 шт (110 г)")
+    # Похожее из базы («Яйцо») — прикидка: слова владельца остаются, чтобы модель потом уточнила «жареные»
+    assert (eggs.pos.product, eggs.pos.source, eggs.pos.qty_text) == ("Жареных яйца", "guess", "2 шт (110 г)")
     assert (sausages.pos.product, sausages.pos.qty_text) == ("Сосиски", "4 шт (200 г)")
     # У омлета в исходной базе веса куска нет — берётся типичный (75 г), граммы видны на карточке
-    assert (omelet.pos.product, omelet.pos.qty_text) == ("Омлет", "2 шт (150 г)")
+    assert (omelet.pos.product, omelet.pos.qty_text) == ("Омлета с сыром в лаваше", "2 шт (150 г)")
     assert omelet.pos.nutrients.kcal == 263  # 175 ккал/100 г × 1,5 = 262,5 → 263
 
 
@@ -114,7 +115,7 @@ async def test_after_meal_is_confirmed_at_once(env):
 
 
 async def test_estimate_llm_timeout_falls_back(db, monkeypatch):
-    # Подвисшая модель не должна вешать запись еды: по таймауту получаем fallback (pending).
+    # Подвисшая модель не должна вешать запись еды: по таймауту получаем прикидку.
     import asyncio as _asyncio
     from redhead.food.estimate import LLM_TIMEOUT_SEC
 
@@ -135,7 +136,7 @@ async def test_estimate_llm_timeout_falls_back(db, monkeypatch):
     meal = await svc.create_meal(111, "хочу квазиметеорит 100 г", after_meal=False)
 
     assert len(meal.entries) == 1
-    assert meal.entries[0].pos.source == "pending"  # не зависли, а ушли в fallback
+    assert meal.entries[0].pos.source == "guess"  # не зависли, а прикинули
     assert meal.entries[0].pos.product == "Квазиметеорит"
 
 
@@ -209,12 +210,12 @@ async def test_unknown_product_estimated_by_llm(env):
     assert (await svc.base.lookup("боул с тофу")).food.kcal == 150
 
 
-async def test_llm_down_marks_pending_then_recalc(env):
+async def test_llm_down_guesses_then_recalc(env):
     svc, llm, _, _ = env
     llm.down = True
     meal = await svc.create_meal(111, "хочу 200 г киноа и гречку 100 г", after_meal=False)
     quinoa, buckwheat = meal.entries
-    assert quinoa.pos.source == "pending" and quinoa.pos.nutrients is None and quinoa.pos.grams == 200
+    assert quinoa.pos.source == "guess" and quinoa.pos.nutrients.kcal > 0 and quinoa.pos.grams == 200
     assert buckwheat.pos.source == "base"  # известное считается по базе (SPEC 5.3)
     assert await svc.recalc_pending() == []  # всё ещё нет модели — ждём
     llm.down = False
@@ -279,7 +280,7 @@ async def test_sync_version_bumps_on_change(env):
 async def test_garbage_estimate_not_retried_for_a_day(env):
     svc, llm, clock, _ = env
     meal = await svc.create_meal(111, "хочу 100 г квазинета", after_meal=False)
-    assert meal.entries[0].pos.source == "pending"
+    assert meal.entries[0].pos.source == "guess"
     n = len(llm.calls)
     assert await svc.recalc_pending() == [] and len(llm.calls) == n  # сутки не спрашиваем
     # Прошли сутки (метка неудачи в кэше состарилась)
@@ -361,10 +362,10 @@ async def test_photo_without_vision_model_is_unavailable(db):
 
 async def test_label_recalculates_entry_and_remembers_product(env):
     svc, llm, _, _ = env
-    llm.down = True  # продукта нет в базе, модель недоступна → «досчитать позже»
+    llm.down = True  # продукта нет в базе, модель недоступна → прикидка
     meal = await svc.create_meal(111, "хочу Гречотто со сливками 200 г", after_meal=False)
     (e,) = meal.entries
-    assert e.pos.source == "pending"
+    assert e.pos.source == "guess"
     food, meal2 = await svc.apply_label(e.id, 150, 5, 6, 19)
     (e2,) = meal2.entries
     assert e2.pos.source == "base" and e2.pos.grams == 200 and e2.pos.nutrients.kcal == 300
@@ -401,7 +402,7 @@ def test_meal_name_night_shift():
 
 
 async def test_qualified_dish_is_not_generic(env):
-    """«салат крабовый острый» — не просто «Салат» (90 ккал): считает модель. Модели нет — остаётся похожий из базы."""
+    """«салат крабовый острый» — не просто «Салат» (90 ккал): считает модель. Модели нет — прикидка по похожему из базы."""
     svc, llm, _, _ = env
     llm.answers = {("LLMEstimate", "салат крабовый острый"): LLMEstimate(kcal=145, p=8.5, f=8.2, c=4.5)}
     onigiri, salad = await svc.estimator.estimate("съел 2 онегири, салат крабовый острый")
@@ -409,7 +410,7 @@ async def test_qualified_dish_is_not_generic(env):
     assert (salad.product, salad.source, salad.grams) == ("Салат крабовый острый", "llm", 150)  # порция — как у салата базы
     llm.down = True
     fallback = (await svc.estimator.estimate("салат с тунцом острый"))[0]
-    assert (fallback.product, fallback.source) == ("Салат", "base")
+    assert (fallback.product, fallback.source, fallback.per100.kcal) == ("Салат с тунцом острый", "guess", 90)
 
 
 async def test_typo_needs_one_letter_and_one_candidate(env):
@@ -526,3 +527,47 @@ def test_known_dishes_are_sane():
         assert d["low_g"] < sum(g for _, g in d["parts"]) < d["high_g"], d["name"]
     assert known_dish("чай с сахаром") and known_dish("чай без сахара") is None
     assert known_dish("борщ постный") is None
+
+
+# ------------------------------------------------------------------ без модели (31.12.2026)
+async def test_dish_with_addon_needs_no_model(env):
+    """Жалоба владельца 31.12.2026: «яицница с курицей, помидор» — «?» вместо калорий, да ещё 90 секунд ожидания."""
+    svc, llm, _, _ = env
+    llm.down = True
+    eggs, tomato = (await svc.create_meal(111, "съел яицница с курицей и помидор", after_meal=True)).entries
+    assert (eggs.pos.product, eggs.pos.source) == ("Яичница с курицей", "ref")
+    assert 230 <= eggs.pos.nutrients.kcal <= 380 and tomato.pos.product == "Помидор"
+    (one,) = await svc.estimator.estimate("гречка с курицей и грибами")
+    assert one.source == "ref" and one.nutrients.kcal > 200
+    assert not llm.calls
+
+
+async def test_old_pending_is_counted_and_size_kept(env):
+    svc, llm, _, _ = env
+    llm.down = True
+    (e,) = (await svc.create_meal(111, "съел квазинет", after_meal=True)).entries
+    assert e.pos.source == "guess"
+    await svc.set_size(e.id, "s")
+    small = (await svc.get_entry(e.id)).pos
+    await svc.db.execute("UPDATE food_entries SET product = 'Яицница с курицей', source = 'pending' WHERE id = ?", (e.id,))
+    await svc.db.commit()
+    (done,) = await svc.recalc_pending()
+    assert (done.pos.product, done.pos.source) == ("Яичница с курицей", "ref")
+    assert small.qty_text.startswith("маленькая") and done.pos.qty_text.startswith("маленькая")
+    assert await svc.recalc_pending() == []
+
+
+async def test_answer_budget_limits_all_model_calls(env, monkeypatch):
+    """Разбор и оценка вместе укладываются в один срок: Home не дожидался ответа и писал «Не записалось»."""
+    import asyncio as _asyncio
+    import time as _time
+    svc, llm, _, _ = env
+
+    async def slow(*args, **kwargs):
+        await _asyncio.sleep(5)
+
+    monkeypatch.setattr(llm, "ask_json", slow)
+    monkeypatch.setattr("redhead.food.estimate.ANSWER_BUDGET_SEC", 0.2)
+    start = _time.monotonic()
+    positions = await svc.estimator.estimate("квазинет, бумбарашка, абракадабра")
+    assert _time.monotonic() - start < 1 and {p.source for p in positions} == {"guess"}

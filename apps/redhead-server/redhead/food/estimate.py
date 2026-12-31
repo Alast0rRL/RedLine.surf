@@ -17,13 +17,15 @@
    (reference.py) — пометка «по составу». Не вышло — модель оценивает КБЖУ сама, пометка «неточно».
    Ответы кэшируются (llm_cache): один и тот же продукт второй раз не спрашиваем.
    Вес не назван — берётся обычная порция владельца (food_portions), её нет — типичная с вилкой.
-5. Модель недоступна — позиция получает source='pending' («досчитать позже», SPEC 5.3):
-   она видна владельцу, но не входит в итоги, пока фоновый пересчёт не получит цифры.
+5. Модель недоступна или думает дольше ANSWER_BUDGET_SEC — сразу прикидка (source='guess'): она входит в
+   итоги с пометкой «на глаз», а фоновый пересчёт заменит её точным подсчётом, когда модель ответит.
 """
 from __future__ import annotations
 
 import asyncio
 import logging
+import time
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from datetime import timedelta
 from typing import ClassVar, Literal
@@ -35,7 +37,7 @@ from redhead.food.base import Food, FoodBase, Match
 from redhead.food.calc import Nutrients, fmt_num, for_grams
 from redhead.food.parse import ParsedItem, is_order_list, parse_items
 from redhead.food.websearch import WebEvidence, WebSearchClient, domain_of
-from redhead.food.reference import Dish, LLMDish, count_dish, dish_prompt, ingredient, known_dish
+from redhead.food.reference import Dish, LLMDish, count_dish, dish_prompt, guess, ingredient, known_dish, recipe
 from redhead.food.textnorm import norm, stems
 from redhead.llm.client import LLMClient, LLMUnavailable
 from redhead.timeutil import from_iso, to_iso, utcnow
@@ -48,6 +50,10 @@ GRAMS_THRESHOLD = 10
 FAIL_RETRY_AFTER = timedelta(days=1)
 # Жёсткий лимит ожидания ответа модели: подвисшая сеть/сервер не должны блокировать HTTP-ответ.
 LLM_TIMEOUT_SEC = 45
+# Сколько всего ждать модель, пока владелец смотрит на экран. Home ждёт ответа 30 с и потом пишет
+# «Не записалось» (31.12.2026), поэтому дольше не думаем: остаток досчитает фоновая задача.
+ANSWER_BUDGET_SEC = 22
+_deadline: ContextVar[float | None] = ContextVar("food_llm_deadline", default=None)
 
 
 def _stem_covered(query: str, words: set[str]) -> bool:
@@ -230,7 +236,7 @@ class Position:
     per100: Per100 | None
     piece_g: float | None
     serving_g: float | None
-    source: str              # base | web | ref | llm | pending
+    source: str              # base | web | ref | llm | guess | pending (старые записи)
     food_id: int | None
     nutrients: Nutrients | None
     source_url: str = ""     # домен источника из интернета (только для подписи в карточке)
@@ -344,12 +350,18 @@ UNVERIFIED = ("v1",)
 PARALLEL = 3  # столько продуктов считаем у модели одновременно
 
 
+_WITH = ("ом", "ем", "ой", "ей", "ью", "ами", "ями")  # творительный падеж: «с чем»
+
+
 def _join_known(items: list[ParsedItem]) -> list[ParsedItem]:
     """Разбор режет по «и»: «салат из помидоров и огурцов» — одно известное блюдо, а не два продукта."""
     out: list[ParsedItem] = []
     for it in items:
-        if out and it.amount is None and known_dish(f"{out[-1].name} и {it.name}") is not None:
-            out[-1] = replace(out[-1], name=f"{out[-1].name} и {it.name}")
+        joined = f"{out[-1].name} и {it.name}" if out else ""
+        # «гречка с курицей и грибами» — добавки к одному блюду; «яичница с курицей и помидор» — две позиции
+        extra = it.name.casefold().endswith(_WITH) and {"с", "со"} & set(joined.casefold().split())
+        if out and it.amount is None and (known_dish(joined) or (recipe(joined) if extra else None)) is not None:
+            out[-1] = replace(out[-1], name=joined)
         else:
             out.append(it)
     return out
@@ -376,11 +388,11 @@ class FoodEstimator:
         async def one(it: ParsedItem) -> Position:
             async with limit:
                 pos = await self._from_base(it)
-                return await self._finish(it, pos if pos is not None else await self._unknown(it))
+                return await self.finish(it, pos if pos is not None else await self._unknown(it))
 
         return list(await asyncio.gather(*(one(it) for it in items)))
 
-    async def _finish(self, it: ParsedItem, pos: Position) -> Position:
+    async def finish(self, it: ParsedItem, pos: Position) -> Position:
         """Вес порции: названные калории → обычная порция владельца → типичная с вилкой."""
         if it.unit == "kcal":
             return self._at_kcal(it, pos)
@@ -409,10 +421,14 @@ class FoodEstimator:
 
     async def _ask_json(self, llm: LLMClient, *args, **kwargs):
         """Вызов модели с жёстким таймаутом: подвисший сервер не блокирует HTTP-ответ."""
+        end = _deadline.get()
+        wait = LLM_TIMEOUT_SEC if end is None else min(LLM_TIMEOUT_SEC, end - time.monotonic())
+        if wait <= 0:
+            raise LLMUnavailable("время на ответ вышло")
         try:
-            return await asyncio.wait_for(llm.ask_json(*args, **kwargs), timeout=LLM_TIMEOUT_SEC)
+            return await asyncio.wait_for(llm.ask_json(*args, **kwargs), timeout=wait)
         except asyncio.TimeoutError as exc:
-            log.warning("Модель не ответила за %s с", LLM_TIMEOUT_SEC)
+            log.warning("Модель не ответила за %.0f с", wait)
             raise LLMUnavailable("таймаут ответа модели") from exc
 
     async def items_from_photo(self, image: bytes) -> list[ParsedItem]:
@@ -429,12 +445,19 @@ class FoodEstimator:
 
     async def estimate(self, text: str) -> list[Position]:
         """Текст → позиции. Пустой список — в тексте не нашлось ни одного продукта."""
+        token = _deadline.set(time.monotonic() + ANSWER_BUDGET_SEC)
+        try:
+            return await self._estimate(text)
+        finally:
+            _deadline.reset(token)
+
+    async def _estimate(self, text: str) -> list[Position]:
         items = _join_known(parse_items(text))
         # Быстрый путь — только если каждая позиция нашлась в базе прочно. Слабое совпадение — признак
         # того, что в «позиции» несколько блюд без запятых: «рис котлета салат» находился как «Рис
         # варёный», и котлета с салатом терялись (баг из бота, 14.12.2026) — такое разбирает модель.
         if items and all([await self._strong(it) for it in items]):
-            positions = [await self._finish(it, await self._from_base(it)) for it in items]
+            positions = [await self.finish(it, await self._from_base(it)) for it in items]
             if all(p.grams for p in positions):
                 return positions  # быстрый путь: всё из базы
         # Список заказа (строка = продукт с весом) разобран надёжно — модель его не переразбирает:
@@ -452,7 +475,7 @@ class FoodEstimator:
 
     async def _strong(self, it: ParsedItem) -> bool:
         """Модель не нужна: блюдо с готовым составом или прочная находка в базе (каждое слово запроса есть в ней)."""
-        if known_dish(it.name) is not None:
+        if recipe(it.name) is not None:
             return True
         match = await self.base.lookup(it.name)
         return match is not None and not is_weak_match(it.name, match)
@@ -460,8 +483,9 @@ class FoodEstimator:
     async def _from_base(self, it: ParsedItem) -> Position | None:
         match = await self.base.lookup(it.name)
         # Готовый состав главнее непроверенных цифр старой Мари; продукты самого владельца главнее состава
-        own = match is not None and match.how == "exact" and match.food.source not in UNVERIFIED
-        if not own and known_dish(it.name) is not None:
+        own = (match is not None and match.food.source not in UNVERIFIED
+               and (match.how == "exact" or set(stems(match.food.name)) == set(stems(it.name))))
+        if not own and recipe(it.name) is not None:
             return await self._unknown(it)
         if match is None and it.amount and it.unit in ("g", "ml"):
             simple = ingredient(it.name)
@@ -489,6 +513,9 @@ class FoodEstimator:
             pos = await self._unknown(it, f)
             if pos.source in ("ref", "llm"):
                 return pos
+            if pos.source == "guess":  # прикидка по похожему продукту базы — лучше, чем по всей кухне
+                return build_position(pos.product, it.amount, it.unit, Per100(f.kcal, f.p, f.f, f.c), f.piece_g,
+                                      f.serving_g, "guess", None)
         return build_position(f.name, it.amount, it.unit, Per100(f.kcal, f.p, f.f, f.c), f.piece_g,
                               f.serving_g, "base", f.id)
 
@@ -515,22 +542,19 @@ class FoodEstimator:
             est = await self.estimate_product(it.name)
         except LLMUnavailable:
             est = None
-            source = "pending"
-        else:
-            source = est.source if est is not None else "pending"
         if est is None:
-            return build_position(name, it.amount, it.unit, None, None, None, source, None)
+            est = guess(it.name)
         name = est.name or name
         piece, serving = est.piece_g, est.serving_g
         if similar is not None and piece is None and serving is None:
             piece, serving = similar.piece_g, similar.serving_g
         pos = build_position(name, it.amount, it.unit, Per100(est.kcal, est.p, est.f, est.c),
-                             piece, serving, source, None)
+                             piece, serving, est.source, None)
         return replace(with_range(pos, est.low_g, est.high_g), note=est.note)
 
     async def estimate_product(self, name: str) -> Dish | None:
         """Состав блюда от модели, калории из справочника; с кэшем. LLMUnavailable — модели нет."""
-        known = known_dish(name)
+        known = recipe(name)
         if known is not None:
             return known
         # «est4» — подсчёт по составу; старые оценки модели «на память» (est3 и раньше) больше не читаются
@@ -550,8 +574,8 @@ class FoodEstimator:
         dish = await self._ask_json(self.llm, dish_prompt(), name, LLMDish)
         est = count_dish(dish) if dish is not None else None
         if est is None:  # состав не получился — модель называет КБЖУ сама, в карточке «неточно»
-            guess = await self._ask_json(self.llm, ESTIMATE_PROMPT, name, LLMEstimate)
-            est = Dish(**guess.model_dump()) if guess is not None else None
+            rough = await self._ask_json(self.llm, ESTIMATE_PROMPT, name, LLMEstimate)
+            est = Dish(**rough.model_dump()) if rough is not None else None
         async with self.lock:
             await self.db.execute(
                 "INSERT OR REPLACE INTO llm_cache(key, value, created_at) VALUES (?, ?, ?)",

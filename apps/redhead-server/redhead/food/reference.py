@@ -8,13 +8,15 @@
 from __future__ import annotations
 
 import json
+from statistics import median
 from functools import lru_cache
 from pathlib import Path
 from typing import ClassVar
 
 from pydantic import BaseModel, Field
 
-from redhead.food.textnorm import norm, stems
+from redhead.food.base import _one_typo
+from redhead.food.textnorm import norm, stem, stems
 
 REFERENCE_FILE = Path(__file__).with_name("reference.json")
 # Готовые составы частых блюд: считаются сразу, без модели
@@ -153,3 +155,114 @@ def ingredient(name: str) -> Dish | None:
     """Простой продукт прямо из справочника («груша»). Веса порции в нём нет — нужен названный вес."""
     key = _key(name)
     return _ingredients().get(key) if key else None
+
+
+# ------------------------------------------------------------------ «блюдо с продуктом» и опечатки (31.12.2026)
+# Обычный вес добавки к тарелке, г. Ключи — как говорят: «яичница с курицей».
+ADDONS: dict[str, tuple[str, float]] = {
+    "курицей": ("Куриная грудка жареная", 60), "мясом": ("Говядина варёная", 60), "говядиной": ("Говядина варёная", 60),
+    "свининой": ("Свинина жареная", 60), "индейкой": ("Индейка", 60), "фаршем": ("Говяжий фарш жареный", 60),
+    "колбасой": ("Колбаса докторская", 40), "ветчиной": ("Ветчина", 40), "беконом": ("Бекон жареный", 25),
+    "сосиской": ("Сосиски молочные", 50), "сосисками": ("Сосиски молочные", 100), "печенью": ("Печень куриная", 70),
+    "рыбой": ("Треска", 80), "лососем": ("Лосось запечённый", 60), "сёмгой": ("Лосось запечённый", 60),
+    "тунцом": ("Тунец консервированный в воде", 60), "креветками": ("Креветки", 60),
+    "крабовыми палочками": ("Крабовые палочки", 50), "яйцом": ("Яйцо варёное", 55), "яйцами": ("Яйцо варёное", 110),
+    "сыром": ("Сыр твёрдый", 25), "творогом": ("Творог 5 %", 70), "сметаной": ("Сметана 15 %", 25),
+    "майонезом": ("Майонез", 20), "кетчупом": ("Кетчуп", 20), "маслом": ("Масло сливочное", 8),
+    "растительным маслом": ("Масло растительное", 8), "молоком": ("Молоко 2,5 %", 60), "сливками": ("Сливки 20 %", 25),
+    "помидором": ("Помидор", 60), "помидорами": ("Помидор", 60), "огурцом": ("Огурец свежий", 60),
+    "грибами": ("Грибы жареные", 60), "луком": ("Лук жареный", 20), "зеленью": ("Зелень", 5),
+    "капустой": ("Капуста тушёная", 70), "картошкой": ("Картофель варёный", 100), "картофелем": ("Картофель варёный", 100),
+    "рисом": ("Рис белый варёный", 150), "гречкой": ("Гречка варёная", 150), "макаронами": ("Макароны варёные", 150),
+    "пюре": ("Картофельное пюре", 150), "фасолью": ("Фасоль варёная", 60), "кукурузой": ("Кукуруза консервированная", 40),
+    "горошком": ("Горошек зелёный консервированный", 40), "хлебом": ("Хлеб ржаной", 30), "батоном": ("Хлеб белый", 30),
+    "бананом": ("Банан", 100), "яблоком": ("Яблоко", 100), "изюмом": ("Изюм", 15), "орехами": ("Орех грецкий", 15),
+    "сахаром": ("Сахар", 10), "мёдом": ("Мёд", 15), "вареньем": ("Варенье", 20), "сгущёнкой": ("Молоко сгущённое", 20),
+    "лимоном": ("Лимон", 10), "шоколадом": ("Шоколад молочный", 15),
+}
+# Простая основа, которой нет среди блюд: порция, г
+SIDES: dict[str, tuple[str, float]] = {
+    "гречка": ("Гречка варёная", 200), "рис": ("Рис белый варёный", 200), "макароны": ("Макароны варёные", 200),
+    "спагетти": ("Макароны варёные", 200), "паста": ("Макароны варёные", 200), "лапша": ("Лапша яичная варёная", 200),
+    "картошка": ("Картофель варёный", 200), "картофель": ("Картофель варёный", 200), "булгур": ("Булгур варёный", 200),
+    "перловка": ("Перловка варёная", 200), "кускус": ("Кускус варёный", 200), "творог": ("Творог 5 %", 150),
+    "хлеб": ("Хлеб белый", 30), "чай": ("Чай", 250), "кофе": ("Кофе", 200),
+}
+_SPLIT = {"с", "со", "и"}
+
+
+@lru_cache(maxsize=1)
+def _tables() -> tuple[dict[frozenset[str], tuple[str, float]], dict[frozenset[str], tuple[str, str, float]]]:
+    addons: dict[frozenset[str], tuple[str, float]] = {}
+    for word, row in ADDONS.items():
+        addons.setdefault(frozenset(stems(word)), row)
+    sides = {frozenset(stems(w)): (w[:1].upper() + w[1:], *row) for w, row in SIDES.items()}
+    return addons, sides
+
+
+def _close(query: frozenset[str], keys) -> frozenset[str] | None:
+    """Ключ с теми же словами, где в длинном слове могла быть одна неверная буква. Несколько — не угадываем."""
+    if query in keys:
+        return query
+    found = [k for k in keys if len(k) == len(query) and len(k & query) >= len(k) - 1
+             and all(any(_one_typo(q, w) for w in k - query) for q in query - k)]
+    return found[0] if len(found) == 1 else None
+
+
+def recipe(name: str) -> Dish | None:
+    """Состав без модели: частое блюдо (и с опечаткой) или блюдо с добавками — «яичница с курицей»."""
+    key = _key(name)
+    if key is None:
+        return None
+    hit = _close(key, _dishes())
+    if hit is not None:
+        return _dishes()[hit]
+    chunks: list[list[str]] = [[]]
+    for word in norm(name).split():
+        if word in _SPLIT:
+            chunks.append([])
+        else:
+            chunks[-1].append(word)
+    if len(chunks) < 2 or not all(chunks):
+        return None
+    addons, sides = _tables()
+    base_key = frozenset(stem(w) for w in chunks[0])
+    parts: list[tuple[str, tuple[float, float, float, float], float]] = []
+    if (hit := _close(base_key, _dishes())) is not None:
+        base = _dishes()[hit]
+        title = base.name
+        parts.append((title, (base.kcal, base.p, base.f, base.c), base.serving_g or 0))
+    elif (hit := _close(base_key, sides)) is not None:
+        title, ref, grams = sides[hit]
+        parts.append((title, reference()[norm(ref)][1:], grams))
+    else:
+        return None
+    for chunk in chunks[1:]:
+        part = frozenset(stem(w) for w in chunk)
+        if (hit := _close(part, addons)) is not None:
+            ref, grams = addons[hit]
+            # «сосисками» и «сосиской» дают одну основу — вес берём по самому слову
+            ref, grams = ADDONS.get(" ".join(chunk), (ref, grams))
+            parts.append((ref, reference()[norm(ref)][1:], grams))
+        elif (hit := _close(part, _dishes())) is not None:  # «пюре с котлетой»
+            dish = _dishes()[hit]
+            parts.append((dish.name, (dish.kcal, dish.p, dish.f, dish.c), dish.piece_g or 0.6 * (dish.serving_g or 0)))
+        else:
+            return None
+    total = sum(g for _, _, g in parts)
+    kcal, p, f, c = (round(sum(v[i] * g for _, v, g in parts) / total, 1) for i in range(4))
+    tail = name.split(maxsplit=len(chunks[0]))[len(chunks[0]):]
+    return Dish(name=" ".join([title, *tail]), kcal=kcal, p=p, f=f, c=c, serving_g=round(total),
+                low_g=round(0.7 * total), high_g=round(1.4 * total), source="ref")
+
+
+def guess(name: str) -> Dish:
+    """Прикидка, когда состава нет, а модель недоступна: середина среди блюд с тем же главным словом,
+    иначе — обычная домашняя еда. Точный подсчёт заменит её, как только модель ответит."""
+    words = stems(name)
+    same = [d for k, d in _dishes().items() if words and words[0] in k]
+    if not same:
+        return Dish(kcal=170, p=8, f=8, c=17, serving_g=250, low_g=150, high_g=400, source="guess")
+    mid = lambda field: round(median(getattr(d, field) or 0 for d in same), 1)  # noqa: E731
+    return Dish(kcal=mid("kcal"), p=mid("p"), f=mid("f"), c=mid("c"), serving_g=round(mid("serving_g")),
+                low_g=round(mid("low_g")), high_g=round(mid("high_g")), source="guess")

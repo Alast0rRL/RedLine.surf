@@ -26,6 +26,7 @@ class FakeOpenCode:
         self.sessions, self.messages, self.replied, self.deleted, self.aborted = [], [], [], [], []
         self.pending: list[dict] = []
         self.auth = []
+        self.state: dict = {}
 
     async def create_session(self, request):
         self.auth.append(request.headers.get("Authorization"))
@@ -57,6 +58,9 @@ class FakeOpenCode:
         return web.json_response({"info": {"id": "msg_1"},
                                   "parts": [{"type": "step-start"}, {"type": "text", "text": reply}]})
 
+    async def session_status(self, request):
+        return web.json_response(self.state)
+
     async def list_permissions(self, request):
         return web.json_response(self.pending)
 
@@ -85,6 +89,7 @@ async def opencode(aiohttp_server):
         app.router.add_post("/session/{sid}/message", fake.message)
         app.router.add_post("/session/{sid}/abort", fake.abort)
         app.router.add_delete("/session/{sid}", fake.delete)
+        app.router.add_get("/session/status", fake.session_status)
         app.router.add_get("/permission", fake.list_permissions)
         app.router.add_post("/permission/{pid}/reply", fake.reply_permission)
         srv = await aiohttp_server(app)
@@ -199,3 +204,21 @@ def test_config_warnings():
     vision_only = Config(_env_file=None, opencode_url="http://127.0.0.1:4096", opencode_password="p",
                          llm_base_url="https://x/v1", llm_vision_model="v")
     assert vision_only.warnings() == []
+
+
+async def test_free_limit_fails_fast_and_is_remembered(opencode, monkeypatch):
+    """Лимит исчерпан: OpenCode молча повторяет запрос часами, а мы сразу сдаёмся и какое-то время не спрашиваем."""
+    monkeypatch.setattr("redhead.llm.opencode.LIMIT_POLL_SEC", 0.05)
+    fake, client = await opencode(["поздно"], delay=3)
+    fake.state = {"ses_0": {"type": "retry", "attempt": 1, "message": "Free usage exceeded, subscribe to Go",
+                            "action": {"reason": "free_tier_limit"}, "next": 99999999999999}}
+    start = asyncio.get_running_loop().time()
+    with pytest.raises(LLMUnavailable, match="лимит"):
+        await client._ask_once("s", [{"type": "text", "text": "x"}])
+    assert asyncio.get_running_loop().time() - start < 2 and fake.deleted == ["ses_0"]
+    with pytest.raises(LLMUnavailable, match="лимит"):
+        await client._ask_once("s", [{"type": "text", "text": "x"}])
+    assert len(fake.sessions) == 1  # второй раз к службе не ходили
+    client._limited_until, fake.state, fake.delay = 0, {}, 0
+    assert await client._ask_once("s", [{"type": "text", "text": "x"}]) == "поздно"
+    await client.close()

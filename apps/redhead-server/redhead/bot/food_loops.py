@@ -45,7 +45,7 @@ async def food_tick(food: FoodService, recalc: bool, outbox: "Outbox | None" = N
     done = await food.recalc_pending()
     if not done or outbox is None:
         return
-    lines = ["🤖 Досчитала (модель снова доступна):"] + [f"• {T.entry_line(e)}" for e in done]
+    lines = ["🤖 Уточнила калории:"] + [f"• {T.entry_line(e)}" for e in done]
     await outbox.redline("food", "\n".join(lines))
 
 

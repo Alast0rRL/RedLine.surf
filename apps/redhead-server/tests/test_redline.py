@@ -852,3 +852,33 @@ async def test_api_water_undo_by_request_id(redline_client):
     r = await post("water", {"ml": 300, "request_id": "w-2", "queued": True})
     assert r.status == 200 and (await r.json())["water"]["ml"] == 0
     assert (await redline_client.food.summary(DAY)).water_ml == 0
+
+
+async def test_api_message_repeat_after_lost_answer(redline_client, monkeypatch):
+    """Redline Home не дождался ответа и владелец нажал ещё раз (31.12.2026): запись одна."""
+    import aiohttp
+    real, calls = redline_client.redline.dialog.reply, []
+
+    async def slow(text):
+        calls.append(text)
+        await asyncio.sleep(0.4)
+        return await real(text)
+
+    monkeypatch.setattr(redline_client.redline.dialog, "reply", slow)
+    url, body = "/api/v1/redline/message", {"text": "вода 300"}
+
+    async def lost():
+        with pytest.raises(asyncio.TimeoutError):
+            await redline_client.post(url, json=body, headers=MATRIX_H, timeout=aiohttp.ClientTimeout(total=0.1))
+        await asyncio.sleep(0.05)
+
+    await lost()  # повтор, пока первая ещё пишется
+    assert (await redline_client.post(url, json=body, headers=MATRIX_H)).status == 200
+    assert len(calls) == 1 and (await redline_client.food.summary(DAY)).water_ml == 300
+    # ответ дошёл — та же фраза снова считается новой записью
+    assert (await redline_client.post(url, json=body, headers=MATRIX_H)).status == 200
+    assert (await redline_client.food.summary(DAY)).water_ml == 600
+    await lost()  # повтор, когда первая уже записалась
+    await asyncio.sleep(0.5)
+    assert (await redline_client.post(url, json=body, headers=MATRIX_H)).status == 200
+    assert len(calls) == 3 and (await redline_client.food.summary(DAY)).water_ml == 900

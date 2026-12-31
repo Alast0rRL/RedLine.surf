@@ -81,7 +81,7 @@ class TelegramFlows:
         row = [_button(f"⚖️ {i}. {e.pos.product[:18]}", f"e:g:{e.id}"), _button(f"🗑 {i}", f"e:rm:{e.id}")]
         if e.pos.source in ("web", "ref", "llm") and status in ("confirmed", "auto_confirmed"):
             row.append(_button(f"💾 {i}", f"e:mem:{e.id}"))
-        if e.pos.source in ("web", "ref", "llm", "pending"):
+        if e.pos.source in ("web", "ref", "llm", "guess", "pending"):
             row.append(_button(f"🏷 {i}", f"e:lbl:{e.id}"))
         return row
 
