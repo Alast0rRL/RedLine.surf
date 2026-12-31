@@ -175,6 +175,12 @@ def merge_sleep(sessions: list[Sample]) -> list[Sample]:
     return merged
 
 
+def prefer_cloud(samples: list[Sample]) -> list[Sample]:
+    """Одно и то же приходит с телефона (Health Connect) и из облака Xiaomi (mi-sleep, id «mi-…»).
+    Облако полнее, поэтому если за день есть оно — записи телефона не берём, иначе посчитали бы дважды."""
+    return [s for s in samples if s.rec_id.startswith("mi-")] or samples
+
+
 def day_metrics(samples: dict[str, list[Sample]], tz: ZoneInfo, hr_max: float,
                 sleep_from: int | None = None) -> dict[str, float]:
     """Показатели одного дня из накопленных записей (samples: kind → записи, отобранные на этот день;

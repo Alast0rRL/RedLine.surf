@@ -158,6 +158,9 @@ class HexService:
                 by_kind: dict[str, list[health.Sample]] = {}
                 for r in await cur.fetchall():
                     by_kind.setdefault(r["kind"], []).append(health.Sample(*tuple(r)))
+                for kind in ("steps", "sleep", "ex"):  # пульс не двоится: его id — минута
+                    if kind in by_kind:
+                        by_kind[kind] = health.prefer_cloud(by_kind[kind])
                 if day < oldest:
                     by_kind = {"sleep": by_kind.get("sleep", [])}
                 metrics = health.day_metrics(by_kind, tz, self.hr_max, sleep_from=lo)

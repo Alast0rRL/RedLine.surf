@@ -1,4 +1,4 @@
-"""Сон из облака Xiaomi (Mi Fitness) → RedHead (POST /health, тот же формат, что у HC Webhook).
+"""Сон, шаги, пульс и тренировки из облака Xiaomi (Mi Fitness) → RedHead (POST /health, тот же формат, что у HC Webhook).
 
 login — вход по ссылке/QR (один раз), sync [дней] — загрузить сейчас, run — раз в час.
 Ключ Xiaomi лежит только в томе этого контейнера (/state) и подходит ко всему аккаунту: не копировать, не печатать.
@@ -11,7 +11,7 @@ import time
 from datetime import date, datetime, timedelta, timezone
 
 import requests
-from mifit import AuthError, MiFit
+from mifit import AuthError, MiFit, MiFitError
 from mifit.auth.account_region import with_account_region
 from mifit.auth.qr import exchange_sts, new_device_id, poll_qr_login, request_qr_login
 from mifit.auth.session import save_session
@@ -63,24 +63,67 @@ def iso(ts: int) -> str:
     return datetime.fromtimestamp(ts, timezone.utc).isoformat()
 
 
-def payload(records: list) -> dict:
-    """SleepRecord → JSON HC Webhook. Начало сна сервер берёт из stages."""
-    return {"sleep": [
+# Виды тренировок, которых нет в mifit; незнакомый вид RedHead считает только по пульсу
+SPORTS = {2: "walking", 3: "running", 7: "biking_stationary", 303: "strength_training"}
+
+
+def sleep(records: list) -> list:
+    """Начало сна сервер берёт из stages."""
+    return [
         {"metadata": {"id": f"mi-{s.start_epoch_s}"}, "session_end_time": iso(s.end_epoch_s),
          "duration_seconds": s.asleep_min * 60, "stages": [{"start_time": iso(s.start_epoch_s)}]}
-        for r in records for s in r.sessions if s.asleep_min > 0]}
+        for r in records for s in r.sessions if s.asleep_min > 0]
+
+
+def steps(records: list) -> list:
+    """Итог дня одной записью: id — начало дня, поэтому повтор заменяет прежнее число."""
+    return [{"metadata": {"id": f"mi-{r.epoch_s}"}, "start_time": iso(r.epoch_s), "end_time": iso(r.epoch_s + 86399),
+             "count": r.steps} for r in records]
+
+
+def heart_rate(records: list) -> list:
+    return [{"time": iso(p.epoch_s), "bpm": p.bpm} for p in records]
+
+
+def exercise(records: list) -> list:
+    return [{"metadata": {"id": f"mi-{w.start_epoch_s}"}, "start_time": iso(w.start_epoch_s),
+             "end_time": iso(w.start_epoch_s + w.duration_s),
+             "type": w.sport or SPORTS.get(w.source_sport_code) or f"mi_{w.source_sport_code}"}
+            for w in records if w.duration_s]
+
+
+# тип в JSON HC Webhook → (метод mifit, перевод записей)
+KINDS = {"sleep": ("sleep", sleep), "steps": ("steps", steps), "heart_rate": ("heart_rate", heart_rate),
+         "exercise": ("workouts", exercise)}
+CHUNK_DAYS = 5  # пульс — около 1400 точек в день: большую догрузку режем
 
 
 def sync(days: int = DAYS) -> None:
-    today = date.today()
-    result = MiFit().sleep((today - timedelta(days=days)).isoformat(), (today + timedelta(days=1)).isoformat())
-    body = payload(result.records)
-    if not body["sleep"]:
-        log(f"сна в облаке за {days} дн. нет")
-        return
-    res = requests.post(URL, json=body, timeout=30, headers={"Authorization": f"Bearer {os.environ['DELIVERY_TOKEN']}"})
-    res.raise_for_status()
-    log(f"сон: {len(body['sleep'])} записей, дни {', '.join(sorted(res.json()['days'])) or '—'}")
+    """Сбой одного вида данных не мешает остальным; о нём сообщаем в конце."""
+    today, client, failed = date.today(), MiFit(), []
+    for kind, (method, convert) in KINDS.items():
+        count, updated = 0, set()
+        try:
+            for back in range(days, -1, -CHUNK_DAYS):
+                start = today - timedelta(days=back)
+                end = min(start + timedelta(days=CHUNK_DAYS - 1), today)
+                items = convert(getattr(client, method)(start.isoformat(), end.isoformat()).records)
+                if not items:
+                    continue
+                res = requests.post(URL, json={kind: items}, timeout=60,
+                                    headers={"Authorization": f"Bearer {os.environ['DELIVERY_TOKEN']}"})
+                res.raise_for_status()
+                count += len(items)
+                updated |= set(res.json()["days"])
+        except AuthError:
+            raise
+        except (MiFitError, requests.RequestException) as exc:
+            failed.append(kind)
+            log(f"{kind}: не загрузилось: {type(exc).__name__}: {exc}")
+        else:
+            log(f"{kind}: {count} записей, дней обновлено {len(updated)}, последний {max(updated, default='—')}")
+    if failed:
+        raise RuntimeError(f"не загрузилось: {', '.join(failed)}")
 
 
 def run() -> None:

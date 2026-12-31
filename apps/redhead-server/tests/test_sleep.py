@@ -56,6 +56,25 @@ async def test_sleep_minutes_without_gaps(db, food_env):
     assert (night["start"], night["end"], night["minutes"]) == (30, 510, 360)
 
 
+async def test_cloud_wins_over_phone(db, food_env):
+    """Шаги, сон и тренировка пришли и с телефона, и из облака — считаем только облачные."""
+    _, settings, clock = food_env
+    hexes = HexService(db, settings, clock=clock)
+    tz = ZoneInfo(await settings.tz())
+
+    def at(t):
+        return datetime.combine(DAY, time.fromisoformat(t), tz).isoformat()
+
+    def both(rec, phone=None):
+        return [{**rec, "metadata": {"id": "mi-1"}}, {**rec, **(phone or {}), "metadata": {"id": "phone"}}]
+
+    await hexes.ingest_health({
+        "steps": both({"start_time": at("00:00"), "end_time": at("09:00"), "count": 2463}, {"count": 529}),
+        "sleep": both({"session_end_time": at("08:00"), "duration_seconds": 2 * 3600}),  # 2 ч — не ночь, даже с дублем
+        "exercise": both({"start_time": at("08:10"), "end_time": at("08:40"), "type": "WALKING"})})
+    assert (await hexes.days(DAY, DAY))[DAY] == {"steps": 2463, "cardio_moderate_min": 30, "cardio_vigorous_min": 0}
+
+
 async def test_old_sleep_is_kept(db, food_env):
     """Сон старше 60 дней принимается и не вычищается; шаги за такой день не пересчитываются."""
     _, settings, clock = food_env
