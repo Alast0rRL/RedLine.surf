@@ -31,8 +31,11 @@ class FakeFood:
 class FakeHex:
     """HexService.days: показатели из словаря {дата: {ключ: значение}}."""
 
-    def __init__(self, data=None):
-        self.data = data or {}
+    def __init__(self, data=None, nights=None):
+        self.data, self.nights = data or {}, nights or {}
+
+    async def sleep_days(self, start, end):
+        return {d: dict(n) for d, n in self.nights.items() if start <= d <= end}
 
     async def days(self, start, end):
         return {d: m for d, m in self.data.items() if start <= d <= end and m}
@@ -93,6 +96,24 @@ async def test_sleep_followup():
     assert await sleep_followup(FakeHex(), TODAY) is None
     line = await sleep_followup(FakeHex({TODAY: {"sleep_start": 0, "sleep_end": 420}}), TODAY)
     assert line == "😴 Сон: 7 ч (00:00–07:00) ✅ в норме"
+
+
+async def test_sleep_quality_line():
+    """Оценка и глубокий сон рядом с обычным; длительность — без пробуждений."""
+    def night(deep, score=80):
+        return {"minutes": 430, "quality": {"deep": deep, "light": 200, "rem": 90, "awake": 10, "score": score}}
+
+    metrics = {TODAY: {"sleep_start": 40, "sleep_end": 480}}
+    past = {TODAY - timedelta(days=i): night(65) for i in range(1, 6)}
+    text = await sleep_followup(FakeHex(metrics, {**past, TODAY: night(80, 82)}), TODAY)
+    assert text == ("😴 Сон: 7 ч 10 мин (00:40–08:00) ✅ в норме\n"
+                    "✨ Качество: 82 из 100 · глубокий сон 1 ч 20 мин, обычно 1 ч 05 мин")
+    # сравнивать не с чем, оценки нет
+    text = await sleep_followup(FakeHex(metrics, {TODAY: night(80, None)}), TODAY)
+    assert text.endswith("✨ Качество: глубокий сон 1 ч 20 мин")
+    # ночь без фаз — только длительность
+    text = await sleep_followup(FakeHex(metrics, {TODAY: {"minutes": 440, "quality": None}}), TODAY)
+    assert "\n" not in text
 
 
 # ------------------------------------------------------------------ расписание

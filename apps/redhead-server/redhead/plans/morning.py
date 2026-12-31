@@ -2,7 +2,8 @@
 
 Что в сводке (решение владельца 21.11.2026, SPEC 0.24 — «убери кардио и силовые, оставь калории
 и воду», БЖУ «вообще убери пока что»):
-* сон — последняя ночь (сессия, закончившаяся сегодня): длительность, время, норма 7–9 ч;
+* сон — последняя ночь (сессия, закончившаяся сегодня): длительность без пробуждений, время, норма 7–9 ч;
+  строкой ниже — оценка часов и глубокий сон рядом с обычным для владельца (31.12.2026), если часы их дали;
 * вчера — ккал против нормы и вода;
 * за неделю (7 дней по вчера) — ккал против нормы × дни с записями и среднее мл воды в день
   (тоже по дням с записями, SPEC 0.29).
@@ -48,13 +49,14 @@ def _hhmm(minutes: float) -> str:
     return f"{m // 60:02d}:{m % 60:02d}"
 
 
-def sleep_text(metrics: dict[str, float]) -> str | None:
+def sleep_text(metrics: dict[str, float], asleep: int | None = None) -> str | None:
     """«😴 Сон: 7 ч 20 мин (00:40–08:00) ✅ в норме». Нет сна за ночь — None.
-    Время сна хранится минутами от полуночи; через полночь — по модулю суток (как в score.py)."""
+    Время сна хранится минутами от полуночи; через полночь — по модулю суток (как в score.py).
+    asleep — чистый сон в минутах без перерывов, если часы его знают."""
     if "sleep_start" not in metrics or "sleep_end" not in metrics:
         return None
     start, end = metrics["sleep_start"], metrics["sleep_end"]
-    minutes = int(end - start) % 1440
+    minutes = asleep or int(end - start) % 1440
     if minutes < SLEEP_MIN_H * 60:
         verdict = f"⚠️ меньше нормы {SLEEP_MIN_H}–{SLEEP_MAX_H} ч"
     elif minutes > SLEEP_MAX_H * 60:
@@ -62,6 +64,31 @@ def sleep_text(metrics: dict[str, float]) -> str | None:
     else:
         verdict = "✅ в норме"
     return f"😴 Сон: {_duration(minutes)} ({_hhmm(start)}–{_hhmm(end)}) {verdict}"
+
+
+def quality_text(quality: dict[str, Any] | None, usual: dict[str, int] | None) -> str | None:
+    """«✨ Качество: 82 из 100 · глубокий сон 1 ч 20 мин, обычно 1 ч 05 мин». Часы ничего не дали — None."""
+    if not quality:
+        return None
+    parts = []
+    if quality.get("score"):
+        parts.append(f"{quality['score']} из 100")
+    if quality.get("deep"):
+        habit = f", обычно {_duration(usual['deep'])}" if usual and usual.get("deep") else ""
+        parts.append(f"глубокий сон {_duration(quality['deep'])}{habit}")
+    return "✨ Качество: " + " · ".join(parts) if parts else None
+
+
+async def _sleep(hexes: Any, today: date) -> str | None:
+    """Строка сна за ночь на today и строка качества под ней."""
+    from redhead.redline.dashboard import USUAL_DAYS, usual_sleep  # здесь, а не сверху: круговой импорт
+
+    metrics = (await hexes.days(today, today)).get(today, {})
+    nights = await hexes.sleep_days(today - timedelta(days=USUAL_DAYS), today)
+    night = nights.pop(today, None) or {}
+    line = sleep_text(metrics, night.get("minutes"))
+    quality = quality_text(night.get("quality"), usual_sleep(list(nights.values())))
+    return f"{line}\n{quality}" if line and quality else line
 
 
 def _kcal_verdict(eaten: int, goal: int) -> str:
@@ -119,12 +146,10 @@ async def build_morning(food: Any, hexes: Any, today: date) -> Morning:
     """Сводка на утро дня today: сон (ночь на today), вчера и 7 дней по вчера.
     food — FoodService, hexes — HexService (типы не импортируем, чтобы не тянуть зависимости по кругу)."""
     yesterday = today - timedelta(days=1)
-    days = await hexes.days(today, today)
     week = [await food.summary(yesterday - timedelta(days=i)) for i in range(WEEK_DAYS - 1, -1, -1)]
-    return Morning(sleep_text(days.get(today, {})), yesterday_lines(week[-1]), week_lines(week))
+    return Morning(await _sleep(hexes, today), yesterday_lines(week[-1]), week_lines(week))
 
 
 async def sleep_followup(hexes: Any, today: date) -> str | None:
     """Строка о сне, если утром его не было, а теперь часы прислали. Нет — None."""
-    days = await hexes.days(today, today)
-    return sleep_text(days.get(today, {}))
+    return await _sleep(hexes, today)
