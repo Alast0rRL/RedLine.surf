@@ -56,7 +56,6 @@ const WIDE: ReadonlySet<Slot> = new Set(['top', 'w1', 'w2']);
 const MODULES = {
   food: 'Еда',
   water: 'Вода',
-  water250: '+250 мл',
   sleep: 'Сон',
   tasks: 'Задачи',
 } as const;
@@ -65,7 +64,6 @@ type ModuleId = keyof typeof MODULES;
 const DEFAULT_LAYOUT: Record<ModuleId, Slot | null> = {
   food: 'tl',
   water: 'tr',
-  water250: 'mr',
   sleep: 'bl',
   tasks: 'w1',
 };
@@ -135,10 +133,8 @@ function untilText(iso: string | null, now: number): string | null {
   if (Number.isNaN(t)) return null;
   const min = Math.round((t - now) / 60_000);
   if (min <= 0) return 'сейчас';
-  if (min < 60) return `через ${min} мин`;
-  const h = Math.floor(min / 60);
-  const m = min % 60;
-  return m ? `через ${h} ч ${m} мин` : `через ${h} ч`;
+  if (min < 60) return `через ${min}\u00a0мин`;
+  return `через ${clock(min)}`; // «через 1:20» — длиннее рядом с кнопкой не помещается
 }
 
 const liters = (ml: number): string => `${(ml / 1000).toFixed(ml % 1000 === 0 ? 0 : 1).replace('.', ',')} л`;
@@ -595,8 +591,21 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
             <Ring value={data.water.ml} goal={data.water.goal_ml}>{liters(data.water.ml)}</Ring>
             <span className="rh3-thought__text">
               <span className="rh3-thought__label">Вода</span>
-              <span className="rh3-thought__sub">{until ? `пить ${until}` : `цель ${liters(data.water.goal_ml)}`}</span>
+              <span className="rh3-thought__sub">{until ? (until === 'сейчас' ? 'пить сейчас' : until) : `цель ${liters(data.water.goal_ml)}`}</span>
             </span>
+            <button
+              type="button"
+              className="rh3-addwater"
+              disabled={waterBusy}
+              onClick={(e) => {
+                e.stopPropagation();
+                void onWater250();
+              }}
+              onKeyDown={(e) => e.stopPropagation()}
+              aria-label="Добавить 250 мл воды"
+            >
+              +
+            </button>
           </div>
         );
       }
@@ -620,22 +629,6 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
           </div>
         );
       }
-      case 'water250':
-        return (
-          <button
-            type="button"
-            className="rh3-water250"
-            disabled={waterBusy}
-            onClick={(e) => {
-              e.stopPropagation();
-              void onWater250();
-            }}
-            aria-label="Добавить 250 мл воды"
-          >
-            <span className="rh3-water250__plus">+250</span>
-            <span className="rh3-water250__unit">мл воды</span>
-          </button>
-        );
       case 'tasks':
         return (
           <div className="rh3-thought rh3-thought--tasks">
@@ -673,7 +666,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
   const GRID_ORDER: Slot[] = ['tl', 'tr', 'ml', 'mr', 'bl', 'br', 'w1', 'w2', 'top'];
   const isWide = (sl: Slot) => WIDE.has(sl) || bySlot(sl) === 'sleep';
   const visibleHalves = GRID_ORDER.filter((sl) => !isWide(sl) && bySlot(sl));
-  // сон широкий: ставим его после половинок, чтобы «+250» осталась рядом с водой
+  // сон широкий — после половинок, чтобы не разрывать пары
   const shownSlots = [...visibleHalves, ...GRID_ORDER.filter(isWide)];
   // нечётное число половинок — последняя растягивается на всю строку, без дыры справа
   const soloSlot = visibleHalves.length % 2 === 1 ? visibleHalves[visibleHalves.length - 1] : null;
