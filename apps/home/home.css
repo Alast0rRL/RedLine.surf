@@ -2081,3 +2081,13 @@ rl-red-lines {
   .home-side2 > .home-card--status { flex: 1 1 0; min-height: 0; }
   .home-side2 > .home-card--apps { flex: none; height: 50px; min-height: 0 !important; padding: 6px 10px !important; justify-content: center; }
 }
+/* Полоска проектов: высота по содержимому, никогда не сжимается и не режет плитки
+   (раньше min-height: 52px у плиток не влезал в карточку высотой 50px) */
+@media (min-width: 1100px) {
+  .home-side2 > .home-card--apps { height: auto !important; min-height: max-content !important; flex: none !important; overflow: visible !important; padding: 8px 10px !important; container-type: normal; }
+  .home-side2 > .home-card--apps .home-apps { display: flex !important; align-items: stretch; margin: 0; }
+  .home-side2 > .home-card--apps .home-app { height: auto !important; min-height: 40px !important; padding: 6px 8px !important; box-sizing: border-box; }
+}
+/* очень низкое окно (масштаб Windows 150%, окно не на весь экран): лишнее прокручивается, а не обрезается */
+@media (min-width: 1100px) { .home-panel[data-panel="main"] { overflow-x: hidden; overflow-y: auto !important; } }
+@media (min-width: 1100px) { .home-side2 > .home-card--status { min-height: 170px; } }
