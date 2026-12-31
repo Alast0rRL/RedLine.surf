@@ -2139,3 +2139,45 @@ rl-red-lines {
 .home-card--media.is-acts-measure .home-act { transition: none !important; }
 .home-card--media.is-acts-tight > .home-card__actions { gap: 6px; }
 .home-card--media.is-acts-tight .home-act { padding-inline: 10px; gap: 6px; letter-spacing: .04em; }
+
+/* ============ Мониторинг по макету iPad ============
+   Слева Fornex, RU relay и VPN, в середине диски хоума, справа сайты и события; всё на один экран.
+   Плашка-сводка сверху не нужна: состояние видно по значкам карточек. Кнопка выключения из неё остаётся в разметке:
+   её нажимает «Выключить» на карточке «Хоум» в «Умном доме». */
+.home-mon--summary { display: none !important; }
+@media (min-width: 1100px) {
+  .home-panel[data-panel="monitor"] {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 4fr) minmax(0, 3fr) !important;
+    grid-template-rows: max-content max-content minmax(0, 1fr) !important;
+    grid-template-areas: "fornex disks sites" "relay disks sites" "vpn disks events";
+    gap: var(--home-gap, 20px) !important;
+  }
+  #monServer-fornex { grid-area: fornex !important; }
+  #monServer-relay { grid-area: relay !important; }
+  .home-mon--vpn { grid-area: vpn !important; }
+  .home-mon--disks { grid-area: disks !important; }
+  .home-mon--sites { grid-area: sites !important; }
+  .home-mon--events { grid-area: events !important; }
+  .home-panel[data-panel="monitor"] > .home-mon { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  .home-panel[data-panel="monitor"] .home-mon-sites,
+  .home-panel[data-panel="monitor"] .home-mon-events,
+  .home-panel[data-panel="monitor"] .home-disks { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .home-panel[data-panel="monitor"] .home-disks { grid-template-columns: minmax(0, 1fr); align-content: start; }
+}
+@media (min-width: 1100px) {
+  /* Диски без «квадрата в квадрате»: цветная полоса слева и цифры без подложек */
+  .home-panel[data-panel="monitor"] .home-disks { gap: 0; }
+  .home-panel[data-panel="monitor"] .home-disk { border: 0; border-radius: 0; border-left: 3px solid #22c55e; padding: 4px 0 12px 12px; margin-bottom: 12px; }
+  .home-panel[data-panel="monitor"] .home-disk:not(:last-child) { box-shadow: 0 1px 0 var(--rl-color-border); }
+  .home-panel[data-panel="monitor"] .home-disk.is-watch { border-left-color: var(--rl-yellow-500, #eab308); }
+  .home-panel[data-panel="monitor"] .home-disk.is-bad { border-left-color: #ef4444; }
+  .home-panel[data-panel="monitor"] .home-disk__stat { background: none; padding: 0; }
+  .home-panel[data-panel="monitor"] .home-disk__big { margin-bottom: 8px; }
+  .home-panel[data-panel="monitor"] .home-disk__facts { gap: 2px 14px; }
+  .home-panel[data-panel="monitor"] .home-mon--vpn .home-mon-list { flex: none; }
+}
+@media (min-width: 1100px) {
+  .home-panel[data-panel="monitor"] .home-disk__reason { margin: 4px 0 6px; font-size: 13px; }
+  .home-panel[data-panel="monitor"] .home-disk__facts { font-size: 12.5px; }
+  .home-panel[data-panel="monitor"] .home-mon--vpn .home-mon-list { flex: 1 1 auto; overflow-y: auto; }
+}
