@@ -34,6 +34,7 @@ import { HistoryModal, dayMonth } from './HistoryModal';
 import { QUEUED_TEXT, cancelWater, sendOrQueue } from '../outbox';
 import { OutboxBlock } from '../OutboxBlock';
 import { OPEN_SIDE_MENU } from '../../lib/sideMenu';
+import { useSwipeMenu } from '../../hooks/useSwipeMenu';
 import './rh3.css';
 
 /*
@@ -258,12 +259,17 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
   const standalone = useRedHeadStandalone();
   const embedded = useRedHeadEmbedded();
   useRedHeadPush(client);
+  const paneRef = useRef<HTMLElement>(null);
+  const openMenu = useCallback(() => {
+    if (embedded) postToParent({ type: 'rl:open-side-menu' });
+    else window.dispatchEvent(new Event(OPEN_SIDE_MENU));
+  }, [embedded]);
+  useSwipeMenu(paneRef, !standalone || embedded ? openMenu : null);
   const [data, setData] = useState<RedHeadDashboard | null>(readCache);
   const [authError, setAuthError] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [mode, setModeState] = useState<RedHeadMode | null>(() => readCache()?.mode ?? null);
   const [place, setPlace] = useState<Placement>(readLayoutCache);
-  const [editing, setEditing] = useState(false);
   const [tasksOpen, setTasksOpen] = useState(readTasksOpen);
   const toggleTasks = () => {
     try {
@@ -273,7 +279,6 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
     }
     setTasksOpen(!tasksOpen);
   };
-  const [picked, setPicked] = useState<ModuleId | null>(null);
   const [undo, setUndo] = useState<{ id: number | string; text: string } | null>(null);
   const [waterBusy, setWaterBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -504,71 +509,6 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
     }
   };
 
-  // ---------- режим правки раскладки ----------
-  // Нажал модуль — он выбран; нажал другое место — модуль переезжает туда (занятое место — обмен).
-  const onSlotTap = (slot: Slot) => {
-    if (!editing) return;
-    const here = (Object.keys(place) as ModuleId[]).find((m) => place[m] === slot) ?? null;
-    if (!picked) {
-      if (here) setPicked(here);
-      return;
-    }
-    if (picked === here) {
-      setPicked(null);
-      return;
-    }
-    if (picked === 'tasks' && !WIDE.has(slot)) {
-      toast('Задачи помещаются только в широкие места: над RedHead или под ней');
-      return;
-    }
-    if (here === 'tasks' && !WIDE.has(place[picked] ?? 'top')) {
-      toast('Задачи помещаются только в широкие места: над RedHead или под ней');
-      return;
-    }
-    setPlace((p) => {
-      const next = { ...p };
-      if (here) next[here] = p[picked];
-      next[picked] = slot;
-      return next;
-    });
-    setPicked(null);
-  };
-
-  const hide = (m: ModuleId) => {
-    setPlace((p) => ({ ...p, [m]: null }));
-    setPicked(null);
-  };
-
-  const show = (m: ModuleId) => {
-    const used = new Set(Object.values(place));
-    const free = SLOTS.filter((s) => !used.has(s) && (m !== 'tasks' || WIDE.has(s)));
-    if (!free.length) {
-      toast('Нет свободного места — сначала уберите другой модуль');
-      return;
-    }
-    setPlace((p) => ({ ...p, [m]: free[0] }));
-  };
-
-  const startEdit = () => {
-    setEditing(true);
-  };
-
-  const finishEdit = async () => {
-    setEditing(false);
-    setPicked(null);
-    try {
-      await putLayout(client, toServer(place));
-      writeLayoutCache(toServer(place));
-    } catch (e) {
-      toast(`Раскладка не сохранилась: ${apiError(e instanceof Error ? e.message : '')}`, { variant: 'error' });
-    }
-  };
-
-  const resetLayout = () => {
-    setPlace({ ...DEFAULT_LAYOUT });
-    setPicked(null);
-  };
-
   // ---------- модули ----------
   const renderModule = (m: ModuleId): ReactNode => {
     if (!data) return <div className="rh3-thought rh3-thought--loading">{loadError ? '—' : '…'}</div>;
@@ -577,10 +517,10 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
         return (
           <div
             className="rh3-thought rh3-thought--food"
-            role={editing ? undefined : 'button'}
-            tabIndex={editing ? undefined : 0}
-            onClick={() => !editing && setHistory('food')}
-            onKeyDown={(e) => !editing && e.key === 'Enter' && setHistory('food')}
+            role="button"
+            tabIndex={0}
+            onClick={() => setHistory('food')}
+            onKeyDown={(e) => e.key === 'Enter' && setHistory('food')}
           >
             <Ring value={data.food.kcal} goal={data.food.kcal_goal}>{data.food.kcal}</Ring>
             <span className="rh3-thought__text">
@@ -594,10 +534,10 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
         return (
           <div
             className="rh3-thought rh3-thought--water"
-            role={editing ? undefined : 'button'}
-            tabIndex={editing ? undefined : 0}
-            onClick={() => !editing && setHistory('water')}
-            onKeyDown={(e) => !editing && e.key === 'Enter' && setHistory('water')}
+            role="button"
+            tabIndex={0}
+            onClick={() => setHistory('water')}
+            onKeyDown={(e) => e.key === 'Enter' && setHistory('water')}
           >
             <Ring value={data.water.ml} goal={data.water.goal_ml}>{liters(data.water.ml)}</Ring>
             <span className="rh3-thought__text">
@@ -618,10 +558,10 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
         return (
           <div
             className="rh3-thought rh3-thought--sleep"
-            role={editing ? undefined : 'button'}
-            tabIndex={editing ? undefined : 0}
-            onClick={() => !editing && setHistory('sleep')}
-            onKeyDown={(e) => !editing && e.key === 'Enter' && setHistory('sleep')}
+            role="button"
+            tabIndex={0}
+            onClick={() => setHistory('sleep')}
+            onKeyDown={(e) => e.key === 'Enter' && setHistory('sleep')}
           >
             <Ring value={night?.minutes ?? 0} goal={420}>{night ? clock(night.minutes) : '—'}</Ring>
             <span className="rh3-thought__text">
@@ -637,7 +577,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
           <button
             type="button"
             className="rh3-water250"
-            disabled={editing || waterBusy}
+            disabled={waterBusy}
             onClick={(e) => {
               e.stopPropagation();
               void onWater250();
@@ -680,37 +620,22 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
   };
 
   const bySlot = (slot: Slot): ModuleId | null => (Object.keys(place) as ModuleId[]).find((m) => place[m] === slot) ?? null;
-  const hidden = (Object.keys(MODULES) as ModuleId[]).filter((m) => place[m] === null);
 
   /** Порядок мест в сетке сверху вниз: пары по две колонки, потом широкие. */
   const GRID_ORDER: Slot[] = ['tl', 'tr', 'ml', 'mr', 'bl', 'br', 'w1', 'w2', 'top'];
-  const visibleHalves = GRID_ORDER.filter((sl) => !WIDE.has(sl) && (editing || bySlot(sl)));
+  const visibleHalves = GRID_ORDER.filter((sl) => !WIDE.has(sl) && bySlot(sl));
   // нечётное число половинок — последняя растягивается на всю строку, без дыры справа
   const soloSlot = visibleHalves.length % 2 === 1 ? visibleHalves[visibleHalves.length - 1] : null;
 
   const slotEl = (slot: Slot) => {
     const m = bySlot(slot);
-    if (!m && !editing) return null;
+    if (!m) return null;
     return (
       <div
         key={slot}
-        className={`rh3-slot rh3-slot--${slot}${WIDE.has(slot) || slot === soloSlot ? ' is-wide' : ''}${m ? '' : ' is-empty'}${editing ? ' is-editing' : ''}${picked && picked === m ? ' is-picked' : ''}`}
-        onClick={() => onSlotTap(slot)}
+        className={`rh3-slot rh3-slot--${slot}${WIDE.has(slot) || slot === soloSlot ? ' is-wide' : ''}`}
       >
-        {m ? renderModule(m) : <span className="rh3-slot__hint">{picked ? 'сюда' : ''}</span>}
-        {editing && m && (
-          <button
-            type="button"
-            className="rh3-slot__hide"
-            aria-label={`Убрать «${MODULES[m]}»`}
-            onClick={(e) => {
-              e.stopPropagation();
-              hide(m);
-            }}
-          >
-            <Icon name="close" />
-          </button>
-        )}
+        {renderModule(m)}
       </div>
     );
   };
@@ -729,10 +654,10 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
   const muteState = data?.mute?.state ?? 'on';
 
   return (
-    <section className="pane pane--room rh3" aria-label="RedHead">
+    <section ref={paneRef} className="pane pane--room rh3" aria-label="RedHead">
       <header className="topbar topbar--room rh3-top">
         {(!standalone || embedded) && (
-          <Button variant="ghost" icon aria-label="Меню" onClick={() => (embedded ? postToParent({ type: 'rl:open-side-menu' }) : window.dispatchEvent(new Event(OPEN_SIDE_MENU)))}>
+          <Button variant="ghost" icon aria-label="Меню" onClick={openMenu}>
             <Icon name="menu" />
           </Button>
         )}
@@ -764,15 +689,6 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
             </label>
           </>
         )}
-        <Button
-          variant="ghost"
-          icon
-          aria-label={editing ? 'Готово' : 'Настроить экран'}
-          aria-pressed={editing}
-          onClick={() => (editing ? void finishEdit() : startEdit())}
-        >
-          <Icon name={editing ? 'check' : 'settings'} />
-        </Button>
       </header>
 
       {!authError && <TripCards client={client} />}
@@ -798,24 +714,6 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
             )}
           </div>
 
-          {editing && (
-            <div className="rh3-edit">
-              <span>Нажмите модуль, потом место. Крестик — убрать.</span>
-              {hidden.length > 0 && (
-                <div className="rh3-edit__tray">
-                  {hidden.map((m) => (
-                    <button key={m} type="button" className="rh3-chip" onClick={() => show(m)}>
-                      + {MODULES[m]}
-                    </button>
-                  ))}
-                </div>
-              )}
-              <button type="button" className="rh3-chip rh3-chip--ghost" onClick={resetLayout}>
-                Как было по умолчанию
-              </button>
-            </div>
-          )}
-
           {/* блоки ровной сеткой в две колонки над RedHead */}
           <div className="rh3-grid">{GRID_ORDER.map((sl) => slotEl(sl))}</div>
         </div>
@@ -829,7 +727,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
         void load();
       }} />}
 
-      {!mealAutoOff && !history && !authError && !editing && data?.meal_due && mealHidden !== `${data.meal_due.day}:${data.meal_due.key}` && (
+      {!mealAutoOff && !history && !authError && data?.meal_due && mealHidden !== `${data.meal_due.day}:${data.meal_due.key}` && (
         <MealPromptModal
           key={`${data.meal_due.day}:${data.meal_due.key}`}
           client={client}
@@ -845,7 +743,6 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
 
       {!history &&
         !authError &&
-        !editing &&
         !data?.meal_due &&
         data?.vahta_due &&
         !(vahtaOff?.id === data.vahta_due.check_id && Date.now() - vahtaOff.at < VAHTA_QUIET_MS) && (
@@ -862,7 +759,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
           />
         )}
 
-      {!authError && !editing && <LoginConfirmModal client={client} />}
+      {!authError && <LoginConfirmModal client={client} />}
 
       {!authError && (
         <footer className="rh3-dock">
