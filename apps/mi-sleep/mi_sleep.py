@@ -9,7 +9,6 @@ import os
 import sys
 import time
 from datetime import date, datetime, timedelta, timezone
-from pathlib import Path
 
 import requests
 from mifit import AuthError, MiFit
@@ -27,6 +26,14 @@ def log(text: str) -> None:
     print(f"{datetime.now():%Y-%m-%d %H:%M:%S} {text}", flush=True)
 
 
+def browser_url(login_url: str) -> str:
+    """Без входа в браузере Xiaomi отвечает на свою ссылку голым JSON; та же страница без _json — обычная форма."""
+    target = requests.get(login_url, timeout=30, allow_redirects=False).headers.get("Location", "")
+    if not target.startswith("https://account.xiaomi.com/"):
+        return login_url
+    return target.replace("&_json=true", "")
+
+
 def login(minutes: int = 30) -> None:
     """Ссылка живёт недолго, поэтому новая выдаётся, пока вход не подтвердят."""
     until = time.monotonic() + minutes * 60
@@ -34,10 +41,9 @@ def login(minutes: int = 30) -> None:
         http = requests.Session()
         device = new_device_id()
         challenge = request_qr_login(http, device_id=device)
-        Path("/state/login-url").write_text(challenge.login_url, encoding="utf-8")
-        log(f"LOGIN {challenge.login_url}")
+        log(f"LOGIN {browser_url(challenge.login_url)}")
         started = time.monotonic()
-        while time.monotonic() - started < 280:
+        while time.monotonic() - started < 900:
             try:
                 result = poll_qr_login(challenge, http, device_id=device)
             except requests.Timeout:
