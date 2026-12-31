@@ -73,7 +73,7 @@ def payload(records: list) -> dict:
 
 def sync(days: int = DAYS) -> None:
     today = date.today()
-    result = MiFit().sleep(today - timedelta(days=days), today + timedelta(days=1))
+    result = MiFit().sleep((today - timedelta(days=days)).isoformat(), (today + timedelta(days=1)).isoformat())
     body = payload(result.records)
     if not body["sleep"]:
         log(f"сна в облаке за {days} дн. нет")
