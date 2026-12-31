@@ -1,7 +1,8 @@
 """Мониторинг сна на экране RedHead: история kind=sleep, блок sleep в /dashboard, пропущенные дни."""
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from redhead.api.server import create_app
 from redhead.hex.service import HexService
@@ -36,6 +37,23 @@ async def test_sleep_missing_days(db, food_env):
     await hexes.save_metrics(DAY, {"sleep_start": "01:00", "sleep_end": "08:00"}, "manual")
     block = await sleep_block(hexes, DAY)
     assert block["days_missing"] == 0 and block["today"]["minutes"] == 420
+
+
+async def test_sleep_minutes_without_gaps(db, food_env):
+    """Ночь из двух кусков: длительность — сам сон, без перерыва; дубль с телефона не удваивает."""
+    _, settings, clock = food_env
+    hexes = HexService(db, settings, clock=clock)
+    tz = ZoneInfo(await settings.tz())
+
+    def piece(rec_id, start, end):
+        lo, hi = (datetime.combine(DAY, time.fromisoformat(t), tz) for t in (start, end))
+        return {"metadata": {"id": rec_id}, "session_end_time": hi.isoformat(),
+                "duration_seconds": (hi - lo).total_seconds(), "stages": [{"start_time": lo.isoformat()}]}
+
+    await hexes.ingest_health({"sleep": [piece("mi-1", "00:30:20", "04:30:20"), piece("mi-2", "06:30:40", "08:30:40"),
+                                         piece("phone", "00:30:20", "04:30:20")]})
+    night = (await hexes.sleep_days(DAY, DAY))[DAY]
+    assert (night["start"], night["end"], night["minutes"]) == (30, 510, 360)
 
 
 async def test_api_sleep_without_service(redline_client):

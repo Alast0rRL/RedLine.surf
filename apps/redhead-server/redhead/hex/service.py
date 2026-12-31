@@ -242,7 +242,25 @@ class HexService:
                 (lo, src_lo), (hi, src_hi) = pair["sleep_start"], pair["sleep_end"]
                 out[date.fromisoformat(day)] = {"start": lo, "end": hi, "minutes": (hi - lo) % 1440,
                                                 "source": "manual" if "manual" in (src_lo, src_hi) else src_hi}
+        tz = ZoneInfo(await self.settings.tz())
+        for day, night in out.items():
+            if night["source"] == "watch":
+                night["minutes"] = await self._asleep_minutes(day, night, tz) or night["minutes"]
         return out
+
+    async def _asleep_minutes(self, day: date, night: dict[str, Any], tz: ZoneInfo) -> int:
+        """Чистый сон ночи по записям часов: ночь бывает из кусков, перерывы между ними — не сон.
+        Один и тот же кусок мог прийти и с телефона, и из облака — пересекающиеся берём один раз."""
+        end = int(datetime.combine(day, datetime.min.time(), tz).timestamp()) + night["end"] * 60
+        cur = await self.db.execute(
+            "SELECT start_ts, end_ts, value FROM hc_samples WHERE kind = 'sleep' AND start_ts >= ? AND end_ts < ? "
+            "ORDER BY start_ts, end_ts DESC", (end - night["minutes"] * 60, end + 60))  # время в показателях — без секунд
+        total, last_end = 0.0, 0
+        for r in await cur.fetchall():
+            if r["start_ts"] >= last_end:
+                total += r["value"]
+                last_end = r["end_ts"]
+        return round(total / 60)
 
     async def last_sleep_day(self) -> date | None:
         """Последний день, за который есть и отбой, и подъём; None — сна не было ни разу."""
