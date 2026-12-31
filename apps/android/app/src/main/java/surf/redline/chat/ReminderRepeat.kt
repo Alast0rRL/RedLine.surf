@@ -34,17 +34,21 @@ import java.util.concurrent.Executors
 /**
  * Напоминания RedHead о воде и еде: одно уведомление и вибрация без остановки, пока владелец не ответит
  * (31.12.2026). Вибрирует служба ReminderService: канал уведомлений и FLAG_INSISTENT на HyperOS этого не умеют.
- * Прекращают вибрацию: запись воды или еды где угодно (служба спрашивает сервер), «Стоп», смахивание
- * уведомления, открытие RedHead из него. Каждые 2 минуты будильник поднимает службу, если её убила прошивка.
+ * Прекращают вибрацию: запись воды или еды где угодно (служба спрашивает сервер), «Стоп», открытие RedHead
+ * из уведомления. Смахнули — перерыв 15 минут, потом напоминание вернётся, если за это время не ответили. Каждые 2 минуты будильник поднимает службу, если её убила прошивка.
  */
 object ReminderRepeat {
     private const val TAG = "ReminderRepeat"
     private const val PREFS = "redhead_nag"
     private const val WATCHDOG_MS = 2 * 60 * 1000L
+    private const val SNOOZE_MS = 15 * 60 * 1000L
+    private const val KEY_SNOOZE = "snooze_until"
     const val CH_ID = "redhead_nag_v1"
     const val NOTIF_ID = 3
     const val ACTION_WATCHDOG = "surf.redline.chat.NAG_WATCHDOG"
     const val ACTION_STOP = "surf.redline.chat.NAG_STOP"
+    const val ACTION_SNOOZE = "surf.redline.chat.NAG_SNOOZE"
+    const val ACTION_WAKE = "surf.redline.chat.NAG_WAKE"
     const val EXTRA_ALERT = "alert"
     private val SECTIONS = listOf("water", "meal")
 
@@ -74,12 +78,59 @@ object ReminderRepeat {
 
     /** Пришло напоминание: показать и вибрировать, пока не ответят. */
     fun start(ctx: Context, section: String, body: String) {
-        prefs(ctx).edit().putString("body_$section", body).putBoolean("buzz", true).apply()
+        // смахнули это же напоминание — повтор с сервера перерыв не прерывает
+        if (snoozed(ctx) && section in sections(ctx)) {
+            prefs(ctx).edit().putString("body_$section", body).apply()
+            return
+        }
+        alarm(ctx).cancel(broadcast(ctx, ACTION_WAKE))
+        prefs(ctx).edit().remove(KEY_SNOOZE).putString("body_$section", body).putBoolean("buzz", true).apply()
         launch(ctx, alert = true)
     }
 
+    private fun alarm(ctx: Context) = ctx.getSystemService(AlarmManager::class.java)
+
+    /** Идёт ли перерыв. Больше 15 минут он длиться не может: часы могли перевести. */
+    private fun snoozed(ctx: Context): Boolean =
+        prefs(ctx).getLong(KEY_SNOOZE, 0) - System.currentTimeMillis() in 1..SNOOZE_MS
+
+    /** Уведомление смахнули: убрать и вернуть через 15 минут. */
+    fun snooze(ctx: Context) {
+        if (sections(ctx).isEmpty()) return
+        prefs(ctx).edit().putBoolean("buzz", false).putLong(KEY_SNOOZE, System.currentTimeMillis() + SNOOZE_MS).apply()
+        finish(ctx)
+        schedule(ctx, ACTION_WAKE, SNOOZE_MS)
+    }
+
+    /** Перерыв кончился. Вызывать не из главного потока: сначала спрашиваем сервер, не ответили ли уже. */
+    fun wake(ctx: Context) {
+        prefs(ctx).edit().remove(KEY_SNOOZE).apply()
+        val waiting = fetchWaiting(ctx)
+        val left = sections(ctx).filter { waiting?.optBoolean(it, true) ?: true }
+        val e = prefs(ctx).edit()
+        (sections(ctx) - left.toSet()).forEach { e.remove("body_$it") }
+        e.putBoolean("buzz", left.isNotEmpty()).apply()
+        if (left.isNotEmpty()) launch(ctx, alert = true)
+    }
+
+    /** {"water": ждёт ответа, "meal": …}; null — нет связи или входа. */
+    fun fetchWaiting(ctx: Context): JSONObject? {
+        val token = Session.get(ctx)?.accessToken ?: return null
+        return runCatching {
+            val c = URL("${BuildConfig.APP_URL}mari/nag").openConnection() as HttpURLConnection
+            try {
+                c.connectTimeout = 4000
+                c.readTimeout = 4000
+                c.setRequestProperty("Authorization", "Bearer $token")
+                if (c.responseCode == 200) JSONObject(c.inputStream.bufferedReader().readText()) else null
+            } finally {
+                c.disconnect()
+            }
+        }.getOrNull()
+    }
+
     private fun launch(ctx: Context, alert: Boolean) {
-        schedule(ctx)
+        schedule(ctx, ACTION_WATCHDOG, WATCHDOG_MS)
         try {
             ContextCompat.startForegroundService(ctx, Intent(ctx, ReminderService::class.java).putExtra(EXTRA_ALERT, alert))
         } catch (e: Exception) {
@@ -109,6 +160,7 @@ object ReminderRepeat {
 
     fun stopAll(ctx: Context) {
         prefs(ctx).edit().clear().apply()
+        alarm(ctx).cancel(broadcast(ctx, ACTION_WAKE))
         finish(ctx)
     }
 
@@ -119,14 +171,14 @@ object ReminderRepeat {
     }
 
     private fun finish(ctx: Context) {
-        ctx.getSystemService(AlarmManager::class.java).cancel(broadcast(ctx, ACTION_WATCHDOG))
+        alarm(ctx).cancel(broadcast(ctx, ACTION_WATCHDOG))
         // уведомление служба оставит или уберёт сама в onDestroy
         if (ReminderService.running) ctx.stopService(Intent(ctx, ReminderService::class.java)) else settle(ctx)
     }
 
-    /** Привести уведомление в соответствие: висит, пока есть неотвеченное. */
+    /** Привести уведомление в соответствие: висит, пока есть неотвеченное и не идёт перерыв. */
     fun settle(ctx: Context) {
-        if (sections(ctx).isEmpty()) NotificationManagerCompat.from(ctx).cancel(NOTIF_ID) else post(ctx, alert = false)
+        if (sections(ctx).isEmpty() || snoozed(ctx)) NotificationManagerCompat.from(ctx).cancel(NOTIF_ID) else post(ctx, alert = false)
     }
 
     private fun post(ctx: Context, alert: Boolean) {
@@ -153,7 +205,7 @@ object ReminderRepeat {
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(open)
-            .setDeleteIntent(broadcast(ctx, ACTION_STOP))
+            .setDeleteIntent(broadcast(ctx, ACTION_SNOOZE))
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -173,10 +225,10 @@ object ReminderRepeat {
         return b.build()
     }
 
-    private fun schedule(ctx: Context) {
-        val am = ctx.getSystemService(AlarmManager::class.java)
-        val at = SystemClock.elapsedRealtime() + WATCHDOG_MS
-        val pending = broadcast(ctx, ACTION_WATCHDOG)
+    private fun schedule(ctx: Context, action: String, delay: Long) {
+        val am = alarm(ctx)
+        val at = SystemClock.elapsedRealtime() + delay
+        val pending = broadcast(ctx, action)
         if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
             am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pending)
         } else {
@@ -194,7 +246,18 @@ class ReminderRepeatReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             ReminderRepeat.ACTION_STOP -> ReminderRepeat.silence(context)
+            ReminderRepeat.ACTION_SNOOZE -> ReminderRepeat.snooze(context)
             ReminderRepeat.ACTION_WATCHDOG -> ReminderRepeat.onWatchdog(context)
+            ReminderRepeat.ACTION_WAKE -> {
+                val result = goAsync()
+                Thread {
+                    try {
+                        ReminderRepeat.wake(context.applicationContext)
+                    } finally {
+                        result.finish()
+                    }
+                }.start()
+            }
         }
     }
 }
@@ -295,18 +358,11 @@ class ReminderService : Service() {
 
     /** Ответил ли владелец в другом месте. Нет связи — вибрируем дальше. */
     private fun ask() {
-        val token = Session.get(this)?.accessToken ?: return main.post { ReminderRepeat.stopAll(this) }.let { }
-        val waiting = runCatching {
-            val c = URL("${BuildConfig.APP_URL}mari/nag").openConnection() as HttpURLConnection
-            try {
-                c.connectTimeout = 5000
-                c.readTimeout = 5000
-                c.setRequestProperty("Authorization", "Bearer $token")
-                if (c.responseCode == 200) JSONObject(c.inputStream.bufferedReader().readText()) else null
-            } finally {
-                c.disconnect()
-            }
-        }.getOrNull() ?: return
+        if (Session.get(this) == null) {
+            main.post { ReminderRepeat.stopAll(this) }
+            return
+        }
+        val waiting = ReminderRepeat.fetchWaiting(this) ?: return
         main.post {
             if (!running) return@post
             lastAnswer = SystemClock.elapsedRealtime()
