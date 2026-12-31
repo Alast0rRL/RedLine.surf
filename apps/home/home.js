@@ -2501,3 +2501,36 @@ initPower();
   later();
 })();
 
+// ===== Кнопки под видео — всегда один ряд =====
+// Если не влезают: убираем вторые слова, потом подписи у вторичных кнопок, в крайнем случае и у «Позвонить».
+(function initCamActsFit() {
+  const card = document.querySelector('.home-card--media');
+  const acts = card && card.querySelector(':scope > .home-card__actions');
+  if (!card || !acts) return;
+  const LEVELS = ['is-acts-short', 'is-acts-tight', 'is-acts-icons', 'is-acts-tiny'];
+  let busy = false;
+  // правый отступ ряда занят кнопками звука и полного экрана, поэтому меряем по последней кнопке
+  const fits = () => {
+    const vis = [...acts.children].filter((e) => !e.hidden && e.offsetWidth);
+    if (!vis.length) return true;
+    const limit = acts.getBoundingClientRect().right - parseFloat(getComputedStyle(acts).paddingRight);
+    return vis[vis.length - 1].getBoundingClientRect().right <= limit + 1;
+  };
+  const fit = () => {
+    if (busy || !acts.clientWidth) return;
+    busy = true;
+    card.classList.add('is-acts-measure'); // без анимаций, иначе меряется промежуточный размер кнопок
+    LEVELS.forEach((c) => card.classList.remove(c));
+    for (const c of LEVELS) { if (fits()) break; card.classList.add(c); }
+    void acts.offsetWidth;
+    card.classList.remove('is-acts-measure');
+    busy = false;
+  };
+  let tm = 0;
+  const later = () => { clearTimeout(tm); tm = setTimeout(fit, 30); };
+  if (window.ResizeObserver) new ResizeObserver(() => { fit(); later(); }).observe(card); // сразу и ещё раз чуть позже
+  new MutationObserver(later).observe(acts, { subtree: true, attributes: true, attributeFilter: ['hidden', 'class'] });
+  window.addEventListener('resize', later);
+  document.addEventListener('click', (e) => { if (e.target.closest('.home-tab')) setTimeout(later, 60); });
+  later();
+})();

@@ -2112,7 +2112,19 @@ rl-red-lines {
   .home-panel[data-panel="main"] > .home-side2 > * { order: 5; }
 }
 /* кнопки под видео на узкой камере переносятся, а не обрезаются */
-.home-card--media .home-card__actions { flex-wrap: wrap; row-gap: 8px; }
+/* Кнопки под видео всегда в один ряд: на узкой камере JS сначала убирает вторые слова («домой», «сервера»),
+   потом оставляет у вторичных кнопок только иконки (подпись — во всплывающей подсказке) */
+.home-card--media > .home-card__actions { flex-wrap: nowrap !important; gap: 8px; }
+.home-card--media > .home-card__actions > .home-act { flex: none; white-space: nowrap; }
+.home-card--media.is-acts-short .home-act__more { display: none; }
+.home-card--media.is-acts-icons .home-act:not(.rl-btn--primary) > span { display: none; }
+.home-card--media.is-acts-icons .home-act:not(.rl-btn--primary) { padding-inline: 11px; }
+.home-card--media.is-acts-tiny .home-act > span { display: none; }
+.home-card--media.is-acts-tiny .home-act { padding-inline: 11px; }
+/* Список камер уже говорит, какая камера: заголовок «Камера · 3 подъезд» не повторяем (для чтения с экрана остаётся) */
+.home-card--media > .home-card__head:has(.home-camera__select) .home-card__title {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
 
 @media (min-width: 1100px) {
   .home-main2 > .home-card--media { min-height: 200px !important; }
@@ -2124,3 +2136,6 @@ rl-red-lines {
   .home-main2 > .home-card--span { flex: 0 0 auto; }
   .home-main2 > .home-card--span.is-grow { flex: 1 0 auto; }
 }
+.home-card--media.is-acts-measure .home-act { transition: none !important; }
+.home-card--media.is-acts-tight > .home-card__actions { gap: 6px; }
+.home-card--media.is-acts-tight .home-act { padding-inline: 10px; gap: 6px; letter-spacing: .04em; }
