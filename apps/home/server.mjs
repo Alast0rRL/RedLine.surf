@@ -314,7 +314,83 @@ async function serveWeather(res) {
   res.end(weatherCache.body);
 }
 
-function serveFile(res, root, rel) {
+// ---------- Быстрая загрузка Главной на телефоне ----------
+// Все файлы страницы отдаются по адресу с отпечатком сборки /b/<BUILD>/…: он меняется при каждой выкладке,
+// поэтому браузер может держать их у себя год и не спрашивать сервер. Сама страница — no-cache: после выкладки
+// сразу приходит новая, а с ней и новый отпечаток. Семь файлов стилей склеены в один /b/<BUILD>/all.css.
+const BUILD = (() => {
+  const h = crypto.createHash('sha1');
+  const walk = (dir) => {
+    for (const name of fs.readdirSync(dir).sort()) {
+      if (name === 'node_modules' || name.startsWith('.') || name.startsWith('src.old')) continue;
+      const f = path.join(dir, name); const st = fs.statSync(f);
+      if (st.isDirectory()) walk(f); else if (MIME[path.extname(name).toLowerCase()]) { h.update(f.slice(dir.length)); h.update(fs.readFileSync(f)); }
+    }
+  };
+  try { walk(STATIC_DIR); walk(UI_DIR); } catch (e) { console.error('build hash:', e && e.message); h.update(String(Date.now())); }
+  return h.digest('hex').slice(0, 10);
+})();
+const BP = '/b/' + BUILD;
+// Склейка стилей: @import раскрываем по месту, относительные url() делаем абсолютными под /b/<BUILD>/
+function cssBundle(files) {
+  const seen = new Set();
+  const one = (file, urlDir) => {
+    let css = fs.readFileSync(file, 'utf8');
+    css = css.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (m, q, u) => /^(data:|https?:|\/|#)/.test(u) ? m : 'url(' + q + BP + path.posix.join(urlDir, u) + q + ')');
+    return css.replace(/@import\s+url\(\s*['"]?([^'")]+)['"]?\s*\)\s*;/g, (m, u) => {
+      // после замены выше u уже абсолютный: /b/<BUILD>/ui/x.css
+      const rel = u.startsWith(BP + '/ui/') ? u.slice((BP + '/ui/').length) : null;
+      if (!rel) return m;
+      const f = path.join(UI_DIR, rel);
+      return '/* ' + rel + ' */\n' + one(f, '/ui/' + path.posix.dirname(rel)) + '\n';
+    });
+  };
+  return files.map(([f, d]) => { if (seen.has(f)) return ''; seen.add(f); return '/* ' + path.basename(f) + ' */\n' + one(f, d); }).join('\n');
+}
+let fastIndex = null; // { html, css }
+function buildFastIndex() {
+  let html = fs.readFileSync(path.join(STATIC_DIR, 'index.html'), 'utf8');
+  const links = [];
+  html = html.replace(/[ \t]*<link rel="stylesheet" href="([^"]+)">\r?\n?/g, (m, href) => {
+    const u = href.split('?')[0];
+    if (u.startsWith('/ui/')) links.push([path.join(UI_DIR, u.slice(4)), '/ui/' + path.posix.dirname(u.slice(4))]);
+    else if (u.startsWith('./')) links.push([path.join(STATIC_DIR, u.slice(2)), '/' + path.posix.dirname(u.slice(2))]);
+    else return m;
+    return links.length === 1 ? '  <link rel="stylesheet" href="' + BP + '/all.css">\n' : '';
+  });
+  const css = cssBundle(links.map(([f, d]) => [f, d.replace(/\/\.$/, '') || '/']));
+  html = html.replace(/(["'])\/ui\//g, '$1' + BP + '/ui/').replace(/(["'])\.\/home\.js/g, '$1' + BP + '/home.js').replace(/(["'])\/icons\//g, '$1' + BP + '/icons/');
+  // Все модули страницы — заранее и параллельно, а не цепочкой «скачал index.js — узнал про red-lines.js — скачал…»
+  const mods = new Set();
+  const fileOf = (u) => { const p = u.slice(BP.length).split('?')[0]; return p.startsWith('/ui/') ? path.join(UI_DIR, p.slice(4)) : path.join(STATIC_DIR, p.slice(1)); };
+  const visit = (u) => {
+    if (mods.has(u)) return; mods.add(u);
+    let src = ''; try { src = fs.readFileSync(fileOf(u), 'utf8'); } catch { return; }
+    for (const m of src.matchAll(/(?:from|import)\s*['"]([^'"]+\.js[^'"]*)['"]/g)) {
+      const d = m[1];
+      if (d.startsWith('./')) visit(u.split('?')[0].replace(/[^/]+$/, '') + d.slice(2));
+      else if (d.startsWith('/ui/')) visit(BP + d);
+    }
+  };
+  for (const m of html.matchAll(new RegExp('(?:src=|from |import )["\']?(' + BP.replace(/\//g, '\\/') + '/[^"\' >]+\\.js[^"\' >]*)', 'g'))) visit(m[1]);
+  const pre = [...mods].map((u) => '  <link rel="modulepreload" href="' + u + '">').join('\n')
+    + '\n  <link rel="preload" as="script" href="' + BP + '/hls.light.min.js?v=1.7.5" fetchpriority="low">\n';
+  html = html.replace('</title>\n', '</title>\n' + pre);
+  return { html, css };
+}
+function serveFast(res, kind) {
+  try { if (!fastIndex) fastIndex = buildFastIndex(); } catch (e) { console.error('fast index:', e && e.message); return false; }
+  const body = kind === 'css' ? fastIndex.css : fastIndex.html;
+  res.writeHead(200, {
+    'Content-Type': kind === 'css' ? 'text/css; charset=utf-8' : 'text/html; charset=utf-8',
+    'Content-Length': Buffer.byteLength(body),
+    'Cache-Control': kind === 'css' ? 'public, max-age=31536000, immutable' : 'no-cache',
+  });
+  res.end(body);
+  return true;
+}
+
+function serveFile(res, root, rel, immutable) {
   let target;
   try { target = path.resolve(root, '.' + path.sep + decodeURIComponent(rel)); } catch { target = null; }
   if (!target || (target !== root && !target.startsWith(root + path.sep))) {
@@ -325,7 +401,7 @@ function serveFile(res, root, rel) {
     const type = MIME[path.extname(target).toLowerCase()];
     if (!type) { res.writeHead(404); res.end('Not found'); return; }
     // no-cache: браузер (особенно на телефоне) каждый раз сверяется с сервером и не держит старый home.js
-    res.writeHead(200, { 'Content-Type': type, 'Content-Length': st.size, 'Cache-Control': 'no-cache', 'Last-Modified': st.mtime.toUTCString() });
+    res.writeHead(200, { 'Content-Type': type, 'Content-Length': st.size, 'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache', 'Last-Modified': st.mtime.toUTCString() });
     fs.createReadStream(target).on('error', () => res.destroy()).pipe(res);
   });
 }
@@ -1487,8 +1563,18 @@ const server = http.createServer((req, res) => {
     const body = JSON.stringify(buildMonitor());
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(body);
+  } else if (pathname.startsWith('/b/')) {
+    // /b/<отпечаток>/…: файлы текущей сборки — навсегда в кеш; со старым отпечатком — как обычно, со сверкой
+    const m = /^\/b\/([a-f0-9]{10})(\/.*)$/.exec(pathname);
+    if (!m) { res.writeHead(404); res.end('Not found'); return; }
+    const cur = m[1] === BUILD, rest = m[2];
+    if (rest === '/all.css' && cur && serveFast(res, 'css')) return;
+    if (rest.startsWith('/ui/')) serveFile(res, UI_DIR, rest.slice(4), cur);
+    else serveFile(res, STATIC_DIR, rest.slice(1), cur);
   } else if (pathname.startsWith('/ui/')) {
     serveFile(res, UI_DIR, pathname.slice(4));
+  } else if ((pathname === '/' || pathname === '/index.html') && req.method === 'GET' && serveFast(res, 'html')) {
+    return;
   } else {
     serveFile(res, STATIC_DIR, pathname === '/' ? 'index.html' : pathname.slice(1));
   }

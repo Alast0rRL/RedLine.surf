@@ -1951,7 +1951,7 @@ function initCamera() {
     let video = null, hls = null, liveId = null, videoOk = false, retryAt = 0, ctl = null;
     const loadHls = () => window.Hls ? Promise.resolve(window.Hls) : new Promise((ok, no) => {
       const sc = document.createElement('script');
-      sc.src = './hls.light.min.js?v=1.7.5';
+      sc.src = new URL('./hls.light.min.js?v=1.7.5', import.meta.url).href; // рядом с home.js: при /b/<сборка>/ — из кеша телефона
       sc.onload = () => ok(window.Hls);
       sc.onerror = no;
       document.head.append(sc);
@@ -2045,7 +2045,9 @@ function initCamera() {
         if (pcSame >= 2) { pcSame = 0; videoFailed('Кадр застыл, переподключаемся…'); retryAt = Date.now() + 1500; }
       }
     }, 3000);
+    let snapImg = null;
     function stopVideo() {
+      if (snapImg) { snapImg.remove(); snapImg = null; }
       if (pcImg) { pcImg.src = ''; pcImg.remove(); pcImg = null; }
       if (hls) { try { hls.destroy(); } catch {} hls = null; }
       if (video) { try { video.pause(); video.removeAttribute('src'); video.load(); } catch {} video.remove(); video = null; }
@@ -2111,6 +2113,23 @@ function initCamera() {
       box.classList.toggle('is-archive', isArchive);
       video = v;
       box.append(v);
+      if (!isArchive) {
+        // Пока видео подключается (на телефоне это 5–20 с), показываем последний кадр камеры — тот же доступ, что у видео.
+        // Только до первого кадра видео: при обрыве кадр убирается вместе с видео (stopVideo), старых снимков вместо видео нет.
+        const sn = new Image();
+        sn.className = 'home-camera__img home-camera__snap';
+        sn.alt = '';
+        sn.decoding = 'async';
+        sn.onload = () => {
+          if (video !== v || videoOk) return;
+          if (snapImg) snapImg.remove();
+          snapImg = sn;
+          box.insertBefore(sn, v);
+          if (placeholder) placeholder.hidden = true;
+          if (sn.naturalWidth && sn.naturalHeight && !v.videoWidth) box.style.setProperty('--cam-hw', String(sn.naturalHeight / sn.naturalWidth));
+        };
+        sn.src = '/api/camera/' + encodeURIComponent(id) + '/snapshot.jpg?t=' + Date.now();
+      }
       buildControls();
       ctl.setSnd();
       v.addEventListener('canplay', () => { if (video === v && !videoOk) nudge(v); });
@@ -2119,6 +2138,7 @@ function initCamera() {
         if (video !== v) return;
         videoOk = true;
         box.classList.add('is-video');
+        if (snapImg) { const sn = snapImg; snapImg = null; setTimeout(() => sn.remove(), 400); } // видео проявляется поверх за 0,3 с
         if (isArchive) setBadge(false, 'Архив'); else setBadge(true);
         if (placeholder) placeholder.hidden = true;
         showForm(false);

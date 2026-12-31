@@ -2220,3 +2220,17 @@ rl-red-lines {
   display: block !important; height: 16px; min-height: 16px; margin: 0; line-height: 16px; font-size: 12px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-line-clamp: unset;
 }
+
+/* Телефон: скрытые вкладки не выкидываются из раскладки, а «замораживаются» (content-visibility) —
+   браузер помнит их разметку, и переключение вкладки не пересчитывает всю страницу заново. Вид тот же:
+   все вкладки лежат в одной клетке сетки, видна только выбранная. */
+@media (max-width: 1099px) {
+  .home-panels { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
+  .home-panels > .home-panel[data-panel] { grid-area: 1 / 1; min-width: 0; }
+  .home-panels > .home-panel[data-panel="main"][hidden] { display: grid !important; }
+  .home-panels > .home-panel[data-panel="monitor"][hidden] { display: grid !important; }
+  .home-panels > .home-panel[data-panel="smart"][hidden] { display: flex !important; }
+  .home-panels > .home-panel[data-panel][hidden] {
+    content-visibility: hidden; contain-intrinsic-size: none; height: 0; overflow: hidden; visibility: hidden; pointer-events: none;
+  }
+}
