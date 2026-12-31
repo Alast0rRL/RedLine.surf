@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MatrixClient } from 'matrix-js-sdk';
 import { Button, Icon, Modal } from '../../components/ui';
-import { RedHeadAuthError, addWater, apiError, getHistory, sendMessage, sendPhoto, type RedHeadHistory, type RedHeadHistoryKind, type RedHeadItem, type RedHeadWater } from '../api';
+import { RedHeadAuthError, addWater, apiError, getHistory, sendMessage, sendPhoto, type RedHeadHistory, type RedHeadHistoryKind, type RedHeadItem, type RedHeadSleepPhase, type RedHeadSleepQuality, type RedHeadWater } from '../api';
 import { clearNativeMealReminder, clearNativeWaterReminder } from '../../lib/native';
 import { payloadKey, useFoodSubmit } from './useFoodSubmit';
 import { QUEUED_TEXT, sendOrQueue } from '../outbox';
@@ -43,6 +43,56 @@ const firstLine = (items: RedHeadItem[]) => {
   const out = items.find((it) => it.direction !== 'in');
   return out?.text.split('\n')[0]?.trim() || 'Записала';
 };
+
+const PHASES: { id: RedHeadSleepPhase; label: string }[] = [
+  { id: 'deep', label: 'Глубокий' },
+  { id: 'light', label: 'Лёгкий' },
+  { id: 'rem', label: 'Быстрый' },
+  { id: 'awake', label: 'Не спал' },
+];
+const short = (min: number) => (min < 60 ? `${min} мин` : duration(min));
+
+/** Качество ночи: оценка, фазы по ходу ночи (у каждой своя дорожка) рядом с обычными, пульс и кислород. */
+function SleepQuality({ q, usual }: { q: RedHeadSleepQuality; usual?: Record<RedHeadSleepPhase, number> | null }) {
+  const asleep = q.deep + q.light + q.rem;
+  const body = [
+    q.hr && `Пульс ${q.hr}${q.hr_min ? `, минимум ${q.hr_min}` : ''}`,
+    q.spo2 && `Кислород ${q.spo2} %${q.spo2_min ? `, минимум ${q.spo2_min} %` : ''}`,
+  ].filter(Boolean);
+  return (
+    <div className="rh3-sleep">
+      {q.score !== null && (
+        <p className="rh3-sleep__score">
+          Качество <strong>{q.score}</strong> из 100
+        </p>
+      )}
+      <ul className="rh3-sleep__phases">
+        {PHASES.map(({ id, label }) => (
+          <li key={id}>
+            <span className="rh3-sleep__name">{label}</span>
+            <span className="rh3-sleep__val">
+              {short(q[id])}
+              {id !== 'awake' && asleep > 0 ? ` · ${Math.round((q[id] / asleep) * 100)} %` : ''}
+            </span>
+            {q.stages.length > 0 && (
+              <span className="rh3-sleep__lane" aria-hidden="true">
+                {q.stages.map(([at, len, phase], i) =>
+                  phase === id ? <i key={i} style={{ left: `${(at / q.span) * 100}%`, width: `${(len / q.span) * 100}%` }} /> : null,
+                )}
+              </span>
+            )}
+            {usual && <span className="rh3-sleep__usual">обычно {short(usual[id])}</span>}
+          </li>
+        ))}
+      </ul>
+      {body.map((line) => (
+        <p key={String(line)} className="rh3-sleep__body">
+          {line}
+        </p>
+      ))}
+    </div>
+  );
+}
 
 export function HistoryModal({
   client,
@@ -349,6 +399,11 @@ export function HistoryModal({
                 </ul>
               ) : (
                 <p className="rh3-hist__empty">Сна за эту ночь нет</p>
+              )}
+              {data.night?.quality ? (
+                <SleepQuality q={data.night.quality} usual={data.usual} />
+              ) : (
+                data.night && <p className="rh3-hist__empty">Фаз сна за эту ночь часы не дали</p>
               )}
               {data.last_day && data.last_day <= shiftDay(data.today, -2) && (
                 <p className="rh3-hist__empty">Последний сон пришёл {dayMonth(data.last_day)}</p>

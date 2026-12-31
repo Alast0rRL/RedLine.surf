@@ -26,6 +26,7 @@ from redhead import monitor as monitor_mod
 from redhead.food.service import DaySummary, FoodService
 from redhead.gcal import HOME, VAHTA, GoogleCalendarClient, Where
 from redhead.gtasks import GoogleTasksClient, Task
+from redhead.hex.health import PHASES
 from redhead.hex.service import HexService
 from redhead.mute import mute_block
 from redhead.plans.morning import SLEEP_MAX_H, SLEEP_MIN_H
@@ -213,7 +214,15 @@ def sleep_night(rec: dict[str, Any] | None) -> dict[str, Any] | None:
     if rec is None:
         return None
     hhmm = {k: f"{rec[k] // 60:02d}:{rec[k] % 60:02d}" for k in ("start", "end")}
-    return {**hhmm, "minutes": rec["minutes"], "source": rec["source"]}
+    return {**hhmm, "minutes": rec["minutes"], "source": rec["source"], "quality": rec.get("quality")}
+
+
+def usual_sleep(nights: list[dict[str, Any]]) -> dict[str, int] | None:
+    """Обычные для владельца фазы — среднее по ночам, где они есть. Меньше пяти ночей — сравнивать не с чем."""
+    known = [n["quality"] for n in nights if n.get("quality")]
+    if len(known) < 5:
+        return None
+    return {phase: round(sum(q[phase] for q in known) / len(known)) for phase in PHASES}
 
 
 async def sleep_block(hexes: HexService, today: date) -> dict[str, Any]:
@@ -224,16 +233,21 @@ async def sleep_block(hexes: HexService, today: date) -> dict[str, Any]:
             "days_missing": max((today - last).days, 0) if last is not None else None}
 
 
+USUAL_DAYS = 30  # за сколько дней до ночи считать «обычно»
+
+
 async def sleep_history_block(hexes: HexService, day: date, today: date, days: int = 7) -> dict[str, Any]:
     """История сна: ночь дня `day` и длительности за `days` дней по него (0 — данных нет)."""
     start = day - timedelta(days=days - 1)
-    week = await hexes.sleep_days(start, day)
+    nights = await hexes.sleep_days(min(start, day - timedelta(days=USUAL_DAYS)), day)
+    week = {d: n for d, n in nights.items() if d >= start}
     last = await hexes.last_sleep_day()
     return {"kind": "sleep", "day": day.isoformat(), "today": today.isoformat(),
             "goal_min": SLEEP_MIN_H * 60, "goal_max": SLEEP_MAX_H * 60,
             "days": [{"day": d.isoformat(), "value": week[d]["minutes"] if d in week else 0}
                      for d in (start + timedelta(days=n) for n in range(days))],
             "night": sleep_night(week.get(day)),
+            "usual": usual_sleep([n for d, n in nights.items() if d < day]),
             "last_day": last.isoformat() if last is not None else None}
 
 

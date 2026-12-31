@@ -20,7 +20,8 @@ async def test_sleep_over_midnight_and_history(db, food_env):
     h = await sleep_history_block(hexes, DAY, DAY)
     assert (h["kind"], h["goal_min"], h["goal_max"]) == ("sleep", 420, 540)
     assert [d["value"] for d in h["days"]] == [0] * 6 + [450]
-    assert h["night"] == {"start": "23:30", "end": "07:00", "minutes": 450, "source": "watch"}
+    assert h["night"] == {"start": "23:30", "end": "07:00", "minutes": 450, "source": "watch", "quality": None}
+    assert h["usual"] is None
     assert h["last_day"] == DAY.isoformat()
     assert (await sleep_history_block(hexes, DAY - timedelta(days=1), DAY))["night"] is None
 
@@ -56,6 +57,32 @@ async def test_sleep_minutes_without_gaps(db, food_env):
     assert (night["start"], night["end"], night["minutes"]) == (30, 510, 360)
     await settings.set("tz", "Asia/Vladivostok")  # уехал: старая ночь не меняется
     assert (await hexes.sleep_days(DAY, DAY))[DAY]["minutes"] == 360
+
+
+async def test_sleep_quality(db, food_env):
+    """Фазы двух кусков складываются, дорожка идёт от отбоя, мусор отброшен, «обычно» — среднее прошлых ночей."""
+    _, settings, clock = food_env
+    hexes = HexService(db, settings, clock=clock)
+    tz = ZoneInfo(await settings.tz())
+
+    def piece(day, start, hours, **details):
+        lo = datetime.combine(day, time.fromisoformat(start), tz)
+        return {"metadata": {"id": f"mi-{lo.timestamp():.0f}"}, "session_end_time": (lo + timedelta(hours=hours)).isoformat(),
+                "duration_seconds": hours * 3600, "stages": [{"start_time": lo.isoformat()}], "details": details}
+
+    past = [piece(DAY - timedelta(days=n), "01:00", 6, deep=60 + n, light=200, rem=100, awake=0) for n in range(1, 6)]
+    await hexes.ingest_health({"sleep": [
+        piece(DAY, "00:00", 4, deep=50, light=130, rem=60, awake=5, hr=60, hr_min=50, spo2=96, spo2_min=90, score=84,
+              stages=[[0, 30, "light"], [30, 50, "deep"], [80, 5, "сбой"], "мусор"]),
+        piece(DAY, "05:00", 2, deep=10, light=90, rem=20, awake=0, hr=66, hr_min=54, spo2=400, score=84,
+              stages=[[0, 90, "light"]]), *past]})
+    h = await sleep_history_block(hexes, DAY, DAY)
+    assert h["night"]["minutes"] == 360
+    assert h["night"]["quality"] == {
+        "deep": 60, "light": 220, "rem": 80, "awake": 5, "hr": 62, "hr_min": 50, "spo2": 96, "spo2_min": 90, "score": 84,
+        "span": 420, "stages": [[0, 30, "light"], [30, 50, "deep"], [300, 90, "light"]]}
+    assert h["usual"] == {"deep": 63, "light": 200, "rem": 100, "awake": 0}
+    assert len(h["days"]) == 7
 
 
 async def test_cloud_wins_over_phone(db, food_env):

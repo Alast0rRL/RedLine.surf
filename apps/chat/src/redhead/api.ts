@@ -193,7 +193,25 @@ export type RedHeadMute = { state: 'on' | 'day' | 'forever'; label: string };
 export type RedHeadTask = { title: string; due: string | null; overdue: boolean; days_overdue: number };
 
 /** Одна ночь: времена «ЧЧ:ММ», длительность в минутах; kaizen — тоже данные часов. */
-export type RedHeadNight = { start: string; end: string; minutes: number; source: 'watch' | 'manual' | 'kaizen' };
+export type RedHeadNight = {
+  start: string;
+  end: string;
+  minutes: number;
+  source: 'watch' | 'manual' | 'kaizen';
+  /** null или нет поля — фаз за эту ночь часы не дали */
+  quality?: RedHeadSleepQuality | null;
+};
+export type RedHeadSleepPhase = 'deep' | 'light' | 'rem' | 'awake';
+/** Фазы в минутах; stages — [минута от отбоя, длина, фаза], span — от отбоя до подъёма; score — оценка Mi Fitness из 100. */
+export type RedHeadSleepQuality = Record<RedHeadSleepPhase, number> & {
+  hr: number | null;
+  hr_min: number | null;
+  spo2: number | null;
+  spo2_min: number | null;
+  score: number | null;
+  span: number;
+  stages: [number, number, RedHeadSleepPhase][];
+};
 /** today — сон, кончившийся сегодня; days_missing — дней с last_day (null — сна не было ни разу). */
 export type RedHeadSleep = { today: RedHeadNight | null; last_day: string | null; days_missing: number | null };
 
@@ -394,6 +412,8 @@ export type RedHeadHistory =
       goal_min: number;
       goal_max: number;
       night: RedHeadNight | null;
+      /** среднее по фазам за 30 дней до этой ночи; null — данных мало */
+      usual?: Record<RedHeadSleepPhase, number> | null;
       last_day: string | null;
     };
 

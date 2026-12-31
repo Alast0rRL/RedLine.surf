@@ -627,6 +627,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
             <span className="rh3-thought__text">
               <span className="rh3-thought__label">Сон</span>
               <span className="rh3-thought__sub">{sub}</span>
+              {night?.quality?.score ? <span className="rh3-thought__sub">качество {night.quality.score}</span> : null}
             </span>
           </div>
         );

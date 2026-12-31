@@ -333,6 +333,21 @@ body:has(.rh3-dock) > .rl-toaster { bottom: calc(172px + var(--chat-safe-bottom,
 .rh3-hist__items { list-style: none; margin: 4px 0 0; padding: 0 0 0 52px; font-size: 13px; color: var(--rl-color-text-subtle); }
 .rh3-hist__items li { display: flex; justify-content: space-between; gap: 10px; padding: 1px 0; }
 .rh3-hist__items li span:first-child { min-width: 0; overflow-wrap: anywhere; }
+/* качество сна: фаза, её минуты и дорожка — где по ходу ночи она была */
+.rh3-sleep { padding-top: var(--rl-space-2); border-top: 1px solid var(--rl-color-border); }
+.rh3-sleep p { margin: 0; }
+.rh3-sleep__score { text-align: center; }
+.rh3-sleep__score strong { color: var(--rl-color-accent); font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.rh3-sleep__phases { list-style: none; margin: var(--rl-space-2) 0; padding: 0; display: grid; gap: 10px; }
+.rh3-sleep__phases li { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: baseline; }
+.rh3-sleep__name { font-weight: var(--rl-weight-semibold); }
+.rh3-sleep__val { font-variant-numeric: tabular-nums; }
+.rh3-sleep__lane { grid-column: 1 / -1; position: relative; height: 10px; border-radius: 4px; background: var(--rl-color-border); overflow: hidden; }
+.rh3-sleep__lane i { position: absolute; top: 0; bottom: 0; background: var(--rl-color-accent); }
+.rh3-sleep__phases li:last-child i { background: var(--rl-color-text-subtle); }
+.rh3-sleep__usual, .rh3-sleep__body { font-size: 13px; color: var(--rl-color-text-muted); }
+.rh3-sleep__usual { grid-column: 1 / -1; }
+.rh3-sleep__body { text-align: center; }
 .rh3-hist__note { text-align: center; color: var(--rl-color-text-muted); font-size: 14px; margin: var(--rl-space-3) 0 0; }
 .rh3-hist__empty { text-align: center; color: var(--rl-color-text-muted); font-size: 14px; margin: var(--rl-space-3) 0; }
 

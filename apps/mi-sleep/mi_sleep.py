@@ -67,29 +67,42 @@ def iso(ts: int) -> str:
 SPORTS = {2: "walking", 3: "running", 7: "biking_stationary", 303: "strength_training"}
 
 
-def sleep(records: list) -> list:
-    """Начало сна сервер берёт из stages."""
-    return [
-        {"metadata": {"id": f"mi-{s.start_epoch_s}"}, "session_end_time": iso(s.end_epoch_s),
-         "duration_seconds": s.asleep_min * 60, "stages": [{"start_time": iso(s.start_epoch_s)}]}
-        for r in records for s in r.sessions if s.asleep_min > 0]
+def sleep(data) -> list:
+    """Начало сна сервер берёт из stages, качество — из details (фазы в минутах от начала, пульс, кислород, оценка)."""
+    segments = {}  # пульс, кислород и оценку mifit по отдельным кускам не отдаёт — берём из исходного ответа
+    for value in data.raw:
+        for seg in value.get("segment_details") or []:
+            segments[seg.get("bedtime")] = {**seg, "score": value.get("sleep_score")}
+    out = []
+    for s in (s for r in data.records for s in r.sessions if s.asleep_min > 0):
+        seg = segments.get(s.start_epoch_s, {})
+        out.append({
+            "metadata": {"id": f"mi-{s.start_epoch_s}"}, "session_end_time": iso(s.end_epoch_s),
+            "duration_seconds": s.asleep_min * 60, "stages": [{"start_time": iso(s.start_epoch_s)}],
+            "details": {
+                "deep": s.deep_min, "light": s.light_min, "rem": s.rem_min, "awake": s.awake_min,
+                "hr": seg.get("avg_hr"), "hr_min": seg.get("min_hr"),
+                "spo2": seg.get("avg_spo2"), "spo2_min": seg.get("min_spo2"), "score": seg.get("score"),
+                "stages": [[round((p.start_epoch_s - s.start_epoch_s) / 60), round((p.end_epoch_s - p.start_epoch_s) / 60),
+                            p.stage] for p in s.stages]}})
+    return out
 
 
-def steps(records: list) -> list:
+def steps(data) -> list:
     """Итог дня одной записью: id — начало дня, поэтому повтор заменяет прежнее число."""
     return [{"metadata": {"id": f"mi-{r.epoch_s}"}, "start_time": iso(r.epoch_s), "end_time": iso(r.epoch_s + 86399),
-             "count": r.steps} for r in records]
+             "count": r.steps} for r in data.records]
 
 
-def heart_rate(records: list) -> list:
-    return [{"time": iso(p.epoch_s), "bpm": p.bpm} for p in records]
+def heart_rate(data) -> list:
+    return [{"time": iso(p.epoch_s), "bpm": p.bpm} for p in data.records]
 
 
-def exercise(records: list) -> list:
+def exercise(data) -> list:
     return [{"metadata": {"id": f"mi-{w.start_epoch_s}"}, "start_time": iso(w.start_epoch_s),
              "end_time": iso(w.start_epoch_s + w.duration_s),
              "type": w.sport or SPORTS.get(w.source_sport_code) or f"mi_{w.source_sport_code}"}
-            for w in records if w.duration_s]
+            for w in data.records if w.duration_s]
 
 
 # тип в JSON HC Webhook → (метод mifit, перевод записей)
@@ -107,7 +120,7 @@ def sync(days: int = DAYS) -> None:
             for back in range(days, -1, -CHUNK_DAYS):
                 start = today - timedelta(days=back)
                 end = min(start + timedelta(days=CHUNK_DAYS - 1), today)
-                items = convert(getattr(client, method)(start.isoformat(), end.isoformat()).records)
+                items = convert(getattr(client, method)(start.isoformat(), end.isoformat()))
                 if not items:
                     continue
                 res = requests.post(URL, json={kind: items}, timeout=60,

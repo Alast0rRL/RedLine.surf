@@ -13,6 +13,7 @@
 """
 from __future__ import annotations
 
+import json
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
@@ -74,6 +75,47 @@ def _rec_id(item: dict, fallback: str) -> str:
     return rid if isinstance(rid, str) and rid else fallback
 
 
+PHASES = ("deep", "light", "rem", "awake")
+SLEEP_DETAILS = {**{p: (0, 1440) for p in PHASES}, "hr": (20, 250), "hr_min": (20, 250),
+                 "spo2": (50, 100), "spo2_min": (50, 100), "score": (1, 100)}
+
+
+def _sleep_details(raw: Any) -> str:
+    """Качество куска сна (присылает mi-sleep) → JSON для label. Чего нет или что не похоже на правду — выкидываем."""
+    if not isinstance(raw, dict):
+        return ""
+    out: dict[str, Any] = {}
+    for key, (lo, hi) in SLEEP_DETAILS.items():
+        n = _num(raw.get(key))
+        if n is not None and lo <= n <= hi:
+            out[key] = round(n)
+    stages = [[round(s[0]), round(s[1]), s[2]] for s in raw.get("stages") or []
+              if isinstance(s, list) and len(s) == 3 and s[2] in PHASES
+              and _num(s[0]) is not None and _num(s[1]) is not None and s[0] >= 0 and 0 < s[1] <= 1440]
+    if stages:
+        out["stages"] = stages
+    return json.dumps(out) if out else ""
+
+
+def sleep_quality(night: Sample, pieces: list[Sample]) -> dict[str, Any] | None:
+    """Качество ночи из её кусков: фазы складываем, пульс и кислород усредняем по длительности сна, минимум —
+    наименьший, оценка общая на день. stages — [минута от отбоя, длина, фаза]. None — часы фаз не дали."""
+    parts = [(p, json.loads(p.label)) for p in pieces
+             if p.label and p.start_ts >= night.start_ts and p.end_ts <= night.end_ts]
+    if not any(phase in d for _, d in parts for phase in PHASES):
+        return None
+    out: dict[str, Any] = {phase: sum(d.get(phase, 0) for _, d in parts) for phase in PHASES}
+    for key in ("hr", "spo2"):
+        known = [(d[key], p.value) for p, d in parts if key in d]
+        out[key] = round(sum(v * w for v, w in known) / sum(w for _, w in known)) if known else None
+    for key, pick in (("hr_min", min), ("spo2_min", min), ("score", max)):
+        out[key] = pick((d[key] for _, d in parts if key in d), default=None)
+    out["span"] = round((night.end_ts - night.start_ts) / 60)
+    out["stages"] = [[round((p.start_ts - night.start_ts) / 60) + at, length, phase]
+                     for p, d in parts for at, length, phase in d.get("stages", [])]
+    return out
+
+
 def parse_payload(payload: dict) -> tuple[list[Sample], list[tuple[str, str]]]:
     """JSON HC Webhook → (записи, удалённые). Лишние типы и битые записи пропускаются молча:
     приложение шлёт десятки типов данных, нам нужны четыре. Удалённые — пары (тип Health Connect, id)."""
@@ -100,7 +142,7 @@ def parse_payload(payload: dict) -> tuple[list[Sample], list[tuple[str, str]]]:
         starts = [t for st in item.get("stages") or [] if isinstance(st, dict)
                   for t in [parse_ts(st.get("start_time"))] if t is not None]
         s = min(starts) if starts else int(e - dur)
-        out.append(Sample("sleep", _rec_id(item, f"{s}-{e}"), s, e, dur))
+        out.append(Sample("sleep", _rec_id(item, f"{s}-{e}"), s, e, dur, _sleep_details(item.get("details"))))
     for item in payload.get("exercise") or []:
         if not isinstance(item, dict):
             continue
