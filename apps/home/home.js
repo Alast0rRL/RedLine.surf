@@ -480,7 +480,62 @@ function renderMonitor(d) {
   }
 }
 
+// Мониторинг на главной, как на iPad: пинг Fornex и Relay в заголовке, ниже две колонки — сайты и VPN.
+// Сбои сверху; что не влезло по высоте — «ещё N».
+const MON_SHORT = {
+  'Сайт Minecraft': 'Minecraft', 'Obsidian LiveSync': 'Obsidian', 'Выход в интернет через VPN': 'Выход VPN',
+  'Через CDN Яндекса': 'CDN Яндекса', 'Через СПб (REALITY)': 'СПб REALITY', 'Через СПб (Hysteria2)': 'СПб Hysteria',
+};
+let monMiniData = null;
+function renderMonMini() {
+  const d = monMiniData;
+  const nodes = document.getElementById('monNodes');
+  if (!d || !nodes) return;
+  nodes.replaceChildren(...[['Fornex', d.fornex], ['Relay', d.relay]].map(([name, n]) => {
+    const s = mkEl('span', name + ' ' + (n && n.ok ? (n.ms == null ? '' : n.ms + ' мс') : 'нет связи'), 'home-mon2__node' + (n && n.ok ? '' : ' is-bad'));
+    return s;
+  }));
+  const fill = (ul, items) => {
+    const rank = (x) => (x.ok === false ? 0 : x.ok === null ? 2 : 1);
+    const sorted = items.map((x, i) => [x, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((a) => a[0]);
+    const row = (x) => {
+      const li = mkEl('li', null, 'home-mon2__row' + (x.ok === false ? ' is-bad' : x.ok === null ? ' is-off' : ''));
+      li.append(mkEl('span', MON_SHORT[x.name] || x.name, 'home-mon2__name'),
+        mkEl('span', x.ok === null ? 'UDP' : !x.ok ? 'сбой' : x.ms == null ? 'есть' : x.ms + ' мс', 'home-mon2__val'));
+      return li;
+    };
+    ul.replaceChildren(...sorted.map(row));
+    let hidden = 0;
+    if (!ul.clientHeight) return; // вкладка скрыта — обрежем, когда её откроют
+    while (ul.children.length > 1 && ul.scrollHeight > ul.clientHeight + 1) {
+      if (ul.lastElementChild.classList.contains('home-mon2__more')) ul.lastElementChild.remove();
+      ul.lastElementChild.remove();
+      hidden += 1;
+      ul.append(mkEl('li', 'ещё ' + hidden, 'home-mon2__more'));
+    }
+  };
+  fill(document.getElementById('monMiniSites'), d.siteList || []);
+  fill(document.getElementById('monMiniVpn'), d.ways || []);
+}
+async function updateMonMini() {
+  try {
+    const res = await fetch('/api/monitor/summary', { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    monMiniData = await res.json();
+    renderMonMini();
+  } catch { /* остаётся прошлое */ }
+}
+window.addEventListener('resize', () => renderMonMini());
+// высота блока меняется после загрузки соседей — перерисовываем, чтобы «ещё N» считалось по настоящей высоте
+let monMiniH = 0;
+if (window.ResizeObserver && document.getElementById('monMini')) new ResizeObserver(([e]) => {
+  const h = Math.round(e.contentRect.height);
+  if (h !== monMiniH) { monMiniH = h; renderMonMini(); }
+}).observe(document.getElementById('monMini'));
+document.addEventListener('click', (e) => { if (e.target.closest('.home-tab')) setTimeout(renderMonMini, 60); });
+
 async function updateMonitor() {
+  updateMonMini();
   const err = document.getElementById('statusErr');
   try {
     const res = await fetch('/api/monitor', { cache: 'no-store' });
@@ -1351,9 +1406,12 @@ function renderRoomClimate(climate) {
   const nT = document.getElementById('roomNorthTemp'), nH = document.getElementById('roomNorthHum');
   if (nT) nT.textContent = Number.isFinite(Number(north.temp)) ? fmtRoomTemp(north.temp) : '—';
   if (nH) nH.textContent = Number.isFinite(Number(north.hum)) ? fmtRoomHum(north.hum) : '—';
+  const nNote = document.getElementById('roomNorthNote');
+  if (nNote) nNote.hidden = Number.isFinite(Number(north.temp)) || Number.isFinite(Number(north.hum));
   if (noteEl) {
+    noteEl.hidden = hasTemp || hasHum;
     if (!hasTemp && !hasHum) {
-      noteEl.textContent = 'нет датчика';
+      noteEl.textContent = 'датчик не отвечает';
       noteEl.classList.add('is-muted');
     } else {
       noteEl.textContent = '';
@@ -1517,8 +1575,8 @@ async function updateRedhead() {
 }
 
 async function addWater(ml) {
-  const btn = document.getElementById('rhWaterBtn');
-  btn.disabled = true;
+  const btns = [...document.querySelectorAll('[data-rh-ml]')];
+  btns.forEach((b) => { b.disabled = true; });
   try {
     const res = await fetch('/api/redhead/water', {
       method: 'POST',
@@ -1532,7 +1590,7 @@ async function addWater(ml) {
   } catch (e) {
     rhShowError(RH_ERR_DOWN);
   } finally {
-    btn.disabled = false;
+    btns.forEach((b) => { b.disabled = false; });
   }
 }
 
@@ -1570,7 +1628,7 @@ async function addFood(ev) {
 }
 
 function initRedhead() {
-  document.getElementById('rhWaterBtn').addEventListener('click', () => addWater(250));
+  document.querySelectorAll('[data-rh-ml]').forEach((b) => b.addEventListener('click', () => addWater(Number(b.dataset.rhMl))));
   document.getElementById('rhFoodForm').addEventListener('submit', addFood);
   updateRedhead();
   setInterval(updateRedhead, 60000);

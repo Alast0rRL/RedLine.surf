@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="/ui/fonts/logo.css">
   <link rel="stylesheet" href="/ui/waves.css?v=20261226">
   <link rel="stylesheet" href="/ui/splash.css?v=20261226">
-  <link rel="stylesheet" href="./home.css?v=20261231main1">
+  <link rel="stylesheet" href="./home.css?v=20261231main10">
   <script type="module">
     import { initTheme } from '/ui/theme.js';
     initTheme();
@@ -99,36 +99,23 @@
         </article>
 
         <article class="rl-card home-card home-card--room home-card--interactive" data-switch-tab="smart" role="link" tabindex="0" aria-label="Климат — открыть «Умный дом»" style="grid-column: 11 / 13; grid-row: 2;">
-          <header class="home-card__head">
-            <h2 class="home-card__title">Климат</h2>
-          </header>
-          <div class="home-room">
-            <div class="home-room__where" id="roomWhere">Комната</div>
-            <div class="home-room__metrics">
-              <div class="home-room__metric">
-                <div class="home-room__value" id="roomTemp">—</div>
-                <div class="home-room__label">температура</div>
+          <div class="home-clim">
+            <section class="home-clim__zone">
+              <h2 class="home-clim__title" id="roomWhere">Комната</h2>
+              <div class="home-clim__vals">
+                <div class="home-clim__val"><b id="roomTemp">—</b><span>темп.</span></div>
+                <div class="home-clim__val"><b id="roomHum">—</b><span>влажность</span></div>
               </div>
-              <div class="home-room__metric">
-                <div class="home-room__value" id="roomHum">—</div>
-                <div class="home-room__label">влажность</div>
+              <p class="home-clim__note" id="roomNote" hidden></p>
+            </section>
+            <section class="home-clim__zone">
+              <h2 class="home-clim__title">Север</h2>
+              <div class="home-clim__vals">
+                <div class="home-clim__val"><b id="roomNorthTemp">—</b><span>темп.</span></div>
+                <div class="home-clim__val"><b id="roomNorthHum">—</b><span>влажность</span></div>
               </div>
-            </div>
-            <div class="home-room__bar-wrap">
-              <div class="home-room__bar" id="roomHumBar" style="--fill: 0%"></div>
-            </div>
-            <p class="home-room__note" id="roomNote">нет датчика</p>
-            <div class="home-room__where">Север</div>
-            <div class="home-room__metrics home-room__metrics--north">
-              <div class="home-room__metric">
-                <div class="home-room__value" id="roomNorthTemp">—</div>
-                <div class="home-room__label">температура</div>
-              </div>
-              <div class="home-room__metric">
-                <div class="home-room__value" id="roomNorthHum">—</div>
-                <div class="home-room__label">влажность</div>
-              </div>
-            </div>
+              <p class="home-clim__note" id="roomNorthNote">датчик не подключён</p>
+            </section>
           </div>
         </article>
 
@@ -145,28 +132,26 @@
               <span class="home-rh-alert__text" id="rhAlertText"></span>
               <span class="home-rh-alert__actions" id="rhAlertActions"></span>
             </div>
-            <div class="home-rh__body" id="rhBody" hidden>
-              <section class="home-rh-block" aria-label="Вода">
-                <div class="home-rh-block__label">Вода</div>
-                <div class="home-rh-block__num"><b id="rhWaterNum">—</b><span id="rhWaterGoal"></span></div>
+            <div class="home-rh__body home-rh2" id="rhBody" hidden>
+              <div class="home-rh2__total">
+                <span>Вода <b id="rhWaterNum">—</b><span id="rhWaterGoal"></span></span>
+                <span>Еда <b id="rhFoodNum">—</b><span id="rhFoodGoal"></span></span>
+                <span class="home-rh2__next" id="rhWaterNext" hidden></span>
+              </div>
+              <div class="home-rh2__bars" aria-hidden="true">
                 <div class="home-rh-bar"><div class="home-rh-bar__fill" id="rhWaterBar" style="width: 0%"></div></div>
-                <div class="home-rh-block__act">
-                  <button type="button" class="rl-btn rl-btn--secondary rl-btn--sm home-rh-water" id="rhWaterBtn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11Z"/></svg><span>+250 мл</span></button>
-                  <span class="home-rh-block__note" id="rhWaterNext" hidden></span>
-                </div>
-              </section>
-              <section class="home-rh-block" aria-label="Еда">
-                <div class="home-rh-block__label">Еда</div>
-                <div class="home-rh-block__num"><b id="rhFoodNum">—</b><span id="rhFoodGoal"></span></div>
                 <div class="home-rh-bar" id="rhFoodWrap"><div class="home-rh-bar__fill" id="rhFoodBar" style="width: 0%"></div></div>
-                <form class="home-rh-block__act home-food" id="rhFoodForm" autocomplete="off">
-                  <div class="home-food__row">
-                    <input class="rl-input home-food__input" id="rhFoodInput" name="food" maxlength="300" placeholder="что съел?" aria-label="Внести еду" enterkeyhint="send">
-                    <button class="rl-btn rl-btn--primary rl-btn--sm home-food__btn" type="submit" aria-label="Внести еду"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-                  </div>
-                  <div class="home-food__msg" id="rhFoodMsg" role="status" aria-live="polite"></div>
-                </form>
-              </section>
+              </div>
+              <div class="home-rh2__row">
+                <button type="button" class="rl-btn rl-btn--secondary rl-btn--sm" data-rh-ml="100">+100 мл</button>
+                <button type="button" class="rl-btn rl-btn--secondary rl-btn--sm" data-rh-ml="250" id="rhWaterBtn">+250 мл</button>
+                <button type="button" class="rl-btn rl-btn--secondary rl-btn--sm" data-rh-ml="500">+500 мл</button>
+              </div>
+              <form class="home-rh2__row home-food" id="rhFoodForm" autocomplete="off">
+                <input class="rl-input home-food__input" id="rhFoodInput" name="food" maxlength="300" placeholder="что съел?" aria-label="Внести еду" enterkeyhint="send">
+                <button class="rl-btn rl-btn--primary rl-btn--sm home-food__btn" type="submit">Добавить</button>
+              </form>
+              <div class="home-food__msg" id="rhFoodMsg" role="status" aria-live="polite"></div>
             </div>
           </div>
         </article>
@@ -174,13 +159,12 @@
           <header class="home-card__head">
             <h2 class="home-card__title">Мониторинг</h2>
             <span id="statusErr" class="home-services__detail" hidden>нет связи с сервером</span>
+            <span class="home-mon2__nodes" id="monNodes"></span>
           </header>
-          <ul class="home-status home-status--table" aria-label="Состояние сервисов">
-            <li data-sum="fornex"><span class="home-status__name"><span class="home-status__dot"></span>Fornex</span><span class="home-status__state">—</span><span class="home-status__value">—</span></li>
-            <li data-sum="relay"><span class="home-status__name"><span class="home-status__dot"></span>RU relay</span><span class="home-status__state">—</span><span class="home-status__value">—</span></li>
-            <li data-sum="vpn"><span class="home-status__name"><span class="home-status__dot"></span>VPN</span><span class="home-status__state">—</span><span class="home-status__value">—</span></li>
-            <li data-sum="sites"><span class="home-status__name"><span class="home-status__dot"></span>Сайты</span><span class="home-status__state">—</span><span class="home-status__value">—</span></li>
-          </ul>
+          <div class="home-mon2" id="monMini">
+            <div class="home-mon2__col"><div class="home-mon2__cap">Сайты</div><ul class="home-mon2__list" id="monMiniSites"></ul></div>
+            <div class="home-mon2__col"><div class="home-mon2__cap">VPN</div><ul class="home-mon2__list" id="monMiniVpn"></ul></div>
+          </div>
         </article>
 
         <article class="rl-card home-card home-card--apps" style="grid-column: 8 / 13; grid-row: 4;">
@@ -367,7 +351,7 @@
       ],
     });
   </script>
-  <script type="module" src="./home.js?v=20261231main1"></script>
+  <script type="module" src="./home.js?v=20261231main10"></script>
   <!-- Выключение домашнего сервера: только владелец (вкладка «Мониторинг»), сервер проверяет ещё раз -->
   <dialog class="rl-modal home-power" id="powerDialog" aria-labelledby="powerTitle">
     <h2 class="rl-modal__title" id="powerTitle">Выключить сервер?</h2>

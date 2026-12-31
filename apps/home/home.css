@@ -1969,3 +1969,108 @@ rl-red-lines {
   .home-panel[data-panel="main"] .home-card--weather .home-weather__hour { flex-direction: column; align-items: flex-start; gap: 1px; padding: 4px 6px; min-width: 0; }
   .home-panel[data-panel="main"] > .home-card--weather, .home-panel[data-panel="main"] > .home-card--room, .home-panel[data-panel="main"] > .home-card--status { padding-top: 12px; padding-bottom: 12px; }
 }
+
+/* ============ Главная v4: блоки как на iPad ============ */
+/* Климат: две зоны через черту, заголовок по центру, крупные числа */
+.home-card--room { padding: 0 !important; }
+.home-clim { display: grid; grid-template-columns: 1fr 1fr; height: 100%; }
+.home-clim__zone { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 10px; text-align: center; min-width: 0; }
+.home-clim__zone + .home-clim__zone { border-left: 1px solid var(--rl-color-border); }
+.home-clim__title { margin: 0; font-family: var(--rl-font-display); font-size: 17px; font-weight: 800; color: var(--rl-color-text); text-transform: none; letter-spacing: 0; }
+.home-clim__vals { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+.home-clim__val { display: flex; flex-direction: column; align-items: center; }
+.home-clim__val b { font-family: var(--rl-font-display); font-size: 30px; line-height: 1.15; font-weight: 800; color: var(--rl-color-text); font-variant-numeric: tabular-nums; }
+.home-clim__val span { font-size: 12px; color: var(--rl-color-text-muted); }
+.home-clim__note { margin: 0; font-size: 11px; color: var(--rl-color-text-muted); }
+
+/* Мониторинг: узлы в заголовке, сайты | VPN */
+.home-card--status .home-card__head { flex-wrap: nowrap; }
+.home-mon2__nodes { margin-left: auto; display: flex; gap: 12px; font-size: 12px; color: var(--rl-color-text-muted); white-space: nowrap; }
+.home-mon2__node::before, .home-mon2__row::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #22c55e; vertical-align: middle; }
+.home-mon2__node.is-bad::before, .home-mon2__row.is-bad::before { background: #ef4444; }
+.home-mon2__row.is-off::before { background: #6b7280; }
+.home-mon2 { display: grid; grid-template-columns: 1fr 1fr; flex: 1; min-height: 0; }
+.home-mon2__col { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding-right: 10px; }
+.home-mon2__col + .home-mon2__col { padding: 0 0 0 10px; border-left: 1px solid var(--rl-color-border); }
+.home-mon2__cap { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--rl-color-text-muted); margin-bottom: 4px; }
+.home-mon2__list { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; max-height: 100%; }
+.home-mon2__row { display: flex; align-items: center; gap: 0; font-size: 13px; line-height: 1.3; padding: 3px 0; white-space: nowrap; color: var(--rl-color-text); }
+.home-mon2__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.home-mon2__val { margin-left: 8px; color: var(--rl-color-text-muted); font-variant-numeric: tabular-nums; }
+.home-mon2__row.is-bad .home-mon2__val { color: #ef4444; font-weight: 700; }
+.home-mon2__more { font-size: 11px; color: var(--rl-color-text-muted); padding-left: 13px; }
+.home-card--status { display: flex; flex-direction: column; min-height: 0; }
+
+/* RedHead: итог одной строкой, три кнопки воды, поле еды с «Добавить» */
+.home-rh2 { display: flex; flex-direction: column; gap: 10px; }
+.home-rh2__total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; font-size: 13px; color: var(--rl-color-text-muted); }
+.home-rh2__total b { font-size: 16px; color: var(--rl-color-text); }
+.home-rh2__next { margin-left: auto; font-size: 12px; }
+.home-rh2__bars { display: none; }
+.home-rh2__row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.home-rh2__row .rl-btn { width: 100%; justify-content: center; }
+.home-rh2__row.home-food { grid-template-columns: 2fr 1fr; }
+.home-rh2__row .home-food__input { width: 100%; min-width: 0; }
+.home-rh2 + .home-food__msg:empty, .home-rh2 .home-food__msg:empty { display: none; }
+
+/* Проекты: компактная полоска */
+.home-card--apps { padding: 8px 12px !important; }
+.home-card--apps .home-card__head { display: none; }
+.home-card--apps .home-apps { display: flex !important; gap: 8px; flex-wrap: nowrap; }
+.home-card--apps .home-app { flex: 1 1 0; height: 40px !important; min-width: 0; flex-direction: row !important; justify-content: center; gap: 8px !important; padding: 0 8px !important; }
+.home-card--apps .home-app__icon { width: 24px !important; height: 24px !important; flex: none; }
+.home-card--apps .home-app__icon img, .home-card--apps .home-app__icon svg { width: 18px; height: 18px; }
+.home-card--apps .home-app__name { font-size: 12px !important; }
+
+@media (min-width: 1100px) {
+  .home-panel[data-panel="main"] { grid-template-rows: max-content max-content minmax(0, 1fr) max-content !important; }
+  .home-panel[data-panel="main"] > .home-card--media { grid-column: 1 / 8 !important; grid-row: 1 / 4 !important; }
+  .home-panel[data-panel="main"] > .home-card--span { grid-column: 1 / 8 !important; grid-row: 4 !important; }
+  .home-panel[data-panel="main"] > .home-side2 { grid-column: 8 / 13; grid-row: 3 / 5; display: flex; flex-direction: column; gap: var(--home-gap, 14px); min-height: 0; }
+  .home-side2 > .home-card--status { flex: 1; min-height: 0; }
+  .home-side2 > .home-card--apps { flex: none; }
+  .home-card--span .home-rh__body.home-rh2 { display: flex !important; }
+  .home-panel[data-panel="main"] > .home-card--span { overflow: visible !important; }
+}
+@media (max-width: 1099px) { .home-side2 { display: contents; } }
+@media (min-width: 1100px) {
+  .home-panel[data-panel="main"] .home-card--span #rhRoot, .home-panel[data-panel="main"] .home-card--span #rhBody { flex: none; overflow: visible; }
+}
+.home-card--apps .home-app__name { display: block !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-mon2__list { justify-content: flex-start; }
+/* камера заполняет своё место слева, RedHead всегда виден под ней (как на iPad) */
+@media (min-width: 1100px) {
+  .home-panel[data-panel="main"] > .home-card--media { min-height: 0; }
+  .home-panel[data-panel="main"] > .home-card--media .home-camera { flex: 1 1 0; height: auto; min-height: 160px; }
+  .home-panel[data-panel="main"] > .home-card--media .home-camera.is-login { overflow: auto; }
+}
+@media (min-width: 1100px) { .home-panel[data-panel="main"] > .home-card--span { container-type: normal; } }
+.home-rh2 .home-food { display: grid !important; grid-template-columns: 2fr 1fr; gap: 8px; grid-column: auto; }
+.home-rh2 .home-food__input, .home-rh2 .home-food__btn, .home-rh2__row .rl-btn { height: 36px !important; }
+.home-rh2 .home-food__btn { width: 100% !important; padding: 0 12px; }
+.home-rh2 .home-food__msg:empty { display: none; }
+/* Проекты — полоска под RedHead слева, мониторингу справа вся высота */
+@media (min-width: 1100px) {
+  .home-panel[data-panel="main"] { grid-template-rows: max-content max-content minmax(0, 1fr) max-content max-content !important; }
+  .home-panel[data-panel="main"] > .home-card--status { grid-column: 8 / 13 !important; grid-row: 3 / 6 !important; }
+  .home-panel[data-panel="main"] > .home-card--apps { grid-column: 1 / 8 !important; grid-row: 5 !important; }
+}
+@media (min-width: 1100px) {
+  .home-panel[data-panel="main"] > .home-card--apps { min-height: 0 !important; padding: 6px 10px !important; }
+  .home-card--apps .home-app { height: 34px !important; }
+  .home-panel[data-panel="main"] > .home-card--span { padding-top: 14px; padding-bottom: 14px; }
+  .home-rh2 { gap: 8px; }
+  .home-rh2 .home-food__input, .home-rh2 .home-food__btn, .home-rh2__row .rl-btn { height: 34px !important; }
+}
+@media (min-width: 1100px) and (max-height: 820px) {
+  .home-panel[data-panel="main"] > .home-card--room .home-clim__zone { padding: 10px; gap: 2px; }
+  .home-panel[data-panel="main"] .home-clim__val b { font-size: 26px; }
+}
+@media (min-width: 1100px) { .home-panel[data-panel="main"] > .home-card--apps { height: 50px; justify-content: center; } .home-panel[data-panel="main"] > .home-card--apps .home-apps { margin: 0; padding: 0; } }
+@media (max-width: 599px) {
+  .home-card--status .home-card__head { flex-wrap: wrap; }
+  .home-mon2__nodes { margin-left: 0; width: 100%; }
+  .home-card--apps .home-app__name { display: none !important; }
+  .home-clim__val b { font-size: 24px; }
+  .home-clim__zone { padding: 12px 6px; }
+}
