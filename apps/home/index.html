@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="/ui/fonts/logo.css">
   <link rel="stylesheet" href="/ui/waves.css?v=20261226">
   <link rel="stylesheet" href="/ui/splash.css?v=20261226">
-  <link rel="stylesheet" href="./home.css?v=20261231main10">
+  <link rel="stylesheet" href="./home.css?v=20261231main11">
   <script type="module">
     import { initTheme } from '/ui/theme.js';
     initTheme();
@@ -155,6 +155,7 @@
             </div>
           </div>
         </article>
+        <div class="home-side2">
         <article class="rl-card home-card home-card--interactive home-card--status" style="grid-column: 8 / 11; grid-row: 2;" data-switch-tab="monitor">
           <header class="home-card__head">
             <h2 class="home-card__title">Мониторинг</h2>
@@ -179,6 +180,7 @@
             <a class="home-app home-app--owner" href="https://dvai.home.redline.surf/" target="_blank" rel="noopener" role="listitem" title="DvAI"><span class="home-app__icon home-app__icon--img home-app__icon--fallback"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 7V4M9 12h.01M15 12h.01M9.5 15.5h5"/></svg></span><span class="home-app__name">DvAI</span></a>
           </div>
         </article>
+        </div>
 
       </section>
 
@@ -351,7 +353,7 @@
       ],
     });
   </script>
-  <script type="module" src="./home.js?v=20261231main10"></script>
+  <script type="module" src="./home.js?v=20261231main11"></script>
   <!-- Выключение домашнего сервера: только владелец (вкладка «Мониторинг»), сервер проверяет ещё раз -->
   <dialog class="rl-modal home-power" id="powerDialog" aria-labelledby="powerTitle">
     <h2 class="rl-modal__title" id="powerTitle">Выключить сервер?</h2>
