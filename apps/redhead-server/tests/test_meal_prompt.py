@@ -154,3 +154,43 @@ async def test_push_skip_and_night_stop_repeats(db, food_env):  # noqa: F811
             seen.append(clock.t.astimezone(tz).strftime("%H:%M"))
         clock.t += timedelta(minutes=10)
     assert seen[0] == "19:00" and seen[-1] == "22:30" and len(seen) == 8
+
+
+async def test_nag_tells_phone_when_answered(db, food_env):  # noqa: F811
+    """Телефон вибрирует, пока здесь true: ответ, «Позже», отложенное и мут — сразу false."""
+    from redhead.mute import mute_forever, unmute
+    from redhead.redline.nag import waiting
+    from redhead.reminders.service import ReminderService
+    food, settings, clock = food_env
+    p = await _prompt(db, food, settings, clock)
+    vahta = p.vahta
+    rem = ReminderService(db, settings, clock)
+    await rem.create("water", "", ["8:35"], "1234567")
+    assert await waiting(settings, p, vahta) == {"water": False, "meal": True}
+    await p.snooze("h_breakfast", "2026-11-01")
+    clock.t = T0 + timedelta(minutes=6)
+    (out,) = await rem.due()
+    await rem.mark_sent(out.event.id, None)
+    assert await waiting(settings, p, vahta) == {"water": True, "meal": False}
+    await mute_forever(settings)
+    assert await waiting(settings, p, vahta) == {"water": False, "meal": False}
+    await unmute(settings)
+    await rem.answer(out.event.id, "snooze")
+    assert await waiting(settings, p, vahta) == {"water": False, "meal": False}
+
+
+async def test_nag_on_vahta(db, food_env):  # noqa: F811
+    from redhead.redline.nag import waiting
+    food, settings, clock = food_env
+    p = await _prompt(db, food, settings, clock)
+    await p.vahta.enable()
+    await db.execute("INSERT INTO vahta_checks(local_date, meal, status, created_at) VALUES ('2026-11-01', 'lunch', 'open', 'x')")
+    assert await waiting(settings, p, p.vahta) == {"water": False, "meal": True}
+    await db.execute("UPDATE vahta_checks SET status = 'eaten'")
+    assert await waiting(settings, p, p.vahta) == {"water": False, "meal": False}
+
+
+async def test_nag_api(redline_client):  # noqa: F811
+    r = await redline_client.get("/api/v1/redline/nag", headers=MATRIX_H)
+    assert r.status == 200 and set(await r.json()) == {"water", "meal"}
+    assert (await redline_client.get("/api/v1/redline/nag")).status == 401

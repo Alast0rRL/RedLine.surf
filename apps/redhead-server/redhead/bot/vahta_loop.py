@@ -75,10 +75,11 @@ def nag_actions(check) -> list[dict[str, str]]:
 
 
 def nag_section(check) -> str | None:
-    """Раздел экрана по нажатию на push: вода — вода, цинк — главный экран, приёмы еды — еда."""
+    """Раздел экрана по нажатию на push: вода — вода, цинк — главный экран, приёмы еды — «meal»
+    (как окно еды дома: телефон вибрирует до ответа)."""
     meal = CHECKS_BY_KEY.get(check.meal)
     kind = meal.kind if meal else "meal"
-    return {"water": "water", "zinc": None}.get(kind, "food")
+    return {"water": "water", "zinc": None}.get(kind, "meal")
 
 
 def closed_text(meal: Meal, status: str) -> str:

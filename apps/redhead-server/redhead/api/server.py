@@ -30,7 +30,7 @@ from redhead import diagnostics
 from redhead import monitor as monitor_mod
 from redhead.llm.client import LLMUnavailable
 from redhead import mute as mute_mod
-from redhead.redline import dashboard
+from redhead.redline import dashboard, nag
 from redhead.redline.meal_prompt import MealPrompt
 from redhead.redline.dialog import NO_FOOD_TEXT
 from redhead.redline.tgflows import TelegramFlows
@@ -891,6 +891,10 @@ def create_app(
             return web.json_response({"error": "Режим вахты не подключён"}, status=400)
         return web.json_response({"tz": await vahta.set_phone_tz(name)})
 
+    async def redline_nag(_: web.Request) -> web.Response:
+        """Ждёт ли напоминание ответа: по этому телефон прекращает вибрацию."""
+        return web.json_response(await nag.waiting(redline.settings, meal_prompt, redline.vahta))  # type: ignore[union-attr]
+
     async def redline_mute(request: web.Request) -> web.Response:
         """Мут напоминаний с экрана: day — до конца дня (ночная смена — до конца смены),
         forever — бессрочно, off — снять. Ответ — тот же блок, что в dashboard."""
@@ -1285,6 +1289,7 @@ def create_app(
         app.router.add_post("/api/v1/redline/mode", redline_mode)
         app.router.add_post("/api/v1/redline/tz", redline_tz)
         app.router.add_post("/api/v1/redline/mute", redline_mute)
+        app.router.add_get("/api/v1/redline/nag", redline_nag)
         app.router.add_get("/api/v1/redline/layout", redline_layout_get)
         app.router.add_put("/api/v1/redline/layout", redline_layout_put)
         app.router.add_post("/api/v1/redline/photo", redline_photo)

@@ -456,8 +456,8 @@ async def test_push_section_by_check_kind(env):
     await svc.db.commit()
     clock.t = at(13, 30)
     await vahta_tick(svc, Outbox())                          # обед внесён — пора цинк
-    assert {("🍽", "food"), ("💧", "water"), ("💊", None)} <= set(sent)
-    assert all(section == {"🍽": "food", "😠": "food", "😡": "food", "💊": None}.get(mark, "water")
+    assert {("🍽", "meal"), ("💧", "water"), ("💊", None)} <= set(sent)
+    assert all(section == {"🍽": "meal", "😠": "meal", "😡": "meal", "💊": None}.get(mark, "water")
                for mark, section in sent)
 
 
