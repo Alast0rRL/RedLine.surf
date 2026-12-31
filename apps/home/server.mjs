@@ -727,10 +727,14 @@ async function handleCamera(req, res, pathname) {
     }
     return;
   }
-  if (pathname === '/api/camera/door') {
-    // Открытие двери подъезда: только владелец, только POST со своим заголовком
+  if (pathname === '/api/camera/door' || pathname === '/api/camera/pc/door') {
+    // Открытие двери подъезда: только POST со своим заголовком.
+    // /api/camera/door — владелец; /api/camera/pc/door — ещё и привязанный iPad под home
+    // (та же кука привязки, что у камеры дома и «Фото»: Path=/api/camera/pc, другим устройствам аккаунта home нельзя)
     if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end(); return; }
-    if (String(req.headers['remote-user'] || '').trim() !== 'admin') { sendJson(res, 403, { error: 'только для владельца' }); return; }
+    const doorUser = String(req.headers['remote-user'] || '').trim();
+    const ipadOk = pathname === '/api/camera/pc/door' && doorUser === 'home' && pcPaired(req);
+    if (doorUser !== 'admin' && !ipadOk) { sendJson(res, 403, { error: pathname === '/api/camera/pc/door' && doorUser === 'home' ? 'это устройство не привязано' : 'только для владельца' }); return; }
     const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
     if (req.headers['x-home'] !== '1' || ct !== 'application/json') { sendJson(res, 403, { error: 'запрещено' }); return; }
     try {
@@ -740,7 +744,7 @@ async function handleCamera(req, res, pathname) {
         body: '{}',
         signal: AbortSignal.timeout(25000),
       });
-      console.log(`camera door: ${r.status}`);
+      console.log(`camera door: ${r.status} (${ipadOk ? 'iPad' : 'owner'})`);
       if (r.ok) sendJson(res, 200, { ok: true });
       else sendJson(res, 502, { error: 'Уфанет не открыл дверь' });
     } catch (e) {

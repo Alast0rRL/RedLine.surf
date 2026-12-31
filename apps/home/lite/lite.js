@@ -1466,6 +1466,7 @@
       arc.style.display = pc ? 'none' : '';
       byId('cameraFull').style.display = pc ? 'none' : '';
       byId('cameraSound').style.display = pc ? 'none' : '';
+      byId('cameraDoor').style.display = pc ? 'none' : '';
       if (pc) { startPc(); return; }
       stopPc('');
       try { localStorage.setItem('rl.home.camera', sel.value); } catch (e) {}
@@ -1480,6 +1481,33 @@
     function soundLabel() { snd.textContent = video.muted ? 'Звук выкл' : 'Звук вкл'; }
     snd.onclick = function () { video.muted = !video.muted; soundLabel(); };
     video.addEventListener('volumechange', soundLabel);
+    // Дверь подъезда: два нажатия. Под home работает только на привязанном iPad (проверяет сервер).
+    var door = byId('cameraDoor');
+    var doorArm = 0, doorBusy = false;
+    function doorLabel(text, cls) { door.textContent = text; door.className = 'camera__tool camera__door' + (cls ? ' ' + cls : ''); }
+    function doorReset() { doorArm = 0; doorLabel('Открыть дверь', ''); }
+    door.onclick = function () {
+      if (doorBusy) return;
+      if (!doorArm) {
+        doorLabel('Точно открыть?', 'is-armed');
+        doorArm = setTimeout(doorReset, 4000);
+        return;
+      }
+      clearTimeout(doorArm); doorArm = 0;
+      doorBusy = true;
+      doorLabel('Открываю…', 'is-armed');
+      postJson('/api/camera/pc/door', {}).then(function (r) {
+        doorBusy = false;
+        if (r.ok) doorLabel('Дверь открыта', 'is-ok');
+        else if (r.status === 403) doorLabel(r.data && r.data.error === 'это устройство не привязано' ? 'Сначала привяжите iPad' : 'Нет доступа', 'is-bad');
+        else doorLabel('Не открылась', 'is-bad');
+        doorArm = setTimeout(doorReset, 4000);
+      }).catch(function () {
+        doorBusy = false;
+        doorLabel('Нет связи', 'is-bad');
+        doorArm = setTimeout(doorReset, 4000);
+      });
+    };
     byId('cameraFull').onclick = function () {
       // на iOS 10 весь экран умеет только само видео, через свой плеер
       var go = video.webkitEnterFullscreen || video.requestFullscreen || video.webkitRequestFullscreen;

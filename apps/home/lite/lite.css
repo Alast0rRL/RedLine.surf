@@ -236,3 +236,6 @@ button.app { background: transparent; font-family: inherit; line-height: normal;
   .mbox--sites { left: 50%; top: 30%; width: 50%; height: 70%; }
 }
 @media (orientation: landscape) { .smart .srow { flex: 0 0 214px; } }
+.camera__door.is-armed { background: #c8102e; border-color: #c8102e; }
+.camera__door.is-ok { background: #15803d; border-color: #15803d; }
+.camera__door.is-bad { background: rgba(0,0,0,0.75); border-color: #ef4444; }
