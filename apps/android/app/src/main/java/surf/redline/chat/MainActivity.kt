@@ -94,6 +94,7 @@ class MainActivity : ComponentActivity() {
 
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         Web.send("notifications", "granted" to Notifier.canPost(this))
+        ReminderSetup.onNotificationAnswer(this)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -188,6 +189,8 @@ class MainActivity : ComponentActivity() {
             }
             else -> when {
                 route != null -> {
+                    // открыли RedHead из напоминания — дальше отвечают на экране, вибрация не нужна
+                    if (route.startsWith("/#/redhead")) ReminderRepeat.silence(this)
                     Web.send("open-route", "route" to route)
                 }
                 roomId != null -> {
@@ -234,6 +237,7 @@ class MainActivity : ComponentActivity() {
         Updater.activity = WeakReference(this)
         Updater.check(this)
         RedHeadPin.refresh(this)
+        ReminderSetup.check(this)
         // вернулись из настройки «Установка неизвестных приложений» — продолжаем установку сами
         if (Updater.pendingManual && Updater.status == "need_permission" && Updater.hasReady() && packageManager.canRequestPackageInstalls()) Updater.resumeAfterPermission(this)
     }
@@ -257,6 +261,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        ReminderSetup.dismiss()
         Web.detach(web)
         (web.parent as? ViewGroup)?.removeView(web)
         web.destroy()

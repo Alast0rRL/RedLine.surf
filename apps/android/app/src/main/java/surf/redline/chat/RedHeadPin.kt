@@ -50,6 +50,9 @@ object RedHeadPin {
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /** Сервер подтвердил, что это владелец RedHead. */
+    fun isOwner(ctx: Context): Boolean = prefs(ctx).getBoolean("owner", false)
+
     fun createChannel(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH_ID, "RedHead — закреплено", NotificationManager.IMPORTANCE_DEFAULT).apply {
@@ -91,6 +94,7 @@ object RedHeadPin {
         hide(app)
         clearCache(app)
         cancelAlarm(app)
+        ReminderRepeat.stopAll(app)
     }
 
     /** Будильник: обновить и переустановить, если пользователь — подтверждённый владелец. */
@@ -337,6 +341,8 @@ object RedHeadPin {
             return
         }
         val token = session.accessToken
+        val asked = "water" in ReminderRepeat.sections(app)
+        Notifier.clearWater(app) // нажали — вибрация прекращается сразу
         io.execute {
             try {
                 val ok = postWater(token)
@@ -344,9 +350,9 @@ object RedHeadPin {
                 // гонка: за время запроса вышли или сменили аккаунт — не воскрешать уведомление
                 if (current == null || current.accessToken != token) return@execute
                 if (ok) {
-                    Notifier.clearWater(app)
                     fetchAndApply(app, token)
                 } else {
+                    if (asked) ReminderRepeat.failed(app, "water")
                     val cached = readState(app)
                     if (cached != null) postNotification(app, cached, stale = null, overrideLine = "Не записано: нет связи")
                 }

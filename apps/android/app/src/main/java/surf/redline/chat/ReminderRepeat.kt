@@ -1,102 +1,316 @@
 package surf.redline.chat
 
 import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
 
 /**
- * Свои повторы напоминаний Мари (вода/еда): многие прошивки игнорируют FLAG_INSISTENT,
- * поэтому раз в 2 минуты заново публикуем уведомление, пока оно не закрыто (максимум 15 раз).
+ * Напоминания RedHead о воде и еде: одно уведомление и вибрация без остановки, пока владелец не ответит
+ * (31.12.2026). Вибрирует служба ReminderService: канал уведомлений и FLAG_INSISTENT на HyperOS этого не умеют.
+ * Прекращают вибрацию: запись воды или еды где угодно (служба спрашивает сервер), «Стоп», смахивание
+ * уведомления, открытие RedHead из него. Каждые 2 минуты будильник поднимает службу, если её убила прошивка.
  */
 object ReminderRepeat {
-    const val INTERVAL_MS = 2 * 60 * 1000L
-    const val MAX = 15
-    private const val PREFS = "mari_repeat"
+    private const val TAG = "ReminderRepeat"
+    private const val PREFS = "redhead_nag"
+    private const val WATCHDOG_MS = 2 * 60 * 1000L
+    const val CH_ID = "redhead_nag_v1"
+    const val NOTIF_ID = 3
+    const val ACTION_WATCHDOG = "surf.redline.chat.NAG_WATCHDOG"
+    const val ACTION_STOP = "surf.redline.chat.NAG_STOP"
+    const val EXTRA_ALERT = "alert"
+    private val SECTIONS = listOf("water", "meal")
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun body(ctx: Context, section: String): String? = prefs(ctx).getString("body_$section", null)
 
-    fun start(ctx: Context, section: String, body: String) {
-        prefs(ctx).edit().putString("body_$section", body).putInt("count_$section", 0).apply()
-        schedule(ctx, section)
+    fun sections(ctx: Context): List<String> = SECTIONS.filter { body(ctx, it) != null }
+    fun buzzing(ctx: Context): Boolean = prefs(ctx).getBoolean("buzz", false) && sections(ctx).isNotEmpty()
+
+    fun createChannel(ctx: Context) {
+        ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CH_ID, "RedHead — вода и еда", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Напоминания, которые вибрируют, пока не ответите"
+                group = "chat"
+                setSound(
+                    Sounds.uri(ctx, Sounds.MARI),
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build(),
+                )
+                enableVibration(false) // вибрирует служба: канал повторять не умеет
+                setShowBadge(true)
+            },
+        )
     }
 
-    fun schedule(ctx: Context, section: String) {
-        val am = ctx.getSystemService(AlarmManager::class.java)
-        val triggerAt = SystemClock.elapsedRealtime() + INTERVAL_MS
-        val pending = pi(ctx, section)
-        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
-            am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pending)
-        } else {
-            am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pending)
+    /** Пришло напоминание: показать и вибрировать, пока не ответят. */
+    fun start(ctx: Context, section: String, body: String) {
+        prefs(ctx).edit().putString("body_$section", body).putBoolean("buzz", true).apply()
+        launch(ctx, alert = true)
+    }
+
+    private fun launch(ctx: Context, alert: Boolean) {
+        schedule(ctx)
+        try {
+            ContextCompat.startForegroundService(ctx, Intent(ctx, ReminderService::class.java).putExtra(EXTRA_ALERT, alert))
+        } catch (e: Exception) {
+            // запуск из фона запретили — хотя бы покажем; будильник попробует снова
+            Log.w(TAG, "служба вибрации не запустилась", e)
+            post(ctx, alert)
         }
     }
 
-    fun stop(ctx: Context, section: String) {
-        ctx.getSystemService(AlarmManager::class.java).cancel(pi(ctx, section))
-        prefs(ctx).edit().remove("body_$section").remove("count_$section").apply()
+    fun onWatchdog(ctx: Context) {
+        if (buzzing(ctx)) launch(ctx, alert = false)
     }
 
-    private fun pi(ctx: Context, section: String): PendingIntent = PendingIntent.getBroadcast(
-        ctx,
-        section.hashCode(),
-        Intent(ctx, ReminderRepeatReceiver::class.java)
-            .setAction("surf.redline.chat.MARI_REPEAT")
-            .putExtra("section", section),
+    /** Замолчать, но напоминание оставить на виду. */
+    fun silence(ctx: Context) {
+        if (!buzzing(ctx)) return
+        prefs(ctx).edit().putBoolean("buzz", false).apply()
+        finish(ctx)
+    }
+
+    /** Ответ получен. Второе напоминание, если оно висит, продолжает вибрировать. */
+    fun stop(ctx: Context, section: String) {
+        if (body(ctx, section) == null) return
+        prefs(ctx).edit().remove("body_$section").apply()
+        if (buzzing(ctx)) post(ctx, alert = false) else finish(ctx)
+    }
+
+    fun stopAll(ctx: Context) {
+        prefs(ctx).edit().clear().apply()
+        finish(ctx)
+    }
+
+    /** Кнопка «Выпил» не дошла до сервера: вернуть напоминание без вибрации. */
+    fun failed(ctx: Context, section: String) {
+        prefs(ctx).edit().putString("body_$section", "Не записалось: нет связи. Запиши воду ещё раз.").apply()
+        post(ctx, alert = false)
+    }
+
+    private fun finish(ctx: Context) {
+        ctx.getSystemService(AlarmManager::class.java).cancel(broadcast(ctx, ACTION_WATCHDOG))
+        // уведомление служба оставит или уберёт сама в onDestroy
+        if (ReminderService.running) ctx.stopService(Intent(ctx, ReminderService::class.java)) else settle(ctx)
+    }
+
+    /** Привести уведомление в соответствие: висит, пока есть неотвеченное. */
+    fun settle(ctx: Context) {
+        if (sections(ctx).isEmpty()) NotificationManagerCompat.from(ctx).cancel(NOTIF_ID) else post(ctx, alert = false)
+    }
+
+    private fun post(ctx: Context, alert: Boolean) {
+        if (!Notifier.canPost(ctx)) return
+        try {
+            NotificationManagerCompat.from(ctx).notify(NOTIF_ID, notification(ctx, alert))
+        } catch (_: SecurityException) {
+        }
+    }
+
+    fun notification(ctx: Context, alert: Boolean): Notification {
+        val active = sections(ctx)
+        val text = active.mapNotNull { body(ctx, it) }.joinToString("\n").ifEmpty { "RedHead" }
+        val meal = "meal" in active
+        val route = if (meal) "/#/redhead/food" else "/#/redhead/water"
+        val open = PendingIntent.getActivity(
+            ctx, route.hashCode(), Notifier.openRouteIntent(ctx, route),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val b = NotificationCompat.Builder(ctx, CH_ID)
+            .setSmallIcon(R.drawable.ic_notification_icon)
+            .setColor(ContextCompat.getColor(ctx, R.color.accent))
+            .setContentTitle("RedHead")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(open)
+            .setDeleteIntent(broadcast(ctx, ACTION_STOP))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setOnlyAlertOnce(!alert)
+        if (buzzing(ctx)) b.addAction(R.drawable.ic_notification_icon, "Стоп", broadcast(ctx, ACTION_STOP))
+        if ("water" in active) {
+            b.addAction(R.drawable.ic_notification_icon, "Выпил 250 мл", PendingIntent.getBroadcast(
+                ctx, RedHeadPin.ACTION_WATER.hashCode(),
+                Intent(ctx, RedHeadPinReceiver::class.java).setAction(RedHeadPin.ACTION_WATER),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            ))
+        }
+        if (meal) b.addAction(R.drawable.ic_notification_icon, "Внести еду", open)
+        return b.build()
+    }
+
+    private fun schedule(ctx: Context) {
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        val at = SystemClock.elapsedRealtime() + WATCHDOG_MS
+        val pending = broadcast(ctx, ACTION_WATCHDOG)
+        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
+            am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pending)
+        } else {
+            am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pending)
+        }
+    }
+
+    private fun broadcast(ctx: Context, action: String): PendingIntent = PendingIntent.getBroadcast(
+        ctx, action.hashCode(), Intent(ctx, ReminderRepeatReceiver::class.java).setAction(action),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
-
-    fun fire(ctx: Context, section: String) {
-        if (!Notifier.isMariActive(ctx, section)) {
-            stop(ctx, section)
-            return
-        }
-        val p = prefs(ctx)
-        val count = p.getInt("count_$section", 0) + 1
-        val body = p.getString("body_$section", null)
-        if (count > MAX || body == null) {
-            stop(ctx, section)
-            return
-        }
-        p.edit().putInt("count_$section", count).apply()
-        Notifier.cancelMari(ctx, section)
-        Notifier.postMari(ctx, body, section)
-        buzz(ctx, section)
-        schedule(ctx, section)
-    }
-
-    private fun buzz(ctx: Context, section: String) {
-        val pattern = if (section == "water") {
-            longArrayOf(0, 120, 90, 120, 90, 120, 90, 600)
-        } else {
-            longArrayOf(0, 400, 200, 400, 200, 400)
-        }
-        try {
-            val vibrator = if (Build.VERSION.SDK_INT >= 31) {
-                ctx.getSystemService(VibratorManager::class.java).defaultVibrator
-            } else {
-                @Suppress("DEPRECATION")
-                ctx.getSystemService(Vibrator::class.java)
-            }
-            vibrator.vibrate(
-                VibrationEffect.createWaveform(pattern, -1),
-                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build(),
-            )
-        } catch (_: Exception) {
-        }
-    }
 }
 
 class ReminderRepeatReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val section = intent.getStringExtra("section") ?: return
-        ReminderRepeat.fire(context, section)
+        when (intent.action) {
+            ReminderRepeat.ACTION_STOP -> ReminderRepeat.silence(context)
+            ReminderRepeat.ACTION_WATCHDOG -> ReminderRepeat.onWatchdog(context)
+        }
+    }
+}
+
+/** Держит вибрацию, пока напоминание не отвечено, и раз в 15 секунд сверяется с сервером. */
+class ReminderService : Service() {
+    companion object {
+        private const val TAG = "ReminderService"
+        private const val TICK_MS = 15_000L
+        /** Столько вибрируем без связи с сервером: дальше узнать об ответе не от кого, бережём батарею. */
+        private const val OFFLINE_LIMIT_MS = 2 * 60 * 60 * 1000L
+        private val PATTERN = longArrayOf(0, 1500, 250)
+
+        @Volatile
+        var running = false
+            private set
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+    private val io = Executors.newSingleThreadExecutor()
+    private var lastAnswer = 0L
+    private var wake: PowerManager.WakeLock? = null
+    private val tick = object : Runnable {
+        override fun run() {
+            if (!ReminderRepeat.buzzing(this@ReminderService)) return stopSelf()
+            if (SystemClock.elapsedRealtime() - lastAnswer > OFFLINE_LIMIT_MS) return ReminderRepeat.silence(this@ReminderService)
+            wake?.acquire(4 * TICK_MS)
+            buzz()
+            io.execute(::ask)
+            main.postDelayed(this, TICK_MS)
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        running = true
+        lastAnswer = SystemClock.elapsedRealtime()
+        wake = getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "redline:reminder").apply { setReferenceCounted(false) }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val alert = intent?.getBooleanExtra(ReminderRepeat.EXTRA_ALERT, false) == true
+        try {
+            ServiceCompat.startForeground(
+                this, ReminderRepeat.NOTIF_ID, ReminderRepeat.notification(this, alert),
+                if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0,
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "startForeground не удался", e)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        main.removeCallbacks(tick)
+        if (!ReminderRepeat.buzzing(this)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (alert) lastAnswer = SystemClock.elapsedRealtime()
+        wake?.acquire(4 * TICK_MS)
+        buzz()
+        main.postDelayed(tick, TICK_MS)
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        running = false
+        main.removeCallbacks(tick)
+        io.shutdownNow()
+        vibrator().cancel()
+        wake?.let { if (it.isHeld) it.release() }
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        ReminderRepeat.settle(this)
+        super.onDestroy()
+    }
+
+    private fun vibrator(): Vibrator = if (Build.VERSION.SDK_INT >= 31) {
+        getSystemService(VibratorManager::class.java).defaultVibrator
+    } else {
+        @Suppress("DEPRECATION")
+        getSystemService(Vibrator::class.java)
+    }
+
+    private fun buzz() {
+        // во время звонка не мешаем: следующая проверка через 15 секунд
+        if (getSystemService(AudioManager::class.java).mode != AudioManager.MODE_NORMAL) {
+            vibrator().cancel()
+            return
+        }
+        // как будильник: только такую вибрацию система не глушит в фоне и в беззвучном режиме
+        vibrator().vibrate(
+            VibrationEffect.createWaveform(PATTERN, 0),
+            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build(),
+        )
+    }
+
+    /** Ответил ли владелец в другом месте. Нет связи — вибрируем дальше. */
+    private fun ask() {
+        val token = Session.get(this)?.accessToken ?: return main.post { ReminderRepeat.stopAll(this) }.let { }
+        val waiting = runCatching {
+            val c = URL("${BuildConfig.APP_URL}mari/nag").openConnection() as HttpURLConnection
+            try {
+                c.connectTimeout = 5000
+                c.readTimeout = 5000
+                c.setRequestProperty("Authorization", "Bearer $token")
+                if (c.responseCode == 200) JSONObject(c.inputStream.bufferedReader().readText()) else null
+            } finally {
+                c.disconnect()
+            }
+        }.getOrNull() ?: return
+        main.post {
+            if (!running) return@post
+            lastAnswer = SystemClock.elapsedRealtime()
+            for (s in ReminderRepeat.sections(this)) if (!waiting.optBoolean(s, true)) ReminderRepeat.stop(this, s)
+        }
     }
 }
