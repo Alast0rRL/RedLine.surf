@@ -123,8 +123,11 @@
 .rh3-night__row i.is-light { background: var(--ph-light); }
 .rh3-night__row i.is-rem { background: var(--ph-rem); }
 .rh3-night__row i.is-awake { background: var(--ph-awake); }
-.rh3-night__row b { margin-left: auto; white-space: nowrap; font-weight: var(--rl-weight-semibold); font-variant-numeric: tabular-nums; }
-.rh3-night__norm { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--rl-color-border); }
+.rh3-night__row > :last-child { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rh3-night__row b { font-weight: var(--rl-weight-semibold); }
+.rh3-night__val { color: var(--rl-color-text-subtle); }
+.rh3-night__val b { color: var(--rl-color-text); }
+.rh3-night__norm { font-size: 12px; text-align: right; color: var(--rl-color-text-muted); }
 
 /* «+» в карточке воды: 250 мл одним нажатием; кружок небольшой, зона нажатия — вся правая часть карточки */
 .rh3-addwater {

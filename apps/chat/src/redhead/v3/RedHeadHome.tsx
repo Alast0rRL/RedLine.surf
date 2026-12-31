@@ -20,6 +20,7 @@ import {
   type RedHeadLayout,
   type RedHeadMode,
   type RedHeadNight,
+  type RedHeadSleepPhase,
   type RedHeadTask,
   type RedHeadWater,
 } from '../api';
@@ -164,8 +165,23 @@ function Ring({ value, goal, children }: { value: number; goal: number | null; c
   );
 }
 
-/** Глубокий сон взрослого — примерно 10–20 % ночи (sleepfoundation.org); норма здесь — нижняя граница. */
-const DEEP_NORM = 0.1;
+/** Норма фазы — середина обычного диапазона взрослых, доля сна этой ночи: глубокий 10–20 % (sleepfoundation.org),
+ *  лёгкий 47–60 % (N1 + N2) и быстрый 20–25 % (справочник Merck). Для «Не спал» нормы в источниках нет. */
+const PHASE_NORM: Partial<Record<RedHeadSleepPhase, number>> = { deep: 0.15, light: 0.535, rem: 0.225 };
+
+/** «58 / 75 мин», «4:51 / 4:25 ч»: сколько было и норма (до 5 минут — точнее она не бывает). */
+function phaseValue(id: RedHeadSleepPhase, min: number, asleep: number): ReactNode {
+  const share = PHASE_NORM[id];
+  if (!share) return <b>{short(min)}</b>;
+  const norm = Math.round((asleep * share) / 5) * 5;
+  const inMinutes = Math.max(min, norm) < 100;
+  const fmt = (n: number) => (inMinutes ? String(n) : clock(n));
+  return (
+    <span className="rh3-night__val">
+      <b>{fmt(min)}</b> / {fmt(norm)} {inMinutes ? 'мин' : 'ч'}
+    </span>
+  );
+}
 
 /** Сон во всю ширину: кольцо из фаз ночи и подписи к ним — всё видно без перехода внутрь. */
 function SleepTile({ night, sub }: { night: RedHeadNight | null | undefined; sub: string }) {
@@ -204,12 +220,10 @@ function SleepTile({ night, sub }: { night: RedHeadNight | null | undefined; sub
               <span key={id} className="rh3-night__row">
                 <i className={`is-${id}`} aria-hidden="true" />
                 <span>{label}</span>
-                <b>{short(q[id])}</b>
+                {phaseValue(id, q[id], q.deep + q.light + q.rem)}
               </span>
             ))}
-            <span className="rh3-night__norm">
-              <span>Глубокий</span> <b>{Math.round((q.deep / (night.minutes * DEEP_NORM)) * 100)} % нормы</b>
-            </span>
+            <span className="rh3-night__norm">сколько было / норма</span>
           </>
         )}
       </span>
