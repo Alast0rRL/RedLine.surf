@@ -283,6 +283,8 @@ function buildMonitor() {
       relay: { ok: !!relay?.ok, ms: relay?.ms ?? null, stats: readStats('relay') },
       vpn: { ok: vpn.length > 0 && vpn.every((c) => c.ok), total: vpn.length, up: vpn.filter((c) => c.ok).length },
       sites: { total: sites.length, up: sites.filter((c) => c.ok).length },
+      // диски хоума (deploy/home-disks): SMART и место, только числа и модели
+      disks: readStats('disks'),
     },
     events: events.slice(-10).reverse().map((e) => ({ ...e, time: fmtYek(new Date(e.ts)) })),
   };

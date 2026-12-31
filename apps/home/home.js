@@ -303,6 +303,64 @@ function monSetServer(k, summary) {
   }
 }
 
+// ---------- Диски хоума (deploy/home-disks) ----------
+const DISK_NAMES = [[/SA400/i, 'Kingston A400'], [/SSDSC2KW/i, 'Intel 545s'], [/^KINGSTON\s*/i, 'Kingston '], [/^INTEL\s*/i, 'Intel ']];
+function diskName(model) {
+  for (const [re, name] of DISK_NAMES) if (re.test(model)) return name.endsWith(' ') ? name + model.replace(re, '') : name;
+  return model;
+}
+const gb = (b) => Math.round(b / 1e9);
+// Возвращает плохие диски для сводки ({ title, detail }); неподключённый диск (без разделов) аварией не считается
+function renderDisks(data) {
+  const list = document.getElementById('disksList');
+  const badge = document.getElementById('monDisksBadge');
+  const disks = (data && Array.isArray(data.disks)) ? data.disks : null;
+  const stale = !disks || (data.age != null && data.age > 7200);
+  const bad = [];
+  if (!list) return bad;
+  if (!disks) {
+    renderList(list, [mkEl('li', 'Нет данных о дисках', 'home-mon-empty')]);
+    if (badge) { badge.textContent = '—'; badge.className = 'home-mon-badge home-mon-badge--muted'; }
+    return bad;
+  }
+  let okCount = 0, used = 0;
+  renderList(list, disks.map((d) => {
+    const name = diskName(d.model || d.dev) + ' · ' + gb(d.size) + ' ГБ';
+    const inUse = Array.isArray(d.parts) && d.parts.length > 0;
+    const problems = [];
+    if (d.passed === false) problems.push('SMART: неисправен');
+    if (d.errors > 0) problems.push('ошибок чтения: ' + d.errors);
+    if (d.life != null && d.life < 10) problems.push('ресурс почти исчерпан');
+    if (d.temp != null && d.temp >= 65) problems.push('перегрев ' + d.temp + '°');
+    const isBad = inUse && problems.length > 0;
+    if (inUse) { used++; if (!isBad) okCount++; }
+    if (isBad) bad.push({ title: 'Диск ' + diskName(d.model || d.dev), detail: problems.join(', ') });
+
+    const li = mkEl('li', null, 'home-mon-row' + (isBad ? ' is-bad' : ''));
+    const top = mkEl('div', null, 'home-mon-row__top');
+    top.append(mkEl('span', null, 'home-mon-dot ' + (isBad ? 'is-bad' : (inUse ? 'is-ok' : ''))), mkEl('span', name, 'home-mon-row__title'));
+    const meta = [];
+    if (d.life != null) meta.push('ресурс ' + d.life + '%');
+    if (d.temp != null) meta.push(d.temp + '°');
+    top.append(mkEl('span', meta.join(' · ') || '—', 'home-mon-row__meta'));
+    li.append(top);
+    const sub = [];
+    if (inUse) {
+      d.parts.forEach((p) => sub.push((p.mount === '/' ? 'система' : p.mount) + ': свободно ' + gb(p.size - p.used) + ' из ' + gb(p.size) + ' ГБ'));
+    } else {
+      sub.push('не используется, можно вынимать');
+    }
+    if (problems.length) sub.push(problems.join(', '));
+    li.append(mkEl('div', sub.join(' · '), 'home-mon-row__detail'));
+    return li;
+  }));
+  if (badge) {
+    badge.textContent = stale ? 'устарело' : (okCount + '/' + used);
+    badge.className = 'home-mon-badge' + (stale ? ' home-mon-badge--muted' : (bad.length ? ' is-bad' : ' is-ok'));
+  }
+  return stale ? [] : bad;
+}
+
 function renderMonitor(d) {
   const s = d.summary || {};
   const checks = d.checks || [];
@@ -328,8 +386,11 @@ function renderMonitor(d) {
     if (rows.some((r, i) => sumList.children[i] !== r)) sumList.replaceChildren(...rows);
   }
 
+  // Диски хоума — до сводки: плохой диск тоже считается проблемой
+  const diskBad = renderDisks(s.disks);
+
   // Сводка мониторинга
-  const failed = checks.filter((c) => !c.ok);
+  const failed = checks.filter((c) => !c.ok).concat(diskBad);
   const overallDot = document.getElementById('monOverallDot');
   const overallText = document.getElementById('monOverallText');
   const problems = document.getElementById('monProblems');

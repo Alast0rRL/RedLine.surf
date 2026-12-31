@@ -1,0 +1,6 @@
+[Unit]
+Description=Redline Home: состояние дисков (SMART) для мониторинга
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/sbin/redline-disks.py

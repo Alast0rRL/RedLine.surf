@@ -276,6 +276,14 @@
           <p class="home-mon-server__note" data-note="relay" hidden></p>
         </article>
 
+        <article class="rl-card home-card home-mon home-mon--disks">
+          <header class="home-card__head home-mon__head">
+            <h2 class="home-mon__title">Диски хоума</h2>
+            <span class="home-mon-badge home-mon-badge--muted" id="monDisksBadge">—</span>
+          </header>
+          <ul class="home-mon-list" id="disksList"></ul>
+        </article>
+
         <article class="rl-card home-card home-mon home-mon--vpn">
           <header class="home-card__head home-mon__head">
             <h2 class="home-mon__title">VPN</h2>
@@ -330,7 +338,7 @@
       ],
     });
   </script>
-  <script type="module" src="./home.js?v=20261227power"></script>
+  <script type="module" src="./home.js?v=20261231disks"></script>
   <!-- Выключение домашнего сервера: только владелец (вкладка «Мониторинг»), сервер проверяет ещё раз -->
   <dialog class="rl-modal home-power" id="powerDialog" aria-labelledby="powerTitle">
     <h2 class="rl-modal__title" id="powerTitle">Выключить сервер?</h2>
