@@ -1213,6 +1213,11 @@ rl-red-lines {
 .home-disk.is-watch .home-disk__verdict { background: var(--rl-yellow-500, #eab308); color: #1a1a1a; }
 .home-disk.is-bad .home-disk__verdict { background: #ef4444; }
 .home-disk__reason { margin: 6px 0 8px; font-size: 14px; color: var(--rl-color-text); line-height: 1.35; }
+.home-disk__big { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 10px; }
+.home-disk__stat { padding: 8px 10px; border-radius: 10px; background: var(--rl-color-fill, rgb(0 0 0 / .04)); min-width: 0; }
+.home-disk__stat-value { font-family: var(--rl-font-display); font-size: 22px; font-weight: 800; color: var(--rl-color-text); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.home-disk__stat-unit { font-size: 13px; font-weight: 700; margin-left: 2px; }
+.home-disk__stat-label { font-size: 12px; color: var(--rl-color-text-muted); margin-top: 2px; }
 .home-disk__facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 14px; margin: 0; font-size: 13px; }
 .home-disk__facts dt { color: var(--rl-color-text-muted); }
 .home-disk__facts dd { margin: 0; color: var(--rl-color-text); font-variant-numeric: tabular-nums; }

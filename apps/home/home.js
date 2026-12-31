@@ -336,22 +336,29 @@ function renderDisks(data) {
     const head = mkEl('div', null, 'home-disk__head');
     head.append(mkEl('span', diskName(d.model || d.dev) + ' · ' + gb(d.size) + ' ГБ', 'home-disk__name'), mkEl('span', VERDICT[v], 'home-disk__verdict'));
     li.append(head, mkEl('div', d.reason || '', 'home-disk__reason'));
+    // Главные числа крупно: ресурс записи и скорость по последнему замеру
+    const bn = d.bench || {};
+    const big = mkEl('div', null, 'home-disk__big');
+    const stat = (label, value, unit) => {
+      const b = mkEl('div', null, 'home-disk__stat');
+      const v = mkEl('div', value == null ? '—' : String(value), 'home-disk__stat-value');
+      if (value != null && unit) v.append(mkEl('span', unit, 'home-disk__stat-unit'));
+      b.append(v, mkEl('div', label, 'home-disk__stat-label'));
+      return b;
+    };
+    big.append(stat('ресурс записи', d.life, '%'), stat('чтение', bn.read_mbs, ' МБ/с'),
+      bn.write_mbs ? stat('запись', bn.write_mbs, ' МБ/с') : stat('запись', null));
+    if (!bn.write_mbs && bn.write_skip) big.lastChild.querySelector('.home-disk__stat-label').textContent = 'запись: не проверяем, ' + bn.write_skip;
+    li.append(big);
 
     const rows = [];
-    if (d.life != null) rows.push(['Ресурс записи', 'осталось ' + d.life + '%']);
     if (d.written != null) rows.push(['Всего записано', fmtBytes(d.written)]);
     rows.push(['Переназначенные сектора', String(d.reallocated ?? '—')]);
     rows.push(['Нечитаемые сектора', String((d.pending ?? 0) + (d.uncorrect ?? 0))]);
     rows.push(['Ошибки связи', String(d.crc ?? '—')]);
     const st = d.selftest;
     rows.push(['Самопроверка SMART', st ? (st.passed === false ? 'не пройдена' : (/progress/i.test(st.text) ? 'идёт' : 'пройдена')) + ', ' + fmtDay(st.at) : 'ещё не было']);
-    const bn = d.bench;
-    if (bn && (bn.read_mbs || bn.write_mbs)) {
-      const parts = [];
-      if (bn.read_mbs) parts.push('чтение ' + bn.read_mbs);
-      if (bn.write_mbs) parts.push('запись ' + bn.write_mbs);
-      rows.push(['Скорость, МБ/с', parts.join(' · ') + (bn.write_skip ? ' (запись не проверяем: ' + bn.write_skip + ')' : '') + ', ' + fmtDay(bn.tested_at)]);
-    }
+    rows.push(['Замер скорости', bn.tested_at ? fmtDay(bn.tested_at) + ', раз в неделю' : 'ещё не было']);
     if (d.temp != null && d.temp >= 55) rows.push(['Температура', d.temp + '°']);
     if (inUse) d.parts.forEach((p) => rows.push([p.mount === '/' ? 'Место (система)' : 'Место ' + p.mount, 'свободно ' + gb(p.size - p.used) + ' из ' + gb(p.size) + ' ГБ']));
     else rows.push(['Место', 'не используется, можно вынимать']);
