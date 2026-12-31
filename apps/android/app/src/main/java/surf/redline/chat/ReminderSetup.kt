@@ -36,7 +36,7 @@ object ReminderSetup {
     /** Вызывается при каждом возвращении в приложение, в том числе из настроек. */
     fun check(activity: MainActivity) {
         dialog?.takeIf { it.isShowing }?.let { return }
-        if (!RedHeadPin.isOwner(activity) || activity.isFinishing) return
+        if (!RedHeadOwner.isOwner(activity) || activity.isFinishing) return
         val problem = find(activity) ?: return
         val p = prefs(activity)
         if (System.currentTimeMillis() - p.getLong("later_${problem.name}", 0) < LATER_MS) return

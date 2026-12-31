@@ -216,8 +216,8 @@ object ReminderRepeat {
         if (buzzing(ctx)) b.addAction(R.drawable.ic_notification_icon, "Стоп", broadcast(ctx, ACTION_STOP))
         if ("water" in active) {
             b.addAction(R.drawable.ic_notification_icon, "Выпил 250 мл", PendingIntent.getBroadcast(
-                ctx, RedHeadPin.ACTION_WATER.hashCode(),
-                Intent(ctx, RedHeadPinReceiver::class.java).setAction(RedHeadPin.ACTION_WATER),
+                ctx, RedHeadOwner.ACTION_WATER.hashCode(),
+                Intent(ctx, RedHeadWaterReceiver::class.java).setAction(RedHeadOwner.ACTION_WATER),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             ))
         }

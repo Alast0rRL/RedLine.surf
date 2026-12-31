@@ -236,7 +236,7 @@ class MainActivity : ComponentActivity() {
         web.onResume()
         Updater.activity = WeakReference(this)
         Updater.check(this)
-        RedHeadPin.refresh(this)
+        RedHeadOwner.refresh(this)
         ReminderSetup.check(this)
         // вернулись из настройки «Установка неизвестных приложений» — продолжаем установку сами
         if (Updater.pendingManual && Updater.status == "need_permission" && Updater.hasReady() && packageManager.canRequestPackageInstalls()) Updater.resumeAfterPermission(this)
@@ -246,7 +246,6 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         // свернули — удобный момент поставить скачанное обновление (приложение перезапустится)
         if (!isChangingConfigurations) Updater.installIfReady(this)
-        if (!isChangingConfigurations) RedHeadPin.refresh(this)
     }
 
     override fun onPause() {

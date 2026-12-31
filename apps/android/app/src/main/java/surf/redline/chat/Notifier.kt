@@ -165,11 +165,11 @@ object Notifier {
             group = "chat"
         }
         nm.createNotificationChannels(listOf(messages, calls, ongoing, mari, login, other))
-        // постоянное уведомление RedHead — отдельный канал (не трогаем при чистке «mari*»)
-        RedHeadPin.createChannel(ctx)
+        // постоянного уведомления RedHead больше нет: вместе с каналом уходит и оно само
+        nm.deleteNotificationChannel("redhead_pin_v1")
         ReminderRepeat.createChannel(ctx)
         // прежние поколения каналов (звук сменили) и старый «messages» без капли — убрать
-        val keep = setOf(messages.id, calls.id, mari.id, login.id, CH_ONGOING, CH_OTHER, RedHeadPin.CH_ID)
+        val keep = setOf(messages.id, calls.id, mari.id, login.id, CH_ONGOING, CH_OTHER)
         nm.notificationChannels.map { it.id }
             .filter { it !in keep && (it.startsWith("messages") || it.startsWith("calls") || it.startsWith("mari")) }
             .forEach { nm.deleteNotificationChannel(it) }
@@ -189,13 +189,11 @@ object Notifier {
         }
         // push поездки без текста только обновляет отсчёт
         if (m.section == "trip" && m.body.isNullOrBlank()) {
-            RedHeadPin.onRedHeadPush(ctx)
             return
         }
         if (m.mari || m.section == "trip") {
             // веб-часть Мари сама не звучит — показываем со своим звуком и при открытом приложении
             showMari(ctx, m)
-            RedHeadPin.onRedHeadPush(ctx)
             return
         }
         // пуш без события = изменился счётчик (прочитано на другом устройстве)
