@@ -44,13 +44,13 @@ const firstLine = (items: RedHeadItem[]) => {
   return out?.text.split('\n')[0]?.trim() || 'Записала';
 };
 
-const PHASES: { id: RedHeadSleepPhase; label: string }[] = [
+export const PHASES: { id: RedHeadSleepPhase; label: string }[] = [
   { id: 'deep', label: 'Глубокий' },
   { id: 'light', label: 'Лёгкий' },
   { id: 'rem', label: 'Быстрый' },
   { id: 'awake', label: 'Не спал' },
 ];
-const short = (min: number) => (min < 60 ? `${min} мин` : duration(min));
+export const short = (min: number) => (min < 60 ? `${min} мин` : duration(min));
 
 /** Качество ночи: оценка, фазы по ходу ночи (у каждой своя дорожка) рядом с обычными, пульс и кислород. */
 function SleepQuality({ q, usual }: { q: RedHeadSleepQuality; usual?: Record<RedHeadSleepPhase, number> | null }) {

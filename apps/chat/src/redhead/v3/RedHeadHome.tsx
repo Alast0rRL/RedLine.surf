@@ -19,6 +19,7 @@ import {
   type RedHeadDashboard,
   type RedHeadLayout,
   type RedHeadMode,
+  type RedHeadNight,
   type RedHeadTask,
   type RedHeadWater,
 } from '../api';
@@ -30,7 +31,7 @@ import { saveTrips } from '../trips';
 import { MealPromptModal } from './MealPromptModal';
 import { VahtaPromptModal } from './VahtaPromptModal';
 import { LoginConfirmModal } from './LoginConfirmModal';
-import { HistoryModal, dayMonth } from './HistoryModal';
+import { HistoryModal, PHASES, dayMonth, short } from './HistoryModal';
 import { QUEUED_TEXT, cancelWater, sendOrQueue } from '../outbox';
 import { OutboxBlock } from '../OutboxBlock';
 import { OPEN_SIDE_MENU } from '../../lib/sideMenu';
@@ -42,8 +43,7 @@ import './rh3.css';
  * 08.12.2026). В шапке режим (выпадающий список) и колокольчик напоминаний, под ней счётчики «до дома / до вахты» и «до сессии»,
  * под ними — модули ровной сеткой в две колонки;
  * внизу — кнопка микрофона и кнопка чата (там и утреннее сообщение). Фон и цвета — общие для мессенджера (линии и волны, светлая/тёмная тема).
- * Модули можно переставлять и прятать (режим правки — кнопка с карандашом); раскладка хранится
- * на сервере RedHead (PUT /mari/layout) и одинакова на телефоне и в браузере.
+ * Раскладка модулей хранится на сервере RedHead и одинакова на телефоне и в браузере; правки на экране нет (31.12.2026).
  */
 
 /** Места на сцене: над головой, по три с каждой стороны от RedHead и две широкие полосы под ней. */
@@ -165,6 +165,59 @@ function Ring({ value, goal, children }: { value: number; goal: number | null; c
       </svg>
       <span className="rh3-ring__mid">{children}</span>
     </span>
+  );
+}
+
+/** Глубокий сон взрослого — примерно 10–20 % ночи (sleepfoundation.org); норма здесь — нижняя граница. */
+const DEEP_NORM = 0.1;
+
+/** Сон во всю ширину: кольцо из фаз ночи и подписи к ним — всё видно без перехода внутрь. */
+function SleepTile({ night, sub }: { night: RedHeadNight | null | undefined; sub: string }) {
+  const q = night?.quality;
+  const total = q ? PHASES.reduce((n, p) => n + q[p.id], 0) : 0;
+  const len = 2 * Math.PI * 22;
+  let at = 0;
+  return (
+    <>
+      <span className="rh3-ring rh3-ring--big">
+        <svg viewBox="0 0 52 52" aria-hidden="true">
+          <circle className="rh3-ring__bg" cx="26" cy="26" r="22" />
+          {q && total > 0
+            ? PHASES.map(({ id }) => {
+                const part = (q[id] / total) * len;
+                const from = at;
+                at += part;
+                return part > 0 ? (
+                  <circle key={id} className={`rh3-ring__phase is-${id}`} cx="26" cy="26" r="22" transform="rotate(-90 26 26)"
+                    strokeDasharray={`${Math.max(part - 0.8, 0.4).toFixed(2)} ${len.toFixed(2)}`} strokeDashoffset={(-from).toFixed(2)} />
+                ) : null;
+              })
+            : night && <circle className="rh3-ring__fg" cx="26" cy="26" r="22" transform="rotate(-90 26 26)"
+                strokeDasharray={`${(Math.min(1, night.minutes / 420) * len).toFixed(2)} ${len.toFixed(2)}`} />}
+        </svg>
+        <span className="rh3-ring__mid">{night ? clock(night.minutes) : '—'}</span>
+      </span>
+      <span className="rh3-thought__text rh3-night">
+        <span className="rh3-night__head">
+          <span className="rh3-thought__label">Сон</span>
+          <span className="rh3-thought__sub">{sub}</span>
+        </span>
+        {night && q && total > 0 && (
+          <>
+            {PHASES.map(({ id, label }) => (
+              <span key={id} className="rh3-night__row">
+                <i className={`is-${id}`} aria-hidden="true" />
+                <span>{label}</span>
+                <b>{short(q[id])}</b>
+              </span>
+            ))}
+            <span className="rh3-night__norm">
+              <span>Глубокий</span> <b>{Math.round((q.deep / (night.minutes * DEEP_NORM)) * 100)} % нормы</b>
+            </span>
+          </>
+        )}
+      </span>
+    </>
   );
 }
 
@@ -563,12 +616,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
             onClick={() => setHistory('sleep')}
             onKeyDown={(e) => e.key === 'Enter' && setHistory('sleep')}
           >
-            <Ring value={night?.minutes ?? 0} goal={420}>{night ? clock(night.minutes) : '—'}</Ring>
-            <span className="rh3-thought__text">
-              <span className="rh3-thought__label">Сон</span>
-              <span className="rh3-thought__sub">{sub}</span>
-              {night?.quality?.score ? <span className="rh3-thought__sub">качество {night.quality.score}</span> : null}
-            </span>
+            <SleepTile night={night} sub={sub} />
           </div>
         );
       }
@@ -623,7 +671,10 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
 
   /** Порядок мест в сетке сверху вниз: пары по две колонки, потом широкие. */
   const GRID_ORDER: Slot[] = ['tl', 'tr', 'ml', 'mr', 'bl', 'br', 'w1', 'w2', 'top'];
-  const visibleHalves = GRID_ORDER.filter((sl) => !WIDE.has(sl) && bySlot(sl));
+  const isWide = (sl: Slot) => WIDE.has(sl) || bySlot(sl) === 'sleep';
+  const visibleHalves = GRID_ORDER.filter((sl) => !isWide(sl) && bySlot(sl));
+  // сон широкий: ставим его после половинок, чтобы «+250» осталась рядом с водой
+  const shownSlots = [...visibleHalves, ...GRID_ORDER.filter(isWide)];
   // нечётное число половинок — последняя растягивается на всю строку, без дыры справа
   const soloSlot = visibleHalves.length % 2 === 1 ? visibleHalves[visibleHalves.length - 1] : null;
 
@@ -633,7 +684,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
     return (
       <div
         key={slot}
-        className={`rh3-slot rh3-slot--${slot}${WIDE.has(slot) || slot === soloSlot ? ' is-wide' : ''}`}
+        className={`rh3-slot rh3-slot--${slot}${isWide(slot) || slot === soloSlot ? ' is-wide' : ''}`}
       >
         {renderModule(m)}
       </div>
@@ -642,8 +693,13 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
 
   // ---------- счётчик под режимом ----------
   const days = (n: number) => `${n} ${plural(n, 'день', 'дня', 'дней')}`;
-  // нет даты в календаре — строка «нет данных» ни о чём не говорит, не показываем
-  const counter = data && data.counter.days !== null ? `${data.counter.label} ${days(data.counter.days)}` : '';
+  // Даты нет: пишем почему. session === null — календарь не ответил. На вахте «до вахты» смысла не имеет
+  // (в календаре ещё «ДОМ», а режим уже включён) — молчим.
+  const counter = !data ? ''
+    : data.counter.days !== null ? `${data.counter.label} ${days(data.counter.days)}`
+      : data.session === null ? 'календарь недоступен'
+        : data.counter.label !== 'до вахты' ? 'даты возвращения домой нет в календаре'
+          : mode === 'home' ? 'вахты нет в календаре' : '';
   // «До сессии» — во всех режимах (SPEC 4.1); идёт сессия — «до конца сессии». Нет события — просим создать.
   const session = data?.session;
   const sessionText =
@@ -715,7 +771,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
           </div>
 
           {/* блоки ровной сеткой в две колонки над RedHead */}
-          <div className="rh3-grid">{GRID_ORDER.map((sl) => slotEl(sl))}</div>
+          <div className="rh3-grid">{shownSlots.map((sl) => slotEl(sl))}</div>
         </div>
       )}
 
