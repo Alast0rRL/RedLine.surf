@@ -2490,8 +2490,12 @@ initPower();
   const RIGHT_MIN = 380;
   let busy = false, last = '';
   const fit = () => {
-    if (busy || panel.hidden || !matchMedia('(min-width: 1100px)').matches) {
-      panel.style.removeProperty('--main-left'); card.style.removeProperty('flex'); card.style.removeProperty('height'); return;
+    // Вкладка скрыта: ничего не трогаем — посчитаем, когда её откроют.
+    // (Раньше тут ширина сбрасывалась, а при возврате на главную совпадала с запомненной и не ставилась заново:
+    //  камера растягивалась на всю ширину с чёрными полосами.)
+    if (busy || panel.hidden || !panel.clientWidth) return;
+    if (!matchMedia('(min-width: 1100px)').matches) {
+      last = ''; panel.style.removeProperty('--main-left'); card.style.removeProperty('flex'); card.style.removeProperty('height'); rh.classList.remove('is-grow'); return;
     }
     busy = true;
     const ps = getComputedStyle(panel);
@@ -2512,7 +2516,7 @@ initPower();
     let height = '';
     if (want > max) height = Math.round((width - extraW) * hw + extraH) + 'px'; // высокий экран: камеру ниже, без полос сверху и снизу
     const key = width + '|' + height;
-    if (key !== last) {
+    if (key !== last || !panel.style.getPropertyValue('--main-left')) {
       last = key;
       panel.style.setProperty('--main-left', width + 'px');
       if (height) { card.style.flex = '0 0 auto'; card.style.height = height; } else { card.style.removeProperty('flex'); card.style.removeProperty('height'); }
@@ -2520,9 +2524,9 @@ initPower();
     }
     busy = false;
   };
-  let raf = 0;
-  const later = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(fit); };
-  if (window.ResizeObserver) { const ro = new ResizeObserver(later); ro.observe(panel); ro.observe(rh); }
+  let tm = 0;
+  const later = () => { clearTimeout(tm); tm = setTimeout(fit, 30); };
+  if (window.ResizeObserver) { const ro = new ResizeObserver(() => { fit(); later(); }); ro.observe(panel); ro.observe(rh); }
   window.addEventListener('resize', later);
   new MutationObserver(later).observe(cam, { attributes: true, attributeFilter: ['style', 'class'] });
   document.addEventListener('click', (e) => { if (e.target.closest('.home-tab')) setTimeout(later, 60); });
