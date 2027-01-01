@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { MatrixClient } from 'matrix-js-sdk';
 import { Button, Icon, Modal } from '../../components/ui';
 import { RedHeadAuthError, addWater, apiError, getHistory, sendMessage, sendPhoto, type RedHeadHistory, type RedHeadHistoryKind, type RedHeadItem, type RedHeadSleepPhase, type RedHeadSleepQuality, type RedHeadWater } from '../api';
@@ -50,41 +50,81 @@ export const PHASES: { id: RedHeadSleepPhase; label: string }[] = [
   { id: 'rem', label: 'Быстрый' },
   { id: 'awake', label: 'Не спал' },
 ];
-export const short = (min: number) => (min < 60 ? `${min} мин` : duration(min));
+const short = (min: number) => (min < 60 ? `${min} мин` : duration(min));
 
-/** Качество ночи: оценка, фазы по ходу ночи (у каждой своя дорожка) рядом с обычными, пульс и кислород. */
-function SleepQuality({ q, usual }: { q: RedHeadSleepQuality; usual?: Record<RedHeadSleepPhase, number> | null }) {
+export const clock = (min: number): string => `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}`;
+
+/** Норма фазы — середина обычного диапазона взрослых, доля сна этой ночи: глубокий 10–20 % (sleepfoundation.org),
+ *  лёгкий 47–60 % (N1 + N2) и быстрый 20–25 % (справочник Merck). Для «Не спал» нормы в источниках нет. */
+const PHASE_NORM: Partial<Record<RedHeadSleepPhase, number>> = { deep: 0.15, light: 0.535, rem: 0.225 };
+
+/** «58 / 75 мин», «4:51 / 4:25 ч»: сколько было и норма (до 5 минут — точнее она не бывает). */
+export function phaseValue(id: RedHeadSleepPhase, min: number, asleep: number): ReactNode {
+  const share = PHASE_NORM[id];
+  if (!share) return <b>{short(min)}</b>;
+  const norm = Math.round((asleep * share) / 5) * 5;
+  const inMinutes = Math.max(min, norm) < 100;
+  const fmt = (n: number) => (inMinutes ? String(n) : clock(n));
+  return (
+    <span className="rh3-night__val">
+      <b>{fmt(min)}</b> / {fmt(norm)} {inMinutes ? 'мин' : 'ч'}
+    </span>
+  );
+}
+
+/** Подписи под полосой ночи: отбой, подъём и чётные часы между ними (не вплотную к краям). */
+function nightHours(start: string, span: number): { at: number; text: string }[] {
+  const [h, m] = start.split(':').map(Number);
+  const from = h * 60 + m;
+  const out: { at: number; text: string }[] = [];
+  for (let t = Math.ceil(from / 120) * 120; t < from + span; t += 120) {
+    if (t - from > 50 && from + span - t > 50) out.push({ at: t - from, text: `${(t / 60) % 24}:00` });
+  }
+  return out;
+}
+
+/** Как шла ночь: одна полоса от отбоя до подъёма, цвет — фаза; ниже фазы с нормой (цвета как в кольце на главном). */
+function SleepQuality({ q, start, end, usual }: { q: RedHeadSleepQuality; start: string; end: string; usual?: Record<RedHeadSleepPhase, number> | null }) {
   const asleep = q.deep + q.light + q.rem;
   const body = [
     q.hr && `Пульс ${q.hr}${q.hr_min ? `, минимум ${q.hr_min}` : ''}`,
     q.spo2 && `Кислород ${q.spo2} %${q.spo2_min ? `, минимум ${q.spo2_min} %` : ''}`,
+    q.score !== null && `Оценка Mi Fitness: ${q.score} из 100`,
   ].filter(Boolean);
   return (
     <div className="rh3-sleep">
-      {q.score !== null && (
-        <p className="rh3-sleep__score">
-          Качество <strong>{q.score}</strong> из 100
-        </p>
-      )}
-      <ul className="rh3-sleep__phases">
-        {PHASES.map(({ id, label }) => (
-          <li key={id}>
-            <span className="rh3-sleep__name">{label}</span>
-            <span className="rh3-sleep__val">
-              {short(q[id])}
-              {id !== 'awake' && asleep > 0 ? ` · ${Math.round((q[id] / asleep) * 100)} %` : ''}
-            </span>
-            {q.stages.length > 0 && (
-              <span className="rh3-sleep__lane" aria-hidden="true">
-                {q.stages.map(([at, len, phase], i) =>
-                  phase === id ? <i key={i} style={{ left: `${(at / q.span) * 100}%`, width: `${(len / q.span) * 100}%` }} /> : null,
-                )}
+      {q.stages.length > 0 && (
+        <div className="rh3-sleep__night">
+          <p className="rh3-sleep__title">Как шла ночь</p>
+          <div className="rh3-sleep__bar" role="img" aria-label={`Фазы сна с ${start} до ${end}`}>
+            {q.stages.map(([at, len, phase], i) => (
+              <i key={i} className={`is-${phase}`} style={{ left: `${(at / q.span) * 100}%`, width: `${(len / q.span) * 100}%` }} />
+            ))}
+          </div>
+          <div className="rh3-sleep__hours" aria-hidden="true">
+            <span>{start}</span>
+            {nightHours(start, q.span).map((t) => (
+              <span key={t.at} className="is-mid" style={{ left: `${(t.at / q.span) * 100}%` }}>
+                {t.text}
               </span>
-            )}
-            {usual && <span className="rh3-sleep__usual">обычно {short(usual[id])}</span>}
-          </li>
+            ))}
+            <span>{end}</span>
+          </div>
+        </div>
+      )}
+      <div className="rh3-sleep__phases">
+        <span className="rh3-night__norm">сколько было / норма</span>
+        {PHASES.map(({ id, label }) => (
+          <div key={id}>
+            <span className="rh3-night__row">
+              <i className={`is-${id}`} aria-hidden="true" />
+              <span>{label}</span>
+              {phaseValue(id, q[id], asleep)}
+            </span>
+            {usual && <span className="rh3-sleep__usual">обычно у тебя {short(usual[id])}</span>}
+          </div>
         ))}
-      </ul>
+      </div>
       {body.map((line) => (
         <p key={String(line)} className="rh3-sleep__body">
           {line}
@@ -401,7 +441,7 @@ export function HistoryModal({
                 <p className="rh3-hist__empty">Сна за эту ночь нет</p>
               )}
               {data.night?.quality ? (
-                <SleepQuality q={data.night.quality} usual={data.usual} />
+                <SleepQuality q={data.night.quality} start={data.night.start} end={data.night.end} usual={data.usual} />
               ) : (
                 data.night && <p className="rh3-hist__empty">Фаз сна за эту ночь часы не дали</p>
               )}

@@ -282,7 +282,8 @@ export type RedHeadWater = { ml: number; goal_ml: number; next_at: string | null
 export type RedHeadLayout = { slots: { id: string; slot: string }[] };
 
 export function getDashboard(client: MatrixClient): Promise<RedHeadDashboard> {
-  return request<RedHeadDashboard>(client, '/mari/dashboard');
+  // зависший сервер не должен минуту выглядеть как загрузка
+  return request<RedHeadDashboard>(client, '/mari/dashboard', undefined, 20_000);
 }
 
 export function addWater(client: MatrixClient, ml: number, requestId?: string, at?: string, queued?: boolean): Promise<{ water: RedHeadWater; undo_id: number }> {

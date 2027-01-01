@@ -20,7 +20,6 @@ import {
   type RedHeadLayout,
   type RedHeadMode,
   type RedHeadNight,
-  type RedHeadSleepPhase,
   type RedHeadTask,
   type RedHeadWater,
 } from '../api';
@@ -32,7 +31,7 @@ import { saveTrips } from '../trips';
 import { MealPromptModal } from './MealPromptModal';
 import { VahtaPromptModal } from './VahtaPromptModal';
 import { LoginConfirmModal } from './LoginConfirmModal';
-import { HistoryModal, PHASES, dayMonth, short } from './HistoryModal';
+import { HistoryModal, PHASES, clock, dayMonth, phaseValue } from './HistoryModal';
 import { QUEUED_TEXT, cancelWater, sendOrQueue } from '../outbox';
 import { OutboxBlock } from '../OutboxBlock';
 import { OPEN_SIDE_MENU } from '../../lib/sideMenu';
@@ -140,7 +139,6 @@ function untilText(iso: string | null, now: number): string | null {
 
 const liters = (ml: number): string => `${(ml / 1000).toFixed(ml % 1000 === 0 ? 0 : 1).replace('.', ',')} л`;
 
-const clock = (min: number): string => `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}`;
 
 /** Кольцо прогресса: доля value/goal, цвет — через CSS-класс модуля. */
 function Ring({ value, goal, children }: { value: number; goal: number | null; children?: ReactNode }) {
@@ -161,24 +159,6 @@ function Ring({ value, goal, children }: { value: number; goal: number | null; c
         />
       </svg>
       <span className="rh3-ring__mid">{children}</span>
-    </span>
-  );
-}
-
-/** Норма фазы — середина обычного диапазона взрослых, доля сна этой ночи: глубокий 10–20 % (sleepfoundation.org),
- *  лёгкий 47–60 % (N1 + N2) и быстрый 20–25 % (справочник Merck). Для «Не спал» нормы в источниках нет. */
-const PHASE_NORM: Partial<Record<RedHeadSleepPhase, number>> = { deep: 0.15, light: 0.535, rem: 0.225 };
-
-/** «58 / 75 мин», «4:51 / 4:25 ч»: сколько было и норма (до 5 минут — точнее она не бывает). */
-function phaseValue(id: RedHeadSleepPhase, min: number, asleep: number): ReactNode {
-  const share = PHASE_NORM[id];
-  if (!share) return <b>{short(min)}</b>;
-  const norm = Math.round((asleep * share) / 5) * 5;
-  const inMinutes = Math.max(min, norm) < 100;
-  const fmt = (n: number) => (inMinutes ? String(n) : clock(n));
-  return (
-    <span className="rh3-night__val">
-      <b>{fmt(min)}</b> / {fmt(norm)} {inMinutes ? 'мин' : 'ч'}
     </span>
   );
 }
@@ -262,6 +242,24 @@ function readDismissed(): Dismissed {
 /** Последний dashboard в localStorage: экран сразу рисует прошлые цифры, свежие приходят следом
  *  (иначе при медленной сети секунды видны пустые блоки «…»). Окна еды и вахты из кэша не открываем. */
 const CACHE_KEY = 'rh.dashboard';
+/** Когда сервер отдал эти цифры, мс. Старше OLD_MS — экран говорит, что данные прошлые. */
+const CACHE_AT_KEY = 'rh.dashboard.at';
+const OLD_MS = 150_000;
+function readCacheAt(): number | null {
+  try {
+    return Number(localStorage.getItem(CACHE_AT_KEY)) || null;
+  } catch {
+    return null;
+  }
+}
+/** «данные за 14:20», не сегодня — «данные за 31 декабря, 23:50». */
+function dataAge(at: number | null): string {
+  if (!at) return 'данные с прошлого раза';
+  const d = new Date(at);
+  const time = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  const today = d.toDateString() === new Date().toDateString();
+  return `данные за ${today ? '' : `${d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}, `}${time}`;
+}
 function readCache(): RedHeadDashboard | null {
   try {
     const raw = localStorage.getItem(CACHE_KEY);
@@ -269,6 +267,18 @@ function readCache(): RedHeadDashboard | null {
   } catch {
     return null;
   }
+}
+
+/** Почему не загрузилось — словами: таймаут и страница прокси с ошибкой значат одно, сервер молчит. */
+function loadFailure(e: unknown): string {
+  if (!navigator.onLine) return 'Нет интернета';
+  try {
+    const j = JSON.parse(e instanceof Error ? e.message : '') as { error?: unknown };
+    if (typeof j.error === 'string' && j.error) return `Не загрузилось: ${j.error}`;
+  } catch {
+    /* не ответ RedHead */
+  }
+  return 'Сервер не отвечает';
 }
 
 /** Раскладка тоже из кэша — иначе блоки на глазах переезжают с мест по умолчанию на свои. */
@@ -332,6 +342,8 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
   // вправо — меню, вверх — чат с RedHead (то же, что кнопка справа внизу)
   useSwipeMenu(paneRef, !standalone || embedded ? openMenu : null, authError ? null : navigate.redheadChat);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [dataAt, setDataAt] = useState<number | null>(readCacheAt);
   const [mode, setModeState] = useState<RedHeadMode | null>(() => readCache()?.mode ?? null);
   const [place, setPlace] = useState<Placement>(readLayoutCache);
   const [tasksOpen, setTasksOpen] = useState(readTasksOpen);
@@ -432,10 +444,18 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
   const load = useCallback(async () => {
     const seq = ++loadSeq.current;
     const stale = () => seq !== loadSeq.current || mutating.current > 0;
+    setLoading(true);
     try {
       const d = await getDashboard(client);
       if (stale()) return;
       setData(d);
+      const at = Date.now();
+      setDataAt(at);
+      try {
+        localStorage.setItem(CACHE_AT_KEY, String(at));
+      } catch {
+        /* нет места — не страшно */
+      }
       syncPhoneTz(client, d.phone_tz);
       if (Array.isArray(d.trips)) saveTrips(client, d.trips);
       if (!d.meal_due) setMealHidden(null);
@@ -446,7 +466,9 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
     } catch (e) {
       if (stale()) return;
       if (e instanceof RedHeadAuthError) setAuthError(true);
-      else setLoadError(apiError(e instanceof Error ? e.message : ''));
+      else setLoadError(loadFailure(e));
+    } finally {
+      if (seq === loadSeq.current) setLoading(false);
     }
     setNow(Date.now());
   }, [client, loadLayout]);
@@ -575,7 +597,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
 
   // ---------- модули ----------
   const renderModule = (m: ModuleId): ReactNode => {
-    if (!data) return <div className="rh3-thought rh3-thought--loading">{loadError ? '—' : '…'}</div>;
+    if (!data) return <div className={`rh3-thought rh3-thought--loading${loading ? ' rl-skeleton' : ''}`}>{loading ? '' : '—'}</div>;
     switch (m) {
       case 'food':
         return (
@@ -717,6 +739,9 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
 
   const muteState = data?.mute?.state ?? 'on';
 
+  // цифры не этой минуты: только открыли приложение, вернулись в него или сервер молчит
+  const old = !dataAt || Date.now() - dataAt > OLD_MS;
+
   return (
     <section ref={paneRef} className="pane pane--room rh3" aria-label="RedHead">
       <header className="topbar topbar--room rh3-top">
@@ -762,10 +787,15 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
         <NoAccess className="rh3-state" />
       ) : (
         <div className="rh3-body">
-          <div className="rh3-counter">
-            {loadError ? (
+          <div className="rh3-counter" role="status">
+            {loading && old ? (
+              <span className="rh3-loading">
+                <i className="rl-spinner" aria-hidden="true" />
+                {data ? `Обновляю, ${dataAge(dataAt)}` : 'Загружаю'}
+              </span>
+            ) : loadError ? (
               <>
-                <span>{`Не загрузилось: ${loadError}`}</span>
+                <span>{data ? `${loadError}, ${dataAge(dataAt)}` : loadError}</span>
                 <Button variant="ghost" size="sm" onClick={() => void load()}>
                   Повторить
                 </Button>
@@ -779,7 +809,7 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
           </div>
 
           {/* блоки ровной сеткой в две колонки над RedHead */}
-          <div className="rh3-grid">{shownSlots.map((sl) => slotEl(sl))}</div>
+          <div className={`rh3-grid${data && old ? ' is-old' : ''}`}>{shownSlots.map((sl) => slotEl(sl))}</div>
         </div>
       )}
 
