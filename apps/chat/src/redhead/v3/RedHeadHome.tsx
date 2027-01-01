@@ -327,9 +327,10 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
     if (embedded) postToParent({ type: 'rl:open-side-menu' });
     else window.dispatchEvent(new Event(OPEN_SIDE_MENU));
   }, [embedded]);
-  useSwipeMenu(paneRef, !standalone || embedded ? openMenu : null);
   const [data, setData] = useState<RedHeadDashboard | null>(readCache);
   const [authError, setAuthError] = useState(false);
+  // вправо — меню, вверх — чат с RedHead (то же, что кнопка справа внизу)
+  useSwipeMenu(paneRef, !standalone || embedded ? openMenu : null, authError ? null : navigate.redheadChat);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [mode, setModeState] = useState<RedHeadMode | null>(() => readCache()?.mode ?? null);
   const [place, setPlace] = useState<Placement>(readLayoutCache);
