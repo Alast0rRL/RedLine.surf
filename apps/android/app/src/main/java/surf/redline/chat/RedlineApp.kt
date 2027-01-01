@@ -6,5 +6,6 @@ class RedlineApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Notifier.createChannels(this)
+        WakeWatch.sync(this)
     }
 }

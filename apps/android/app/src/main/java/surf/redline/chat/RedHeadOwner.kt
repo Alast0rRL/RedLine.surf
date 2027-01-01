@@ -31,8 +31,14 @@ object RedHeadOwner {
             // за время запроса могли выйти или сменить аккаунт
             if (Session.get(app)?.accessToken != token) return@execute
             when (code) {
-                200 -> prefs(app).edit().putBoolean("owner", true).apply()
-                401, 403 -> prefs(app).edit().clear().apply()
+                200 -> {
+                    prefs(app).edit().putBoolean("owner", true).apply()
+                    WakeWatch.sync(app)
+                }
+                401, 403 -> {
+                    prefs(app).edit().clear().apply()
+                    WakeWatch.stop(app)
+                }
             }
         }
     }
@@ -42,6 +48,7 @@ object RedHeadOwner {
         val app = ctx.applicationContext
         prefs(app).edit().clear().apply()
         ReminderRepeat.stopAll(app)
+        WakeWatch.stop(app)
     }
 
     /** Кнопка «Выпил 250 мл». */

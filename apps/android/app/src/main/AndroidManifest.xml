@@ -31,6 +31,8 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- утреннее сообщение RedHead открывается из фона; просим только у владельца -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
@@ -132,6 +134,30 @@
             android:name=".CallService"
             android:exported="false"
             android:foregroundServiceType="microphone|camera" />
+
+        <!-- утреннее сообщение RedHead после пробуждения -->
+        <activity
+            android:name=".MorningActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="RedHead"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:taskAffinity="surf.redline.chat.morning" />
+
+        <receiver
+            android:name=".WakeReceiver"
+            android:exported="false" />
+
+        <service
+            android:name=".WakeService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Ждёт разблокировки после сна, чтобы показать утреннее сообщение" />
+        </service>
 
         <!-- вибрация до ответа на напоминание RedHead -->
         <service

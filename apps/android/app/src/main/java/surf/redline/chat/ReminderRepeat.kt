@@ -12,6 +12,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.AudioManager
+import android.media.MediaPlayer
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -32,7 +33,7 @@ import java.net.URL
 import java.util.concurrent.Executors
 
 /**
- * Напоминания RedHead о воде и еде: одно уведомление и вибрация без остановки, пока владелец не ответит
+ * Напоминания RedHead о воде и еде: одно уведомление, вибрация и звук без остановки, пока владелец не ответит
  * (31.12.2026). Вибрирует служба ReminderService: канал уведомлений и FLAG_INSISTENT на HyperOS этого не умеют.
  * Прекращают вибрацию: запись воды или еды где угодно (служба спрашивает сервер), «Стоп», открытие RedHead
  * из уведомления. Смахнули — перерыв 15 минут, потом напоминание вернётся, если за это время не ответили. Каждые 2 минуты будильник поднимает службу, если её убила прошивка.
@@ -270,6 +271,8 @@ class ReminderService : Service() {
         /** Столько вибрируем без связи с сервером: дальше узнать об ответе не от кого, бережём батарею. */
         private const val OFFLINE_LIMIT_MS = 2 * 60 * 60 * 1000L
         private val PATTERN = longArrayOf(0, 1500, 250)
+        /** Звук повторяем с паузой: сплошной мешал бы дослушать и ответить. */
+        private const val SOUND_MS = 5_000L
 
         @Volatile
         var running = false
@@ -280,6 +283,14 @@ class ReminderService : Service() {
     private val io = Executors.newSingleThreadExecutor()
     private var lastAnswer = 0L
     private var wake: PowerManager.WakeLock? = null
+    private var player: MediaPlayer? = null
+    private val sound = object : Runnable {
+        override fun run() {
+            if (!ReminderRepeat.buzzing(this@ReminderService)) return
+            play()
+            main.postDelayed(this, SOUND_MS)
+        }
+    }
     private val tick = object : Runnable {
         override fun run() {
             if (!ReminderRepeat.buzzing(this@ReminderService)) return stopSelf()
@@ -322,14 +333,20 @@ class ReminderService : Service() {
         wake?.acquire(4 * TICK_MS)
         buzz()
         main.postDelayed(tick, TICK_MS)
+        // первый раз звучит само уведомление
+        main.removeCallbacks(sound)
+        main.postDelayed(sound, if (alert) SOUND_MS else 0)
         return START_STICKY
     }
 
     override fun onDestroy() {
         running = false
         main.removeCallbacks(tick)
+        main.removeCallbacks(sound)
         io.shutdownNow()
         vibrator().cancel()
+        player?.release()
+        player = null
         wake?.let { if (it.isHeld) it.release() }
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         ReminderRepeat.settle(this)
@@ -354,6 +371,29 @@ class ReminderService : Service() {
             VibrationEffect.createWaveform(PATTERN, 0),
             AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build(),
         )
+    }
+
+    /** Звук уведомлений RedHead, выбранный в настройках, на громкости уведомлений. В беззвучном режиме и в звонке молчим. */
+    private fun play() {
+        val audio = getSystemService(AudioManager::class.java)
+        if (audio.mode != AudioManager.MODE_NORMAL || audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
+        if (runCatching { player?.isPlaying }.getOrNull() == true) return // свой звук длиннее паузы — дослушиваем
+        val uri = Sounds.uri(this, Sounds.MARI) ?: return
+        player?.release()
+        player = null
+        val p = MediaPlayer()
+        try {
+            p.setAudioAttributes(AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+            p.setDataSource(this, uri)
+            p.prepare()
+            p.start()
+            player = p
+        } catch (e: Exception) {
+            Log.w(TAG, "звук не проигрался", e)
+            p.release()
+        }
     }
 
     /** Ответил ли владелец в другом месте. Нет связи — вибрируем дальше. */

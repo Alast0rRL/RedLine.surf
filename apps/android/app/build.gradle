@@ -21,11 +21,13 @@ android {
         applicationId 'surf.redline.chat'
         minSdk 26
         targetSdk 36
-        versionCode 24
-        versionName '2.0.22'
+        versionCode 25
+        versionName '2.0.23'
         buildConfigField 'String', 'APP_URL', '"https://chat.redline.surf/"'
         buildConfigField 'String', 'APP_HOST', '"chat.redline.surf"'
         buildConfigField 'boolean', 'HAS_FIREBASE', hasFirebase.toString()
+        // проверка утреннего экрана на телефоне: -PwakeTestMin=1 — показать после минуты простоя, не спрашивая сервер
+        buildConfigField 'int', 'WAKE_TEST_MIN', (project.findProperty('wakeTestMin') ?: '0').toString()
     }
 
     buildFeatures {

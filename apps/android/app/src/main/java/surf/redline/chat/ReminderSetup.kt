@@ -20,12 +20,16 @@ object ReminderSetup {
     private const val LATER_MS = 24 * 60 * 60 * 1000L
     /** Номер разрешения «Автозапуск» в MIUI/HyperOS: в открытом API Android его нет. */
     private const val OP_AUTO_START = 10008
+    /** «Открывать новые окна, работая в фоне» — тоже только MIUI/HyperOS. */
+    private const val OP_BACKGROUND_WINDOWS = 10021
 
     private enum class Problem(val text: String) {
         NOTIFICATIONS("Уведомления Redline выключены, поэтому RedHead не может напоминать о воде и еде."),
         BATTERY("Экономия батареи может задерживать напоминания RedHead. Разреши Redline работать в фоне."),
         AUTOSTART("Автозапуск выключен: после перезагрузки телефона напоминания могут не приходить. " +
             "Найди в списке Redline и включи переключатель."),
+        OVERLAY("Чтобы утреннее сообщение само открывалось на весь экран, разреши Redline показ поверх других приложений."),
+        WINDOWS("Xiaomi не даёт открывать экран из фона. В списке разрешений Redline включи «Открывать новые окна, работая в фоне»."),
     }
 
     private var dialog: AlertDialog? = null
@@ -71,16 +75,20 @@ object ReminderSetup {
         !Notifier.canPost(ctx) -> Problem.NOTIFICATIONS
         !ctx.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName) -> Problem.BATTERY
         autoStart(ctx) == false -> Problem.AUTOSTART
+        !Settings.canDrawOverlays(ctx) -> Problem.OVERLAY
+        xiaomiOp(ctx, OP_BACKGROUND_WINDOWS) == false -> Problem.WINDOWS
         else -> null
     }
 
-    /** Включён ли автозапуск; null — не Xiaomi или прошивка не отвечает, тогда не спрашиваем. */
+    private fun autoStart(ctx: Context): Boolean? = xiaomiOp(ctx, OP_AUTO_START)
+
+    /** Включено ли разрешение Xiaomi; null — не Xiaomi или прошивка не отвечает, тогда не спрашиваем. */
     @SuppressLint("DiscouragedPrivateApi")
-    private fun autoStart(ctx: Context): Boolean? = runCatching {
+    private fun xiaomiOp(ctx: Context, op: Int): Boolean? = runCatching {
         if (autoStartScreen().resolveActivity(ctx.packageManager) == null) return null
         val check = AppOpsManager::class.java.getMethod(
             "checkOpNoThrow", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, String::class.java)
-        val mode = check.invoke(ctx.getSystemService(AppOpsManager::class.java), OP_AUTO_START, Process.myUid(), ctx.packageName)
+        val mode = check.invoke(ctx.getSystemService(AppOpsManager::class.java), op, Process.myUid(), ctx.packageName)
         mode == AppOpsManager.MODE_ALLOWED
     }.getOrNull()
 
@@ -97,6 +105,10 @@ object ReminderSetup {
             Problem.BATTERY -> start(activity, Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
                 Uri.parse("package:${activity.packageName}")))
             Problem.AUTOSTART -> start(activity, autoStartScreen())
+            Problem.OVERLAY -> start(activity, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:${activity.packageName}")))
+            Problem.WINDOWS -> start(activity, Intent("miui.intent.action.APP_PERM_EDITOR")
+                .putExtra("extra_pkgname", activity.packageName))
         }
     }
 
