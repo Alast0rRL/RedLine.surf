@@ -241,6 +241,41 @@ class PlanService:
         self._pending[key] = item
         return item
 
+    async def _compose(self, today: date, night: bool, plan_text: str | None) -> tuple[str, bool]:
+        """Текст утреннего сообщения и есть ли в нём сон."""
+        # Погода и задачи — одновременно и с таймаутом: сеть не должна задерживать утро.
+        tz_name = await self.settings.tz()
+        tasks_call = (lambda: self.tasks(tz_name)) if self.tasks else None
+        calendar_call = (lambda: self.calendar(tz_name)) if self.calendar else None
+        m, weather, tasks, where = await asyncio.gather(
+            self._optional(lambda: self.morning(today), MORNING_TIMEOUT_SEC),
+            self._optional(self.weather, WEATHER_TIMEOUT_SEC),
+            self._optional(tasks_call, TASKS_TIMEOUT_SEC),
+            self._optional(calendar_call, CALENDAR_TIMEOUT_SEC),
+        )
+        # Календарь подключён, но ответа нет (токен без области, сеть) — «нет доступа»;
+        # не подключён вовсе (тесты, старый запуск) — блока «где я» просто нет.
+        if self.calendar is not None and where is None:
+            where = Where(today, ok=False)
+        has_sleep = bool(getattr(m, "has_sleep", False))
+        if m is None:
+            log.warning("Утреннее сообщение: сводка недоступна — без сна и итогов")
+        try:
+            text = compose_morning(m, weather, tasks, night, plan_text, where)
+        except asyncio.CancelledError:
+            raise  # остановка бота — не ошибка сборки
+        except Exception:  # noqa: BLE001 — приветствие не должно глушить кайдзен и сон
+            log.exception("Утреннее сообщение: сборка не удалась — короткое приветствие")
+            text = compose_morning(None, weather, tasks, night, plan_text, where)
+            has_sleep = False
+        return text, has_sleep
+
+    async def compose_now(self) -> str:
+        """Утреннее сообщение на этот момент — для экрана после пробуждения. Ничего не отмечает отправленным."""
+        today = await self.today()
+        plan = await self.get(today)
+        return (await self._compose(today, await night_shift_on(self.settings), self._plan_signature(plan)[0]))[0]
+
     async def due(self) -> list[Outgoing]:
         """Что пора прислать прямо сейчас (см. описание модуля). Ничего не отправляет."""
         local = await self._now_local()
@@ -273,31 +308,7 @@ class PlanService:
         elif not await self._notice_sent("morning", today):
             if local >= send_at and (local < send_at + NOTICE_GRACE or plan_due):
                 async def build_morning() -> Outgoing:
-                    # Погода и задачи — одновременно и с таймаутом: сеть не должна задерживать утро.
-                    tz_name = await self.settings.tz()
-                    tasks_call = (lambda: self.tasks(tz_name)) if self.tasks else None
-                    calendar_call = (lambda: self.calendar(tz_name)) if self.calendar else None
-                    m, weather, tasks, where = await asyncio.gather(
-                        self._optional(lambda: self.morning(today), MORNING_TIMEOUT_SEC),
-                        self._optional(self.weather, WEATHER_TIMEOUT_SEC),
-                        self._optional(tasks_call, TASKS_TIMEOUT_SEC),
-                        self._optional(calendar_call, CALENDAR_TIMEOUT_SEC),
-                    )
-                    # Календарь подключён, но ответа нет (токен без области, сеть) — «нет доступа»;
-                    # не подключён вовсе (тесты, старый запуск) — блока «где я» просто нет.
-                    if self.calendar is not None and where is None:
-                        where = Where(today, ok=False)
-                    has_sleep = bool(getattr(m, "has_sleep", False))
-                    if m is None:
-                        log.warning("Утреннее сообщение: сводка недоступна — без сна и итогов")
-                    try:
-                        text = compose_morning(m, weather, tasks, night, plan_text, where)
-                    except asyncio.CancelledError:
-                        raise  # остановка бота — не ошибка сборки
-                    except Exception:  # noqa: BLE001 — приветствие не должно глушить кайдзен и сон
-                        log.exception("Утреннее сообщение: сборка не удалась — короткое приветствие")
-                        text = compose_morning(None, weather, tasks, night, plan_text, where)
-                        has_sleep = False
+                    text, has_sleep = await self._compose(today, night, plan_text)
                     return Outgoing("morning", today, text, ("sleep",) if has_sleep else (),
                                     with_plan=plan_due, plan_text=plan_text_raw,
                                     plan_updated_at=plan_updated_at)

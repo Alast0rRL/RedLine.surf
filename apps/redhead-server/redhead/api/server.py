@@ -12,7 +12,7 @@ import logging
 import re
 import time
 from collections.abc import Awaitable, Callable
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -30,7 +30,7 @@ from redhead import diagnostics
 from redhead import monitor as monitor_mod
 from redhead.llm.client import LLMUnavailable
 from redhead import mute as mute_mod
-from redhead.redline import dashboard, nag
+from redhead.redline import dashboard, nag, wake
 from redhead.redline.meal_prompt import MealPrompt
 from redhead.redline.dialog import NO_FOOD_TEXT
 from redhead.redline.tgflows import TelegramFlows
@@ -895,6 +895,27 @@ def create_app(
         """Ждёт ли напоминание ответа: по этому телефон прекращает вибрацию."""
         return web.json_response(await nag.waiting(redline.settings, meal_prompt, redline.vahta))  # type: ignore[union-attr]
 
+    async def redline_wake(request: web.Request) -> web.Response:
+        """Телефон разблокировали после простоя: пора ли показать утреннее сообщение на весь экран."""
+        q = request.query
+        try:
+            idle = float(q.get("idle_min", ""))
+            moves = int(q.get("moves", "0"))
+        except ValueError:
+            return web.json_response({"error": "idle_min и moves — числа"}, status=400)
+        if not 0 <= idle < 1e6:
+            return web.json_response({"error": "idle_min вне диапазона"}, status=400)
+        return web.json_response(await wake.check(
+            redline.settings, idle, now=datetime.now(timezone.utc), moves=moves,  # type: ignore[union-attr]
+            charged=q.get("charged") == "1", alarm=q.get("alarm") == "1"))
+
+    async def redline_morning(_: web.Request) -> web.Response:
+        """Утреннее сообщение, собранное сейчас: экран открывают в любое время, отправка по расписанию не меняется."""
+        service = redline.dialog.plans  # type: ignore[union-attr]
+        if service is None:
+            return web.json_response({"error": "утреннее сообщение не настроено"}, status=404)
+        return web.json_response({"text": await service.compose_now()})
+
     async def redline_mute(request: web.Request) -> web.Response:
         """Мут напоминаний с экрана: day — до конца дня (ночная смена — до конца смены),
         forever — бессрочно, off — снять. Ответ — тот же блок, что в dashboard."""
@@ -1290,6 +1311,8 @@ def create_app(
         app.router.add_post("/api/v1/redline/tz", redline_tz)
         app.router.add_post("/api/v1/redline/mute", redline_mute)
         app.router.add_get("/api/v1/redline/nag", redline_nag)
+        app.router.add_get("/api/v1/redline/wake", redline_wake)
+        app.router.add_get("/api/v1/redline/morning", redline_morning)
         app.router.add_get("/api/v1/redline/layout", redline_layout_get)
         app.router.add_put("/api/v1/redline/layout", redline_layout_put)
         app.router.add_post("/api/v1/redline/photo", redline_photo)
