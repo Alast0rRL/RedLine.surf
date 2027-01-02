@@ -333,9 +333,10 @@ class ReminderService : Service() {
         wake?.acquire(4 * TICK_MS)
         buzz()
         main.postDelayed(tick, TICK_MS)
-        // первый раз звучит само уведомление
+        // первый раз звучит само уведомление; в режиме вибрации оно молчит, поэтому начинаем сами сразу
+        val heard = alert && getSystemService(AudioManager::class.java).ringerMode == AudioManager.RINGER_MODE_NORMAL
         main.removeCallbacks(sound)
-        main.postDelayed(sound, if (alert) SOUND_MS else 0)
+        main.postDelayed(sound, if (heard) SOUND_MS else 0)
         return START_STICKY
     }
 
@@ -373,18 +374,22 @@ class ReminderService : Service() {
         )
     }
 
-    /** Звук уведомлений RedHead, выбранный в настройках, на громкости уведомлений. В беззвучном режиме и в звонке молчим. */
+    /**
+     * Звук уведомлений RedHead, выбранный в настройках. В режиме вибрации владелец тоже ждёт звук (02.01.2027):
+     * громкость уведомлений там нулевая, поэтому играем на громкости будильника. В беззвучном режиме и в звонке молчим.
+     */
     private fun play() {
         val audio = getSystemService(AudioManager::class.java)
-        if (audio.mode != AudioManager.MODE_NORMAL || audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
+        if (audio.mode != AudioManager.MODE_NORMAL || audio.ringerMode == AudioManager.RINGER_MODE_SILENT) return
         if (runCatching { player?.isPlaying }.getOrNull() == true) return // свой звук длиннее паузы — дослушиваем
         val uri = Sounds.uri(this, Sounds.MARI) ?: return
         player?.release()
         player = null
+        val usage = if (audio.ringerMode == AudioManager.RINGER_MODE_VIBRATE) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_NOTIFICATION
         val p = MediaPlayer()
         try {
             p.setAudioAttributes(AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setUsage(usage)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
             p.setDataSource(this, uri)
             p.prepare()
