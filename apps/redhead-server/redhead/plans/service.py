@@ -49,6 +49,7 @@ import aiosqlite
 from redhead.gcal import Where
 from redhead.gtasks import Task
 from redhead.plans.greeting import PLAN_HEADER, compose_morning, tasks_digest
+from redhead.plans.page import build_page
 from redhead.settings_repo import DEFAULTS, Settings
 from redhead.timeutil import record_now, to_iso, utcnow
 from redhead.vahta.service import NIGHT_PLAN_TIME, night_shift_on
@@ -241,8 +242,8 @@ class PlanService:
         self._pending[key] = item
         return item
 
-    async def _compose(self, today: date, night: bool, plan_text: str | None) -> tuple[str, bool]:
-        """Текст утреннего сообщения и есть ли в нём сон."""
+    async def _parts(self, today: date) -> tuple[Any, Any, list[Task] | None, Where | None]:
+        """Сводка, погода, задачи и «где я» — из чего собирается утро."""
         # Погода и задачи — одновременно и с таймаутом: сеть не должна задерживать утро.
         tz_name = await self.settings.tz()
         tasks_call = (lambda: self.tasks(tz_name)) if self.tasks else None
@@ -257,6 +258,15 @@ class PlanService:
         # не подключён вовсе (тесты, старый запуск) — блока «где я» просто нет.
         if self.calendar is not None and where is None:
             where = Where(today, ok=False)
+        return m, weather, tasks, where
+
+    async def _compose(self, today: date, night: bool, plan_text: str | None) -> tuple[str, bool]:
+        """Текст утреннего сообщения и есть ли в нём сон."""
+        return self._text(await self._parts(today), night, plan_text)
+
+    def _text(self, parts: tuple[Any, Any, list[Task] | None, Where | None], night: bool,
+              plan_text: str | None) -> tuple[str, bool]:
+        m, weather, tasks, where = parts
         has_sleep = bool(getattr(m, "has_sleep", False))
         if m is None:
             log.warning("Утреннее сообщение: сводка недоступна — без сна и итогов")
@@ -270,11 +280,15 @@ class PlanService:
             has_sleep = False
         return text, has_sleep
 
-    async def compose_now(self) -> str:
-        """Утреннее сообщение на этот момент — для экрана после пробуждения. Ничего не отмечает отправленным."""
+    async def compose_now(self, food: Any = None, hexes: Any = None) -> dict[str, Any]:
+        """Утро на этот момент — для экрана после пробуждения: текст и данные страницы. Ничего не отмечает отправленным."""
         today = await self.today()
         plan = await self.get(today)
-        return (await self._compose(today, await night_shift_on(self.settings), self._plan_signature(plan)[0]))[0]
+        plan_text, night = self._plan_signature(plan)[0], await night_shift_on(self.settings)
+        parts = await self._parts(today)
+        return {"text": self._text(parts, night, plan_text)[0],
+                "page": await build_page(food, hexes, today, night=night, weather=parts[1], tasks=parts[2],
+                                         where=parts[3], plan=plan_text)}
 
     async def due(self) -> list[Outgoing]:
         """Что пора прислать прямо сейчас (см. описание модуля). Ничего не отправляет."""

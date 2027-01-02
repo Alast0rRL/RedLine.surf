@@ -942,7 +942,7 @@ def create_app(
         service = redline.dialog.plans  # type: ignore[union-attr]
         if service is None:
             return web.json_response({"error": "утреннее сообщение не настроено"}, status=404)
-        return web.json_response({"text": await service.compose_now()})
+        return web.json_response(await service.compose_now(redline.dialog.food, hexes))  # type: ignore[union-attr]
 
     async def redline_mute(request: web.Request) -> web.Response:
         """Мут напоминаний с экрана: day — до конца дня (ночная смена — до конца смены),

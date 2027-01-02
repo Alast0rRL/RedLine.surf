@@ -60,7 +60,10 @@ function render(): void {
   );
 }
 
-if (!embedded) {
+// утренняя страница в приложении: данные кладёт само приложение, к API она не ходит и входа не требует
+if (!embedded && new URLSearchParams(location.search).has('morning')) {
+  void import('./morning').then((m) => m.renderMorning());
+} else if (!embedded) {
   guardFirstApiCall();
   render();
 } else {

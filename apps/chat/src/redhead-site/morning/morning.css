@@ -1,0 +1,43 @@
+/* Утренняя страница на телефоне (MorningPage.tsx). Отступы под системные панели даёт приложение. */
+.mp { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--rl-color-bg); color: var(--rl-color-text); animation: mp-in 0.25s ease-out; }
+@keyframes mp-in { from { opacity: 0; } }
+.mp p, .mp h1, .mp h2, .mp ul { margin: 0; padding: 0; }
+.mp-top { flex: none; padding: 12px 22px 0; }
+.mp-bars { display: flex; gap: 5px; }
+.mp-bars i { flex: 1; height: 3px; border-radius: 2px; background: var(--rl-color-border-strong); transition: background 0.2s; }
+.mp-bars .is-on { background: var(--rl-color-text); }
+.mp-head { display: flex; align-items: center; justify-content: space-between; min-height: 48px; margin-right: -12px; color: var(--rl-color-text-muted); font-size: 15px; }
+.mp-head button { width: 48px; height: 48px; display: grid; place-items: center; border: 0; background: none; color: inherit; }
+.mp-head svg { width: 20px; height: 20px; }
+.mp-pager { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
+.mp-pager::-webkit-scrollbar, .mp-slide::-webkit-scrollbar { display: none; }
+.mp-slide { flex: 0 0 100%; min-width: 0; overflow-y: auto; scroll-snap-align: start; scroll-snap-stop: always; scrollbar-width: none; padding: 4px 22px 24px; }
+.mp > .mp-slide { flex: 1; padding-top: 72px; }
+.mp h1 { font: 900 34px/1.15 'Montserrat', var(--rl-font-display); letter-spacing: -0.02em; margin: 4px 0 18px; }
+.mp h2 { font-size: 15px; font-weight: var(--rl-weight-semibold); color: var(--rl-color-text-muted); margin: 26px 0 6px; }
+.mp-big { font: 900 84px/1 'Montserrat', var(--rl-font-display); letter-spacing: -0.04em; margin-left: -4px !important; font-variant-numeric: tabular-nums; }
+.mp-big--text { font-size: 40px; letter-spacing: -0.02em; margin-left: 0 !important; }
+.mp-lead { margin-top: 8px !important; font-size: 19px; line-height: 1.35; }
+.mp-lead span { display: block; font-size: 16px; color: var(--rl-color-text-muted); }
+.mp-lead--wait { display: flex; align-items: center; gap: 10px; color: var(--rl-color-text-muted); font-size: 17px; }
+.mp-lead--wait .rl-spinner { flex: none; width: 16px; height: 16px; }
+.mp .sc { margin-top: 20px; }
+.mp-rows { margin-top: 18px; }
+.mp-row { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid var(--rl-color-border); font-size: 15px; line-height: 1.4; }
+.mp-row > span { flex: none; width: 74px; color: var(--rl-color-text-muted); }
+.mp h2 + .mp-rows { margin-top: 0; }
+.mp-tasks { list-style: none; }
+.mp-tasks li { padding: 12px 0; border-top: 1px solid var(--rl-color-border); font-size: 16px; line-height: 1.35; overflow-wrap: anywhere; }
+.mp-plan { white-space: pre-wrap; font-size: 15px; line-height: 1.45; }
+.mp-empty { color: var(--rl-color-text-muted); font-size: 16px; }
+.mp-total > p:first-of-type { font-size: 16px; color: var(--rl-color-text-muted); }
+.mp-total b { margin-right: 4px; font: 900 44px/1.15 'Montserrat', var(--rl-font-display); letter-spacing: -0.03em; color: var(--rl-color-text); }
+.mp-bar { height: 10px; margin: 8px 0; border-radius: 5px; background: var(--rl-color-border-strong); overflow: hidden; }
+.mp-bar i { display: block; height: 100%; border-radius: 5px; background: var(--rl-color-accent); }
+.mp-total.is-water .mp-bar i { background: #4aa3df; }
+.mp-note { font-size: 15px; color: var(--rl-color-text-muted); }
+.mp-note.is-warn { color: var(--chat-accent-text); }
+.mp-foot { flex: none; display: flex; gap: 12px; padding: 10px 22px 18px; }
+.mp-btn { flex: 1; min-height: 52px; border: 0; border-radius: 14px; background: var(--rl-color-accent); color: #fff; font: 600 16px/1 var(--rl-font-body, 'Open Sans'), sans-serif; }
+.mp-btn.is-plain { background: var(--rl-color-surface); color: var(--rl-color-text); box-shadow: inset 0 0 0 1px var(--rl-color-border-strong); }
+@media (prefers-reduced-motion: reduce) { .mp { animation: none; } }
