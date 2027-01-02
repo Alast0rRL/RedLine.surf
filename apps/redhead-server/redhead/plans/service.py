@@ -280,15 +280,17 @@ class PlanService:
             has_sleep = False
         return text, has_sleep
 
-    async def compose_now(self, food: Any = None, hexes: Any = None) -> dict[str, Any]:
+    async def compose_now(self, food: Any = None, hexes: Any = None, trips: Any = None) -> dict[str, Any]:
         """Утро на этот момент — для экрана после пробуждения: текст и данные страницы. Ничего не отмечает отправленным."""
         today = await self.today()
         plan = await self.get(today)
         plan_text, night = self._plan_signature(plan)[0], await night_shift_on(self.settings)
         parts = await self._parts(today)
+        coming = await self._optional(trips.upcoming, TASKS_TIMEOUT_SEC) if trips is not None else None
+        trip = {k: coming[0][k] for k in ("kind", "from", "to", "depart_at")} if coming else None
         return {"text": self._text(parts, night, plan_text)[0],
                 "page": await build_page(food, hexes, today, night=night, weather=parts[1], tasks=parts[2],
-                                         where=parts[3], plan=plan_text)}
+                                         where=parts[3], plan=plan_text, trip=trip)}
 
     async def due(self) -> list[Outgoing]:
         """Что пора прислать прямо сейчас (см. описание модуля). Ничего не отправляет."""

@@ -86,6 +86,7 @@ class Weather:
     code: int
     wind_max: float
     city: str = ""
+    now: float | None = None  # температура в момент запроса
 
     @property
     def text(self) -> str:
@@ -161,9 +162,11 @@ def parse_forecast(payload: Any) -> Weather | None:
     try:
         daily = payload["daily"]
         first = {key: daily[key][0] for key in DAILY}
+        now = (payload.get("current") or {}).get("temperature_2m")
         return Weather(float(first["temperature_2m_min"]), float(first["temperature_2m_max"]),
                        float(first["precipitation_probability_max"]), float(first["precipitation_sum"]),
-                       int(first["weather_code"]), float(first["wind_speed_10m_max"]))
+                       int(first["weather_code"]), float(first["wind_speed_10m_max"]),
+                       now=float(now) if now is not None else None)
     except (TypeError, ValueError, KeyError, IndexError):
         return None
 
@@ -194,7 +197,7 @@ async def forecast(city: City, tz: str) -> Weather | None:
     """Погода на сегодня в поясе tz. Ошибки → None — утренняя сводка не зависит от сети."""
     payload = await _get_json(FORECAST_URL, {
         "latitude": f"{city.latitude:.4f}", "longitude": f"{city.longitude:.4f}",
-        "daily": ",".join(DAILY), "timezone": tz, "forecast_days": 1,
+        "daily": ",".join(DAILY), "current": "temperature_2m", "timezone": tz, "forecast_days": 1,
         "temperature_unit": "celsius", "wind_speed_unit": "kmh", "precipitation_unit": "mm",
     })
     weather = parse_forecast(payload) if payload is not None else None

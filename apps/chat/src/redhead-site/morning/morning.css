@@ -2,16 +2,16 @@
 .mp { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--rl-color-bg); color: var(--rl-color-text); animation: mp-in 0.25s ease-out; }
 @keyframes mp-in { from { opacity: 0; } }
 .mp p, .mp h1, .mp h2, .mp ul { margin: 0; padding: 0; }
-.mp-top { flex: none; padding: 12px 22px 0; }
-.mp-bars { display: flex; gap: 5px; }
+.mp-top { flex: none; padding: 4px 16px 0; }
+.mp-top { display: flex; align-items: center; gap: 8px; }
+.mp-bars { flex: 1; display: flex; gap: 5px; }
+.mp-top button { flex: none; width: 48px; height: 48px; margin-right: -12px; display: grid; place-items: center; border: 0; background: none; color: var(--rl-color-text-muted); }
+.mp-top svg { width: 20px; height: 20px; }
 .mp-bars i { flex: 1; height: 3px; border-radius: 2px; background: var(--rl-color-border-strong); transition: background 0.2s; }
 .mp-bars .is-on { background: var(--rl-color-text); }
-.mp-head { display: flex; align-items: center; justify-content: space-between; min-height: 48px; margin-right: -12px; color: var(--rl-color-text-muted); font-size: 15px; }
-.mp-head button { width: 48px; height: 48px; display: grid; place-items: center; border: 0; background: none; color: inherit; }
-.mp-head svg { width: 20px; height: 20px; }
 .mp-pager { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
 .mp-pager::-webkit-scrollbar, .mp-slide::-webkit-scrollbar { display: none; }
-.mp-slide { flex: 0 0 100%; min-width: 0; overflow-y: auto; scroll-snap-align: start; scroll-snap-stop: always; scrollbar-width: none; padding: 4px 22px 24px; }
+.mp-slide { flex: 0 0 100%; min-width: 0; overflow-y: auto; scroll-snap-align: start; scroll-snap-stop: always; scrollbar-width: none; padding: 2px 16px 20px; }
 .mp > .mp-slide { flex: 1; padding-top: 72px; }
 .mp h1 { font: 900 34px/1.15 'Montserrat', var(--rl-font-display); letter-spacing: -0.02em; margin: 4px 0 18px; }
 .mp h2 { font-size: 15px; font-weight: var(--rl-weight-semibold); color: var(--rl-color-text-muted); margin: 26px 0 6px; }
@@ -21,23 +21,62 @@
 .mp-lead span { display: block; font-size: 16px; color: var(--rl-color-text-muted); }
 .mp-lead--wait { display: flex; align-items: center; gap: 10px; color: var(--rl-color-text-muted); font-size: 17px; }
 .mp-lead--wait .rl-spinner { flex: none; width: 16px; height: 16px; }
-.mp .sc { margin-top: 20px; }
-.mp-rows { margin-top: 18px; }
-.mp-row { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid var(--rl-color-border); font-size: 15px; line-height: 1.4; }
-.mp-row > span { flex: none; width: 74px; color: var(--rl-color-text-muted); }
-.mp h2 + .mp-rows { margin-top: 0; }
-.mp-tasks { list-style: none; }
-.mp-tasks li { padding: 12px 0; border-top: 1px solid var(--rl-color-border); font-size: 16px; line-height: 1.35; overflow-wrap: anywhere; }
+.mp .sc { margin-top: 14px; }
 .mp-plan { white-space: pre-wrap; font-size: 15px; line-height: 1.45; }
 .mp-empty { color: var(--rl-color-text-muted); font-size: 16px; }
-.mp-total > p:first-of-type { font-size: 16px; color: var(--rl-color-text-muted); }
-.mp-total b { margin-right: 4px; font: 900 44px/1.15 'Montserrat', var(--rl-font-display); letter-spacing: -0.03em; color: var(--rl-color-text); }
-.mp-bar { height: 10px; margin: 8px 0; border-radius: 5px; background: var(--rl-color-border-strong); overflow: hidden; }
-.mp-bar i { display: block; height: 100%; border-radius: 5px; background: var(--rl-color-accent); }
-.mp-total.is-water .mp-bar i { background: #4aa3df; }
-.mp-note { font-size: 15px; color: var(--rl-color-text-muted); }
-.mp-note.is-warn { color: var(--chat-accent-text); }
-.mp-foot { flex: none; display: flex; gap: 12px; padding: 10px 22px 18px; }
+.mp-card { margin-top: 8px !important; padding: 14px 16px !important; border-radius: 18px; background: var(--rl-color-surface); }
+.mp-card h2 { margin-top: 0; }
+.mp-now { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.mp-now b { font: 900 54px/0.95 'Montserrat', var(--rl-font-display); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+.mp-now span { display: block; margin-top: 6px; font-size: 13px; line-height: 1.35; color: var(--rl-color-text-muted); }
+.mp-sky { text-align: right; }
+.mp-sky b { display: flex; align-items: center; justify-content: flex-end; gap: 8px; font-size: 36px; line-height: 1.1; }
+.mp-sky svg { width: 32px; height: 32px; fill: none; stroke: #bcd9f5; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.mp-sky span { margin-top: 2px; }
+.mp-terms { display: flex; gap: 8px; }
+.mp-terms .mp-card { flex: 1; min-width: 0; padding: 11px 12px !important; font-size: 13px; line-height: 1.25; }
+.mp-terms b { font: 900 30px/1 'Montserrat', var(--rl-font-display); letter-spacing: -0.03em; }
+.mp-terms p { margin-top: 5px; font-weight: var(--rl-weight-semibold); }
+.mp-terms span, .mp-trip span { color: var(--rl-color-text-muted); }
+.mp-terms .is-none b { color: var(--rl-color-text-muted); }
+.mp-trip { font-size: 15px; }
+.mp-trip span { display: block; font-size: 13px; }
+.mp-sleep { --tone: #f0b040; text-align: center; }
+.mp-sleep.is-good { --tone: #4cc38a; }
+.mp-sleep.is-bad { --tone: #ff6b7d; }
+.mp-arc { position: relative; max-width: 260px; margin: 0 auto; }
+.mp-arc svg { display: block; width: 100%; fill: none; stroke: color-mix(in srgb, #ff6b7d 26%, transparent); stroke-width: 20; }
+.mp-arc .is-have { stroke: var(--tone); }
+.mp-arc div { position: absolute; inset: auto 30px 4px; }
+.mp-arc b { display: block; font: 900 30px/1.1 'Montserrat', var(--rl-font-display); letter-spacing: -0.03em; white-space: nowrap; }
+.mp-arc span { display: block; margin: 4px auto 0; max-width: 150px; font-size: 13px; line-height: 1.25; color: var(--rl-color-text-muted); }
+.mp-sleep h2 { margin: 8px 0 0; font: 900 26px/1.15 'Montserrat', var(--rl-font-display); letter-spacing: -0.02em; color: var(--tone); }
+.mp-tip { margin-top: 4px !important; font-size: 14px; }
+.mp-need { margin-top: 10px; text-align: left; }
+.mp-need p { display: flex; justify-content: space-between; font-size: 13px; }
+.mp-need span { color: #ff6b7d; }
+.mp-need.is-ok span { color: #4cc38a; }
+.mp-need b { color: var(--rl-color-text); }
+.mp-need i { display: block; height: 7px; margin-top: 4px; border-radius: 4px; background: var(--rl-color-border-strong); overflow: hidden; }
+.mp-need i i { margin: 0; background: #ff6b7d; }
+.mp-need.is-ok i i { background: #4cc38a; }
+.mp .sc { text-align: left; }
+.mp-more { width: 100%; min-height: 44px; margin: 6px 0 -10px; border: 0; background: none; color: var(--rl-color-text-muted); font: 600 14px/1 var(--rl-font-body, 'Open Sans'), sans-serif; }
+.mp-list ul { list-style: none; }
+.mp-list li { display: flex; gap: 12px; padding: 9px 0; font-size: 16px; line-height: 1.35; overflow-wrap: anywhere; }
+.mp-list li + li { border-top: 1px solid var(--rl-color-border); }
+.mp-list time { flex: none; width: 46px; color: var(--rl-color-text-muted); font-variant-numeric: tabular-nums; }
+.mp-list.is-late h2 { color: #ff6b7d; }
+.mp-remind > div { display: flex; align-items: center; gap: 14px; padding: 10px 0; }
+.mp-remind > div + div { border-top: 1px solid var(--rl-color-border); }
+.mp-remind p:first-child { flex: none; width: 62px; text-align: center; font-size: 13px; color: var(--rl-color-text-muted); }
+.mp-remind p:first-child b { display: block; font: 900 26px/1 'Montserrat', var(--rl-font-display); color: var(--rl-color-text); }
+.mp-remind p.is-word:first-child b { font: 600 14px/1.2 var(--rl-font-body, 'Open Sans'), sans-serif; }
+.mp-remind p { min-width: 0; font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; }
+.mp-remind span, .mp-was span { display: block; font-size: 13px; color: var(--rl-color-text-muted); }
+.mp-was p { padding: 6px 0; font-size: 16px; }
+.mp-was .is-warn { color: #ff6b7d; }
+.mp-foot { flex: none; display: flex; gap: 12px; padding: 8px 16px 18px; }
 .mp-btn { flex: 1; min-height: 52px; border: 0; border-radius: 14px; background: var(--rl-color-accent); color: #fff; font: 600 16px/1 var(--rl-font-body, 'Open Sans'), sans-serif; }
 .mp-btn.is-plain { background: var(--rl-color-surface); color: var(--rl-color-text); box-shadow: inset 0 0 0 1px var(--rl-color-border-strong); }
 @media (prefers-reduced-motion: reduce) { .mp { animation: none; } }

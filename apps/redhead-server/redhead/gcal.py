@@ -24,7 +24,7 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, time as dtime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -37,6 +37,7 @@ EVENTS_URL = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 MIN_STAY_DAYS = 2      # событие на весь день короче — напоминание, а не место
 LOOKAHEAD_DAYS = 120   # насколько вперёд искать следующий период («до вахты 12 дней»)
 SESSION_WORD = "СЕССИЯ"  # событие «Сессия …» на весь день — учебная сессия (SPEC Мари 3.0, 4.2)
+EVENT_DAYS = 7         # на сколько дней вперёд показывать события на утренней странице
 MAX_PAGES = 10         # защита от бесконечного pageToken: 10 × 250 событий
 
 
@@ -62,6 +63,14 @@ class Stay:
 
 
 @dataclass(frozen=True)
+class Event:
+    """Короткое событие календаря (не пребывание): time — «ЧЧ:ММ» начала, у события на весь день None."""
+    title: str
+    day: date
+    time: str | None = None
+
+
+@dataclass(frozen=True)
 class Where:
     """Где владелец сегодня. ok=False — календарь недоступен (нет токена, нет области, сеть)."""
     today: date
@@ -70,6 +79,8 @@ class Where:
     ok: bool = True
     home: Stay | None = None  # ближайший будущий «ДОМ» — для /home; next может быть и «ПИТЕР»
     session: Stay | None = None  # идущая или ближайшая учебная сессия (событие со словом «Сессия»)
+    vahta: Stay | None = None  # идущая или ближайшая «ВАХТА» — сроки на утренней странице
+    events: tuple[Event, ...] = field(default=(), compare=False)  # короткие события ближайших дней, по времени
 
 
 def _all_day(event: dict[str, Any], min_days: int = MIN_STAY_DAYS) -> Stay | None:
@@ -116,6 +127,30 @@ def _timed_session(event: dict[str, Any], tz_name: str) -> Stay | None:
     return Stay(title, first, last)
 
 
+def _event(raw: dict[str, Any], tz: ZoneInfo) -> Event | None:
+    """Событие одного дня → Event; пребывания, отменённые и битые → None."""
+    title = str(raw.get("summary") or "").strip()
+    if not title or raw.get("status") == "cancelled":
+        return None
+    day = _all_day(raw, 1)
+    if day is not None:
+        return Event(title, day.first) if day.total < MIN_STAY_DAYS else None
+    try:
+        start, end = (datetime.fromisoformat(raw[k]["dateTime"]).astimezone(tz) for k in ("start", "end"))
+    except (KeyError, TypeError, ValueError):
+        return None
+    if end - start >= timedelta(days=1):
+        return None
+    return Event(title, start.date(), f"{start:%H:%M}")
+
+
+def near_events(events: list[Any], today: date, tz: str) -> tuple[Event, ...]:
+    """События от сегодня на EVENT_DAYS вперёд; внутри дня сначала на весь день, потом по времени."""
+    found = [e for e in (_event(raw, ZoneInfo(tz)) for raw in events if isinstance(raw, dict))
+             if e is not None and today <= e.day <= today + timedelta(days=EVENT_DAYS)]
+    return tuple(sorted(found, key=lambda e: (e.day, e.time or "")))
+
+
 def parse_where(events: list[Any], today: date, tz: str = "UTC") -> Where:
     """Текущее место — пребывание, в которое попадает сегодня; следующее — ближайшее после него.
 
@@ -139,7 +174,10 @@ def parse_where(events: list[Any], today: date, tz: str = "UTC") -> Where:
     upcoming = sorted((s for s in stays if s.first > after), key=lambda s: (s.first, s.title))
     homes = [s for s in stays if s.first > today and s.title.upper() == HOME]
     home = min(homes, key=lambda s: s.first) if homes else None
-    return Where(today, current, upcoming[0] if upcoming else None, home=home, session=session)
+    vahtas = [s for s in stays if s.last >= today and s.title.upper() == VAHTA]
+    vahta = min(vahtas, key=lambda s: s.first) if vahtas else None
+    return Where(today, current, upcoming[0] if upcoming else None, home=home, session=session, vahta=vahta,
+                 events=near_events(events, today, tz))
 
 
 class GoogleCalendarClient(GoogleTasksClient):

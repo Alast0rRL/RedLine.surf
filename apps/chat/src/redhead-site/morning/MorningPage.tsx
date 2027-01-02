@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { RedHeadNight } from '../../redhead/api';
 import { SleepChart, lasted } from '../../redhead/v3/SleepChart';
 import { Icon } from '../../components/ui';
@@ -15,9 +15,21 @@ export type MorningData = {
     yesterday: { kcal: number; water: number };
     week: { kcal: number | null; water: number | null };
   } | null;
-  weather: { min: number; max: number; text: string; wind: number; city: string } | null;
-  place: string | null;
-  tasks: { title: string; overdue: boolean; due: string | null }[] | null;
+  weather: {
+    min: number;
+    max: number;
+    now: number | null;
+    sky: 'sun' | 'cloud' | 'rain' | 'snow';
+    text: string;
+    wet: number;
+    wind: number;
+    city: string;
+  } | null;
+  /** days: null — даты в календаре нет; last — считаем до последнего дня, а не до первого. */
+  terms: { days: number | null; label: string; date: string | null; last: boolean }[] | null;
+  trip: { kind: string; from: string; to: string; depart_at: string } | null;
+  day: { timed: { time: string; title: string }[]; free: string[]; late: string[]; tasks_ok: boolean } | null;
+  remind: { days: number; title: string; note: 'session' | 'birthday' | null; date: string | null; time: string | null }[];
   plan: string | null;
 };
 /** waiting — сон ещё едет от часов; failed — сервер не ответил. */
@@ -25,157 +37,298 @@ export type MorningState = { page: MorningData | null; waiting: boolean; failed:
 export type MorningAction = 'close' | 'open' | 'retry';
 
 const NORM_MIN = 7 * 60;
-const NORM_MAX = 9 * 60;
-const DEEP_SHARE = 0.15; // та же норма, что в окне сна (HistoryModal)
+const DEEP_SHARE = 0.15; // те же нормы, что в окне сна (HistoryModal)
+const REM_SHARE = 0.225;
 
 const num = (n: number) => n.toLocaleString('ru-RU');
 const signed = (n: number) => (n < 0 ? `−${-n}` : String(n));
 const litres = (ml: number) => (ml / 1000).toFixed(ml % 100 ? 2 : 1).replace(/[.,]?0+$/, '').replace('.', ',');
 
-function sleepVerdict(min: number): string {
-  if (min > NORM_MAX) return `больше нормы на ${lasted(min - NORM_MAX)}`;
-  if (min < NORM_MIN) return `меньше нормы на ${lasted(NORM_MIN - min)}`;
-  return 'в норме';
+const plural = (n: number, one: string, few: string, many: string) =>
+  n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many;
+const dayMonth = (iso: string) => new Date(iso.slice(0, 10) + 'T12:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+const round5 = (n: number) => Math.round(n / 5) * 5;
+
+const SKY = {
+  sun: 'M12 7.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
+  cloud: 'M7 18.5a4.5 4.5 0 0 1-.4-9 6 6 0 0 1 11.3 1.3A3.9 3.9 0 0 1 17.5 18.5Z',
+  rain: 'M7 14.5a4 4 0 0 1-.4-8 6 6 0 0 1 11.3 1.2A3.5 3.5 0 0 1 17.5 14.5ZM8 18l-1 3M12.5 18l-1 3M17 18l-1 3',
+  snow: 'M7 14.5a4 4 0 0 1-.4-8 6 6 0 0 1 11.3 1.2A3.5 3.5 0 0 1 17.5 14.5ZM8 18.5v.1M12 18.5v.1M16 18.5v.1M10 21.5v.1M14 21.5v.1',
+};
+
+function weatherTip(w: NonNullable<MorningData['weather']>): string {
+  const cold = w.now ?? w.min;
+  if (w.sky === 'rain' && w.wet >= 40) return 'возьми зонт';
+  if (cold <= -25) return 'мороз, утеплись как следует';
+  if (cold <= -10) return 'одевайся тепло';
+  if (w.wind >= 10) return `сильный ветер, ${w.wind} м/с`;
+  return `ветер ${w.wind} м/с`;
 }
 
-function Row({ name, children }: { name: string; children: ReactNode }) {
+function Clock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 5000);
+    return () => window.clearInterval(id);
+  }, []);
   return (
-    <div className="mp-row">
-      <span>{name}</span>
-      <div>{children}</div>
+    <b>
+      {now.getHours()}:{String(now.getMinutes()).padStart(2, '0')}
+    </b>
+  );
+}
+
+function Now({ page }: { page: MorningData }) {
+  const w = page.weather;
+  const title = new Date(`${page.date}T12:00`).toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
+  return (
+    <div className="mp-now">
+      <div>
+        <Clock />
+        <span>{title}</span>
+      </div>
+      {w && (
+        <div className="mp-sky">
+          <b>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d={SKY[w.sky]} />
+            </svg>
+            {signed(w.now ?? w.min)}°
+          </b>
+          <span>
+            {w.text}, днём {signed(w.max)}°
+            <br />
+            {weatherTip(w)}
+          </span>
+        </div>
+      )}
     </div>
   );
 }
 
-function SleepSlide({ page, waiting }: { page: MorningData; waiting: boolean }) {
-  const { sleep, weather, place } = page;
-  const q = sleep?.quality;
+function Terms({ page }: { page: MorningData }) {
+  const { trip, terms } = page;
   return (
     <>
-      {sleep ? (
-        <>
-          <p className="mp-big">
-            {Math.floor(sleep.minutes / 60)}:{String(sleep.minutes % 60).padStart(2, '0')}
-          </p>
-          <p className="mp-lead">
-            сна, {sleepVerdict(sleep.minutes)}
-            {q && <span>Глубокого {lasted(q.deep)}, норма {lasted(Math.round((sleep.minutes * DEEP_SHARE) / 5) * 5)}</span>}
-          </p>
-          {q && q.stages.length > 0 && <SleepChart q={q} start={sleep.start} end={sleep.end} />}
-        </>
-      ) : (
-        <>
-          <p className="mp-big mp-big--text">{page.night ? 'Добрый вечер' : 'Доброе утро'}</p>
-          <p className="mp-lead mp-lead--wait">
-            {waiting && <i className="rl-spinner" />}
-            {waiting ? 'Загружаю сон с часов' : 'Часы пока не отдали сон. Он появится в RedHead, как только придёт.'}
-          </p>
-        </>
-      )}
-      <div className="mp-rows">
-        {weather && (
-          <Row name="На улице">
-            {signed(weather.min)}…{signed(weather.max)}°, {weather.text}, ветер {weather.wind} м/с
-          </Row>
-        )}
-        {place && <Row name="Где ты">{place}</Row>}
-      </div>
-    </>
-  );
-}
-
-function TodaySlide({ page }: { page: MorningData }) {
-  const all = page.tasks ?? [];
-  const groups = [
-    { name: null, items: all.filter((t) => !t.overdue) },
-    { name: 'Просрочено', items: all.filter((t) => t.overdue) },
-  ];
-  return (
-    <>
-      <h1>{page.night ? 'На смену' : 'Сегодня'}</h1>
-      {page.tasks === null && <p className="mp-empty">Задачи не загрузились</p>}
-      {page.tasks?.length === 0 && <p className="mp-empty">Задач на сегодня нет</p>}
-      {groups.map(
-        ({ name, items }) =>
-          items.length > 0 && (
-            <section key={name ?? 'today'}>
-              {name && <h2>{name}</h2>}
-              <ul className="mp-tasks">
-                {items.map((t, i) => (
-                  <li key={i}>{t.title}</li>
-                ))}
-              </ul>
-            </section>
-          ),
-      )}
-      {page.plan && (
-        <section>
-          <h2>План</h2>
-          <p className="mp-plan">{page.plan}</p>
-        </section>
-      )}
-    </>
-  );
-}
-
-function Total({ name, value, unit, goal, goalText, tone, note }: { name: string; value: number; unit: string; goal: number | null; goalText: string; tone: 'food' | 'water'; note: ReactNode }) {
-  return (
-    <section className={`mp-total is-${tone}`}>
-      <h2>{name}</h2>
-      <p>
-        <b>{unit}</b> {goal !== null && <span>из {goalText}</span>}
-      </p>
-      {goal !== null && (
-        <div className="mp-bar">
-          <i style={{ width: `${Math.min(value / goal, 1) * 100}%` }} />
+      {trip && (
+        <div className="mp-card mp-trip">
+          <b>{trip.kind === 'train' ? 'Поезд' : 'Самолёт'}</b> {[trip.from, trip.to].filter(Boolean).join(' – ')}
+          <span>
+            {dayMonth(trip.depart_at)}, {trip.depart_at.slice(11, 16)}
+          </span>
         </div>
       )}
-      {note}
+      {terms && terms.length > 0 && (
+        <div className="mp-terms">
+          {terms.map((t) => (
+            <div key={t.label} className={`mp-card${t.days === null ? ' is-none' : ''}`}>
+              <b>{t.days ?? '?'}</b>
+              <p>{t.days === null ? t.label : `${plural(t.days, 'день', 'дня', 'дней')} ${t.label}`}</p>
+              <span>{t.date ? `${t.last ? 'по ' : ''}${dayMonth(t.date)}` : 'нет в календаре'}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+type Need = { name: string; have: number; need: number };
+
+/** Чего не хватило за ночь и насколько: сначала то, чего меньше всего от нужного. */
+function judge(sleep: RedHeadNight) {
+  const q = sleep.quality;
+  const needs: Need[] = [{ name: 'Весь сон', have: sleep.minutes, need: NORM_MIN }];
+  if (q) {
+    needs.push({ name: 'Глубокий', have: q.deep, need: round5(sleep.minutes * DEEP_SHARE) });
+    needs.push({ name: 'Быстрый', have: q.rem, need: round5(sleep.minutes * REM_SHARE) });
+  }
+  const worst = needs.reduce((a, b) => (b.have / b.need < a.have / a.need ? b : a));
+  const share = worst.have / worst.need;
+  const [all] = needs;
+  const tone = all.have < 300 || share < 0.5 ? 'bad' : share < 0.9 ? 'mid' : 'good';
+  return { needs, worst, share, tone, short: all.have / all.need < 0.9 } as const;
+}
+const VERDICT = { bad: 'Спал плохо', mid: 'Спал так себе', good: 'Выспался' };
+const LACK: Record<string, string> = { 'Весь сон': 'не хватило сна', Глубокий: 'не хватило глубокого сна', Быстрый: 'не хватило быстрого сна' };
+const ARC = Math.PI * 130;
+
+function SleepCard({ sleep }: { sleep: RedHeadNight }) {
+  const [open, setOpen] = useState(false);
+  const q = sleep.quality;
+  const { needs, worst, share, tone, short } = judge(sleep);
+  const good = tone === 'good';
+  const [endH, endM] = sleep.end.split(':').map(Number);
+  const bed = (round5(endH * 60 + endM) - NORM_MIN - 60 + 1440) % 1440;
+  const sane = bed >= 21 * 60 || bed <= 3 * 60; // после дневного сна совет «ляг до» не нужен
+  const tip = short && sane
+    ? `Чтобы выспаться, сегодня ляг до ${Math.floor(bed / 60)}:${String(bed % 60).padStart(2, '0')}`
+    : !good && worst.name === 'Глубокий'
+      ? 'Вечером без кофе и тяжёлой еды'
+      : null;
+  return (
+    <section className={`mp-card mp-sleep is-${tone}`}>
+      {!open && (
+        <div className="mp-arc">
+          <svg viewBox="0 0 300 156" aria-hidden="true">
+            <path d="M20 146a130 130 0 0 1 260 0" />
+            <path className="is-have" d="M20 146a130 130 0 0 1 260 0" strokeDasharray={`${ARC * Math.min(share, 1)} ${ARC * 2}`} />
+          </svg>
+          <div>
+            <b>{good ? lasted(sleep.minutes) : lasted(worst.need - worst.have)}</b>
+            <span>{good ? 'сна, всего хватило' : LACK[worst.name]}</span>
+          </div>
+        </div>
+      )}
+      <h2>{VERDICT[tone]}</h2>
+      {tip && <p className="mp-tip">{tip}</p>}
+      {open && q ? (
+        <SleepChart q={q} start={sleep.start} end={sleep.end} />
+      ) : (
+        needs.map((n) => {
+          const ok = n.have / n.need >= 0.9;
+          return (
+            <div key={n.name} className={`mp-need${ok ? ' is-ok' : ''}`}>
+              <p>
+                {n.name}
+                <span>
+                  <b>{lasted(n.have)}</b> {ok ? 'хватило' : `из ${lasted(n.need)}`}
+                </span>
+              </p>
+              <i>
+                <i style={{ width: `${Math.min(n.have / n.need, 1) * 100}%` }} />
+              </i>
+            </div>
+          );
+        })
+      )}
+      {q && q.stages.length > 0 && (
+        <button type="button" className="mp-more" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? 'Скрыть фазы' : 'Фазы по часам'}
+        </button>
+      )}
     </section>
   );
 }
 
-function YesterdaySlide({ page }: { page: MorningData }) {
-  const t = page.totals!;
-  const over = t.kcal_goal === null ? 0 : t.yesterday.kcal - t.kcal_goal;
-  const dry = t.water_goal - t.yesterday.water;
+function MainSlide({ page, waiting }: { page: MorningData; waiting: boolean }) {
   return (
     <>
-      <h1>Вчера</h1>
-      <Total
-        name="Еда"
-        tone="food"
-        value={t.yesterday.kcal}
-        unit={num(t.yesterday.kcal)}
-        goal={t.kcal_goal}
-        goalText={`${num(t.kcal_goal ?? 0)} ккал`}
-        note={
-          t.yesterday.kcal === 0 ? <p className="mp-note">Ничего не записано</p> : over > 0 ? <p className="mp-note is-warn">Лишние {num(over)} ккал</p> : null
-        }
-      />
-      <Total
-        name="Вода"
-        tone="water"
-        value={t.yesterday.water}
-        unit={`${litres(t.yesterday.water)} л`}
-        goal={t.water_goal}
-        goalText={`${litres(t.water_goal)} л`}
-        note={dry > 0 ? <p className="mp-note">Не хватило {litres(dry)} л</p> : null}
-      />
-      {(t.week.kcal !== null || t.week.water !== null) && (
-        <section>
-          <h2>В среднем за неделю</h2>
-          <div className="mp-rows">
-            {t.week.kcal !== null && <Row name="Еда">{num(t.week.kcal)} ккал в день</Row>}
-            {t.week.water !== null && <Row name="Вода">{litres(Math.round(t.week.water / 100) * 100)} л в день</Row>}
-          </div>
-        </section>
+      <Now page={page} />
+      <Terms page={page} />
+      {page.sleep ? (
+        <SleepCard key={page.date} sleep={page.sleep} />
+      ) : (
+        <p className="mp-card mp-lead--wait">
+          {waiting && <i className="rl-spinner" />}
+          {waiting ? 'Загружаю сон с часов' : 'Часы пока не отдали сон. Он появится в RedHead, как только придёт.'}
+        </p>
       )}
     </>
   );
 }
 
-/** Утренняя страница на телефоне: сон, сегодня и вчера листаются пальцем. */
+function List({ name, items, late }: { name: string; items: string[]; late?: boolean }) {
+  if (items.length === 0) return null;
+  return (
+    <section className={`mp-card mp-list${late ? ' is-late' : ''}`}>
+      <h2>{name}</h2>
+      <ul>
+        {items.map((t, i) => (
+          <li key={i}>{t}</li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function TodaySlide({ page }: { page: MorningData }) {
+  const d = page.day;
+  const empty = d && d.timed.length + d.free.length + d.late.length === 0;
+  return (
+    <>
+      <h1>{page.night ? 'На смену' : 'Сегодня'}</h1>
+      {(!d || !d.tasks_ok) && <p className="mp-empty">Задачи не загрузились</p>}
+      {d?.tasks_ok && empty && <p className="mp-empty">Дел на сегодня нет</p>}
+      {d && d.timed.length > 0 && (
+        <section className="mp-card mp-list">
+          <h2>По времени</h2>
+          <ul>
+            {d.timed.map((t, i) => (
+              <li key={i}>
+                <time>{t.time}</time>
+                {t.title}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {d && <List name={d.timed.length > 0 ? 'Без времени' : 'Дела'} items={d.free} />}
+      {page.plan && (
+        <section className="mp-card">
+          <h2>План</h2>
+          <p className="mp-plan">{page.plan}</p>
+        </section>
+      )}
+      {d && <List name={`Просрочено ${d.late.length}`} items={d.late} late />}
+    </>
+  );
+}
+
+function when(r: MorningData['remind'][number]): string | null {
+  if (r.note === 'session') return 'скоро сессия';
+  if (!r.date) return null;
+  const date = new Date(`${r.date}T12:00`).toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
+  return [r.note === 'birthday' && 'день рождения', date, r.time].filter(Boolean).join(', ');
+}
+
+function RemindSlide({ page }: { page: MorningData }) {
+  const { remind, totals } = page;
+  return (
+    <>
+      <h1>Не забудь</h1>
+      {remind.length === 0 && <p className="mp-empty">На неделю вперёд в календаре ничего нет</p>}
+      {remind.length > 0 && (
+        <section className="mp-card mp-remind">
+          {remind.map((r, i) => (
+            <div key={i}>
+              <p className={r.days < 2 ? 'is-word' : undefined}>
+                <b>{r.days === 0 ? 'сегодня' : r.days === 1 ? 'завтра' : r.days}</b>
+                {r.days > 1 && plural(r.days, 'день', 'дня', 'дней')}
+              </p>
+              <p>
+                {r.title}
+                <span>{when(r)}</span>
+              </p>
+            </div>
+          ))}
+        </section>
+      )}
+      {totals && <Yesterday t={totals} />}
+    </>
+  );
+}
+
+function Yesterday({ t }: { t: NonNullable<MorningData['totals']> }) {
+  const { kcal, water } = t.yesterday;
+  const over = t.kcal_goal === null ? 0 : kcal - t.kcal_goal;
+  const dry = t.water_goal - water;
+  return (
+    <section className="mp-card mp-was">
+      <h2>Вчера</h2>
+      <p>
+        Вода <b>{litres(water)}</b> из {litres(t.water_goal)} л{dry > 0 && <span>Не хватило {litres(dry)} л, начни день со стакана</span>}
+      </p>
+      <p>
+        Еда <b>{num(kcal)}</b>
+        {t.kcal_goal !== null && ` из ${num(t.kcal_goal)}`} ккал
+        {kcal === 0 ? <span>Ничего не записано</span> : over > 0 && <span className="is-warn">Лишние {num(over)} ккал</span>}
+      </p>
+    </section>
+  );
+}
+
+/** Утренняя страница на телефоне: время, сроки и сон; дела и напоминания листаются пальцем. */
 export function MorningPage({ state, act }: { state: MorningState; act: (a: MorningAction) => void }) {
   const pager = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState(0);
@@ -221,23 +374,21 @@ export function MorningPage({ state, act }: { state: MorningState; act: (a: Morn
   }
 
   const slides = [
-    <SleepSlide key="sleep" page={page} waiting={waiting} />,
-    <TodaySlide key="today" page={page} />,
-    ...(page.totals ? [<YesterdaySlide key="yesterday" page={page} />] : []),
+    { name: 'Сон', body: <MainSlide page={page} waiting={waiting} /> },
+    { name: page.night ? 'Дела на смену' : 'Дела на сегодня', body: <TodaySlide page={page} /> },
+    { name: 'Не забудь', body: <RemindSlide page={page} /> },
   ];
   const go = (i: number) => pager.current?.scrollTo({ left: i * pager.current.clientWidth, behavior: 'smooth' });
   const last = at >= slides.length - 1;
-  const title = new Date(`${page.date}T12:00`).toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
   return (
     <div className="mp">
       <header className="mp-top">
         <div className="mp-bars" aria-hidden="true">
           {slides.map((s, i) => (
-            <i key={s.key} className={i <= at ? 'is-on' : undefined} />
+            <i key={s.name} className={i <= at ? 'is-on' : undefined} />
           ))}
         </div>
         <div className="mp-head">
-          <span>{title[0].toUpperCase() + title.slice(1)}</span>
           <button type="button" aria-label="Закрыть" onClick={() => act('close')}>
             <Icon name="close" />
           </button>
@@ -245,14 +396,14 @@ export function MorningPage({ state, act }: { state: MorningState; act: (a: Morn
       </header>
       <div className="mp-pager" ref={pager} onScroll={(e) => setAt(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}>
         {slides.map((s) => (
-          <div key={s.key} className="mp-slide">
-            {s}
+          <div key={s.name} className="mp-slide">
+            {s.body}
           </div>
         ))}
       </div>
       <div className="mp-foot">
         <button type="button" className="mp-btn" onClick={() => (last ? act('open') : go(at + 1))}>
-          {last ? 'Открыть RedHead' : 'Дальше'}
+          {last ? 'Открыть RedHead' : slides[at + 1].name}
         </button>
       </div>
     </div>
