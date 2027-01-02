@@ -35,10 +35,13 @@ import java.net.URL
 import java.util.concurrent.Executors
 
 /**
- * Утреннее сообщение RedHead на весь экран, когда владелец проснулся (01.01.2027). Часы сообщают о сне на час позже,
- * поэтому смотрим на телефон: экран погас, долго никто не разблокировал — и вот разблокировали.
+ * Утреннее сообщение RedHead на весь экран, когда владелец проснулся (01.01.2027). Сон от часов приходит, только когда открыт
+ * Mi Fitness, поэтому смотрим на телефон: экран погас, долго никто не разблокировал — и вот разблокировали.
  * Признаки собирает телефон, решает сервер (GET /mari/wake, правила в redline/wake.py): простой от 4 часов достаточен сам,
  * от 2 часов нужен ещё один признак. Нет связи — показываем только после 4 часов. Уснул снова — покажем снова.
+ *
+ * Перед экраном на секунду открываем Mi Fitness: в фоне он данные в облако не отдаёт, а открытый отдаёт за полминуты,
+ * даже если его сразу закрыть другим окном. Закрыть чужое приложение Android не даёт.
  *
  * Пока экран погашен, процесс держит WakeService: иначе система его заморозит и разблокировку мы не увидим.
  * При разблокировке служба уходит, поэтому её уведомления почти не видно. Службу убили — будильник вернёт в течение 20 минут.
@@ -54,6 +57,8 @@ object WakeWatch {
     private const val MIN_IDLE_MS = 2 * 60 * 60 * 1000L
     private const val OFFLINE_IDLE_MS = 4 * 60 * 60 * 1000L
     private const val EDGE_MS = 15 * 60 * 1000L
+    private const val FITNESS = "com.xiaomi.wearable"
+    private const val FITNESS_MS = 1500L      // столько Mi Fitness на виду, пока его не закроет утренний экран
     const val CH_ID = "redhead_wake_v1"
     const val CH_SHOW = "redhead_morning_v1"
     const val NOTIF_ID = 4
@@ -162,26 +167,36 @@ object WakeWatch {
             val show = if (test > 0) true else
                 ask(ctx, idleMs / 60_000, moves, charged, alarm) ?: (idleMs >= OFFLINE_IDLE_MS && moves < 2)
             main.post {
-                if (show) show(ctx)
+                if (show) show(ctx, idleMs / 60_000)
                 // показ окна из фона разрешён, пока служба жива
-                main.postDelayed({ if (!idle(ctx)) finish(ctx) }, 3000)
+                main.postDelayed({ if (!idle(ctx)) finish(ctx) }, 3000 + FITNESS_MS)
             }
         }
         // ответа ждём уже без этого простоя: повторная разблокировка второй раз не покажет
         p.edit().clear().apply()
     }
 
-    private fun show(ctx: Context) {
+    private fun show(ctx: Context, idleMin: Long) {
         if (ctx.getSystemService(AudioManager::class.java).mode != AudioManager.MODE_NORMAL) return // разговор
-        MorningActivity.shown = false
-        runCatching { ctx.startActivity(MorningActivity.intent(ctx)) }.onFailure { Log.w(TAG, "экран не открылся", it) }
-        // прошивка запретила окно из фона и промолчала — оставим уведомление
-        main.postDelayed({ if (!MorningActivity.shown) notifyMorning(ctx) }, 2000)
+        val fitness = openFitness(ctx)
+        main.postDelayed({
+            MorningActivity.shown = false
+            runCatching { ctx.startActivity(MorningActivity.intent(ctx, idleMin, fitness)) }
+                .onFailure { Log.w(TAG, "экран не открылся", it) }
+            // прошивка запретила окно из фона и промолчала — оставим уведомление
+            main.postDelayed({ if (!MorningActivity.shown) notifyMorning(ctx, idleMin) }, 2000)
+        }, if (fitness) FITNESS_MS else 0)
     }
 
-    private fun notifyMorning(ctx: Context) {
+    /** false — Mi Fitness не установлен или прошивка не дала его открыть. */
+    private fun openFitness(ctx: Context): Boolean = runCatching {
+        ctx.startActivity(ctx.packageManager.getLaunchIntentForPackage(FITNESS)!!
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
+    }.onFailure { Log.w(TAG, "Mi Fitness не открылся", it) }.isSuccess
+
+    private fun notifyMorning(ctx: Context, idleMin: Long) {
         if (!Notifier.canPost(ctx)) return
-        val open = PendingIntent.getActivity(ctx, NOTIF_SHOW, MorningActivity.intent(ctx),
+        val open = PendingIntent.getActivity(ctx, NOTIF_SHOW, MorningActivity.intent(ctx, idleMin, false),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         try {
             NotificationManagerCompat.from(ctx).notify(NOTIF_SHOW, NotificationCompat.Builder(ctx, CH_SHOW)
