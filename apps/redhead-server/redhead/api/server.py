@@ -368,6 +368,21 @@ def create_app(
                  ", ".join(f"{k} {n}" for k, n in sorted(counts.items())) or "пусто", ", ".join(days) or "—")
         return web.json_response({"status": "ok", "days": days})
 
+    sleep_wanted = asyncio.Event()
+
+    async def health_wait(request: web.Request) -> web.Response:
+        """Долгий опрос от mi-sleep: {"sleep": true} — владелец проснулся, сон из облака нужен сейчас, а не через час."""
+        try:
+            timeout = max(0.0, min(MAX_WAIT_SECONDS, float(request.query.get("timeout", "0"))))
+        except ValueError:
+            raise web.HTTPBadRequest(text="bad timeout")
+        try:
+            await asyncio.wait_for(sleep_wanted.wait(), timeout)
+        except asyncio.TimeoutError:
+            return web.json_response({"sleep": False})
+        sleep_wanted.clear()
+        return web.json_response({"sleep": True})
+
     # ------------------------------------------------------------------ Redline (SPEC 0.36)
     # Отдельный middleware: доступ по Matrix access token владельца (whoami на homeserver),
     # а не по DELIVERY_TOKEN. Токен никогда не пишем в журнал.
@@ -909,6 +924,19 @@ def create_app(
             redline.settings, idle, now=datetime.now(timezone.utc), moves=moves,  # type: ignore[union-attr]
             charged=q.get("charged") == "1", alarm=q.get("alarm") == "1"))
 
+    async def redline_sleep(request: web.Request) -> web.Response:
+        """Утренний экран ждёт сон: пришёл ли он за время простоя телефона. Не пришёл — просим mi-sleep сходить в облако."""
+        try:
+            idle = float(request.query.get("idle_min", ""))
+        except ValueError:
+            return web.json_response({"error": "idle_min — число"}, status=400)
+        if not 0 <= idle <= wake.MAX_H * 60:
+            return web.json_response({"error": "idle_min вне диапазона"}, status=400)
+        ready = await wake.slept(redline.settings, idle, now=datetime.now(timezone.utc))  # type: ignore[union-attr]
+        if not ready:
+            sleep_wanted.set()
+        return web.json_response({"ready": ready})
+
     async def redline_morning(_: web.Request) -> web.Response:
         """Утреннее сообщение, собранное сейчас: экран открывают в любое время, отправка по расписанию не меняется."""
         service = redline.dialog.plans  # type: ignore[union-attr]
@@ -1287,6 +1315,7 @@ def create_app(
     app.router.add_post("/api/v1/daily/error", daily_error)
     app.router.add_post("/plan", plan)  # путь — как просил владелец (SPEC 0.13)
     app.router.add_post("/health", health_ingest)  # часы через Health Connect (SPEC 0.15)
+    app.router.add_get("/health/wait", health_wait)
     app.router.add_post("/hex", hex_metrics)  # рядом с /plan: его тоже шлёт кайдзен (SPEC 0.14)
     # Канал Redline (SPEC 0.36): регистрируем только когда сервис передан
     if redline is not None:
@@ -1313,6 +1342,7 @@ def create_app(
         app.router.add_get("/api/v1/redline/nag", redline_nag)
         app.router.add_get("/api/v1/redline/wake", redline_wake)
         app.router.add_get("/api/v1/redline/morning", redline_morning)
+        app.router.add_get("/api/v1/redline/sleep", redline_sleep)
         app.router.add_get("/api/v1/redline/layout", redline_layout_get)
         app.router.add_put("/api/v1/redline/layout", redline_layout_put)
         app.router.add_post("/api/v1/redline/photo", redline_photo)

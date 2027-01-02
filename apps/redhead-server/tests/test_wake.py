@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import json
+import time
 from datetime import timedelta
 
 import pytest
 
 from redhead.redline.wake import KEY_LOG, check, decide
+from tests.test_api import H
 from tests.test_redline import MATRIX_H, T0, food_env, redline_client  # noqa: F401 — фикстуры
 
 NO = dict(moves=0, charged=False, alarm=False, usual=False, active=False)
@@ -66,3 +68,22 @@ async def test_wake_api(redline_client):  # noqa: F811
     assert r.status == 400
     assert (await redline_client.get("/api/v1/redline/wake?idle_min=500")).status == 401
     assert (await redline_client.get("/api/v1/redline/morning")).status == 401
+
+
+async def test_sleep_wanted(redline_client, db):  # noqa: F811
+    """Сна нет — mi-sleep получает просьбу один раз; сон пришёл — экран узнаёт об этом."""
+    c = redline_client
+    for bad in ("nan", "-1", "", "99999"):
+        assert (await c.get(f"/api/v1/redline/sleep?idle_min={bad}", headers=MATRIX_H)).status == 400
+    assert (await c.get("/api/v1/redline/sleep?idle_min=500")).status == 401
+    assert (await c.get("/health/wait")).status == 401
+    assert await (await c.get("/health/wait", headers=H)).json() == {"sleep": False}
+    r = await c.get("/api/v1/redline/sleep?idle_min=500", headers=MATRIX_H)
+    assert await r.json() == {"ready": False}
+    assert await (await c.get("/health/wait?timeout=5", headers=H)).json() == {"sleep": True}
+    assert await (await c.get("/health/wait", headers=H)).json() == {"sleep": False}
+    now = int(time.time())
+    await db.execute("INSERT INTO hc_samples(kind, rec_id, start_ts, end_ts, value, label) VALUES ('sleep', 'mi-1', ?, ?, 1, '')",
+                     (now - 8 * 3600, now - 600))
+    r = await c.get("/api/v1/redline/sleep?idle_min=500", headers=MATRIX_H)
+    assert await r.json() == {"ready": True}

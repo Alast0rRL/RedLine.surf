@@ -1,6 +1,7 @@
 """Сон, шаги, пульс и тренировки из облака Xiaomi (Mi Fitness) → RedHead (POST /health, тот же формат, что у HC Webhook).
 
-login — вход по ссылке/QR (один раз), sync [дней] — загрузить сейчас, run — раз в час.
+login — вход по ссылке/QR (один раз), sync [дней] — загрузить сейчас, run — раз в час
+и сразу, когда RedHead просит сон (владелец проснулся).
 Ключ Xiaomi лежит только в томе этого контейнера (/state) и подходит ко всему аккаунту: не копировать, не печатать.
 """
 from __future__ import annotations
@@ -19,6 +20,8 @@ from mifit.region import SID
 
 URL = os.environ.get("REDHEAD_HEALTH_URL", "http://127.0.0.1:8765/health")
 EVERY_SEC = 3600
+RETRY_SEC = 300  # после сбоя ждать час незачем
+WAIT_SEC = 25    # RedHead держит запрос не дольше
 DAYS = 3  # с запасом: часы могут отдать ночь с опозданием
 
 
@@ -111,10 +114,15 @@ KINDS = {"sleep": ("sleep", sleep), "steps": ("steps", steps), "heart_rate": ("h
 CHUNK_DAYS = 5  # пульс — около 1400 точек в день: большую догрузку режем
 
 
-def sync(days: int = DAYS) -> None:
+def headers() -> dict:
+    return {"Authorization": f"Bearer {os.environ['DELIVERY_TOKEN']}"}
+
+
+def sync(days: int = DAYS, kinds: tuple = tuple(KINDS)) -> None:
     """Сбой одного вида данных не мешает остальным; о нём сообщаем в конце."""
     today, client, failed = date.today(), MiFit(), []
-    for kind, (method, convert) in KINDS.items():
+    for kind in kinds:
+        method, convert = KINDS[kind]
         count, updated = 0, set()
         try:
             for back in range(days, -1, -CHUNK_DAYS):
@@ -123,8 +131,7 @@ def sync(days: int = DAYS) -> None:
                 items = convert(getattr(client, method)(start.isoformat(), end.isoformat()))
                 if not items:
                     continue
-                res = requests.post(URL, json={kind: items}, timeout=60,
-                                    headers={"Authorization": f"Bearer {os.environ['DELIVERY_TOKEN']}"})
+                res = requests.post(URL, json={kind: items}, timeout=60, headers=headers())
                 res.raise_for_status()
                 count += len(items)
                 updated |= set(res.json()["days"])
@@ -139,15 +146,43 @@ def sync(days: int = DAYS) -> None:
         raise RuntimeError(f"не загрузилось: {', '.join(failed)}")
 
 
+def wanted(timeout: int) -> bool | None:
+    """Просит ли RedHead сон прямо сейчас; None — RedHead не отвечает."""
+    try:
+        res = requests.get(f"{URL}/wait", params={"timeout": timeout}, timeout=timeout + 10, headers=headers())
+        res.raise_for_status()
+        return bool(res.json().get("sleep"))
+    except (requests.RequestException, ValueError):
+        return None
+
+
+def attempt(*args) -> int:
+    """Загрузить и вернуть, через сколько секунд повторить."""
+    try:
+        sync(*args)
+        return EVERY_SEC
+    except AuthError as exc:
+        log(f"нужен новый вход в Xiaomi: {exc}")
+        return EVERY_SEC
+    except Exception as exc:  # noqa: BLE001 — сеть или облако: попробуем ещё раз
+        log(f"не загрузилось: {type(exc).__name__}: {exc}")
+        return RETRY_SEC
+
+
 def run() -> None:
+    # после включения хоума RedHead поднимается позже нас — без ожидания первый сон пропадал на час
+    for _ in range(60):
+        if wanted(0) is not None:
+            break
+        time.sleep(2)
     while True:
-        try:
-            sync()
-        except AuthError as exc:
-            log(f"нужен новый вход в Xiaomi: {exc}")
-        except Exception as exc:  # noqa: BLE001 — сеть или облако: попробуем через час
-            log(f"не загрузилось: {type(exc).__name__}: {exc}")
-        time.sleep(EVERY_SEC)
+        until = time.monotonic() + attempt()
+        while time.monotonic() < until:
+            want = wanted(WAIT_SEC)
+            if want:
+                attempt(1, ("sleep",))
+            elif want is None:
+                time.sleep(5)
 
 
 if __name__ == "__main__":

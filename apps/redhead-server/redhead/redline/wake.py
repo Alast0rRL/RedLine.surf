@@ -1,6 +1,6 @@
 """Проснулся ли владелец: телефон долго лежал без дела и его впервые разблокировали (01.01.2027).
 
-Часы сообщают о сне через 61–85 минут после пробуждения, поэтому решаем по телефону: GET /mari/wake.
+Сон от часов попадает в облако, только когда открыт Mi Fitness, поэтому решаем по телефону: GET /mari/wake.
 Простой сам по себе достаточен с LONG_H; от SHORT_H нужен ещё один признак. Зарядка и будильник только
 добавляют уверенности: их может и не быть. Признаки «не спал» сильнее: запись еды, воды или сообщение
 с другого устройства и телефон, который носили с собой.
@@ -61,6 +61,13 @@ async def _active(db: Any, start: float, end: float) -> bool:
         "SELECT EXISTS(SELECT 1 FROM water_entries WHERE status = 'ok' AND created_at > ? AND created_at < ?) "
         "OR EXISTS(SELECT 1 FROM food_meals WHERE status NOT IN ('cancelled', 'deleted') AND created_at > ? AND created_at < ?) "
         "OR EXISTS(SELECT 1 FROM redline_messages WHERE direction = 'in' AND created_at > ? AND created_at < ?)", (lo, hi) * 3)
+    return bool((await cur.fetchone())[0])
+
+
+async def slept(settings: "Settings", idle_min: float, *, now: datetime) -> bool:
+    """Есть ли от часов сон, закончившийся за время простоя телефона."""
+    cur = await settings.db.execute("SELECT EXISTS(SELECT 1 FROM hc_samples WHERE kind = 'sleep' AND end_ts > ?)",
+                                    (int(now.timestamp() - idle_min * 60),))
     return bool((await cur.fetchone())[0])
 
 
