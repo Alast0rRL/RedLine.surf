@@ -21,6 +21,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import java.util.concurrent.Future
+import java.util.concurrent.FutureTask
 
 /** Утреннее сообщение RedHead на весь экран. Пока простой текст с сервера; отдельная страница будет позже. */
 class MorningActivity : Activity() {
@@ -33,6 +35,18 @@ class MorningActivity : Activity() {
         private const val EXTRA_OVER = "over_fitness"
         private const val SLEEP_EVERY_MS = 8000L
         private const val SLEEP_TRIES = 15  // две минуты: обычно сон приходит за полминуты
+
+        private var ahead: Future<String>? = null
+
+        private fun request(ctx: Context): Future<String> = FutureTask {
+            // погода, задачи и календарь собираются на сервере, это бывает небыстро
+            WakeWatch.fetch(ctx.applicationContext, "morning", 30_000)?.optString("text").orEmpty()
+        }.also { Thread(it).start() }
+
+        /** Начать собирать сводку до показа экрана, чтобы текст не менялся на глазах. */
+        fun prepare(ctx: Context) {
+            ahead = request(ctx)
+        }
 
         /** idleMin — сколько телефон лежал: по нему сервер понимает, какой сон ждём. overFitness — под нами Mi Fitness. */
         fun intent(ctx: Context, idleMin: Long, overFitness: Boolean): Intent = Intent(ctx, MorningActivity::class.java)
@@ -62,7 +76,7 @@ class MorningActivity : Activity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             setPadding(0, 0, 0, dp(16))
             setText("Загружаю сон с часов…")
-            visibility = View.GONE
+            visibility = View.INVISIBLE // место занято всегда: иначе текст под строкой прыгает
         }
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -137,14 +151,14 @@ class MorningActivity : Activity() {
                 main.removeCallbacks(askSleep)
                 when {
                     ready == true -> {
-                        wait.visibility = View.GONE
+                        wait.visibility = View.INVISIBLE
                         if (tries > 0) load(quiet = true)
                     }
                     ++tries < SLEEP_TRIES -> {
                         wait.visibility = View.VISIBLE
                         main.postDelayed(askSleep, SLEEP_EVERY_MS)
                     }
-                    else -> wait.visibility = View.GONE // в тексте сказано, что сон придёт позже
+                    else -> wait.visibility = View.INVISIBLE // в тексте сказано, что сон придёт позже
                 }
             }
         }.start()
@@ -158,19 +172,24 @@ class MorningActivity : Activity() {
 
     /** quiet — сводка уже на экране: меняем её только на новую. */
     private fun load(quiet: Boolean = false) {
+        val job = ahead ?: request(this)
+        ahead = null
+        if (job.isDone) return show(job, quiet)
         if (!quiet) {
             retry.visibility = View.GONE
-            text.text = "Доброе утро!\n\nСобираю сводку…"
+            text.text = "Собираю сводку…"
         }
         Thread {
-            // погода, задачи и календарь собираются на сервере, это бывает небыстро
-            val got = WakeWatch.fetch(applicationContext, "morning", 30_000)?.optString("text").orEmpty()
-            runOnUiThread {
-                if (isDestroyed || quiet && got.isEmpty()) return@runOnUiThread
-                text.text = got.ifEmpty { "Доброе утро!\n\nСервер не отвечает, сводку показать не могу." }
-                retry.visibility = if (got.isEmpty()) View.VISIBLE else View.GONE
-            }
+            runCatching { job.get() }
+            runOnUiThread { if (!isDestroyed) show(job, quiet) }
         }.start()
+    }
+
+    private fun show(job: Future<String>, quiet: Boolean) {
+        val got = runCatching { job.get() }.getOrDefault("")
+        if (quiet && (got.isEmpty() || got == text.text.toString())) return
+        text.text = got.ifEmpty { "Доброе утро!\n\nСервер не отвечает, сводку показать не могу." }
+        retry.visibility = if (got.isEmpty()) View.VISIBLE else View.GONE
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()

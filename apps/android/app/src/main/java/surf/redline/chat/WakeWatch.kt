@@ -178,6 +178,7 @@ object WakeWatch {
 
     private fun show(ctx: Context, idleMin: Long) {
         if (ctx.getSystemService(AudioManager::class.java).mode != AudioManager.MODE_NORMAL) return // разговор
+        MorningActivity.prepare(ctx) // сводка успеет собраться, пока на виду Mi Fitness
         val fitness = openFitness(ctx)
         main.postDelayed({
             MorningActivity.shown = false
