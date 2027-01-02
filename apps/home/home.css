@@ -2234,3 +2234,25 @@ rl-red-lines {
     content-visibility: hidden; contain-intrinsic-size: none; height: 0; overflow: hidden; visibility: hidden; pointer-events: none;
   }
 }
+
+/* RedHead: сколько осталось до нормы воды и еды — полоской */
+.home-rh2__stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.home-rh-stat { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px 10px; border-radius: 12px;
+  border: 1px solid var(--rl-color-border); background: var(--rl-color-fill, rgb(0 0 0 / .03)); }
+.home-rh-stat__txt { display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 0; }
+.home-rh-stat__top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; min-width: 0; }
+.home-rh-stat__label { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--rl-color-text-muted); }
+.home-rh-stat__val { font-size: 12px; color: var(--rl-color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-rh-stat__val b { font-size: 16px; font-weight: 800; color: var(--rl-color-text); font-variant-numeric: tabular-nums; }
+.home-rh-stat__left { font-size: 12px; font-weight: 600; color: var(--rl-color-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-rh-stat__left:empty { display: none; }
+.home-rh-stat.is-done .home-rh-stat__left { color: #16a34a; }
+.home-rh2 .home-rh-stat .home-rh-bar { display: block; height: 8px !important; }
+.home-rh-stat .home-rh-bar__fill { display: block; }
+.home-rh-stat.is-done .home-rh-bar__fill { background: #22c55e; }
+.home-rh2 > .home-rh2__next:not([hidden]) { display: block; margin: -4px 0 0; font-size: 12px; color: var(--rl-color-text-muted); }
+@media (max-width: 420px) {
+  .home-rh2__stats { gap: 8px; }
+  .home-rh-stat { padding: 7px 8px; gap: 8px; }
+  .home-rh2 .home-rh-stat__top { flex-direction: column; align-items: flex-start; gap: 1px; }
+}

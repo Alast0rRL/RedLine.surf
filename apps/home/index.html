@@ -86,15 +86,24 @@
               <span class="home-rh-alert__actions" id="rhAlertActions"></span>
             </div>
             <div class="home-rh__body home-rh2" id="rhBody" hidden>
-              <div class="home-rh2__total">
-                <span>Вода <b id="rhWaterNum">—</b><span id="rhWaterGoal"></span></span>
-                <span>Еда <b id="rhFoodNum">—</b><span id="rhFoodGoal"></span></span>
-                <span class="home-rh2__next" id="rhWaterNext" hidden></span>
+              <!-- сколько осталось до нормы воды и еды -->
+              <div class="home-rh2__stats">
+                <div class="home-rh-stat">
+                  <span class="home-rh-stat__txt">
+                    <span class="home-rh-stat__top"><span class="home-rh-stat__label">Вода</span><span class="home-rh-stat__val"><b id="rhWaterNum">—</b><span id="rhWaterGoal"></span></span></span>
+                    <span class="home-rh-bar" aria-hidden="true"><span class="home-rh-bar__fill" id="rhWaterBar" style="width: 0%"></span></span>
+                    <span class="home-rh-stat__left" id="rhWaterLeft"></span>
+                  </span>
+                </div>
+                <div class="home-rh-stat" id="rhFoodWrap">
+                  <span class="home-rh-stat__txt">
+                    <span class="home-rh-stat__top"><span class="home-rh-stat__label">Еда</span><span class="home-rh-stat__val"><b id="rhFoodNum">—</b><span id="rhFoodGoal"></span></span></span>
+                    <span class="home-rh-bar" aria-hidden="true"><span class="home-rh-bar__fill" id="rhFoodBar" style="width: 0%"></span></span>
+                    <span class="home-rh-stat__left" id="rhFoodLeft"></span>
+                  </span>
+                </div>
               </div>
-              <div class="home-rh2__bars" aria-hidden="true">
-                <div class="home-rh-bar"><div class="home-rh-bar__fill" id="rhWaterBar" style="width: 0%"></div></div>
-                <div class="home-rh-bar" id="rhFoodWrap"><div class="home-rh-bar__fill" id="rhFoodBar" style="width: 0%"></div></div>
-              </div>
+              <span class="home-rh2__next" id="rhWaterNext" hidden></span>
               <div class="home-rh2__row">
                 <button type="button" class="rl-btn rl-btn--secondary rl-btn--sm" data-rh-ml="100">+100 мл</button>
                 <button type="button" class="rl-btn rl-btn--secondary rl-btn--sm" data-rh-ml="250" id="rhWaterBtn">+250 мл</button>

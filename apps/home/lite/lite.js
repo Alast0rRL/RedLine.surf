@@ -657,9 +657,29 @@
   }
 
   // ----- RedHead: только вода и еда -----
+  function rhLiters(ml) { return String(Math.round(ml / 100) / 10).replace('.', ','); }
+  // полоска к норме и «осталось …»
+  function rhBar(key, value, goal, left) {
+    var pct = goal > 0 ? Math.min(100, Math.round(value / goal * 100)) : 0;
+    var stat = byId('rh' + key + 'Stat');
+    byId('rh' + key + 'Bar').style.width = pct + '%';
+    byId('rh' + key + 'Left').textContent = left;
+    stat.className = 'rh__stat' + (goal > 0 && value >= goal ? ' is-done' : '') + (goal > 0 ? '' : ' no-goal');
+  }
   function rhShow(d) {
-    if (d.water) byId('rhWater').textContent = d.water.ml + ' / ' + d.water.goal + ' мл';
-    if (d.food) byId('rhFood').textContent = d.food.kcal + ' ккал';
+    var w = d.water, f = d.food, rest;
+    if (w) {
+      rest = w.goal - w.ml;
+      byId('rhWater').textContent = rhLiters(w.ml);
+      byId('rhWaterGoal').textContent = w.goal > 0 ? ' / ' + rhLiters(w.goal) + ' л' : ' л';
+      rhBar('Water', w.ml, w.goal, !(w.goal > 0) ? '' : rest > 0 ? 'осталось ' + (rest < 1000 ? rest + ' мл' : rhLiters(rest) + ' л') : 'норма выпита');
+    }
+    if (f) {
+      rest = f.goal - f.kcal;
+      byId('rhFood').textContent = String(Math.round(f.kcal));
+      byId('rhFoodGoal').textContent = f.goal > 0 ? ' / ' + f.goal + ' ккал' : ' ккал';
+      rhBar('Food', f.kcal, f.goal, !(f.goal > 0) ? '' : rest > 0 ? 'осталось ' + Math.round(rest) + ' ккал' : rest === 0 ? 'норма съедена' : 'больше нормы на ' + Math.round(-rest) + ' ккал');
+    }
   }
   function loadRh() {
     getJson('/api/redhead/quick').then(function (r) {
@@ -696,7 +716,7 @@
     if (p.className.indexOf('is-active') === -1) return;
     var W = p.clientWidth, H = p.clientHeight, g = 12;
     if (W > H) {
-      var cw = Math.round(W * 0.6), ch = Math.min(Math.round(cw * camRatio), H - g * 3 - 120);
+      var cw = Math.round(W * 0.6), ch = Math.min(Math.round(cw * camRatio), H - g * 3 - 226); // RedHead с полосками — не меньше 226 px
       var rx = cw + g * 2, rw = W - rx - g;
       box('cardCamera', g, g, cw, ch);
       box('cardRh', g, ch + g * 2, cw, H - ch - g * 3);
@@ -705,8 +725,8 @@
       box('cardRoom', rx, wh + g * 2, rw, rh);
       box('cardMon', rx, wh + rh + g * 3, rw, H - wh - rh - g * 4);
     } else {
-      var w = W - g * 2, h = Math.min(Math.round(w * camRatio), H - g * 4 - 372);
-      var half = Math.floor((w - g) / 2), y = h + g * 2, h2 = 176, h1 = H - y - h2 - g * 2;
+      var w = W - g * 2, h = Math.min(Math.round(w * camRatio), H - g * 4 - 410);
+      var half = Math.floor((w - g) / 2), y = h + g * 2, h2 = 214, h1 = H - y - h2 - g * 2;
       box('cardCamera', g, g, w, h);
       box('cardWeather', g, y, half, h1);
       box('cardMon', g * 2 + half, y, half, h1);

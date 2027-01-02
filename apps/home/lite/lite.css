@@ -99,9 +99,24 @@ button.app { background: transparent; font-family: inherit; line-height: normal;
 .mon__val { position: absolute; right: 0; top: 5px; color: var(--muted); }
 .mon__row.is-bad .mon__val { color: #ef4444; }
 
-.rh__total { margin-top: 6px; color: var(--muted); font-size: 13px; }
-.rh__total b { color: var(--text); font-size: 15px; }
-.rh__food { margin-left: 18px; }
+.rh__stats { margin-top: 6px; white-space: nowrap; font-size: 0; }
+.rh__stat { display: inline-block; width: 49%; margin-right: 2%; padding: 6px 10px 8px; vertical-align: top; white-space: normal; border: 1px solid var(--border); border-radius: 12px; background: var(--fill); -webkit-box-sizing: border-box; box-sizing: border-box; }
+.rh__stat:last-child { margin-right: 0; }
+.rh__label { margin-right: 4px; font-size: 11px; font-weight: bold; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
+.rh__val { font-size: 12px; line-height: 20px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rh__val b { font-size: 16px; color: var(--text); }
+.rh__left { float: right; margin-left: 6px; font-size: 12px; line-height: 20px; font-weight: bold; color: var(--text); white-space: nowrap; }
+.rh__left:empty { display: none; }
+.rh__bar { clear: both; height: 7px; margin-top: 4px; border-radius: 4px; background: rgba(220, 38, 38, .16); overflow: hidden; }
+.rh__fill { width: 0; height: 100%; border-radius: 4px; background: var(--red); -webkit-transition: width .4s; transition: width .4s; }
+.rh__stat.is-done .rh__fill { background: #22c55e; }
+.rh__stat.is-done .rh__left { color: #16a34a; }
+.rh__stat.no-goal .rh__bar { display: none; }
+/* iPad стоя: колонка узкая — «осталось» своей строкой под полоской */
+@media (orientation: portrait) {
+  .rh__stat { position: relative; padding-bottom: 26px; }
+  .rh__left { float: none; position: absolute; left: 10px; bottom: 5px; margin: 0; }
+}
 .rh__row { margin-top: 8px; white-space: nowrap; font-size: 0; }
 .rh__row .pill { width: 32%; margin-right: 2%; padding: 0; vertical-align: top; }
 .rh__row .pill:last-child { margin-right: 0; }

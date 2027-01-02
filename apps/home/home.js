@@ -1517,34 +1517,38 @@ function rhSetNext() {
   }
 }
 
+// Прогресс к норме: полоска, подпись «осталось …»
+function rhSetProgress(key, value, goal, leftText) {
+  const pct = goal > 0 ? Math.min(100, Math.round((value / goal) * 100)) : 0;
+  const done = goal > 0 && value >= goal;
+  document.getElementById('rh' + key + 'Bar').style.width = pct + '%';
+  const stat = document.getElementById('rh' + key + 'Bar').closest('.home-rh-stat');
+  stat.classList.toggle('is-done', done);
+  stat.classList.toggle('no-goal', !(goal > 0));
+  document.getElementById('rh' + key + 'Left').textContent = leftText;
+}
+
 function rhRenderWater(w) {
   if (!w) return;
   const goal = w.goal_ml || 0;
-  const pct = goal > 0 ? Math.min(100, Math.round((w.ml / goal) * 100)) : 0;
-  document.getElementById('rhWaterBar').style.width = pct + '%';
-  document.getElementById('rhWaterBar').parentElement.classList.toggle('is-done', goal > 0 && w.ml >= goal);
   document.getElementById('rhWaterNum').textContent = rhLiters(w.ml);
   document.getElementById('rhWaterGoal').textContent = goal > 0 ? ' из ' + rhLiters(goal) + ' л' : ' л';
+  const left = goal - w.ml;
+  rhSetProgress('Water', w.ml, goal, !(goal > 0) ? '' : left > 0 ? 'осталось ' + (left < 1000 ? left + ' мл' : rhLiters(left) + ' л') : 'норма выпита');
   rhLastNext = w.next_at || null;
   rhSetNext();
 }
 
 function rhRenderFood(f) {
-  const wrap = document.getElementById('rhFoodWrap');
   const num = document.getElementById('rhFoodNum');
   const goalEl = document.getElementById('rhFoodGoal');
-  if (!f) { wrap.hidden = true; num.textContent = '—'; goalEl.textContent = ''; return; }
+  if (!f) { num.textContent = '—'; goalEl.textContent = ''; rhSetProgress('Food', 0, 0, ''); return; }
   const kcal = Math.round(f.kcal || 0);
+  const goal = f.kcal_goal || 0;
   num.textContent = String(kcal);
-  if (f.kcal_goal) {
-    wrap.hidden = false;
-    document.getElementById('rhFoodBar').style.width = Math.min(100, Math.round((kcal / f.kcal_goal) * 100)) + '%';
-    wrap.classList.toggle('is-done', kcal >= f.kcal_goal);
-    goalEl.textContent = ' из ' + f.kcal_goal + ' ккал';
-  } else {
-    wrap.hidden = true;
-    goalEl.textContent = ' ккал';
-  }
+  goalEl.textContent = goal ? ' из ' + goal + ' ккал' : ' ккал';
+  const left = goal - kcal;
+  rhSetProgress('Food', kcal, goal, !goal ? '' : left > 0 ? 'осталось ' + left + ' ккал' : left === 0 ? 'норма съедена' : 'больше нормы на ' + (-left) + ' ккал');
 }
 
 // Активное напоминание RedHead (vahta_due): текст и его же кнопки. Home пропускает только эти действия.
