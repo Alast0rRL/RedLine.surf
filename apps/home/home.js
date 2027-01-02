@@ -2466,8 +2466,10 @@ document.addEventListener('DOMContentLoaded', () => {
     btn.disabled = true;
     show('Открываем…', 30000);
     try {
+      const t0 = performance.now();
       const r = await fetch('/api/camera/door', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Home': '1' }, body: '{}' });
-      show(r.ok ? 'Открыто' : r.status === 403 ? 'Только владелец' : 'Не открылось', 4000);
+      const sec = String(Math.round((performance.now() - t0) / 100) / 10).replace('.', ',');
+      show(r.ok ? 'Открыто · ' + sec + ' с' : r.status === 403 ? 'Только владелец' : 'Не открылось', 4000);
     } catch {
       show('Нет связи', 4000);
     }

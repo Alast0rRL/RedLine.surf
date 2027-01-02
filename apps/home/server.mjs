@@ -817,6 +817,7 @@ async function handleCamera(req, res, pathname) {
     if (doorUser !== 'admin' && !ipadOk) { sendJson(res, 403, { error: pathname === '/api/camera/pc/door' && doorUser === 'home' ? 'это устройство не привязано' : 'только для владельца' }); return; }
     const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
     if (req.headers['x-home'] !== '1' || ct !== 'application/json') { sendJson(res, 403, { error: 'запрещено' }); return; }
+    const t0 = Date.now();
     try {
       const r = await fetch(UFANET_CAM_URL + '/door/open', {
         method: 'POST',
@@ -824,11 +825,11 @@ async function handleCamera(req, res, pathname) {
         body: '{}',
         signal: AbortSignal.timeout(25000),
       });
-      console.log(`camera door: ${r.status} (${ipadOk ? 'iPad' : 'owner'})`);
+      console.log(`camera door: ${r.status} за ${Date.now() - t0} мс (${ipadOk ? 'iPad' : 'owner'})`);
       if (r.ok) sendJson(res, 200, { ok: true });
       else sendJson(res, 502, { error: 'Уфанет не открыл дверь' });
     } catch (e) {
-      console.log(`camera door: ufanet-cam unreachable (${e && e.name})`);
+      console.log(`camera door: ufanet-cam unreachable за ${Date.now() - t0} мс (${e && e.name})`);
       sendJson(res, 502, { error: 'Сервис камеры не отвечает' });
     }
     return;
@@ -1103,7 +1104,10 @@ function readHaToken() {
 // команда доходит в фоне, а настоящее состояние браузер перечитает через пару секунд (и увидит, если не вышло).
 const SMART_ACK_MS = Number(process.env.SMART_ACK_MS || 1200);
 async function haCommand(token, p, init) {
+  const t0 = Date.now();
   const call = haFetch(token, p, init);
+  // сколько Home Assistant (и облако Яндекса за ним) отвечает на команду — для разбора задержек
+  call.then((r) => console.log(`${new Date().toISOString()} [smart] ${p} ${r.status} за ${Date.now() - t0} мс`), () => {});
   const late = await Promise.race([call, new Promise((r) => setTimeout(() => r(null), SMART_ACK_MS))]);
   if (late) return late;
   call.then((r) => { if (r.status >= 300) console.log(`${new Date().toISOString()} [smart] команда не прошла: ${p} ${r.status}`); })
