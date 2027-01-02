@@ -160,7 +160,6 @@ export function RedHeadScreen() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const lastId = useRef(0);
-  const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
@@ -168,7 +167,9 @@ export function RedHeadScreen() {
   const ticketInput = useRef<HTMLInputElement>(null);
 
   const scrollToBottom = useCallback((smooth = true) => {
-    bottomRef.current?.scrollIntoView({ block: 'end', behavior: smooth ? 'smooth' : 'auto' });
+    // не scrollIntoView: пока чат выезжает снизу, он прокрутил бы и саму страницу
+    const el = bodyRef.current;
+    el?.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
   }, []);
 
   /** Пользователь внизу ленты (или почти) — новое можно подматывать; читает старое — не трогаем. */
@@ -537,7 +538,6 @@ export function RedHeadScreen() {
                 </div>
               </div>
             )}
-            <div ref={bottomRef} />
           </div>
         )}
       </div>

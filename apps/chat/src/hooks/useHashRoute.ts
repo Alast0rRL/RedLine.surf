@@ -99,8 +99,9 @@ function direction(from: Route, to: Route): 'forward' | 'back' {
 
 type TransitionDocument = Document & { startViewTransition?: (cb: () => void) => { finished: Promise<void> } };
 
-/** Маршрут в hash — работает системная кнопка «назад» на Android и в PWA. */
-export function useHashRoute(): Route {
+/** Маршрут в hash — работает системная кнопка «назад» на Android и в PWA.
+ *  plain — переходы, которые экран анимирует сам (функция вне компонента: читается один раз). */
+export function useHashRoute(plain?: (from: Route, to: Route) => boolean): Route {
   const [route, setRoute] = useState(() => parse(location.hash));
   const current = useRef(route);
   useEffect(() => {
@@ -117,7 +118,7 @@ export function useHashRoute(): Route {
       skipTransition = false;
       // «Чаты ⇄ Telegram» анимирует сам переключатель (жидкая капля), снимок всей панели ему мешает
       const tabSwitch = LIST_ROUTES.has(prev.name) && LIST_ROUTES.has(next.name);
-      if (skip || tabSwitch || reduced || document.hidden || typeof doc.startViewTransition !== 'function') {
+      if (skip || tabSwitch || plain?.(prev, next) || reduced || document.hidden || typeof doc.startViewTransition !== 'function') {
         apply();
         return;
       }
@@ -144,7 +145,7 @@ export function useHashRoute(): Route {
     };
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
-  }, []);
+  }, [plain]);
   return route;
 }
 

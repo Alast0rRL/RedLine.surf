@@ -35,7 +35,7 @@ import { HistoryModal, PHASES, clock, dayMonth, phaseValue } from './HistoryModa
 import { QUEUED_TEXT, cancelWater, sendOrQueue } from '../outbox';
 import { OutboxBlock } from '../OutboxBlock';
 import { OPEN_SIDE_MENU } from '../../lib/sideMenu';
-import { useSwipeMenu } from '../../hooks/useSwipeMenu';
+import { useSwipeMenu, type PullUp } from '../../hooks/useSwipeMenu';
 import './rh3.css';
 
 /*
@@ -327,7 +327,7 @@ function syncPhoneTz(client: MatrixClient, known: string | null | undefined): vo
 }
 
 /** route — маршрут экрана: route.open из уведомления сразу открывает историю воды или еды. */
-export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food' | 'water' | 'sleep' } } = {}) {
+export function RedHeadHome({ route, chatPull = null }: { route?: { name: 'redhead'; open?: 'food' | 'water' | 'sleep' }; chatPull?: PullUp | null } = {}) {
   const client = useRedHeadClient();
   const standalone = useRedHeadStandalone();
   const embedded = useRedHeadEmbedded();
@@ -339,8 +339,8 @@ export function RedHeadHome({ route }: { route?: { name: 'redhead'; open?: 'food
   }, [embedded]);
   const [data, setData] = useState<RedHeadDashboard | null>(readCache);
   const [authError, setAuthError] = useState(false);
-  // вправо — меню, вверх — чат с RedHead (то же, что кнопка справа внизу)
-  useSwipeMenu(paneRef, !standalone || embedded ? openMenu : null, authError ? null : navigate.redheadChat);
+  // вправо — меню, вверх — чат с RedHead выезжает за пальцем (то же окно, что у кнопки справа внизу)
+  useSwipeMenu(paneRef, !standalone || embedded ? openMenu : null, authError ? null : chatPull);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [dataAt, setDataAt] = useState<number | null>(readCacheAt);

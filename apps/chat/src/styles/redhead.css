@@ -79,3 +79,15 @@
 /* зоны нажатия не меньше 44px — только в RedHead, общие компоненты не меняем */
 .rh-pane .rl-btn--sm { --_h: 2.75rem; }
 .rh-pane .rl-switch::before { content: ''; position: absolute; inset: -10px -2px; }
+
+/* чат RedHead выезжает снизу поверх главного экрана (redhead-site/useChatSheet.ts) */
+.rh-sheet { min-width: 0; min-height: 0; }
+.rh-sheet.is-moving {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: var(--chat-bg);
+  box-shadow: 0 -8px 24px rgb(0 0 0 / 0.18);
+  will-change: transform;
+}
+.app--rhsite { overflow: hidden; }
