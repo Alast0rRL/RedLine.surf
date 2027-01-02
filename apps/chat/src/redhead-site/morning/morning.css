@@ -33,34 +33,31 @@
 .mp-sky b { display: flex; align-items: center; justify-content: flex-end; gap: 8px; font-size: 36px; line-height: 1.1; }
 .mp-sky svg { width: 32px; height: 32px; fill: none; stroke: #bcd9f5; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .mp-sky span { margin-top: 2px; }
-.mp-terms { display: flex; gap: 8px; }
-.mp-terms .mp-card { flex: 1; min-width: 0; padding: 11px 12px !important; font-size: 13px; line-height: 1.25; }
-.mp-terms b { font: 900 30px/1 'Montserrat', var(--rl-font-display); letter-spacing: -0.03em; }
-.mp-terms p { margin-top: 5px; font-weight: var(--rl-weight-semibold); }
-.mp-terms span, .mp-trip span { color: var(--rl-color-text-muted); }
-.mp-terms .is-none b { color: var(--rl-color-text-muted); }
 .mp-trip { font-size: 15px; }
 .mp-trip span { display: block; font-size: 13px; }
-.mp-sleep { --tone: #f0b040; text-align: center; }
+.mp-sleep { --tone: #f0b040; background: #14162a; }
 .mp-sleep.is-good { --tone: #4cc38a; }
 .mp-sleep.is-bad { --tone: #ff6b7d; }
-.mp-arc { position: relative; max-width: 260px; margin: 0 auto; }
-.mp-arc svg { display: block; width: 100%; fill: none; stroke: color-mix(in srgb, #ff6b7d 26%, transparent); stroke-width: 20; }
-.mp-arc .is-have { stroke: var(--tone); }
-.mp-arc div { position: absolute; inset: auto 30px 4px; }
-.mp-arc b { display: block; font: 900 30px/1.1 'Montserrat', var(--rl-font-display); letter-spacing: -0.03em; white-space: nowrap; }
-.mp-arc span { display: block; margin: 4px auto 0; max-width: 150px; font-size: 13px; line-height: 1.25; color: var(--rl-color-text-muted); }
-.mp-sleep h2 { margin: 8px 0 0; font: 900 26px/1.15 'Montserrat', var(--rl-font-display); letter-spacing: -0.02em; color: var(--tone); }
-.mp-tip { margin-top: 4px !important; font-size: 14px; }
-.mp-need { margin-top: 10px; text-align: left; }
-.mp-need p { display: flex; justify-content: space-between; font-size: 13px; }
-.mp-need span { color: #ff6b7d; }
-.mp-need.is-ok span { color: #4cc38a; }
-.mp-need b { color: var(--rl-color-text); }
-.mp-need i { display: block; height: 7px; margin-top: 4px; border-radius: 4px; background: var(--rl-color-border-strong); overflow: hidden; }
-.mp-need i i { margin: 0; background: #ff6b7d; }
-.mp-need.is-ok i i { background: #4cc38a; }
-.mp .sc { text-align: left; }
+.mp-verdict { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.mp-verdict h2 { margin: 0; font: 900 24px/1.15 'Montserrat', var(--rl-font-display); letter-spacing: -0.02em; color: var(--tone); }
+.mp-verdict span { flex: none; font-size: 14px; color: var(--rl-color-text-muted); }
+.mp-night { position: relative; height: 96px; margin-top: 18px; }
+.mp-night i { position: absolute; height: 22%; min-width: 2px; border-radius: 4px; background: #6fb3ea; }
+.mp-night .is-deep { background: #4f6bf0; }
+.mp-night .is-rem { background: #a26be0; }
+.mp-night .is-awake { background: #e0a03a; }
+.mp-hours { display: flex; justify-content: space-between; margin-top: 6px !important; font-size: 13px; color: var(--rl-color-text-muted); }
+.mp-need { margin-top: 16px; }
+.mp-need p { display: flex; justify-content: space-between; font-size: 15px; }
+.mp-need p .is-lack { color: #ff6b7d; }
+.mp-need div { display: flex; gap: 2px; height: 14px; margin-top: 6px; border-radius: 5px; overflow: hidden; }
+.mp-need i { flex: 0 1 0; background: #4f6bf0; }
+.mp-need i.is-lack { background: repeating-linear-gradient(-45deg, #ff6b7d 0 3px, #4a1c24 3px 8px); }
+.mp-tip { margin-top: 14px !important; font-size: 15px; }
+.mp-terms { margin: 18px 16px 0; font-size: 16px; }
+.mp-terms p { display: flex; justify-content: space-between; padding: 8px 0; }
+.mp-terms span { color: var(--rl-color-text-muted); }
+.mp-terms b { margin-right: 6px; color: var(--rl-color-text); }
 .mp-more { width: 100%; min-height: 44px; margin: 6px 0 -10px; border: 0; background: none; color: var(--rl-color-text-muted); font: 600 14px/1 var(--rl-font-body, 'Open Sans'), sans-serif; }
 .mp-list ul { list-style: none; }
 .mp-list li { display: flex; gap: 12px; padding: 9px 0; font-size: 16px; line-height: 1.35; overflow-wrap: anywhere; }

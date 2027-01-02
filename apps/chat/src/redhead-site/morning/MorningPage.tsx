@@ -106,30 +106,35 @@ function Now({ page }: { page: MorningData }) {
   );
 }
 
-function Terms({ page }: { page: MorningData }) {
-  const { trip, terms } = page;
+function Trip({ trip }: { trip: NonNullable<MorningData['trip']> }) {
   return (
-    <>
-      {trip && (
-        <div className="mp-card mp-trip">
-          <b>{trip.kind === 'train' ? 'Поезд' : 'Самолёт'}</b> {[trip.from, trip.to].filter(Boolean).join(' – ')}
-          <span>
-            {dayMonth(trip.depart_at)}, {trip.depart_at.slice(11, 16)}
-          </span>
-        </div>
-      )}
-      {terms && terms.length > 0 && (
-        <div className="mp-terms">
-          {terms.map((t) => (
-            <div key={t.label} className={`mp-card${t.days === null ? ' is-none' : ''}`}>
-              <b>{t.days ?? '?'}</b>
-              <p>{t.days === null ? t.label : `${plural(t.days, 'день', 'дня', 'дней')} ${t.label}`}</p>
-              <span>{t.date ? `${t.last ? 'по ' : ''}${dayMonth(t.date)}` : 'нет в календаре'}</span>
-            </div>
-          ))}
-        </div>
-      )}
-    </>
+    <div className="mp-card mp-trip">
+      <b>{trip.kind === 'train' ? 'Поезд' : 'Самолёт'}</b> {[trip.from, trip.to].filter(Boolean).join(' – ')}
+      <span>
+        {dayMonth(trip.depart_at)}, {trip.depart_at.slice(11, 16)}
+      </span>
+    </div>
+  );
+}
+
+/** Строками внизу, без плиток (владелец 02.01.2027): сессия, а вахта — когда она есть в календаре. */
+function Terms({ terms }: { terms: NonNullable<MorningData['terms']> }) {
+  return (
+    <div className="mp-terms">
+      {terms
+        .filter((t) => t.days !== null && t.date && t.label !== 'ещё дома')
+        .map((t) => (
+          <p key={t.label}>
+            {t.label[0].toUpperCase() + t.label.slice(1)}
+            <span>
+              <b>
+                {t.days} {plural(t.days!, 'день', 'дня', 'дней')}
+              </b>{' '}
+              {dayMonth(t.date!)}
+            </span>
+          </p>
+        ))}
+    </div>
   );
 }
 
@@ -147,16 +152,32 @@ function judge(sleep: RedHeadNight) {
   const share = worst.have / worst.need;
   const [all] = needs;
   const tone = all.have < 300 || share < 0.5 ? 'bad' : share < 0.9 ? 'mid' : 'good';
-  return { needs, worst, share, tone, short: all.have / all.need < 0.9 } as const;
+  return { needs, worst, tone, short: all.have / all.need < 0.9 } as const;
 }
 const VERDICT = { bad: 'Спал плохо', mid: 'Спал так себе', good: 'Выспался' };
-const LACK: Record<string, string> = { 'Весь сон': 'не хватило сна', Глубокий: 'не хватило глубокого сна', Быстрый: 'не хватило быстрого сна' };
-const ARC = Math.PI * 130;
+const LEVEL = { awake: 0, rem: 1, light: 2, deep: 3 };
+
+/** Ночь одним взглядом; часы и длительность каждой фазы — в SleepChart по нажатию. */
+function Night({ sleep, q }: { sleep: RedHeadNight; q: NonNullable<RedHeadNight['quality']> }) {
+  return (
+    <>
+      <div className="mp-night" aria-hidden="true">
+        {q.stages.map(([from, len, phase]) => (
+          <i key={from} className={`is-${phase}`} style={{ left: `${(from / q.span) * 100}%`, width: `${(len / q.span) * 100}%`, top: `${LEVEL[phase] * 25}%` }} />
+        ))}
+      </div>
+      <p className="mp-hours">
+        <span>{sleep.start}</span>
+        <span>{sleep.end}</span>
+      </p>
+    </>
+  );
+}
 
 function SleepCard({ sleep }: { sleep: RedHeadNight }) {
   const [open, setOpen] = useState(false);
   const q = sleep.quality;
-  const { needs, worst, share, tone, short } = judge(sleep);
+  const { needs, worst, tone, short } = judge(sleep);
   const good = tone === 'good';
   const [endH, endM] = sleep.end.split(':').map(Number);
   const bed = (round5(endH * 60 + endM) - NORM_MIN - 60 + 1440) % 1440;
@@ -166,42 +187,33 @@ function SleepCard({ sleep }: { sleep: RedHeadNight }) {
     : !good && worst.name === 'Глубокий'
       ? 'Вечером без кофе и тяжёлой еды'
       : null;
+  const lacking = needs.filter((n) => n.have / n.need < 0.9);
+  const shown = lacking.length > 0 ? lacking : needs.slice(1, 2);
   return (
     <section className={`mp-card mp-sleep is-${tone}`}>
-      {!open && (
-        <div className="mp-arc">
-          <svg viewBox="0 0 300 156" aria-hidden="true">
-            <path d="M20 146a130 130 0 0 1 260 0" />
-            <path className="is-have" d="M20 146a130 130 0 0 1 260 0" strokeDasharray={`${ARC * Math.min(share, 1)} ${ARC * 2}`} />
-          </svg>
-          <div>
-            <b>{good ? lasted(sleep.minutes) : lasted(worst.need - worst.have)}</b>
-            <span>{good ? 'сна, всего хватило' : LACK[worst.name]}</span>
-          </div>
-        </div>
-      )}
-      <h2>{VERDICT[tone]}</h2>
-      {tip && <p className="mp-tip">{tip}</p>}
-      {open && q ? (
-        <SleepChart q={q} start={sleep.start} end={sleep.end} />
-      ) : (
-        needs.map((n) => {
-          const ok = n.have / n.need >= 0.9;
-          return (
-            <div key={n.name} className={`mp-need${ok ? ' is-ok' : ''}`}>
-              <p>
-                {n.name}
-                <span>
-                  <b>{lasted(n.have)}</b> {ok ? 'хватило' : `из ${lasted(n.need)}`}
-                </span>
-              </p>
-              <i>
-                <i style={{ width: `${Math.min(n.have / n.need, 1) * 100}%` }} />
-              </i>
+      <div className="mp-verdict">
+        <h2>{VERDICT[tone]}</h2>
+        <span>{lasted(sleep.minutes)}</span>
+      </div>
+      {q && q.stages.length > 0 && (open ? <SleepChart q={q} start={sleep.start} end={sleep.end} /> : <Night sleep={sleep} q={q} />)}
+      {shown.map((n) => {
+        const lack = n.need - n.have;
+        return (
+          <div key={n.name} className="mp-need">
+            <p>
+              <span>
+                {n.name} <b>{lasted(n.have)}</b> из {lasted(n.need)}
+              </span>
+              {lack > 0 && <b className="is-lack">−{lasted(lack)}</b>}
+            </p>
+            <div>
+              <i style={{ flexGrow: Math.min(n.have, n.need) }} />
+              {lack > 0 && <i className="is-lack" style={{ flexGrow: lack }} />}
             </div>
-          );
-        })
-      )}
+          </div>
+        );
+      })}
+      {tip && <p className="mp-tip">{tip}</p>}
       {q && q.stages.length > 0 && (
         <button type="button" className="mp-more" aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? 'Скрыть фазы' : 'Фазы по часам'}
@@ -215,7 +227,7 @@ function MainSlide({ page, waiting }: { page: MorningData; waiting: boolean }) {
   return (
     <>
       <Now page={page} />
-      <Terms page={page} />
+      {page.trip && <Trip trip={page.trip} />}
       {page.sleep ? (
         <SleepCard key={page.date} sleep={page.sleep} />
       ) : (
@@ -224,6 +236,7 @@ function MainSlide({ page, waiting }: { page: MorningData; waiting: boolean }) {
           {waiting ? 'Загружаю сон с часов' : 'Часы пока не отдали сон. Он появится в RedHead, как только придёт.'}
         </p>
       )}
+      {page.terms && <Terms terms={page.terms} />}
     </>
   );
 }
